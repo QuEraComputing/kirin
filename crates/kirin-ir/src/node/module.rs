@@ -1,6 +1,6 @@
 use rustc_hash::FxHashMap;
 
-use crate::arena::{Arena, GetInfo, Id, Item};
+use crate::arena::{Arena, GetInfo, Item};
 use crate::{Dialect, Symbol, identifier};
 
 use super::block::StatementIter;
