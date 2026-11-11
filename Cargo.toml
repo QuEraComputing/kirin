@@ -35,6 +35,7 @@ members = [
   "crates/kirin-test-utils",
   "crates/kirin-bool",
   "crates/kirin-tuple",
+  "crates/kirin-types",
   "crates/kirin-wildcard",
   "example/toy-lang",
   "example/toy-qc"
@@ -100,6 +101,7 @@ kirin-test-types = { path = "crates/kirin-test-types", version = "0.1.0" }
 kirin-test-utils = { path = "crates/kirin-test-utils", version = "0.1.0" }
 kirin-bool = { path = "crates/kirin-bool", version = "0.1.0" }
 kirin-tuple = { path = "crates/kirin-tuple", version = "0.1.0" }
+kirin-types = { path = "crates/kirin-types", version = "0.1.0" }
 kirin-wildcard = { path = "crates/kirin-wildcard", version = "0.1.0" }
 petgraph = "0.7"
 predicates = "3"
