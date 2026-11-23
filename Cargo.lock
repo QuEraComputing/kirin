@@ -2042,7 +2042,6 @@ dependencies = [
  "kirin-demand",
  "kirin-function",
  "kirin-interpreter",
- "kirin-ir",
  "kirin-liveness",
  "kirin-prettyless",
  "kirin-rewrite",
