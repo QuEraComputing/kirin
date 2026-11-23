@@ -137,11 +137,13 @@ pub enum MutationEvent {
     InsertedStatement { stmt: Statement },
     /// A statement was tombstoned and removed from its block or graph.
     ///
-    /// Covers everything nested in it: the statement-owned blocks, `CFG`s,
-    /// `DiGraph`s, and `UnGraph`s it held were tombstoned with it, and no
-    /// separate [`MutationEvent::ChangedBlockList`],
+    /// Recorded once for every statement that dies: one erased directly, each
+    /// statement nested in it, each statement of an erased body, and each
+    /// statement of a body that [`Rewriter::replace_statement`] drops. A
+    /// statement nested in another is recorded before it. The bodies that die
+    /// with them record no [`MutationEvent::ChangedBlockList`],
     /// [`MutationEvent::ChangedCfg`], [`MutationEvent::ChangedDiGraphTopology`],
-    /// or [`MutationEvent::ChangedUnGraphTopology`] is recorded for them.
+    /// or [`MutationEvent::ChangedUnGraphTopology`] of their own.
     ErasedStatement { stmt: Statement },
     /// A statement's definition was swapped in place (same id and results).
     ReplacedStatement { stmt: Statement },
@@ -162,7 +164,8 @@ pub enum MutationEvent {
     /// at most once per graph per [`Rewriter`] call.
     ChangedUnGraphTopology { graph: UnGraph },
     /// `owner`'s definition was replaced with one naming different bodies:
-    /// the bodies it dropped were tombstoned with everything nested in them,
+    /// the bodies it dropped were tombstoned with everything nested in them
+    /// (each statement in them records [`MutationEvent::ErasedStatement`]),
     /// and the bodies it gained now have `owner` as their parent.
     ChangedBodyNesting { owner: Statement },
     /// `stmt` was moved to another place in a block body, keeping its id,
@@ -1041,7 +1044,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// statement's wire), or a surviving block branches to a block nested in
     /// it at any depth ([`RewriteError::BlockHasPredecessors`]; edges from
     /// the block of an erased terminator go away with it). Records
-    /// [`MutationEvent::ErasedStatement`], followed by
+    /// [`MutationEvent::ErasedStatement`] for each statement nested in `stmt`
+    /// and then for `stmt`, followed by
     /// [`MutationEvent::ChangedTerminator`] when `stmt` was a terminator,
     /// [`MutationEvent::ChangedDiGraphTopology`] when it was a `DiGraph`
     /// member, or [`MutationEvent::ChangedUnGraphTopology`] when it was an
@@ -1179,7 +1183,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// The per-statement step of [`Rewriter::tombstone_block`] and graph
     /// tombstoning: drop `stmt`'s uses and, for a block member, its outgoing
     /// edges from `block`; erase its nested bodies; then tombstone its results
-    /// and itself.
+    /// and itself, and record [`MutationEvent::ErasedStatement`].
     pub(super) fn tombstone_statement(&mut self, stmt: Statement, block: Option<Block>) {
         let (operands, results, successors) = {
             let definition = &stmt.expect_info(self.stage).definition;
@@ -1211,6 +1215,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let _ = self.stage.ssas.delete(result);
         }
         let _ = self.stage.statement_arena_mut().delete(stmt);
+        self.events.push(MutationEvent::ErasedStatement { stmt });
     }
 
     /// Tombstone the statement-owned blocks, `CFG`s, `DiGraph`s, and `UnGraph`s
@@ -1296,7 +1301,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// new successor targets one ([`RewriteError::BlockHasPredecessors`]); a
     /// replaced terminator's old edges go away with it.
     ///
-    /// Records [`MutationEvent::ReplacedStatement`], then
+    /// Records [`MutationEvent::ErasedStatement`] for each statement in a
+    /// dropped body, then [`MutationEvent::ReplacedStatement`], then
     /// [`MutationEvent::ChangedBodyNesting`] if the bodies changed, followed by
     /// [`MutationEvent::ChangedTerminator`] when `stmt` is a terminator, or by
     /// [`MutationEvent::ChangedDiGraphTopology`] /

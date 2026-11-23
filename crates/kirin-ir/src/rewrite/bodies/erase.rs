@@ -40,9 +40,11 @@ impl<L: Dialect> Rewriter<'_, L> {
     ///   [`RewriteError::StatementResultsInUse`] /
     ///   [`RewriteError::PortInUse`]); replace those uses first.
     ///
-    /// For a block in a CFG, records [`MutationEvent::ChangedBlockList`] then
-    /// [`MutationEvent::ChangedCfg`]. A body no statement owns is not part of
-    /// the IR, so erasing it records no event.
+    /// Records [`MutationEvent::ErasedStatement`] for each statement `body`
+    /// holds, nested statements first. For a block in a CFG, then records
+    /// [`MutationEvent::ChangedBlockList`] and [`MutationEvent::ChangedCfg`];
+    /// a body no statement owns is in no CFG or graph, so it records no
+    /// block-list, CFG, or graph event.
     pub fn erase_body(&mut self, body: impl Into<Body>) -> Result<(), RewriteError> {
         let body = body.into();
         let cfg = self.erasable_from(body)?;
