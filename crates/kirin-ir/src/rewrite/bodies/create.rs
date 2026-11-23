@@ -35,7 +35,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     ///
     /// Records no event: a block owned by nothing is not part of the IR yet.
     /// The statement that adopts it records
-    /// [`MutationEvent::InsertedStatement`](crate::MutationEvent::InsertedStatement)
+    /// [`MutationEvent::CreatedStatement`](crate::MutationEvent::CreatedStatement)
     /// or [`MutationEvent::ChangedBodyNesting`](crate::MutationEvent::ChangedBodyNesting).
     /// Edits inside it record their usual events.
     pub fn new_block(&mut self, arg_types: impl IntoIterator<Item = L::Type>) -> Block {
@@ -64,7 +64,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     ///
     /// Records no event: a CFG owned by nothing is not part of the IR yet.
     /// The statement that adopts it records
-    /// [`MutationEvent::InsertedStatement`](crate::MutationEvent::InsertedStatement)
+    /// [`MutationEvent::CreatedStatement`](crate::MutationEvent::CreatedStatement)
     /// or [`MutationEvent::ChangedBodyNesting`](crate::MutationEvent::ChangedBodyNesting).
     /// Edits inside it record their usual events.
     pub fn new_cfg(&mut self) -> CFG {
@@ -95,7 +95,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     ///
     /// Records no event: a graph owned by nothing is not part of the IR yet.
     /// The statement that adopts it records
-    /// [`MutationEvent::InsertedStatement`](crate::MutationEvent::InsertedStatement)
+    /// [`MutationEvent::CreatedStatement`](crate::MutationEvent::CreatedStatement)
     /// or [`MutationEvent::ChangedBodyNesting`](crate::MutationEvent::ChangedBodyNesting).
     /// Edits inside it record their usual events.
     pub fn new_digraph(

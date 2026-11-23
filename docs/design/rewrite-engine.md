@@ -1115,7 +1115,7 @@ The `Rewriter` may record immediate events such as:
 
 ```rust
 pub enum MutationEvent {
-    InsertedStatement { stmt: Statement },
+    CreatedStatement { stmt: Statement },
     ErasedStatement { stmt: Statement },
     ReplacedStatement { stmt: Statement },
     ReplacedUses { old: SSAValue, new: SSAValue },
@@ -1128,7 +1128,7 @@ pub enum MutationEvent {
     ChangedDiGraphYields { graph: DiGraph },
     ChangedUnGraphTopology { graph: UnGraph },
     ChangedBodyNesting { owner: Statement },
-    MovedStatement { stmt: Statement },
+    PlacedStatement { stmt: Statement },
     SplicedBlock { source: Block, dest: Block },
     SplicedCfg { source: Cfg, dest: Cfg },
 }
@@ -1173,14 +1173,14 @@ Each analysis defines invalidation behavior:
 
 ```text
 constprop invalidated by:
-  InsertedStatement
+  CreatedStatement
   ErasedStatement
   ReplacedUses
   ChangedOperands
   ChangedCfg
 
 demand/liveness invalidated by:
-  InsertedStatement
+  CreatedStatement
   ErasedStatement
   ReplacedUses
   ChangedOperands
@@ -1194,7 +1194,7 @@ dominance invalidated by:
 
 type info invalidated by:
   ChangedResultTypes
-  InsertedStatement with fresh result definitions
+  CreatedStatement with fresh result definitions
 ```
 
 Start coarse. The first implementation drops all cached analyses when mutation
@@ -1856,12 +1856,12 @@ stage remains valid.
 | `replace_all_uses_except_stmt` / `_stmts` | `replace_uses_if` keeping the operands of the given statement(s); uses nested in their bodies are still replaced. | as `replace_uses_if` | the excepted statements must be live |
 | `erase_statement` | Tombstone the statement, unlink it from its block list (or remove its graph node and the edges touching it, or drop an `UnGraph` edge statement from the member map), drop its operand uses, tombstone its (unused) result values. Statement-owned blocks, `Cfg`s, `DiGraph`s, and `UnGraph`s nested in it are tombstoned with it. Erasing a terminator clears the block's terminator and removes its outgoing edges, leaving the block unterminated. | `ErasedStatement` for each statement nested in it, then for it (the nested bodies record no CFG or graph events), then `ChangedTerminator` for a terminator, `ChangedDiGraphTopology` for a `DiGraph` member, or `ChangedUnGraphTopology` for an `UnGraph` member | parented by a block or graph; no live result uses (a `DiGraph` yield is a use, and so is a node reading an edge statement's wire); no surviving block branches to a block nested in it at any depth (edges from an erased terminator's block go away with it) |
 | `new_result` | Allocate a typed result value for a statement not created yet; its arena slot stays empty (not live) until `create` binds it. | none | a value its `Rewriter` never binds is tombstoned when the `Rewriter` is dropped (`run_pass` drops it before verifying) |
-| `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with `create`, then name it in the definition of a new statement or a replacement. | none; the adopting statement records `InsertedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a block no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
-| `new_cfg` | Allocate an empty `Cfg` owned by nothing, to become a statement's body (such as a lambda's); create its blocks with `append_block` / `insert_block_*` (`new_block` blocks cannot be moved into a `Cfg`), fill them, then name the `Cfg` in the definition of a new statement or a replacement. | none; the adopting statement records `InsertedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a `Cfg` no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
-| `new_digraph` / `new_ungraph` | Allocate an empty `DiGraph` / `UnGraph` owned by nothing, with fresh typed edge ports followed by capture ports, no name, and (for a `DiGraph`) no yields, to become a statement's body; add members with `create` at `InsertionPoint::DiGraph` / `InsertionPoint::UnGraph` and set a `DiGraph`'s yields with `set_yields`, then name the graph in the definition of a new statement or a replacement. | none; the adopting statement records `InsertedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its members count as uses of the values they read as soon as they are added, even while it is owned by nothing; a graph no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
-| `create` | Allocate `definition` as a statement at an `InsertionPoint`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. `Before`/`After` splice it adjacent to an anchor in a block body (`Before` a terminator appends to the end of the chain). `Terminator` makes it the terminator of a block that has none and adds predecessor entries. `DiGraph` adds a member and node with an edge from each member producer of an operand. `UnGraph` adds an edge statement if the definition is one, otherwise a node whose wire operands become endpoints (a wire with two endpoints is an edge). | `InsertedStatement` (covers the adopted bodies), then `ChangedTerminator`, `ChangedDiGraphTopology` or `ChangedUnGraphTopology` for those points | operands live; results distinct, unbound `new_result` values; for `Before`/`After` and graphs a non-terminator with no successors; for `Terminator` a result-less terminator with live successors; an `UnGraph` edge statement has no operands; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, created by this `Rewriter` (a `new_*` body or a `clone_cfg` copy), named once, and does not contain the block or graph the point is in |
-| `insert` | Place a detached statement (one this `Rewriter` made but has not placed, such as a copy) at an `InsertionPoint`, as `create` does. | as `create` | the statement is detached and belongs to this `Rewriter`; it fits the point as for `create`. Detached statements never inserted are tombstoned when the `Rewriter` is dropped |
-| `move_before` / `move_after` | Unlink a statement and link it adjacent to `anchor`, in any block body; id, results, uses and nested bodies are unchanged. | `MovedStatement` | both are block-parented; the moved statement is not a terminator; only `move_before` may anchor on the terminator, which appends to the end of the chain; the anchor is not nested in the moved statement; moving next to itself is a no-op |
+| `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with `create`, then name it in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a block no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
+| `new_cfg` | Allocate an empty `Cfg` owned by nothing, to become a statement's body (such as a lambda's); create its blocks with `append_block` / `insert_block_*` (`new_block` blocks cannot be moved into a `Cfg`), fill them, then name the `Cfg` in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a `Cfg` no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
+| `new_digraph` / `new_ungraph` | Allocate an empty `DiGraph` / `UnGraph` owned by nothing, with fresh typed edge ports followed by capture ports, no name, and (for a `DiGraph`) no yields, to become a statement's body; add members with `create` at `InsertionPoint::DiGraph` / `InsertionPoint::UnGraph` and set a `DiGraph`'s yields with `set_yields`, then name the graph in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its members count as uses of the values they read as soon as they are added, even while it is owned by nothing; a graph no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_body` makes |
+| `create` | Allocate `definition` as a statement at an `InsertionPoint`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. `Before`/`After` splice it adjacent to an anchor in a block body (`Before` a terminator appends to the end of the chain). `Terminator` makes it the terminator of a block that has none and adds predecessor entries. `DiGraph` adds a member and node with an edge from each member producer of an operand. `UnGraph` adds an edge statement if the definition is one, otherwise a node whose wire operands become endpoints (a wire with two endpoints is an edge). | `CreatedStatement` (covers the adopted bodies), then `ChangedTerminator`, `ChangedDiGraphTopology` or `ChangedUnGraphTopology` for those points | operands live; results distinct, unbound `new_result` values; for `Before`/`After` and graphs a non-terminator with no successors; for `Terminator` a result-less terminator with live successors; an `UnGraph` edge statement has no operands; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, created by this `Rewriter` (a `new_*` body or a `clone_cfg` copy), named once, and does not contain the block or graph the point is in |
+| `insert` | Place a detached statement (one this `Rewriter` made but has not placed, such as a copy) at an `InsertionPoint`, as `create` does. | `PlacedStatement` (the statement was recorded when it was made), then the events that follow `CreatedStatement` for `create` | the statement is detached and belongs to this `Rewriter`; it fits the point as for `create`. Detached statements never inserted are tombstoned when the `Rewriter` is dropped |
+| `move_before` / `move_after` | Unlink a statement and link it adjacent to `anchor`, in any block body; id, results, uses and nested bodies are unchanged. | `PlacedStatement` | both are block-parented; the moved statement is not a terminator; only `move_before` may anchor on the terminator, which appends to the end of the chain; the anchor is not nested in the moved statement; moving next to itself is a no-op |
 | `splice_block_before` / `splice_block_after` | Move every statement of `source` but its terminator, in order, adjacent to `anchor` in any block body; redirect `source`'s arguments to `arg_replacements`. `source` keeps its arguments and terminator and is not erased. | the `replace_all_uses` events, then `SplicedBlock` if `source` has statements besides its terminator | the anchor is block-parented, not in `source` and not nested in its statements; only `splice_block_before` may anchor on the terminator, which appends to the end of the chain; exact argument arity; replacements must be live and may be `source`'s own arguments |
 | `replace_yield` | Rewrite one `DiGraph` yield slot; move its yield use `old → new`. Topology is unchanged. | `ChangedDiGraphYields` (none if slot unchanged) | live graph and value, index in range |
 | `set_yields` | Replace a `DiGraph`'s whole yield list, which may grow or shrink; remove the old yield uses and add the new ones. Topology and the owning statement's results are unchanged. | `ChangedDiGraphYields` (none if the list is unchanged) | live graph and values |
@@ -2084,11 +2084,11 @@ axis — hence the column.
 | `PortInUse(port)` | guard | a port of the graph being erased is still used outside it; replace those uses first | `erase_body` |
 
 The immediate `MutationEvent` vocabulary recorded by these methods is
-`ChangedOperands`, `ReplacedUses`, `InsertedStatement`, `ErasedStatement`,
+`ChangedOperands`, `ReplacedUses`, `CreatedStatement`, `ErasedStatement`,
 `ReplacedStatement`, `ChangedBlockList { cfg }`, `ChangedCfg { cfg }`,
 `ChangedTerminator { block }`, `ChangedDiGraphTopology { graph }`,
 `ChangedDiGraphYields { graph }`, `ChangedBodyNesting { owner }`,
-`MovedStatement { stmt }`, `SplicedBlock { source, dest }`, and
+`PlacedStatement { stmt }`, `SplicedBlock { source, dest }`, and
 `SplicedCfg { source, dest }`. `ErasedStatement` is recorded for every statement
 that dies, including each one nested in an erased statement, in an erased body,
 or in a body `replace_statement` drops, with nested statements before the
@@ -2096,13 +2096,15 @@ statement that holds them; the bodies record no CFG or graph events of their
 own. Edits to detached code, such as a `new_block` block no statement owns yet
 or a detached statement, record events like any other edit, and the statement
 that attaches it records its usual event. Creating a `new_block` block records
-nothing. `clone_statement` and `clone_cfg` record `InsertedStatement` for each
-statement they copy into the copy's bodies, outer statements first; the copy
-`clone_statement` returns is recorded when it is inserted. Tombstoning detached
-code when the `Rewriter` drops records nothing. An id an event names may
-therefore be dead by the time the log is read. The remaining documented event
-kind (result-type events) grows in as the corresponding mutation capability
-lands (see [Gap 3](#gap-3--mutationevent-vocabulary-vs-implementation)).
+nothing. `clone_statement` and `clone_cfg` record `CreatedStatement` for each
+statement they copy, outer statements first, so every statement records one
+`CreatedStatement` when it is made and one `ErasedStatement` when it dies.
+Placing an existing statement somewhere new, by a move or by inserting a
+detached statement, records `PlacedStatement`. Tombstoning detached code when
+the `Rewriter` drops records nothing. An id an event names may therefore be dead
+by the time the log is read. The remaining documented event kind (result-type
+events) grows in as the corresponding mutation capability lands (see
+[Gap 3](#gap-3--mutationevent-vocabulary-vs-implementation)).
 
 The design requirement is that all rewrite mutation flows through this object so
 it can:
@@ -2747,7 +2749,7 @@ legality, and dialect validity remains a separate future subsystem.
   old and new successor *sets* so a target keeping any edge keeps its single
   entry.
 - [x] Emit mutation events (`ChangedOperands`, `ReplacedUses`,
-  `InsertedStatement`, `ErasedStatement`, `ReplacedStatement`).
+  `CreatedStatement`, `ErasedStatement`, `ReplacedStatement`).
 - [x] Precondition-check current executable/mechanical failures with typed
   `RewriteError`; tests cover use-lists, block-list surgery, and
   index-equals-rebuild (now expressed as `verify_derived`, which compares every
@@ -3130,10 +3132,10 @@ implement the derive and its matching/remapping bodies.
 
 The documented `MutationEvent` enum lists the full target vocabulary; the
 implementation currently emits **fifteen** — `ChangedOperands`,
-`ReplacedUses`, `InsertedStatement`, `ErasedStatement`, `ReplacedStatement`,
+`ReplacedUses`, `CreatedStatement`, `ErasedStatement`, `ReplacedStatement`,
 `ChangedBlockList`, `ChangedCfg`, `ChangedTerminator`,
 `ChangedDiGraphTopology`, `ChangedDiGraphYields`, `ChangedUnGraphTopology`,
-`ChangedBodyNesting`, `MovedStatement`, `SplicedBlock`, `SplicedCfg` —
+`ChangedBodyNesting`, `PlacedStatement`, `SplicedBlock`, `SplicedCfg` —
 covering operand and yield rewriting, block-body statement and terminator
 surgery (erase/insert/replace/move/splice), `Cfg` block-list surgery
 (including splicing one `Cfg` into another), `DiGraph` and

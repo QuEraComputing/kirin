@@ -90,7 +90,7 @@ fn inserted_statement_adopts_a_new_cfg() {
         .unwrap();
     assert_eq!(
         rewriter.events().last(),
-        Some(&MutationEvent::InsertedStatement { stmt: owner })
+        Some(&MutationEvent::CreatedStatement { stmt: owner })
     );
     assert_eq!(
         rewriter.create(InsertionPoint::After(owner), BuilderDialect::OwnCFG(cfg)),
@@ -285,7 +285,7 @@ fn inserted_statement_adopts_new_graphs() {
         .unwrap();
     assert_eq!(
         rewriter.events().last(),
-        Some(&MutationEvent::InsertedStatement { stmt: owner })
+        Some(&MutationEvent::CreatedStatement { stmt: owner })
     );
     assert_eq!(dg.expect_info(rewriter.stage()).parent(), Some(owner));
     assert_eq!(ug.expect_info(rewriter.stage()).parent(), Some(owner));
