@@ -433,6 +433,7 @@ impl ::kirin::ir::IsEdge for CallExtern {
 #[automatically_derived]
 impl ::kirin::ir::Dialect for CallExtern {
     type Type = SimpleType;
+    type Signatures = ::kirin::ir::ShapeSemantics;
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for CallExtern {
@@ -446,7 +447,7 @@ impl ::kirin::ir::HasModuleSymbols for CallExtern {
 }
 #[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for CallExtern {
-    fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
+    fn signature(&self) -> Option<&::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         None
     }
 }
