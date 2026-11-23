@@ -23,12 +23,15 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// cannot be erased while they read it. [`Rewriter::erase_body`] discards
     /// the block early.
     ///
-    /// A block no statement owns when the `Rewriter` is dropped is tombstoned
-    /// together with everything it holds, unless the drop follows a panic, in
-    /// which case it is left for inspection. Unlike [`Rewriter::erase_body`],
-    /// the drop does not check that nothing outside still refers to the block:
-    /// a branch to it, or a use of a value it defines, is left dangling. When
-    /// a pass run by [`Program::run_pass`](crate::Program::run_pass) succeeds,
+    /// A block no statement owns by the time [`Rewriter::into_events`] is
+    /// called, or the `Rewriter` is dropped, is tombstoned together with
+    /// everything it holds, recording
+    /// [`MutationEvent::ErasedStatement`](crate::MutationEvent::ErasedStatement)
+    /// for each statement. After a panic it is left for inspection instead.
+    /// Unlike [`Rewriter::erase_body`], this cleanup does not check that
+    /// nothing outside still refers to the block: a branch to it, or a use of
+    /// a value it defines, is left dangling. When a pass run by
+    /// [`Program::run_pass`](crate::Program::run_pass) succeeds,
     /// [`verify_derived`](crate::verify_derived) then finds it and the stage is
     /// quarantined. When the pass fails, or the `Rewriter` is used directly,
     /// nothing reports it.
@@ -58,9 +61,10 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// The rest is as for a [`Rewriter::new_block`] block. Its statements
     /// count as uses of the values they read as soon as they are added, even
     /// while the CFG is owned by nothing; [`Rewriter::erase_body`] discards
-    /// it early. A CFG no statement owns when the `Rewriter` is dropped is
-    /// tombstoned together with everything it holds, unless the drop follows a
-    /// panic, without the checks [`Rewriter::erase_body`] makes.
+    /// it early. A CFG no statement owns when the rewrite ends is tombstoned
+    /// together with everything it holds, recording the erasure of its
+    /// statements, unless a panic came first, without the checks
+    /// [`Rewriter::erase_body`] makes.
     ///
     /// Records no event: a CFG owned by nothing is not part of the IR yet.
     /// The statement that adopts it records
@@ -89,9 +93,10 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// The rest is as for a [`Rewriter::new_block`] block. Its nodes count as
     /// uses of the values they read as soon as they are added, even while the
     /// graph is owned by nothing; [`Rewriter::erase_body`] discards it early.
-    /// A graph no statement owns when the `Rewriter` is dropped is tombstoned
-    /// together with everything it holds, unless the drop follows a panic,
-    /// without the checks [`Rewriter::erase_body`] makes.
+    /// A graph no statement owns when the rewrite ends is tombstoned together
+    /// with everything it holds, recording the erasure of its statements,
+    /// unless a panic came first, without the checks [`Rewriter::erase_body`]
+    /// makes.
     ///
     /// Records no event: a graph owned by nothing is not part of the IR yet.
     /// The statement that adopts it records
@@ -122,7 +127,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     ///
     /// The rest is as for [`Rewriter::new_digraph`]: its members count as uses
     /// as soon as they are added, [`Rewriter::erase_body`] discards it early,
-    /// a graph no statement owns is tombstoned when the `Rewriter` drops, and
+    /// a graph no statement owns is tombstoned when the rewrite ends, and
     /// creating it records no event.
     pub fn new_ungraph(
         &mut self,
