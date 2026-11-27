@@ -54,12 +54,6 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
                 }
                 Ok(Kind::Seq(*element))
             }
-            StaticTerm::Function(args, result) => {
-                for arg in args.iter().chain([result]) {
-                    self.expect(*arg, BaseKind::Type.into(), context)?;
-                }
-                Ok(BaseKind::Type.into())
-            }
             StaticTerm::Guard(prop, ty) | StaticTerm::Assert(prop, ty) => {
                 self.expect(*prop, BaseKind::Bool.into(), context)?;
                 self.expect(*ty, BaseKind::Type.into(), context)?;
