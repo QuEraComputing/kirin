@@ -283,6 +283,8 @@ pub enum RewriteError {
     UnknownDiGraph(DiGraph),
     /// The yield index is out of range for the `DiGraph`'s yield list.
     YieldIndexOutOfRange { graph: DiGraph, index: usize },
+    /// The statement is not a live member of the `DiGraph`.
+    NotDiGraphMember { stmt: Statement, graph: DiGraph },
     /// The `UnGraph` ID does not resolve to a live `UnGraph` in this stage.
     UnknownUnGraph(UnGraph),
     /// An inserted edge statement has operands. A wire only connects the nodes
@@ -519,6 +521,9 @@ impl fmt::Display for RewriteError {
             }
             RewriteError::YieldIndexOutOfRange { graph, index } => {
                 write!(f, "yield index {index} is out of range for DiGraph {graph}")
+            }
+            RewriteError::NotDiGraphMember { stmt, graph } => {
+                write!(f, "{stmt:?} is not a live member of DiGraph {graph}")
             }
             RewriteError::BlockNotInCfg(block) => {
                 write!(f, "block {block:?} is not part of a CFG block list")
