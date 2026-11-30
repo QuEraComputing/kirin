@@ -1,6 +1,8 @@
 use crate::SortError;
 
-use super::{BaseSort, IndexSort, Sort, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig};
+use super::{
+    BaseSort, IndexSort, Sort, StatementSig, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig,
+};
 
 impl<B: IndexSort, C: StaticSig<B>> Statics<B, C> {
     /// The sort of the locally closed `term`.
@@ -19,7 +21,24 @@ impl<B: IndexSort, C: StaticSig<B>> Statics<B, C> {
     /// contain a `∀`, `∃`, `⊃` or `∧` anywhere; those belong in the
     /// signature's own fields.
     pub fn check_sig(&self, sig: &TypeSig<B>) -> Result<(), SortError<B>> {
-        let context = &mut sig.quantifiers.clone();
+        self.check_sig_under(sig, &[])
+    }
+
+    /// Checks that `sig` and each of its block signatures are well-formed, as
+    /// [`check_sig`](Self::check_sig) does. Each block is checked under the
+    /// statement's quantifiers, then its own.
+    pub fn check_statement_sig(&self, sig: &StatementSig<B>) -> Result<(), SortError<B>> {
+        self.check_sig(&sig.sig)?;
+        for block in &sig.blocks {
+            self.check_sig_under(block, &sig.sig.quantifiers)?;
+        }
+        Ok(())
+    }
+
+    /// [`check_sig`](Self::check_sig) with the binders `outer` around `sig`'s
+    /// own: the last of `outer` is just outside `sig`'s first quantifier.
+    fn check_sig_under(&self, sig: &TypeSig<B>, outer: &[Sort<B>]) -> Result<(), SortError<B>> {
+        let context = &mut [outer, &sig.quantifiers].concat();
         for guard in &sig.guards {
             self.expect(*guard, BaseSort::Bool.into(), context)?;
         }
