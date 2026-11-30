@@ -133,8 +133,8 @@ flowchart TB
   %% ---- callout note shapes (dotted, no-arrow connectors) ----
   nDeps["💭 dependencies point upward only — core IR never<br/>depends on rules/scheduling, so layers stay swappable"]:::note
   nRW["💭 Rewriter is the restricted in-place mutation capability;<br/>every successful action maintains the installed mirrors,<br/>but it does not prove whole-IR validity after every action"]:::note
-  nPASS["💭 one pass owns one stage; plans are ordered commands.<br/>Final independent derivation + comparison gates success;<br/>failure quarantines the owned stage"]:::note
-  nEV["💭 a changed bit is enough for v1 fixpoints;<br/>structured events may drive an immediate worklist"]:::note
+  nPASS["💭 one pass owns one stage; each match runs its rewrite<br/>as ordered Rewriter calls, then requeues neighbors.<br/>Final independent derivation + comparison gates success;<br/>failure quarantines the owned stage"]:::note
+  nEV["💭 the fixpoint ends at the first sweep recording no mutation event;<br/>those events also drive the worklist"]:::note
   nFut["💭 today's rules are trusted; structural match alone<br/>decides applicability. Proofs/SMT are deferred"]:::note
   nOwn["💭 future external verification may enforce STRUCTURAL validity;<br/>rule authors own SEMANTIC correctness (proofs deferred)"]:::note
 
@@ -175,7 +175,7 @@ flowchart TB
   ACT --> RW["Rewriter (kirin-ir)<br/>execute in place · maintain installed mirrors"]
   RW -->|mutates| IRIN
   RW -->|records| EV["RewriteChange / MutationEvent"]
-  EV --> DRV["RewriteDriver worklist<br/>re-enqueue changed stmts"]
+  EV --> DRV["RewriteDriver worklist<br/>re-enqueue changed stmts and neighbors"]
   DRV -->|next round| M
   DRV -->|pass done| DER["Derive expected mirrors<br/>from authoritative IR"]
   DER --> CMP["Compare with installed mirrors<br/>never repair"]
@@ -232,7 +232,7 @@ sequenceDiagram
   IR-->>RW: slots updated
   RW->>IR: update installed mirrors · record ReplacedUses
   RW-->>D: Ok(count)
-  D->>D: enqueue users of %r for next round
+  D->>D: push stmt, users (+ owner, producers with native rules)
   Note over D: pass reaches fixpoint
   D->>IR: derive expected mirrors from authoritative IR
   D->>IR: compare expected with installed mirrors
@@ -338,8 +338,8 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **rewrite-pass contract** | A pass owns the stage exclusively, preserves operational coherence and mirrors after every successful action, and returns it only after derived verification succeeds. |
 | **rewrite pass** | One ownership-scoped mutation run. Success returns the same stage by value; any error or panic returns a diagnostic-only quarantined stage. |
 | **quarantined stage** | A non-`Clone`, non-`Default` owner of failed `StageInfo` plus cause and mutation events. It exposes diagnostic rendering but no `Deref`, `GetInfo`, or safe extraction. |
-| **rewrite plan** | An ordered command program applied to the current stage. It is not a transaction, rollback boundary, or proof of validity. |
-| **mutation event** | A structured summary of an edit, such as `ErasedStatement`, `ReplacedUses`, or `ChangedCfg`; v1 may consume it immediately for worklist scheduling. |
+| **worklist** | The queue of statements a driver sweep still has to visit. After every match and rewrite, the driver pushes the statement itself and the result users of each statement the rewrite changed, replaced, or inserted (with native rules, also its owner, unless that is the root, and its operand producers), so a new match they now have is found in the same sweep. Example: folding `%y = arith.add %c1, %c2` into a constant pushes the users of `%y`, which may now fold too. |
+| **mutation event** | A structured summary of an edit, such as `ErasedStatement`, `ReplacedUses`, or `ChangedCfg`; the driver reads the events of each rewrite to decide what to push onto the worklist. |
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
@@ -357,8 +357,9 @@ that merely forbids it:
 - no `Interpretable`/stage dispatch for wildcard ops means patterns cannot run;
 - no `Identifier`, `GetInfo`, raw-id conversions, or forwarded `Display` on
   `PatternRef` means pattern ids cannot index or masquerade as concrete ids;
-- no `PatternValue` in an executable plan means unresolved wildcards cannot
-  reach mutation;
+- no `Rewriter` method accepting a `PatternValue` means unresolved wildcards
+  cannot reach mutation: the rewrite body resolves each pattern value through
+  the match before passing it on;
 - no repair method on finalized `StageInfo` means verification cannot launder a
   missed mirror update.
 
@@ -980,7 +981,7 @@ the rule stays inspectable data:
   the predicate name and its arguments; the driver resolves the body through a
   `ConstraintRegistry`.
 - **replacement compute function** `log2(?c)` — a registered function evaluated
-  during replacement planning that produces `?k`'s constant payload. Same
+  while the rewrite body runs, producing `?k`'s constant payload. Same
   registry idea, applied to *building* a value rather than *deciding*
   applicability.
 
@@ -1000,76 +1001,89 @@ intent stay inspectable; only the predicate body is native.
 
 ### Ordered Replacement Actions
 
-Rust `Vec<T>` preserves insertion order and iteration order. Therefore the
-replacement partition lowers to an ordered `Vec<RewriteAction<L>>`. For
-example, "replace all uses" must be interpreted
-before "erase the now-unused statement" when that is the declared order.
+A rule's rewrite body is an ordered list of steps. Right after a match, the
+driver runs them in that order against the in-place stage through
+`kirin_ir::Rewriter`. Order matters: "replace all uses" must run before "erase
+the now-unused statement" when that is the declared order, because erasing a
+statement whose results still have uses fails.
 
-The `kirin-rewrite` planner evaluates these actions in order against the
-in-place stage through `kirin_ir::Rewriter`. Rule construction proves every
-precondition determined by the rule's kinds and action order. The pattern (and,
-later, explicit constraints) must establish applicability; the engine does not
-build a projected per-match state to compensate for an underspecified rule. A
-native rule retains the direct fallible path and accepts quarantine as the cost
-of a late mistake.
+There is no intermediate plan between the match and the IR: each step is one
+`Rewriter` call. Today a step is one of:
 
-#### `RewritePlan` and plan-local handles
+- `replace ?old with ?new`, which calls `replace_all_uses`;
+- `erase ?op`, which calls `erase_statement` on a matched op;
+- `native_call`, a registered Rust function given `&mut Rewriter` and the
+  step's arguments; the values it returns are bound to the step's results, so
+  later steps can read them.
 
-```rust,ignore
-pub struct RewritePlan<L: Dialect> {
-    actions: Vec<RewriteAction<L>>,
-}
+The body ends in a walk result (`advance`, `skip`, `interrupt`, or
+`walk_result`) telling the driver how to go on walking.
 
-pub enum RewriteAction<L: Dialect> {
-    // M1 reference-only subset, after every PatternRef has been resolved.
-    ReplaceOperands { edits: Vec<(StatementRef, usize, ValueRef)> },
-    ReplaceAllUses { old: ValueRef, new: ValueRef },
-    ReplaceResults { stmt: StatementRef, replacements: Vec<ValueRef> },
-    EraseStatement { stmt: StatementRef },
+Rule construction (`CheckedRule::new`) proves every precondition determined by
+the rule's kinds and step order. The pattern (and, later, explicit constraints)
+must establish applicability; the engine does not build a projected per-match
+state to compensate for an underspecified rule. A native rule retains the
+direct fallible path and accepts quarantine as the cost of a late mistake.
 
-    // M4 construction subset. `definition` is an ordinary typed L value;
-    // generated remapping installs Existing/Local operand and result refs.
-    InsertBefore { anchor: StatementRef, definition: L, operands: Vec<ValueRef> },
-    InsertAfter { anchor: StatementRef, definition: L, operands: Vec<ValueRef> },
-    ReplaceStatement { stmt: StatementRef, definition: L, operands: Vec<ValueRef> },
-}
+#### From match to worklist
 
-pub enum StatementRef { Existing(Statement), Local(LocalStatement) }
-pub enum ValueRef { Existing(SSAValue), Local(LocalValue) }
+For every statement the driver pops from the worklist, it tries each rule in
+order:
+
+```text
+match the rule's pattern at stmt
+    no match -> try the next rule
+run the rewrite body's steps in order through Rewriter,
+resolving each pattern value a step reads through the match's bindings
+    each step records mutation events
+for each statement the events name as changed, replaced, or inserted:
+    push the statement itself and the users of its results onto the
+    worklist, plus its owner (unless it is the root) and the producers of
+    its operands if the rule set has native rules,
+    whichever of them are under the run's root
 ```
 
-`RewritePlan` and its existing/local handles live in `kirin-rewrite`, not
-`kirin-ir`. `LocalStatement` / `LocalValue` are plan-relative positions for
-entities that do not exist before execution; they are not wrappers around arena
-ids. Pattern ids use the distinct `PatternRef<I>` newtype in `kirin-wildcard`,
+Example: `add_zero` matches `%r = arith.add %x, %zero` and replaces `%r` with
+`%x`. Every user of `%r` now reads `%x`, so each records `ChangedOperands`.
+The driver pushes those users (they may now match another rule). With only
+pattern rules, it pushes neither their parent statement nor the producer of
+`%x`: a pattern matches down from its root into producers, never into users
+or bodies, so neither can gain a pattern match. A native rule may read
+anything, so with one in the set the driver pushes both, except a parent
+that is the run's root. A statement already in the queue keeps its place;
+one visited earlier in the sweep is visited again.
+Edits that push nothing, such as erasures and CFG edits, are seen by the next
+sweep, which starts from every statement again (see
+[Mutation-aware Worklist](#mutation-aware-worklist)).
+
+Pattern ids use the distinct `PatternRef<I>` newtype in `kirin-wildcard`,
 with current aliases `PatternStatement` and `PatternValue`. `PatternRef` has
 resolution methods pinned to `StageInfo<PatternLanguage<L>>` and deliberately
-implements neither `Identifier`, `GetInfo`, raw-id conversions, nor `Display`.
+implements neither `Identifier`, `GetInfo`, raw-id conversions, nor `Display`,
+so only the match's concrete ids reach `Rewriter`.
 
 The LHS and RHS share one frozen rule arena. The LHS is the transitive producer
 closure of the rule root; the RHS is an ordered side partition of statements in
-that same arena. At lowering time, `SSAKind::Result(producer, _)` plus the
-partition determines whether each RHS operand is bound by the match or produced
-by an earlier action. Planning resolves every `PatternRef` before the first
-mutation, so the executable plan contains only `Existing` and `Local` refs.
-No separate erased template or foreign-id convention is introduced.
+that same arena. `SSAKind::Result(producer, _)` plus the partition determines
+whether each RHS operand is bound by the match or produced by an earlier step.
+A statement a step inserts gets its arena id at once, so later steps refer to
+it by that concrete id; no step-local handle is needed. No separate erased
+template or foreign-id convention is introduced.
 
-Coordinated operand edits are one atomic action. This is required for UnGraph
+Coordinated operand edits are one `Rewriter` call. This is required for UnGraph
 endpoint swaps: no sequence of single-slot edits can preserve the binary
 endpoint limit when both edges begin full. `replace_operand` is the one-edit
 case and `replace_all_uses` preflights and applies its complete edit set as one
 operation.
 
-A plan is **not** an independent clone, a rollback boundary, a proof of
+A rewrite body is **not** an independent clone, a rollback boundary, a proof of
 whole-stage validity, or an externally published event batch. "Rule did not
-match" and every resolvable reference failure must be decided before any action
-executes. Rule construction rejects an erase whose results are neither
+match" and every resolvable reference failure must be decided before the first
+step runs. Rule construction rejects an erase whose results are neither
 redirected earlier nor protected by an explicit exclusivity constraint; cleanup
-that is merely opportunistic belongs to DCE. Once mutation starts, any action
+that is merely opportunistic belongs to DCE. Once mutation starts, any step
 error quarantines the owned stage, and the driver never falls through to another
 rule against partially edited IR.
-
-The reference-only plan is tracked under [M1: Mutation Layer](#m1-mutation-layer).
 
 ---
 
@@ -1091,7 +1105,7 @@ auditing every existing rewrite rule.
 
 For v1:
 
-1. Rewrites report a changed bit and may report mutation events.
+1. Every rewrite records mutation events through `Rewriter`.
 2. The first mutation drops every cached whole-stage analysis.
 3. New whole-stage analyses run only at a later pass boundary.
 
@@ -1115,6 +1129,8 @@ pub enum MutationEvent {
     ChangedUnGraphTopology { graph: UnGraph },
     ChangedBodyNesting { owner: Statement },
     MovedStatement { stmt: Statement },
+    SplicedBlock { source: Block, dest: Block },
+    SplicedCfg { source: Cfg, dest: Cfg },
 }
 ```
 
@@ -1125,10 +1141,9 @@ that this event vocabulary belongs to mutation, not to any one analysis.
 Mutation events describe edits already made in place. They are not externally
 published commit records in v1. A failed pass quarantines the owned stage; its
 event stream may be retained inside the diagnostic object but is never
-published as a successful commit record. Mutation events are not required for the first scheduling
-baseline: a Kirin-python-style fixpoint can use a single `changed` bit and rerun
-a complete walk until no rule changes the IR. Events remain useful for naming
-affected statements and bodies for a smaller worklist and better diagnostics.
+published as a successful commit record. The driver relies on these events
+twice: each rewrite's events decide which statements go back on the worklist,
+and the fixpoint ends at the first sweep that records none.
 
 The first `AnalysisManager` must not attempt fine-grained event-to-analysis
 mapping. Its safe policy is:
@@ -1268,18 +1283,31 @@ More precise:
 
 ```text
 move StageInfo into run_pass; drop cached analyses
-worklist = all statements
-while worklist not empty:
-    stmt = worklist.pop()
-    for rule in rules_for(stmt.root_op):
-        if rule applies:
-            apply rewrite in place through Rewriter
-            enqueue affected producers/users/neighbors from mutation events
+repeat:                                    # a sweep; at most max_sweeps
+    worklist = all statements, in walk order (a snapshot)
+    while worklist not empty:
+        stmt = worklist.pop()
+        skip stmt if it was erased or moved out of the root's tree
+        for rule in rules_for(stmt.root_op):
+            if rule applies:
+                apply rewrite in place through Rewriter
+        fail after max_rewrites_per_sweep rewrites; stop the sweep on interrupt
+        for each statement a mutation event names as changed/replaced/inserted:
+            enqueue it and its users, plus its owner (unless the root) and
+            its producers if there are native rules, whichever
+            are under the root (ones already in the queue keep their place)
+    erase dead code
+until a sweep records no mutation event
 derive expected mirrors and compare them with installed mirrors
 return StageInfo on success; quarantine it on any failure
 ```
 
-This avoids whole-program rescans when only a small area changed.
+This is how `RewriteDriver` runs, except that it does not index rules by root
+operation yet. The worklist follows chains of edits, such as a fold whose
+result another rule folds, within one sweep. Edits the worklist does not
+follow, such as erasures and CFG edits, are seen by the next sweep, which
+starts from every statement again; correctness never depends on the worklist
+being complete.
 
 ### Equality Saturation
 
@@ -1408,7 +1436,7 @@ derived metadata that each mutation must synchronize. The reverse
 derivation and a finalize-only installer; the public mutating
 `rebuild_use_index` is gone. Every current `Rewriter` edit (`replace_operand`,
 `replace_all_uses`, `replace_results`, `erase_statement`,
-`insert_before`/`insert_after`, `replace_statement`) maintains it
+`create`/`insert`, `replace_statement`) maintains it
 incrementally.
 
 The index is derived metadata over authoritative statement/yield slots, not a
@@ -1617,11 +1645,12 @@ Any future proof-aware path must discharge obligations before the first
 in-place action:
 
 ```text
-match -> proposed RewritePlan + obligations -> prove/accept -> apply via Rewriter
+match + obligations -> prove/accept -> run the rewrite body via Rewriter
+      -> push the owner, producers, and users of each rewritten statement
 ```
 
 An unproved obligation is a non-match or proof failure, not a partially applied
-plan that needs rollback.
+rewrite that needs rollback.
 
 ### In-place pass boundary
 
@@ -1630,7 +1659,9 @@ One rewrite pass owns and mutates one `StageInfo`:
 ```text
 owned StageInfo
   -> move into run_pass; drop cached analyses
-  -> ordered in-place rule/plan actions through Rewriter
+  -> for each statement popped from the worklist, for each rule that matches:
+       run its rewrite body in place through Rewriter, then push the owner,
+       producers, and users of each rewritten statement onto the worklist
   -> independently derive expected mirrors and compare them
   -> return StageInfo on success, or Quarantined<StageInfo<L>> on failure
 ```
@@ -1705,29 +1736,25 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         stmt: Statement,
     ) -> Result<(), RewriteError>;
 
-    pub fn insert_before(
+    // `InsertionPoint`: Before(Statement), After(Statement), Terminator(Block),
+    // DiGraph(DiGraph), UnGraph(UnGraph).
+    pub fn create(
         &mut self,
-        anchor: Statement,
+        insertion_pt: InsertionPoint,
         definition: L,
     ) -> Result<Statement, RewriteError>;
 
-    pub fn insert_after(
+    pub fn insert(
         &mut self,
-        anchor: Statement,
-        definition: L,
-    ) -> Result<Statement, RewriteError>;
+        insertion_pt: InsertionPoint,
+        stmt: Statement,
+    ) -> Result<(), RewriteError>;
 
     pub fn replace_statement(
         &mut self,
         stmt: Statement,
         definition: L,
     ) -> Result<(), RewriteError>;
-
-    pub fn insert_terminator(
-        &mut self,
-        block: Block,
-        definition: L,
-    ) -> Result<Statement, RewriteError>;
 
     pub fn new_block(&mut self, arg_types: impl IntoIterator<Item = L::Type>) -> Block;
 
@@ -1752,7 +1779,23 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
     pub fn erase_block(&mut self, block: Block) -> Result<(), RewriteError>;
 
+    pub fn splice_block_before(
+        &mut self,
+        source: Block,
+        anchor: Statement,
+        arg_replacements: &[SSAValue],
+    ) -> Result<(), RewriteError>;
+
+    pub fn splice_block_after(
+        &mut self,
+        source: Block,
+        anchor: Statement,
+        arg_replacements: &[SSAValue],
+    ) -> Result<(), RewriteError>;
+
     pub fn split_block(&mut self, at: Statement) -> Result<Block, RewriteError>;
+
+    pub fn splice_cfg_after(&mut self, source: CFG, anchor: Block) -> Result<(), RewriteError>;
 
     pub fn merge_blocks(
         &mut self,
@@ -1798,20 +1841,19 @@ stage remains valid.
 | `replace_uses_if` | `replace_all_uses` restricted to the use sites a predicate accepts; the predicate gets the stage and each site, all before any write, and rejected sites stay uses of `old`. | as `replace_all_uses` for the rewritten slots; `ReplacedUses` only if every use was selected | returns count of slots rewritten; self-replace is `Ok(0)`; `old` and `new` must be live |
 | `replace_all_uses_except_stmt` / `_stmts` | `replace_uses_if` keeping the operands of the given statement(s); uses nested in their bodies are still replaced. | as `replace_uses_if` | the excepted statements must be live |
 | `erase_statement` | Tombstone the statement, unlink it from its block list (or remove its graph node and the edges touching it, or drop an `UnGraph` edge statement from the member map), drop its operand uses, tombstone its (unused) result values. Statement-owned blocks, `Cfg`s, `DiGraph`s, and `UnGraph`s nested in it are tombstoned with it. Erasing a terminator clears the block's terminator and removes its outgoing edges, leaving the block unterminated. | `ErasedStatement` (covers the nested bodies; no CFG or graph events), then `ChangedTerminator` for a terminator, `ChangedDiGraphTopology` for a `DiGraph` member, or `ChangedUnGraphTopology` for an `UnGraph` member | parented by a block or graph; no live result uses (a `DiGraph` yield is a use, and so is a node reading an edge statement's wire) |
-| `new_result` | Allocate a typed result value for a statement not inserted yet; its arena slot stays empty (not live) until an insert binds it. | none | a value its `Rewriter` never binds is tombstoned when the `Rewriter` is dropped (`run_pass` drops it before verifying) |
-| `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with the insert methods, then name it in an inserted or replacement definition. | none (edits inside it record their usual events) | until attached or erased, its statements count as uses of the values they read; a block no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_block` makes |
-| `insert_before` / `insert_after` | Allocate a statement, splice it adjacent to `anchor`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. | `InsertedStatement` (covers the adopted bodies) | anchor is block-parented; only `insert_before` may anchor on the terminator, which appends to the end of the chain; `definition` is a non-terminator with no successors; operands must be live; results must be distinct, unbound `new_result` values; every named body is live, owned by nothing, named once, and does not contain the block or graph the statement is inserted into |
+| `new_result` | Allocate a typed result value for a statement not created yet; its arena slot stays empty (not live) until `create` binds it. | none | a value its `Rewriter` never binds is tombstoned when the `Rewriter` is dropped (`run_pass` drops it before verifying) |
+| `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with `create`, then name it in a created or replacement definition. | none (edits inside it record their usual events) | until attached or erased, its statements count as uses of the values they read; a block no statement owns is tombstoned when the `Rewriter` is dropped, unless the drop follows a panic, without the outside-reference checks `erase_block` makes |
+| `create` | Allocate `definition` as a statement at an `InsertionPoint`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. `Before`/`After` splice it adjacent to an anchor in a block body (`Before` a terminator appends to the end of the chain). `Terminator` makes it the terminator of a block that has none and adds predecessor entries. `DiGraph` adds a member and node with an edge from each member producer of an operand. `UnGraph` adds an edge statement if the definition is one, otherwise a node whose wire operands become endpoints (a wire with two endpoints is an edge). | `InsertedStatement` (covers the adopted bodies), then `ChangedTerminator`, `ChangedDiGraphTopology` or `ChangedUnGraphTopology` for those points | operands live; results distinct, unbound `new_result` values; for `Before`/`After` and graphs a non-terminator with no successors; for `Terminator` a result-less terminator with live successors; an `UnGraph` edge statement has no operands; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, named once, and does not contain the block or graph the point is in |
+| `insert` | Place a detached statement (one this `Rewriter` made but has not placed, such as a copy) at an `InsertionPoint`, as `create` does. | as `create` | the statement is detached and belongs to this `Rewriter`; it fits the point as for `create`. Detached statements never inserted are tombstoned when the `Rewriter` is dropped |
 | `move_before` / `move_after` | Unlink a statement and link it adjacent to `anchor`, in any block body; id, results, uses and nested bodies are unchanged. | `MovedStatement` | both are block-parented; the moved statement is not a terminator; only `move_before` may anchor on the terminator, which appends to the end of the chain; the anchor is not nested in the moved statement; moving next to itself is a no-op |
-| `insert_terminator` | Allocate `definition` as the terminator of a block that has none; add operand uses and predecessor entries; the new statement becomes the parent of the bodies `definition` names. | `InsertedStatement` (covers the adopted bodies), `ChangedTerminator` | any block (`Cfg` member or statement-owned body); `definition` is a result-less terminator with live operands and successors; every named body is live, owned by nothing, named once, and does not contain the block or graph the statement is inserted into |
-| `insert_node` | Allocate `definition` as a new `DiGraph` member and node; bind its results, add operand uses and an edge from each member producer of an operand; the new statement becomes the parent of the bodies `definition` names. | `InsertedStatement` (covers the adopted bodies), `ChangedDiGraphTopology` | live graph; non-terminator with no successors; live operands (outside ones get no edge); results must be `new_result` values; every named body is live, owned by nothing, named once, and does not contain the block or graph the statement is inserted into |
+| `splice_block_before` / `splice_block_after` | Move every statement of `source` but its terminator, in order, adjacent to `anchor` in any block body; redirect `source`'s arguments to `arg_replacements`. `source` keeps its arguments and terminator and is not erased. | the `replace_all_uses` events, then `SplicedBlock` if `source` has statements besides its terminator | the anchor is block-parented, not in `source` and not nested in its statements; only `splice_block_before` may anchor on the terminator, which appends to the end of the chain; exact argument arity; replacements must be live and may be `source`'s own arguments |
 | `replace_yield` | Rewrite one `DiGraph` yield slot; move its yield use `old → new`. Topology is unchanged. | `ChangedDiGraphYields` (none if slot unchanged) | live graph and value, index in range |
-| `insert_ungraph_node` | Allocate `definition` as a new `UnGraph` node; bind its results, add operand uses; each operand that is a wire of the graph becomes an endpoint, and a wire with two endpoints is an edge; the new statement becomes the parent of the bodies `definition` names. | `InsertedStatement` (covers the adopted bodies), `ChangedUnGraphTopology` | live graph; non-terminator with no successors, not an edge statement; live operands; `new_result` results; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, named once, and does not contain the block or graph the statement is inserted into |
-| `insert_ungraph_edge` | Allocate `definition` as a new `UnGraph` edge statement and append it to the member map; its results are new wires with no endpoints; the new statement becomes the parent of the bodies `definition` names. | `InsertedStatement` (covers the adopted bodies), `ChangedUnGraphTopology` | live graph; an edge statement with no operands, not a terminator, no successors; `new_result` results; every named body is live, owned by nothing, named once, and does not contain the block or graph the statement is inserted into |
 | `replace_statement` | Swap the definition in place, keeping id, position, and result SSA identity; fix operand uses and, for a terminator, the predecessor mirror, for a `DiGraph` member its incoming edges, or for an `UnGraph` node the wires it leaves and joins. Keeps body parents in step with the bodies the new definition names: bodies it drops are tombstoned with their contents, bodies it gains get the statement as parent. | `ReplacedStatement`, then `ChangedTerminator` for a terminator or `ChangedDiGraphTopology` / `ChangedUnGraphTopology` for a member whose edges changed; `ChangedBodyNesting` after `ReplacedStatement` when the bodies changed | parented by a block or graph; same result arity and terminator-ness as the original; a non-terminator replacement carries no successors; an `UnGraph` member keeps its edge role, and an edge statement has no operands; every gained body is live, owned by nothing else, named once, and does not enclose the statement |
 | `replace_results` | Redirect every result of a statement at once, one replacement per result. | one `ChangedOperands` per affected statement, then one `ReplacedUses` per redirected result | exact arity; rewrites uses only, never the result list |
 | `append_block` / `insert_block_before` / `insert_block_after` | Allocate an empty block (no terminator) with fresh typed arguments and link it into the `Cfg` block list. | `ChangedBlockList` | anchor must be a live block of a `Cfg` list (not a statement-owned body) |
 | `erase_block` | Unlink the block and tombstone it with its arguments, statements, results, and nested blocks/`Cfg`s; drop their uses and outgoing edges. Also erases a `new_block` block no statement owns, which a pattern abandons. | `ChangedBlockList`, `ChangedCfg` (none for an unowned `new_block` block) | rejects if another block still branches to it (a self-loop is fine) or an argument or top-level result is used outside the block; retarget those edges and replace those uses first |
-| `split_block` | Move `at`, its successors in the chain, and the terminator into a new block placed after the original; the original is left without a terminator, for the caller to close with `insert_terminator`. | `ChangedBlockList`, `ChangedCfg` | new block has no arguments |
+| `split_block` | Move `at`, its successors in the chain, and the terminator into a new block placed after the original; the original is left without a terminator, for the caller to close with `create` at `InsertionPoint::Terminator`. | `ChangedBlockList`, `ChangedCfg` | new block has no arguments |
+| `splice_cfg_after` | Move every block of `source`, in order, into `anchor`'s `Cfg` right after `anchor`; ids, arguments, statements, terminators and the edges between them are unchanged. `source` is left empty and not erased. | `ChangedBlockList` for `source`, then for the destination, then `SplicedCfg` | `source` live; `anchor` a live block of a `Cfg` list, not in `source` and not nested in its blocks; an empty `source` moves nothing |
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
 | `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchOp`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
@@ -1975,21 +2017,19 @@ axis — hence the column.
 | Variant | Category | Meaning | Raised by |
 |---|---|---|---|
 | `UnknownStatement(stmt)` | liveness | id does not resolve to a live (non-tombstoned) statement | all statement methods |
-| `UnknownValue(value)` | liveness | SSA id does not resolve to a live value | `replace_operand`, `replace_all_uses`, `insert_*`, `replace_statement` |
+| `UnknownValue(value)` | liveness | SSA id does not resolve to a live value | `replace_operand`, `replace_all_uses`, `create`, `replace_statement`, `splice_block_*` |
 | `UnknownBlock(block)` | liveness | a block id (anchor, operand block, or successor target) does not resolve to a live block | `replace_statement`, CFG block-list methods |
-| `UnknownCfg(cfg)` | liveness | the `Cfg` id does not resolve to a live `Cfg` | `append_block` |
-| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `insert_node`, `replace_yield` |
+| `UnknownCfg(cfg)` | liveness | the `Cfg` id does not resolve to a live `Cfg` | `append_block`, `splice_cfg_after` |
+| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `create`/`insert` at `DiGraph`, `replace_yield` |
 | `YieldIndexOutOfRange { graph, index }` | liveness | yield index past the graph's yield list | `replace_yield` |
-| `UnknownUnGraph(graph)` | liveness | the `UnGraph` id does not resolve to a live `UnGraph` | `insert_ungraph_node`, `insert_ungraph_edge` |
-| `UnexpectedEdgeStatement` | guard | `insert_ungraph_node` was given an edge statement | `insert_ungraph_node` |
-| `ExpectedEdgeStatement` | guard | `insert_ungraph_edge` was given a node | `insert_ungraph_edge` |
-| `EdgeStatementWithOperands` | guard | an edge statement has operands; a wire consumes no values | `insert_ungraph_edge`, `replace_statement` |
+| `UnknownUnGraph(graph)` | liveness | the `UnGraph` id does not resolve to a live `UnGraph` | `create`/`insert` at `UnGraph` |
+| `EdgeStatementWithOperands` | guard | an edge statement has operands; a wire consumes no values | `create`/`insert` at `UnGraph`, `replace_statement` |
 | `NotInCfgBody(block)` | guard | the block is a statement-owned single-block body (or detached), not a member of a `Cfg` list | CFG block-list methods (`erase_block` also accepts an unowned `new_block` block) |
 | `CfgMismatch { block, expected }` | guard | the block belongs to a different `Cfg` than required | `merge_blocks` |
 | `CannotMergeBlockIntoItself(block)` | guard | `merge_blocks` was given the same block twice | `merge_blocks` |
-| `ExpectedTerminator` | guard | the definition is not a terminator | `insert_terminator` |
-| `BlockHasTerminator(block)` | guard | the block already has a terminator | `insert_terminator` |
-| `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks` |
+| `ExpectedTerminator` | guard | the inserted statement is not a terminator | `create`/`insert` at `Terminator` |
+| `BlockHasTerminator(block)` | guard | the block already has a terminator | `create`/`insert` at `Terminator` |
+| `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks`, `splice_block_*` |
 | `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg` |
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_block`, `merge_blocks` |
@@ -1997,31 +2037,35 @@ axis — hence the column.
 | `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
-| `NotInBlockBody(stmt)` | guard | for `insert_*`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `insert_*`, `replace_statement` |
+| `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
 | `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_block`, outside the block); replace those uses first | `erase_statement`, `erase_block` |
-| `AnchorIsTerminator(stmt)` | guard | nothing can follow a terminator, so `insert_after` cannot anchor on one | `insert_after` |
-| `UnexpectedTerminator` | guard | the inserted definition is a terminator where a non-terminator is required (not spliced mid-block, use `insert_terminator`; a `DiGraph` has none) | `insert_*`, `insert_node` |
-| `NonTerminatorWithSuccessors` | guard | the definition is a non-terminator carrying successors; only a terminator may transfer control | `insert_*`, `insert_node`, `replace_statement` |
-| `CannotInsertTerminatorWithResults` | guard | the terminator declares results, which nothing could use | `insert_terminator` |
-| `ResultNotFresh(value)` | guard | a result slot of the inserted definition is not a distinct, unbound `new_result` value of this `Rewriter` | `insert_*` |
+| `AnchorIsTerminator(stmt)` | guard | nothing can follow a terminator, so `After` cannot anchor on one | `create`/`insert` at `After`, `move_after`, `splice_block_after` |
+| `UnexpectedTerminator` | guard | the inserted statement is a terminator where a non-terminator is required (not spliced mid-block, use `InsertionPoint::Terminator`; graphs have none) | `create`/`insert` at `Before`/`After`/graphs, `move_*` |
+| `NonTerminatorWithSuccessors` | guard | the definition is a non-terminator carrying successors; only a terminator may transfer control | `create`/`insert` at `Before`/`After`/graphs, `replace_statement` |
+| `CannotInsertTerminatorWithResults` | guard | the terminator declares results, which nothing could use | `create`/`insert` at `Terminator` |
+| `ResultNotFresh(value)` | guard | a result slot of the definition is not a distinct, unbound `new_result` value of this `Rewriter` | `create` |
+| `NotDetached(stmt)` | guard | the statement is not a detached statement of this `Rewriter`: it is already in the IR, or already inserted | `insert` |
 | `ResultArityMismatch { stmt, expected, found }` | guard | replacement changes the result count, orphaning/inventing result SSA values | `replace_statement` |
 | `TerminatorKindMismatch(stmt)` | guard | replacement changes terminator-ness, desyncing the block's terminator cache | `replace_statement` |
 | `EdgeRoleMismatch(stmt)` | guard | the replacement of an `UnGraph` member changes `is_edge()`; nodes and edge statements are stored differently | `replace_statement` |
-| `UnknownBody(body)` | liveness | a body the definition gains does not resolve to a live body | `insert_*`, `replace_statement` |
-| `BodyOwnedElsewhere(body)` | guard | a body the definition gains already belongs to another statement or, for a block, to a CFG | `insert_*`, `replace_statement` |
-| `BodyListedTwice(body)` | guard | the definition names the same body in two fields | `insert_*`, `replace_statement` |
-| `BodyEnclosesOwner(body)` | guard | the definition names a body that contains the statement (for an insert, the block or graph it is inserted into), which would make it its own ancestor | `insert_*`, `replace_statement` |
+| `UnknownBody(body)` | liveness | a body the definition gains does not resolve to a live body | `create`, `replace_statement` |
+| `BodyOwnedElsewhere(body)` | guard | a body the definition gains already belongs to another statement or, for a block, to a CFG | `create`, `replace_statement` |
+| `BodyListedTwice(body)` | guard | the definition names the same body in two fields | `create`, `replace_statement` |
+| `BodyEnclosesOwner(body)` | guard | the definition names a body that contains the statement (for `create`, the block or graph its insertion point is in), which would make it its own ancestor | `create`, `replace_statement` |
 | `MovedIntoItself { stmt, anchor }` | guard | the anchor is nested in the moved statement, which would make it its own ancestor | `move_before`, `move_after` |
+| `CfgSplicedIntoItself { source, anchor }` | guard | the anchor block is in `source` or nested in one of its blocks, which would place `source`'s blocks inside themselves | `splice_cfg_after` |
+| `SplicedIntoItself { source, anchor }` | guard | the anchor is in `source` or nested in one of its statements, which would place a spliced statement next to or inside itself | `splice_block_before`, `splice_block_after` |
 
 The immediate `MutationEvent` vocabulary recorded by these methods is
 `ChangedOperands`, `ReplacedUses`, `InsertedStatement`, `ErasedStatement`,
 `ReplacedStatement`, `ChangedBlockList { cfg }`, `ChangedCfg { cfg }`,
 `ChangedTerminator { block }`, `ChangedDiGraphTopology { graph }`,
-`ChangedDiGraphYields { graph }`, `ChangedBodyNesting { owner }`, and
-`MovedStatement { stmt }`. `ErasedStatement` also covers everything nested
+`ChangedDiGraphYields { graph }`, `ChangedBodyNesting { owner }`,
+`MovedStatement { stmt }`, `SplicedBlock { source, dest }`, and
+`SplicedCfg { source, dest }`. `ErasedStatement` also covers everything nested
 in the erased statement; no separate CFG or graph events are recorded for those
 bodies. Edits to detached code, such as a `new_block` block no statement owns
-yet, record events like any other edit; creating it and tombstoning it when the
+yet or a detached statement, record events like any other edit; creating it and tombstoning it when the
 `Rewriter` drops record nothing, and the statement that attaches it records its
 usual event. An id an event names may therefore be dead by the time the log is
 read. The remaining documented event kinds (`UnGraph` and result-type events)
@@ -2075,7 +2119,9 @@ individual action:
    - drop cached whole-stage analyses.
 
 2. Rewrite
-   - execute ordered actions in place through Rewriter;
+   - after each match, run the rule's rewrite body in place through
+     Rewriter, then push the owner, producers, and users of each statement
+     it changed, replaced, or inserted onto the worklist;
    - keep referential/traversal invariants;
    - allow whole-IR type, dominance, CFG, and dialect validity to be
      temporarily false;
@@ -2089,8 +2135,8 @@ individual action:
      and event log.
 ```
 
-`RewritePlan` is an ordered command program evaluated inside step 2. It is not
-a stage clone, transaction, or rollback boundary. V1 aborts the whole pass and
+A rule's rewrite body runs inside step 2, one `Rewriter` call per step, right
+after its match. It is not a stage clone, transaction, or rollback boundary. V1 aborts the whole pass and
 quarantines its owned stage on an action error after mutation. A caller that
 needs recoverable failure may explicitly clone the stage before `run_pass`.
 
@@ -2368,10 +2414,6 @@ kirin-wildcard
     Diff
 
 kirin-rewrite
-  plan
-    RewritePlan
-    LocalStatement
-    LocalValue
   matcher
     WildcardMatcher
   rule
@@ -2425,9 +2467,10 @@ driver; a native implementation is not required to be ported or deleted after
 wildcard matching lands.
 
 `RuleSet` stores a recipe (factory) per native rule. A statement rule gets a
-fresh instance each sweep and is handed every visited statement; a block rule
-gets a fresh instance for each block a visited statement owns and walks that
-block itself. State never outlives a sweep, or a block for a block rule.
+fresh instance each sweep and is handed every visited statement, possibly
+more than once; a block rule gets a fresh instance for each block a visited
+statement owns and walks that block itself. State never outlives a sweep, or
+a block for a block rule.
 
 ### `RuleSet`
 
@@ -2718,11 +2761,8 @@ legality, and dialect validity remains a separate future subsystem.
 This machinery is an M1 exit criterion, not a dependency that prevents the
 remaining action methods from landing independently.
 
-**Plans and remaining general primitives:**
+**Remaining general primitives:**
 
-- [ ] Add `RewritePlan`'s reference-only M1 subset in `kirin-rewrite`, with
-  `Existing`/`Local` handles. Pattern-qualified references remain in
-  `kirin-wildcard` and must be resolved before execution.
 - [x] Add exact-arity `replace_results`, used by CSE and other multi-result
   replacement algorithms before erasing the old statement.
 
@@ -2737,8 +2777,8 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
 - [x] Terminator surgery: erase/replace a terminator, maintaining
   `BlockInfo::terminator` and successor edges. Emits `ChangedTerminator`.
   `erase_statement` erases a terminator (leaving the block unterminated),
-  `replace_statement` replaces one, and `insert_terminator` closes a block
-  that has none.
+  `replace_statement` replaces one, and `create` at
+  `InsertionPoint::Terminator` closes a block that has none.
 - [x] Add the grouped operation-owned `HasCfgEdges` view that preserves each
   successor together with its forwarded arguments. Landed as the `BranchOp`
   trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
@@ -2751,22 +2791,23 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability
   [Level 5](#level-5-cfg-fragment) assumes and the one no earlier milestone
   named. Edge operands are edited through `BranchOp`. `split_block` leaves the
-  original block unterminated, and the caller closes it with
-  `insert_terminator`.
+  original block unterminated, and the caller closes it with `create` at
+  `InsertionPoint::Terminator`.
 - [x] `DiGraph` body surgery: insert/erase nodes with petgraph topology and
-  `yields` maintenance. Emits `ChangedDiGraphTopology`. Landed as
-  `insert_node`, member erasure through `erase_statement`, `replace_yield`
-  (`ChangedDiGraphYields`), tombstoning owned `DiGraph`s with their owner, and
-  edge maintenance in `replace_operand`, `replace_all_uses`/`replace_results`,
-  and `replace_statement` on members. The `StableGraph` swap and the derived
-  graph mirror landed afterwards (see the graph-body prerequisites).
-- [x] `UnGraph` body surgery: insert/erase nodes and edge statements, maintaining
-  undirected topology, member order, and degree constraints. Emits
-  `ChangedUnGraphTopology`. Landed as `insert_ungraph_node`,
-  `insert_ungraph_edge`, member erasure through `erase_statement`, tombstoning
-  owned `UnGraph`s with their owner, wire resyncing in `replace_operand`,
-  `replace_all_uses`/`replace_results`, and `replace_statement`, and builder
-  member checks. The degree limit is not a
+  `yields` maintenance. Emits `ChangedDiGraphTopology`. Landed as `create` at
+  `InsertionPoint::DiGraph`, member erasure through `erase_statement`,
+  `replace_yield` (`ChangedDiGraphYields`), tombstoning owned `DiGraph`s with
+  their owner, and edge maintenance in `replace_operand`,
+  `replace_all_uses`/`replace_results`, and `replace_statement` on members. The
+  `StableGraph` swap and the derived graph mirror landed afterwards (see the
+  graph-body prerequisites).
+- [x] `UnGraph` body surgery: insert/erase nodes and edge statements,
+  maintaining undirected topology, member order, and degree constraints. Emits
+  `ChangedUnGraphTopology`. Landed as `create` at `InsertionPoint::UnGraph` (a
+  node or an edge statement, as the definition says), member erasure through
+  `erase_statement`, tombstoning owned `UnGraph`s with their owner, wire
+  resyncing in `replace_operand`, `replace_all_uses`/`replace_results`, and
+  `replace_statement`, and builder member checks. The degree limit is not a
   per-edit guard: a wire may exceed two readers mid-pass (it then has no edge),
   and `verify_derived` reports `Finding::UnGraphDegreeExceeded`.
 
@@ -2824,14 +2865,15 @@ policy.
 **Deferred out of M1:**
 
 - [x] Result-defining insertion — callers pre-allocate typed results with
-  `Rewriter::new_result` (an empty arena slot plus a type held by the
-  `Rewriter` until an insert binds it); inserts reject anything else with
+  `Rewriter::new_result` (an empty arena slot plus a type held by the `Rewriter`
+  until `create` binds it); `create` rejects anything else with
   `ResultNotFresh`. Dropping the `Rewriter` tombstones every value it never
-  bound, so afterwards each result slot is either bound or a real tombstone. Replacement-arena result SSA records already
-  carry the types to copy. `Rewriter` allocates fresh ids and checks mechanical
-  arity but makes no generic type-compatibility judgment; that belongs to rule
-  authoring or later verification. Generated field-wise remapping in M4 must
-  solve result allocation anyway.
+  bound and every detached statement it never inserted, so afterwards each
+  result slot is either bound or a real tombstone. Replacement-arena result SSA
+  records already carry the types to copy. `Rewriter` allocates fresh ids and
+  checks mechanical arity but makes no generic type-compatibility judgment; that
+  belongs to rule authoring or later verification. Generated field-wise
+  remapping in M4 must solve result allocation anyway.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine
@@ -2848,35 +2890,31 @@ policy.
   fresh rule instances per sweep for a statement rule, per block for a block
   rule.
 - [x] Give statement-scoped rules candidates from the driver; invoke a block
-  rule once per block in each sweep. The rule walks its block itself, and the
-  driver does not check its edits. Do not retain state across sweeps, blocks,
-  functions, or runs.
+  rule on each block of a statement each time the driver visits it. The rule
+  walks its block itself, and the driver does not check its edits. Do not
+  retain state across sweeps, blocks, functions, or runs.
 - [x] Exercise the state lifecycle with a test-only rule; do not add a
   disposable production rule that will be deleted when declarative matching
   lands.
 - [x] Ensure dead ids in worklists are skipped.
 - [x] Treat fixpoint-budget exhaustion as a pass error rather than silent
-  incomplete success. The limit defaults to 10,000 sweeps, far above what a
-  terminating rule set needs, so it only catches rules that never reach a
-  fixpoint. A single sweep has no limit.
+  incomplete success. The limits default to 10,000 sweeps and 100,000 rewrites
+  in one sweep, far above what a terminating rule set needs, so they only
+  catch rules that never reach a fixpoint.
 
 **Landed ahead of the native path: a declarative-rule driver.** The walk and
 fixpoint items above landed with a driver for `#[rewrite_rule]` patterns
 rather than native rules; the native items landed after it, in the same
 sweeps. The traversal orders and their edit contract are documented in
 `kirin_ir::walk`, and the rule set and driver in `kirin_rewrite`. In short:
-walks may edit a visited statement's siblings and nested statements, but must
-not erase it or any of its ancestors, or move it to another block or graph.
-Each sweep tries every rule in order at each visited statement, then runs a
-dead-code cleanup, and the fixpoint ends at the first sweep recording no
-`MutationEvent`. Decisions to revisit in later milestones:
+each sweep fills a worklist with every statement under the root, in a walk
+order taken as a snapshot (`PreOrder` unless the driver is given another),
+and pops them one at a time, trying every rule in order at each. After each
+statement, the `MutationEvent`s of its edits add back the statements they may
+have given a new match (see Mutation-aware Worklist). When the worklist is
+empty, the sweep runs a dead-code cleanup, and the fixpoint ends at the first
+sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 
-- A rule may erase its root, the statement being visited, only in a walk
-  order that allows it (`WalkOrder::ALLOWS_ERASING_OR_MOVING_VISITED`: the
-  reverse BFS orders). A run in another order fails with `DriverError::ErasesRoot`
-  before editing anything. A rule's other erase targets are producers of the
-  root, never nested in or around it, so they meet the walk contract in
-  every order. Native actions are checked by the walk as it runs.
 - `UnGraph`s are not cleaned, by design: their nodes consume wires but are not
   consumed, so there is no "unused" to test.
 - Until the `RewriteDialect` derive (M4) exists, op matching clones the
@@ -2932,7 +2970,9 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 - Parse/print basic rewrite rules.
 - Match single-statement patterns.
 - Index by root op.
-- Lower the replacement partition into an ordered action plan.
+- Run the replacement partition's steps in order through `Rewriter` right
+  after each match, then push the owner, producers, and users of each
+  rewritten statement onto the worklist.
 - Generate a CSE-specific typed equality/hash projection covering operation
   kind, typed value fields, operands, and result signature; exclude result ids
   and explicitly non-semantic location/debug metadata.
@@ -3058,13 +3098,14 @@ implement the derive and its matching/remapping bodies.
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 
 The documented `MutationEvent` enum lists the full target vocabulary; the
-implementation currently emits **thirteen** — `ChangedOperands`,
+implementation currently emits **fifteen** — `ChangedOperands`,
 `ReplacedUses`, `InsertedStatement`, `ErasedStatement`, `ReplacedStatement`,
 `ChangedBlockList`, `ChangedCfg`, `ChangedTerminator`,
 `ChangedDiGraphTopology`, `ChangedDiGraphYields`, `ChangedUnGraphTopology`,
-`ChangedBodyNesting`, `MovedStatement` — covering operand and yield
-rewriting, block-body statement and terminator surgery
-(erase/insert/replace/move), `Cfg` block-list surgery, `DiGraph` and
+`ChangedBodyNesting`, `MovedStatement`, `SplicedBlock`, `SplicedCfg` —
+covering operand and yield rewriting, block-body statement and terminator
+surgery (erase/insert/replace/move/splice), `Cfg` block-list surgery
+(including splicing one `Cfg` into another), `DiGraph` and
 `UnGraph` member surgery, and body changes through `replace_statement`. The
 remaining documented variants (result-type events) are not emitted because that
 surgery is not yet implemented, so an analysis-invalidation policy written against them would
@@ -3079,13 +3120,13 @@ implemented-vs-planned.
 **Decision:** `RuleSet` owns immutable configuration or native-rule factories;
 the driver constructs fresh native state for each sweep, and for a block rule
 for each block. Statement-scoped rules receive candidates from the driver's
-traversal. Block rules are invoked once per block in each sweep and walk their
-block themselves. No native state is reused across sweeps, blocks, functions,
-or driver runs. A block-local algorithm such as CSE therefore runs inside the
-driver's repeated sweeps with a fresh table each time, not with one persistent
-table. Explicit `begin_scope` / `end_scope` hooks are unnecessary in v1; add
-them only if a concrete client cannot be expressed by factory construction
-plus one scoped invocation.
+traversal. Block rules are invoked on each block of a statement each time the
+driver visits it, and walk their block themselves. No native state is reused
+across sweeps, blocks, functions, or driver runs. A block-local algorithm such
+as CSE therefore runs inside the driver's repeated sweeps with a fresh table
+each time, not with one persistent table. Explicit `begin_scope` / `end_scope`
+hooks are unnecessary in v1; add them only if a concrete client cannot be
+expressed by factory construction plus one scoped invocation.
 
 ---
 

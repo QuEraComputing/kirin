@@ -1,10 +1,11 @@
-//! Bodies owned by a statement: creating a block for one, and adopting or
+//! Bodies owned by a statement: creating a block for one, adopting or
 //! tombstoning bodies for [`Rewriter::replace_statement`] and statement
-//! erasure.
+//! erasure, and the checks that keep a statement out of its own bodies.
 
 use smallvec::SmallVec;
 
 use crate::arena::{GetInfo, GetInfoMut};
+use crate::rewrite::walk::tree;
 use crate::{
     Block, BlockParent, Body, Dialect, RewriteError, Rewriter, Statement, StatementParent,
 };
@@ -13,11 +14,10 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// Create an empty block with arguments of `arg_types`, owned by nothing.
     ///
     /// The block is meant to become a statement's body, such as a branch of
-    /// an `scf.if`: fill it, then name it in a definition passed to an insert
-    /// (such as [`Rewriter::insert_before`]) or to
-    /// [`Rewriter::replace_statement`], which makes the statement its parent.
-    /// Statements can be added to it like any block, starting with its
-    /// terminator ([`Rewriter::insert_terminator`]).
+    /// an `scf.if`: fill it, then name it in a definition passed to
+    /// [`Rewriter::create`] or [`Rewriter::replace_statement`], which makes the
+    /// statement its parent. Statements can be added to it like any block,
+    /// starting with its terminator ([`InsertionPoint::Terminator`](crate::InsertionPoint::Terminator)).
     ///
     /// Until the block is attached or erased, its statements count as uses of
     /// the values they read: such a value cannot be erased, dead-code
@@ -120,7 +120,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     }
 
     /// Whether `parent` is `body` or nested in it at any depth.
-    fn body_contains(&self, body: Body, parent: StatementParent) -> bool {
+    pub(in crate::rewrite) fn body_contains(&self, body: Body, parent: StatementParent) -> bool {
         let mut current = parent;
         loop {
             let owner = match current {
@@ -164,7 +164,20 @@ impl<L: Dialect> Rewriter<'_, L> {
         }
     }
 
-    /// Make `owner` the parent of `body`.
+    /// Whether `stmt` is `owner` or encloses it, at any depth. `owner` is the
+    /// statement whose body holds a place, so `true` means placing `stmt`
+    /// there would make it its own ancestor.
+    ///
+    /// Only a statement owning a body can enclose anything, so for the many
+    /// that own none this skips the walk up from `owner`.
+    pub(super) fn encloses(&self, stmt: Statement, owner: Option<Statement>) -> bool {
+        if !tree::owns_bodies(self.stage, stmt) {
+            return false;
+        }
+        owner.is_some_and(|owner| owner.is_within(self.stage, stmt))
+    }
+
+    /// Make `owner` the parent of `body`, which is no longer detached.
     pub(super) fn adopt_body(&mut self, body: Body, owner: Statement) {
         match body {
             Body::Block(block) => {
@@ -174,6 +187,7 @@ impl<L: Dialect> Rewriter<'_, L> {
                 }
             }
             Body::CFG(cfg) => {
+                self.detached_cfgs.remove(&cfg);
                 if let Some(item) = cfg.get_info_mut(self.stage) {
                     item.parent = Some(owner);
                 }

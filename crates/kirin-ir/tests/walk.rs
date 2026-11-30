@@ -245,7 +245,7 @@ fn pre_order_walks_children_inserted_while_visiting() {
         if stmt == owner {
             inserted = Some(
                 rewriter
-                    .insert_before(then_ret, BuilderDialect::Nop)
+                    .create(InsertionPoint::Before(then_ret), BuilderDialect::Nop)
                     .unwrap(),
             );
         }
@@ -267,7 +267,11 @@ fn post_order_walks_siblings_inserted_after_the_visited_statement() {
     let mut inserted = None;
     let visited = walk_editing::<PostOrder>(&mut t.stage, t.root, |rewriter, stmt| {
         if stmt == a {
-            inserted = Some(rewriter.insert_after(a, BuilderDialect::Nop).unwrap());
+            inserted = Some(
+                rewriter
+                    .create(InsertionPoint::After(a), BuilderDialect::Nop)
+                    .unwrap(),
+            );
         }
     })
     .unwrap();
@@ -281,7 +285,9 @@ fn visits_with_insert_after_a<O: WalkOrder>() -> usize {
     let a = t.a;
     walk_editing::<O>(&mut t.stage, t.root, |rewriter, stmt| {
         if stmt == a {
-            rewriter.insert_after(a, BuilderDialect::Nop).unwrap();
+            rewriter
+                .create(InsertionPoint::After(a), BuilderDialect::Nop)
+                .unwrap();
         }
     })
     .unwrap()
@@ -329,12 +335,24 @@ fn bfs_walks_statements_inserted_at_the_current_level_and_below() {
     let visited = walk_editing::<BFS>(&mut stage, root, |rewriter, stmt| {
         if stmt == a {
             // Ahead of the cursor at the current level, and one level down.
-            n = Some(rewriter.insert_after(b, BuilderDialect::Nop).unwrap());
-            z = Some(rewriter.insert_after(x, BuilderDialect::Nop).unwrap());
+            n = Some(
+                rewriter
+                    .create(InsertionPoint::After(b), BuilderDialect::Nop)
+                    .unwrap(),
+            );
+            z = Some(
+                rewriter
+                    .create(InsertionPoint::After(x), BuilderDialect::Nop)
+                    .unwrap(),
+            );
         }
         if stmt == y {
             // At a level that is already finished.
-            h = Some(rewriter.insert_after(a, BuilderDialect::Nop).unwrap());
+            h = Some(
+                rewriter
+                    .create(InsertionPoint::After(a), BuilderDialect::Nop)
+                    .unwrap(),
+            );
         }
     })
     .unwrap();
@@ -606,7 +624,7 @@ fn skip_after_inserting<O: WalkOrder>() -> (Tree, Statement, Vec<Statement>) {
         }
         inserted = Some(
             rewriter
-                .insert_before(then_ret, BuilderDialect::Nop)
+                .create(InsertionPoint::Before(then_ret), BuilderDialect::Nop)
                 .unwrap(),
         );
         WalkResult::Skip
@@ -868,6 +886,244 @@ fn moving_another_statement_keeps_the_walk() {
         [
             t.root, t.a, t.owner, t.ret, t.then_nop, t.else_nop, t.then_ret, t.else_ret
         ]
+    );
+}
+
+/// The block `stmt` is in.
+fn block_of(stage: &StageInfo<BuilderDialect>, stmt: Statement) -> Block {
+    match *stmt.parent(stage) {
+        Some(StatementParent::Block(block)) => block,
+        other => panic!("{stmt:?} is not in a block: {other:?}"),
+    }
+}
+
+/// Splices the `then` arm before `owner` while visiting `then_nop`, its only
+/// statement.
+fn splice_then_arm_while_visiting_it<O: WalkOrder>()
+-> (Statement, Result<Vec<Statement>, WalkError>) {
+    let mut t = tree();
+    let (then_nop, owner) = (t.then_nop, t.owner);
+    let then_block = block_of(&t.stage, then_nop);
+    let result = walk_editing::<O>(&mut t.stage, t.root, |rewriter, stmt| {
+        if stmt == then_nop {
+            rewriter
+                .splice_block_before(then_block, owner, &[])
+                .unwrap();
+        }
+    });
+    (then_nop, result)
+}
+
+#[test]
+fn splicing_the_visited_statements_block_breaks_link_following_walks() {
+    for (then_nop, result) in [
+        splice_then_arm_while_visiting_it::<PreOrder>(),
+        splice_then_arm_while_visiting_it::<PostOrder>(),
+        splice_then_arm_while_visiting_it::<BFS>(),
+    ] {
+        assert_eq!(result, Err(WalkError::VisitedMoved(then_nop)));
+    }
+}
+
+/// Walks `O` over [`tree`] and, while visiting `then_ret`, splices the `then`
+/// block's statements before `owner`. `then_ret` is that block's terminator,
+/// so the splice does not move it.
+///
+/// If `empty_first` is true, the block's statements are spliced away once
+/// before the walk, so the splice during the walk moves nothing.
+///
+/// Returns the walk's schedule taken before the walk starts, and what the
+/// walk returned: the statements it visited, or its error.
+fn splice_then_arm_while_visiting_its_terminator<O: WalkOrder>(
+    empty_first: bool,
+) -> (Vec<Statement>, Result<Vec<Statement>, WalkError>) {
+    let mut t = tree();
+    let (then_ret, owner) = (t.then_ret, t.owner);
+    let then_block = block_of(&t.stage, then_ret);
+    if empty_first {
+        Rewriter::new(&mut t.stage)
+            .splice_block_before(then_block, owner, &[])
+            .unwrap();
+    }
+    let schedule = O::schedule(&t.stage, t.root);
+    let result = walk_editing::<O>(&mut t.stage, t.root, |rewriter, stmt| {
+        if stmt == then_ret {
+            rewriter
+                .splice_block_before(then_block, owner, &[])
+                .unwrap();
+        }
+    });
+    (schedule, result)
+}
+
+#[test]
+fn splicing_the_visited_terminators_block_keeps_the_walk() {
+    for empty_first in [false, true] {
+        for (schedule, result) in [
+            splice_then_arm_while_visiting_its_terminator::<PreOrder>(empty_first),
+            splice_then_arm_while_visiting_its_terminator::<PostOrder>(empty_first),
+            splice_then_arm_while_visiting_its_terminator::<BFS>(empty_first),
+        ] {
+            assert_eq!(result.unwrap(), schedule);
+        }
+    }
+}
+
+#[test]
+fn reverse_bfs_orders_go_on_after_the_visited_statements_block_is_spliced() {
+    let t = tree();
+    let (_, reverse) = splice_then_arm_while_visiting_it::<ReverseBFS>();
+    assert_eq!(reverse.unwrap(), ReverseBFS::schedule(&t.stage, t.root));
+    let (_, keep_order) = splice_then_arm_while_visiting_it::<KeepOrderReverseBFS>();
+    assert_eq!(
+        keep_order.unwrap(),
+        KeepOrderReverseBFS::schedule(&t.stage, t.root)
+    );
+}
+
+#[test]
+fn splicing_another_block_into_the_visited_statements_block_keeps_the_walk() {
+    /// Splices the `else` arm after `a`, into the block `a` is in.
+    fn splice_else_arm_after_a(rewriter: &mut Rewriter<BuilderDialect>, t: &Tree) {
+        let else_block = block_of(rewriter.stage(), t.else_nop);
+        rewriter.splice_block_after(else_block, t.a, &[]).unwrap();
+    }
+    /// The schedule of `O` over [`tree`] with the splice already made.
+    fn spliced_schedule<O: WalkOrder>() -> Vec<Statement> {
+        let mut t = tree();
+        let ids = tree();
+        splice_else_arm_after_a(&mut Rewriter::new(&mut t.stage), &ids);
+        O::schedule(&t.stage, t.root)
+    }
+    fn splice_while_visiting_a<O: WalkOrder>() -> Vec<Statement> {
+        let mut t = tree();
+        let ids = tree();
+        walk_editing::<O>(&mut t.stage, t.root, |rewriter, stmt| {
+            if stmt == ids.a {
+                splice_else_arm_after_a(rewriter, &ids);
+            }
+        })
+        .unwrap()
+    }
+    // `else_nop` now follows `a`, and the walk visits it there.
+    assert_eq!(
+        splice_while_visiting_a::<PreOrder>(),
+        spliced_schedule::<PreOrder>()
+    );
+    assert_eq!(
+        splice_while_visiting_a::<PostOrder>(),
+        spliced_schedule::<PostOrder>()
+    );
+    assert_eq!(splice_while_visiting_a::<BFS>(), spliced_schedule::<BFS>());
+}
+
+/// ```text
+/// root = own_cfg outer {
+///   ^o { p = own_cfg inner { ^i { q; ret } }; ret }
+/// }
+/// ```
+#[derive(Clone, Copy)]
+struct NestedCfg {
+    root: Statement,
+    o: Block,
+    p: Statement,
+    q: Statement,
+    inner: CFG,
+}
+
+fn nested_cfg() -> (StageInfo<BuilderDialect>, NestedCfg) {
+    let mut stage = new_stage();
+    let q = stage.statement().definition(BuilderDialect::Nop).new();
+    let i_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let i = stage.block().stmt(q).terminator(i_ret).new();
+    let inner = stage.cfg().add_block(i).new();
+    let p = stage
+        .statement()
+        .definition(BuilderDialect::OwnCFG(inner))
+        .new();
+    let o_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let o = stage.block().stmt(p).terminator(o_ret).new();
+    let outer = stage.cfg().add_block(o).new();
+    let root = stage
+        .statement()
+        .definition(BuilderDialect::OwnCFG(outer))
+        .new();
+    let ids = NestedCfg {
+        root,
+        o,
+        p,
+        q,
+        inner,
+    };
+    (stage.finalize().unwrap(), ids)
+}
+
+/// Splices `inner` after `^o`, into `outer`.
+fn splice_inner_after_o(rewriter: &mut Rewriter<BuilderDialect>, n: NestedCfg) {
+    rewriter.splice_cfg_after(n.inner, n.o).unwrap();
+}
+
+/// Walk `O` over [`nested_cfg`] with `walk_mut`, splicing `inner` into
+/// `outer` when visiting `at`; the statements visited.
+fn splice_inner_while_visiting<O: WalkOrder>(
+    at: impl Fn(NestedCfg) -> Statement,
+) -> Result<Vec<Statement>, WalkError> {
+    let (mut stage, n) = nested_cfg();
+    let mut rewriter = Rewriter::new(&mut stage);
+    let mut visited = Vec::new();
+    O::walk_mut(&mut rewriter, n.root, |rewriter, stmt| {
+        visited.push(stmt);
+        if stmt == at(n) {
+            splice_inner_after_o(rewriter, n);
+        }
+        WalkResult::Advance
+    })
+    .map(|_| visited)
+}
+
+#[test]
+fn splicing_the_visited_statements_cfg_breaks_link_following_walks() {
+    let (_, n) = nested_cfg();
+    for result in [
+        splice_inner_while_visiting::<PreOrder>(|n| n.q),
+        splice_inner_while_visiting::<PostOrder>(|n| n.q),
+        splice_inner_while_visiting::<BFS>(|n| n.q),
+    ] {
+        assert_eq!(result, Err(WalkError::VisitedMoved(n.q)));
+    }
+}
+
+#[test]
+fn reverse_bfs_orders_go_on_after_the_visited_statements_cfg_is_spliced() {
+    let (stage, n) = nested_cfg();
+    assert_eq!(
+        splice_inner_while_visiting::<ReverseBFS>(|n| n.q).unwrap(),
+        ReverseBFS::schedule(&stage, n.root)
+    );
+    assert_eq!(
+        splice_inner_while_visiting::<KeepOrderReverseBFS>(|n| n.q).unwrap(),
+        KeepOrderReverseBFS::schedule(&stage, n.root)
+    );
+}
+
+#[test]
+fn splicing_a_cfg_into_the_visited_statements_cfg_keeps_the_walk() {
+    /// The schedule of `O` over [`nested_cfg`] with the splice already made.
+    fn spliced_schedule<O: WalkOrder>() -> Vec<Statement> {
+        let (mut stage, n) = nested_cfg();
+        splice_inner_after_o(&mut Rewriter::new(&mut stage), n);
+        O::schedule(&stage, n.root)
+    }
+    // While visiting `p`, `inner`'s block moves into `outer`, after `^o`;
+    // the walk visits it there. Not `PostOrder`: it visits `p` after `q`, so
+    // the splice would put `q` ahead of the cursor a second time.
+    assert_eq!(
+        splice_inner_while_visiting::<PreOrder>(|n| n.p).unwrap(),
+        spliced_schedule::<PreOrder>()
+    );
+    assert_eq!(
+        splice_inner_while_visiting::<BFS>(|n| n.p).unwrap(),
+        spliced_schedule::<BFS>()
     );
 }
 

@@ -37,6 +37,7 @@ impl Placeholder for TestType {
 ///
 /// - `Nop`: no operands, no results
 /// - `Return`: terminator
+/// - `Yield(a)`: terminator reading one operand, with no successor
 /// - `Add(a, b)`: two SSAValue operands (block arg substitution, digraph edges)
 /// - `Use(a)`: one SSAValue operand (ungraph node)
 /// - `Gate(a, b)`: two SSAValue operands (ungraph node)
@@ -49,8 +50,8 @@ impl Placeholder for TestType {
 /// - `Isolated`: no operands, no results (ungraph isolated node)
 /// - `Branch(target)`: one-successor control-flow terminator
 /// - `CondBranch(a, b)`: two-successor control-flow terminator
-/// - `Invoke(r)`: a terminator defining a result, which `insert_terminator`
-///   rejects
+/// - `Invoke(r)`: a terminator defining a result, which an
+///   `InsertionPoint::Terminator` rejects
 /// - `Fork(target)`: a non-terminator carrying a successor, which is invalid
 ///   IR; exists to test that verification reports it
 /// - `Jump(target, args)`: one-successor terminator forwarding `args` to the
@@ -64,6 +65,7 @@ impl Placeholder for TestType {
 pub enum BuilderDialect {
     Nop,
     Return,
+    Yield(SSAValue),
     Add(SSAValue, SSAValue),
     Use(SSAValue),
     Gate(SSAValue, SSAValue),
@@ -90,6 +92,7 @@ impl<'a> HasArguments<'a> for BuilderDialect {
         match self {
             BuilderDialect::Add(a, b) | BuilderDialect::Gate(a, b) => vec![a, b].into_iter(),
             BuilderDialect::Use(a)
+            | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
             BuilderDialect::Jump(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
@@ -104,6 +107,7 @@ impl<'a> HasArgumentsMut<'a> for BuilderDialect {
         match self {
             BuilderDialect::Add(a, b) | BuilderDialect::Gate(a, b) => vec![a, b].into_iter(),
             BuilderDialect::Use(a)
+            | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
             BuilderDialect::Jump(_, args) => args.iter_mut().collect::<Vec<_>>().into_iter(),
@@ -225,6 +229,7 @@ impl IsTerminator for BuilderDialect {
         matches!(
             self,
             BuilderDialect::Return
+                | BuilderDialect::Yield(_)
                 | BuilderDialect::Branch(_)
                 | BuilderDialect::CondBranch(_, _)
                 | BuilderDialect::Jump(_, _)
@@ -415,5 +420,15 @@ impl EventCursor {
         let events = rw.events()[self.0..].to_vec();
         self.advance(rw);
         events
+    }
+}
+
+/// The error [`Rewriter::create`] and [`Rewriter::insert`] return when a
+/// statement cannot go at `insertion_pt`, for `reason`.
+#[allow(dead_code)]
+pub fn cannot_insert(insertion_pt: InsertionPoint, reason: RewriteError) -> RewriteError {
+    RewriteError::CannotInsert {
+        insertion_pt,
+        reason: Box::new(reason),
     }
 }
