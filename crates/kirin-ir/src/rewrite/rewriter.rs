@@ -1655,6 +1655,7 @@ pub(super) struct PreparedReplacement {
 }
 
 /// Remove one occurrence of `site` from `value`'s use list, if present.
+/// O(uses of `value`): if that gets expensive, store uses in an `IndexSet`.
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
     if let Some(info) = value.get_info_mut(stage) {
         let uses = info.uses_mut();
