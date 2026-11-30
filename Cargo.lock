@@ -1087,6 +1087,7 @@ dependencies = [
 name = "kirin-types"
 version = "0.1.0"
 dependencies = [
+ "indexmap",
  "kirin-ir",
  "kirin-test-utils",
  "serde",
