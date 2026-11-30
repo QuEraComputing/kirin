@@ -1,6 +1,7 @@
-use super::{Sort, StaticTermId};
+use super::{IndexSort, Sort, StaticTermId, Statics};
 
-/// The type signature of a statement, block or a callable, in prenex form:
+/// A type signature in prenex form, for a statement, a block or a callable
+/// (a statement's blocks are attached to it through [`StatementSig`]):
 ///  `∀ā:σ̄. B̄ ⊃ T̄ ⇒ ∃b̄:ρ̄. C̄ ∧ Ū`
 ///  No argument or result contains a `∀`, `∃`, `⊃` or `∧` anywhere: those go
 /// in the fields above.
@@ -34,4 +35,46 @@ pub struct TypeSig<S> {
     pub asserts: Vec<StaticTermId>,
     /// The result types `Ū`, each of sort `type` or `[type]`.
     pub results: Vec<StaticTermId>,
+}
+
+/// A statement's signature together with the signatures of its blocks, e.g.
+///
+/// ```text
+/// if : ∀τ̄:[type]. ∀b:bool. [bool(b)] ⇒ [τ̄]
+///      { then: b ⊃ [] ⇒ [τ̄],  else: ¬b ⊃ [] ⇒ [τ̄] }
+/// ```
+///
+/// Each block signature is under the statement's quantifiers (but not its
+/// existentials), then the block's own quantifiers: in a block with `k` own
+/// quantifiers, its last quantifier is `Bound(0)` and the statement's last
+/// quantifier is `Bound(k)`. To open a block at a use of the statement,
+/// [instantiate](Statics::instantiate) its terms with the statement's static
+/// arguments followed by witnesses for the block's own quantifiers.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StatementSig<S> {
+    /// The statement's own signature: one argument per operand field and one
+    /// result per result field.
+    pub sig: TypeSig<S>,
+    /// One signature per `Block` field, in
+    /// [`HasBlocks::blocks`](kirin_ir::HasBlocks::blocks) order.
+    ///
+    /// - The arguments are the block's arguments and the results are the
+    ///   values its terminator yields; each entry, `type` or `[type]`, covers
+    ///   the next one or many of those values in order.
+    /// - The guards are what the body may assume: the statement establishes
+    ///   them whenever it enters the block.
+    pub blocks: Vec<TypeSig<S>>,
+}
+
+/// The type signature of a statement, implemented by a dialect for each of
+/// its statement types.
+///
+/// Generic over the sorts `S` and constructors `C`, so that a dialect can
+/// state its signatures for any language whose sorts and constructors
+/// include its own, e.g. `impl<S, C> HasTypeSig<S, C> for Add where C:
+/// From<IntStaticCon>`.
+pub trait HasTypeSig<S: IndexSort, C> {
+    /// The signature of `self`, with its terms allocated in `statics`. It may
+    /// depend on the statement's attributes, e.g. `constant 5 : [] ⇒ [int(5)]`.
+    fn type_sig(&self, statics: &mut Statics<S, C>) -> StatementSig<S>;
 }

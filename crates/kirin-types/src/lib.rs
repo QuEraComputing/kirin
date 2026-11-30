@@ -6,6 +6,6 @@ mod statics;
 pub use error::SortError;
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{
-    BaseSort, IndexSort, Project, Sort, SortValue, StaticCon, StaticSig, StaticTerm, StaticTermId,
-    StaticVar, StaticVarId, Statics, TypeSig,
+    BaseSort, HasTypeSig, IndexSort, Project, Sort, SortValue, StatementSig, StaticCon, StaticSig,
+    StaticTerm, StaticTermId, StaticVar, StaticVarId, Statics, TypeSig,
 };

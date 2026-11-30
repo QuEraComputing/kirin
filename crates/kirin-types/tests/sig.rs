@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Fixture, TestCon, boolean, int, ty, types};
+use common::{Fixture, TestCon, boolean, int, ty, types, universal};
 use kirin_types::{
     BaseSort, BoolStaticCon, IntSort, IntStaticCon, SortError, StaticTerm, StaticTermId, TypeSig,
 };
@@ -10,23 +10,6 @@ fn len(f: &Fixture, term: StaticTermId) -> usize {
     match &*f.statics.terms[term] {
         StaticTerm::Seq(_, items) => items.len(),
         other => panic!("{other:?} is not a list"),
-    }
-}
-
-/// A signature with no existentials or asserts.
-fn universal(
-    quantifiers: Vec<common::TestSort>,
-    guards: Vec<StaticTermId>,
-    args: Vec<StaticTermId>,
-    results: Vec<StaticTermId>,
-) -> TypeSig<IntSort> {
-    TypeSig {
-        quantifiers,
-        guards,
-        args,
-        existentials: vec![],
-        asserts: vec![],
-        results,
     }
 }
 

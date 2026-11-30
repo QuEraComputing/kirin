@@ -5,7 +5,7 @@ use std::fmt;
 
 use kirin_types::{
     BaseSort, BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, Sort, SortError,
-    SortValue, StaticCon, StaticSig, StaticTerm, StaticTermId, Statics, UnitStaticCon,
+    SortValue, StaticCon, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig, UnitStaticCon,
 };
 
 /// The `bool`, `int`, `Fn` and `unit` constructors plus:
@@ -87,6 +87,23 @@ pub fn ty() -> TestSort {
 /// `[type]`, the sort of a list of types.
 pub fn types() -> TestSort {
     Sort::Seq(BaseSort::Type)
+}
+
+/// A signature with no existentials or asserts.
+pub fn universal(
+    quantifiers: Vec<TestSort>,
+    guards: Vec<StaticTermId>,
+    args: Vec<StaticTermId>,
+    results: Vec<StaticTermId>,
+) -> TypeSig<IntSort> {
+    TypeSig {
+        quantifiers,
+        guards,
+        args,
+        existentials: vec![],
+        asserts: vec![],
+        results,
+    }
 }
 
 /// Statics plus shorthands for building terms.
