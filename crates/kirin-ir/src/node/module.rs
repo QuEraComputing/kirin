@@ -1,6 +1,6 @@
 use rustc_hash::FxHashMap;
 
-use crate::arena::{Arena, GetInfo, GetInfoMut, Id, Item};
+use crate::arena::{Arena, GetInfo, Id, Item};
 use crate::{Dialect, Symbol, identifier};
 
 use super::block::StatementIter;
@@ -61,8 +61,8 @@ impl Modules {
         &self.arena
     }
 
-    pub(crate) fn get_mut(&mut self, module: Module) -> Option<&mut Item<ModuleInfo>> {
-        self.arena.get_mut(module)
+    pub(crate) fn members_mut(&mut self, module: Module) -> Option<&mut LinkedList<Statement>> {
+        Some(&mut self.arena.get_mut(module)?.members)
     }
 
     pub(crate) fn by_name(&self, name: Symbol) -> Option<Module> {
@@ -117,12 +117,6 @@ impl<L: Dialect> GetInfo<L> for Module {
 
     fn get_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> Option<&'a Self::Info> {
         stage.modules.arena().get(*self)
-    }
-}
-
-impl<L: Dialect> GetInfoMut<L> for Module {
-    fn get_info_mut<'a>(&self, stage: &'a mut crate::StageInfo<L>) -> Option<&'a mut Self::Info> {
-        stage.modules.get_mut(*self)
     }
 }
 

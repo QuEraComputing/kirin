@@ -39,11 +39,10 @@ impl<L: Dialect> BuilderStageInfo<L> {
         member: Statement,
     ) -> Result<(), String> {
         self.check_module_member(member)?;
-        let members = &mut self
+        let members = self
             .modules
-            .get_mut(module)
-            .ok_or_else(|| format!("module {module:?} is deleted or not in this stage"))?
-            .members;
+            .members_mut(module)
+            .ok_or_else(|| format!("module {module:?} is deleted or not in this stage"))?;
         let tail = members.tail;
         members.head.get_or_insert(member);
         members.tail = Some(member);
