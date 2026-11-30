@@ -31,6 +31,12 @@ impl<'a> Iterator for CfOpsArgumentsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CfOps {
@@ -59,6 +65,12 @@ impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -91,6 +103,12 @@ impl<'a> Iterator for CfOpsResultsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CfOps {
@@ -119,6 +137,12 @@ impl<'a> Iterator for CfOpsResultsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -151,6 +175,12 @@ impl<'a> Iterator for CfOpsBlocksIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CfOps {
@@ -179,6 +209,12 @@ impl<'a> Iterator for CfOpsBlocksMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -211,6 +247,12 @@ impl<'a> Iterator for CfOpsSuccessorsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CfOps {
@@ -239,6 +281,12 @@ impl<'a> Iterator for CfOpsSuccessorsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -271,6 +319,12 @@ impl<'a> Iterator for CfOpsCFGIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
@@ -299,6 +353,12 @@ impl<'a> Iterator for CfOpsCFGMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -331,6 +391,12 @@ impl<'a> Iterator for CfOpsDigraphsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CfOps {
@@ -359,6 +425,12 @@ impl<'a> Iterator for CfOpsDigraphsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -391,6 +463,12 @@ impl<'a> Iterator for CfOpsUngraphsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CfOps {
@@ -419,6 +497,12 @@ impl<'a> Iterator for CfOpsUngraphsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }
@@ -451,6 +535,12 @@ impl<'a> Iterator for CfOpsSymbolsIter<'a> {
             Self::Return(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CfOps {
@@ -479,6 +569,12 @@ impl<'a> Iterator for CfOpsSymbolsMutIter<'a> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Branch(inner) => inner.nth(n),
+            Self::Return(inner) => inner.nth(n),
         }
     }
 }

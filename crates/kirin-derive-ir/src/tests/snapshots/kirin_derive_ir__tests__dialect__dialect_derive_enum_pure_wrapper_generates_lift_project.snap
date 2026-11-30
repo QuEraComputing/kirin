@@ -36,6 +36,13 @@ impl<'a> Iterator for CompositeOpsArgumentsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CompositeOps {
@@ -69,6 +76,13 @@ impl<'a> Iterator for CompositeOpsArgumentsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -106,6 +120,13 @@ impl<'a> Iterator for CompositeOpsResultsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CompositeOps {
@@ -139,6 +160,13 @@ impl<'a> Iterator for CompositeOpsResultsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -176,6 +204,13 @@ impl<'a> Iterator for CompositeOpsBlocksIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CompositeOps {
@@ -209,6 +244,13 @@ impl<'a> Iterator for CompositeOpsBlocksMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -246,6 +288,13 @@ impl<'a> Iterator for CompositeOpsSuccessorsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CompositeOps {
@@ -279,6 +328,13 @@ impl<'a> Iterator for CompositeOpsSuccessorsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -316,6 +372,13 @@ impl<'a> Iterator for CompositeOpsCFGIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CompositeOps {
@@ -349,6 +412,13 @@ impl<'a> Iterator for CompositeOpsCFGMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -386,6 +456,13 @@ impl<'a> Iterator for CompositeOpsDigraphsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CompositeOps {
@@ -419,6 +496,13 @@ impl<'a> Iterator for CompositeOpsDigraphsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -456,6 +540,13 @@ impl<'a> Iterator for CompositeOpsUngraphsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CompositeOps {
@@ -489,6 +580,13 @@ impl<'a> Iterator for CompositeOpsUngraphsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }
@@ -526,6 +624,13 @@ impl<'a> Iterator for CompositeOpsSymbolsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CompositeOps {
@@ -559,6 +664,13 @@ impl<'a> Iterator for CompositeOpsSymbolsMutIter<'a> {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
         }
     }
 }

@@ -21,6 +21,9 @@ impl<'a> Iterator for CallOpArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CallOp {
@@ -42,6 +45,9 @@ impl<'a> Iterator for CallOpArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -65,6 +71,9 @@ impl<'a> Iterator for CallOpResultsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CallOp {
@@ -86,6 +95,9 @@ impl<'a> Iterator for CallOpResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -109,6 +121,9 @@ impl<'a> Iterator for CallOpBlocksIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CallOp {
@@ -130,6 +145,9 @@ impl<'a> Iterator for CallOpBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -153,6 +171,9 @@ impl<'a> Iterator for CallOpSuccessorsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CallOp {
@@ -174,6 +195,9 @@ impl<'a> Iterator for CallOpSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -197,6 +221,9 @@ impl<'a> Iterator for CallOpCFGIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CallOp {
@@ -218,6 +245,9 @@ impl<'a> Iterator for CallOpCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -241,6 +271,9 @@ impl<'a> Iterator for CallOpDigraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CallOp {
@@ -262,6 +295,9 @@ impl<'a> Iterator for CallOpDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -285,6 +321,9 @@ impl<'a> Iterator for CallOpUngraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CallOp {
@@ -306,6 +345,9 @@ impl<'a> Iterator for CallOpUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -329,6 +371,9 @@ impl<'a> Iterator for CallOpSymbolsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CallOp {
@@ -350,6 +395,9 @@ impl<'a> Iterator for CallOpSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]

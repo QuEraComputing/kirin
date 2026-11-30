@@ -36,6 +36,13 @@ impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CallableLanguage {
@@ -73,6 +80,13 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CallableLanguage {
@@ -106,6 +120,13 @@ impl<'a> Iterator for CallableLanguageResultsIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -145,6 +166,13 @@ impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for CallableLanguage {
@@ -180,6 +208,13 @@ impl<'a> Iterator for CallableLanguageBlocksIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CallableLanguage {
@@ -213,6 +248,13 @@ impl<'a> Iterator for CallableLanguageBlocksMutIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -252,6 +294,13 @@ impl<'a> Iterator for CallableLanguageSuccessorsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CallableLanguage {
@@ -289,6 +338,13 @@ impl<'a> Iterator for CallableLanguageSuccessorsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for CallableLanguage {
@@ -320,6 +376,13 @@ impl<'a> Iterator for CallableLanguageCFGIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -355,6 +418,13 @@ impl<'a> Iterator for CallableLanguageCFGMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for CallableLanguage {
@@ -388,6 +458,13 @@ impl<'a> Iterator for CallableLanguageDigraphsIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -427,6 +504,13 @@ impl<'a> Iterator for CallableLanguageDigraphsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for CallableLanguage {
@@ -460,6 +544,13 @@ impl<'a> Iterator for CallableLanguageUngraphsIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -499,6 +590,13 @@ impl<'a> Iterator for CallableLanguageUngraphsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for CallableLanguage {
@@ -532,6 +630,13 @@ impl<'a> Iterator for CallableLanguageSymbolsIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }
@@ -569,6 +674,13 @@ impl<'a> Iterator for CallableLanguageSymbolsMutIter<'a> {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
         }
     }
 }

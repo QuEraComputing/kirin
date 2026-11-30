@@ -29,6 +29,9 @@ impl<'a> Iterator for ConstantArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasArgumentsMut<'a>
@@ -56,6 +59,9 @@ impl<'a> Iterator for ConstantArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -85,6 +91,9 @@ impl<'a> Iterator for ConstantResultsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasResultsMut<'a>
@@ -113,6 +122,9 @@ impl<'a> Iterator for ConstantResultsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasBlocks<'a> for Constant<T, Ty> {
@@ -138,6 +150,9 @@ impl<'a> Iterator for ConstantBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -167,6 +182,9 @@ impl<'a> Iterator for ConstantBlocksMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasSuccessors<'a>
@@ -194,6 +212,9 @@ impl<'a> Iterator for ConstantSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -223,6 +244,9 @@ impl<'a> Iterator for ConstantSuccessorsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasCFG<'a> for Constant<T, Ty> {
@@ -249,6 +273,9 @@ impl<'a> Iterator for ConstantCFGIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasCFGMut<'a> for Constant<T, Ty> {
@@ -274,6 +301,9 @@ impl<'a> Iterator for ConstantCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -303,6 +333,9 @@ impl<'a> Iterator for ConstantDigraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasDigraphsMut<'a>
@@ -330,6 +363,9 @@ impl<'a> Iterator for ConstantDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -359,6 +395,9 @@ impl<'a> Iterator for ConstantUngraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasUngraphsMut<'a>
@@ -386,6 +425,9 @@ impl<'a> Iterator for ConstantUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -415,6 +457,9 @@ impl<'a> Iterator for ConstantSymbolsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasSymbolsMut<'a>
@@ -442,6 +487,9 @@ impl<'a> Iterator for ConstantSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
