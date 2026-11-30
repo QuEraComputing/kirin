@@ -7,5 +7,6 @@ mod adopt;
 mod create;
 mod erase;
 mod nesting;
+mod statements;
 
 pub(super) use adopt::bodies_of;

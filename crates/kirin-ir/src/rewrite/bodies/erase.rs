@@ -100,7 +100,6 @@ impl<L: Dialect> Rewriter<'_, L> {
             Body::DiGraph(_) | Body::UnGraph(_) => SmallVec::new(),
         };
         let mut inside = FxHashSet::from_iter([body]);
-        let mut members: Vec<Statement> = Vec::new();
         for &block in &blocks {
             let info = self.live_block(block)?;
             for (index, &arg) in info.arguments.iter().enumerate() {
@@ -108,19 +107,10 @@ impl<L: Dialect> Rewriter<'_, L> {
                     return Err(RewriteError::BlockArgumentInUse { block, index });
                 }
             }
-            members.extend(self.block_statements(block));
         }
         let ports = match body {
-            Body::DiGraph(graph) => {
-                let info = self.live_digraph(graph)?;
-                members.extend(info.members().map(|(stmt, _)| stmt));
-                info.ports().to_vec()
-            }
-            Body::UnGraph(graph) => {
-                let info = self.live_ungraph(graph)?;
-                members.extend(info.members().map(|(stmt, _)| stmt));
-                info.ports().to_vec()
-            }
+            Body::DiGraph(graph) => self.live_digraph(graph)?.ports().to_vec(),
+            Body::UnGraph(graph) => self.live_ungraph(graph)?.ports().to_vec(),
             Body::Block(_) | Body::CFG(_) => Vec::new(),
         };
         for port in ports {
@@ -128,7 +118,7 @@ impl<L: Dialect> Rewriter<'_, L> {
                 return Err(RewriteError::PortInUse(port));
             }
         }
-        for stmt in members {
+        for stmt in self.body_statements(body) {
             let definition = &stmt.expect_info(self.stage).definition;
             if definition
                 .results()
@@ -192,16 +182,7 @@ impl<L: Dialect> Rewriter<'_, L> {
                     pending.extend(blocks.into_iter().rev().map(Body::Block));
                     Vec::new()
                 }
-                Body::DiGraph(graph) => self
-                    .live_digraph(graph)?
-                    .members()
-                    .map(|(stmt, _)| stmt)
-                    .collect(),
-                Body::UnGraph(graph) => self
-                    .live_ungraph(graph)?
-                    .members()
-                    .map(|(stmt, _)| stmt)
-                    .collect(),
+                Body::DiGraph(_) | Body::UnGraph(_) => self.body_statements(body),
             };
             // Reversed like a CFG's blocks, so nested bodies are popped in the
             // order their statements and fields list them.
