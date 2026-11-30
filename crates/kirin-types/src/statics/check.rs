@@ -1,6 +1,8 @@
 use crate::KindError;
 
-use super::{BaseKind, IndexKind, Kind, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig};
+use super::{
+    BaseKind, IndexKind, Kind, StatementSig, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig,
+};
 
 impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// The kind of the locally closed `term`.
@@ -19,7 +21,24 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// contain a `∀`, `∃`, `⊃` or `∧` anywhere; those belong in the
     /// signature's own fields.
     pub fn check_sig(&self, sig: &TypeSig<B>) -> Result<(), KindError<B>> {
-        let context = &mut sig.quantifiers.clone();
+        self.check_sig_under(sig, &[])
+    }
+
+    /// Checks that `sig` and each of its block signatures are well-formed, as
+    /// [`check_sig`](Self::check_sig) does. Each block is checked under the
+    /// statement's quantifiers, then its own.
+    pub fn check_statement_sig(&self, sig: &StatementSig<B>) -> Result<(), KindError<B>> {
+        self.check_sig(&sig.sig)?;
+        for block in &sig.blocks {
+            self.check_sig_under(block, &sig.sig.quantifiers)?;
+        }
+        Ok(())
+    }
+
+    /// [`check_sig`](Self::check_sig) with the binders `outer` around `sig`'s
+    /// own: the last of `outer` is just outside `sig`'s first quantifier.
+    fn check_sig_under(&self, sig: &TypeSig<B>, outer: &[Kind<B>]) -> Result<(), KindError<B>> {
+        let context = &mut [outer, &sig.quantifiers].concat();
         for guard in &sig.guards {
             self.expect(*guard, BaseKind::Bool.into(), context)?;
         }
