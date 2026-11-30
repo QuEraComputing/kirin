@@ -1,6 +1,6 @@
 //! Standalone module text uses the same dialect parsers and document renderer
 //! as statements. No function wrapper or specialization is required.
-use kirin::parsers::{ChumskyError, ParseModuleText};
+use kirin::parsers::{ChumskyError, FunctionParseErrorKind, ParseModuleText};
 use kirin::prelude::*;
 use kirin_test_languages::GraphFunctionLanguage;
 
@@ -67,6 +67,45 @@ fn program_text_keeps_modules_in_their_stages() {
     };
     assert_eq!(module.members(code).count(), 1);
     assert!(reparsed.lookup_function_by_name("f").is_some());
+}
+
+#[test]
+fn program_text_requires_opening_brace_after_module_header() {
+    for (suffix, found) in [("", "end of input"), ("\nstage @code mod {}", "`stage`")] {
+        let src = format!("stage @decls mod @a{suffix}");
+        let error = Program::<TestStage>::new().parse(&src).unwrap_err();
+        assert_eq!(error.kind, FunctionParseErrorKind::InvalidModule);
+        assert_eq!(
+            error.message,
+            format!("expected '{{' after `mod @a`, found {found}")
+        );
+        let span = error.span.unwrap();
+        assert_eq!(&src[span.start..span.end], "mod @a");
+    }
+}
+
+#[test]
+fn program_text_reports_unclosed_module_at_opening_brace() {
+    let src = "stage @decls mod @a { decl @value;";
+    let error = Program::<TestStage>::new().parse(src).unwrap_err();
+    assert_eq!(error.kind, FunctionParseErrorKind::InvalidModule);
+    assert_eq!(error.message, "unclosed '{' in `mod @a`");
+    let span = error.span.unwrap();
+    assert_eq!(&src[span.start..span.end], "{");
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn json_roundtrip_restores_module_name_lookup() {
+    let mut stage = StageInfo::<TestLanguage>::default();
+    let first = ParseModuleText::parse_module(&mut stage, (), "mod @first {}").unwrap();
+    let second = ParseModuleText::parse_module(&mut stage, (), "mod @second {}").unwrap();
+
+    let restored = kirin_test_utils::roundtrip::json_roundtrip(&stage);
+    for (name, module) in [("first", first), ("second", second)] {
+        let symbol = restored.symbol_table().lookup(name).unwrap();
+        assert_eq!(restored.module_by_name(symbol), Some(module));
+    }
 }
 
 #[test]
