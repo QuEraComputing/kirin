@@ -69,6 +69,33 @@ fn dead_digraph_members_are_erased_from_the_sinks_back() {
 }
 
 #[test]
+fn a_dead_chain_listed_users_first_is_erased_in_one_cleanup() {
+    let no_rules = RuleSet::build(|_| Vec::<Statement>::new()).unwrap();
+    // Each member uses the one after it: a back-to-front pass over the list,
+    // as a block's cleanup makes, would find only `%c` dead.
+    let input = graph_program(
+        "  %c = add %b, %b -> i64;\n  \
+           %b = neg %a -> i64;\n  \
+           %a = neg %x -> i64;\n  \
+           %k = neg %x -> i64;",
+        "%k",
+    );
+    let (output, summary) = rewrite(&no_rules, &input);
+    assert_eq!(
+        output,
+        printed(&graph_program("  %k = neg %x -> i64;", "%k"))
+    );
+    assert_eq!(
+        summary,
+        RewriteSummary {
+            sweeps: 2,
+            applied: 0,
+            erased: 3,
+        }
+    );
+}
+
+#[test]
 fn double_negation_is_removed_in_a_digraph() {
     let rules = RuleSet::build(|stage| vec![double_neg(stage)]).unwrap();
     let input = graph_program("  %a = neg %x -> i64;\n  %b = neg %a -> i64;", "%b");

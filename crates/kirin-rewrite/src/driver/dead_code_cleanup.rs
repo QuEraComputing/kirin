@@ -22,9 +22,9 @@ impl<L: OpEquivalence, O: WalkOrder> RewriteDriver<'_, L, O> {
     /// operands' producers dead, so each body is cleaned in one pass:
     ///
     /// - a block is walked from its end, so producers come after their users;
-    /// - a `DiGraph` is walked from its sinks, the members none of whose
-    ///   results is used (by another member or a yield), and a member's
-    ///   producers are queued when it is erased.
+    /// - a `DiGraph` is searched from its sinks, the members whose results
+    ///   are unused, back through their producers. The dead members it finds
+    ///   are then erased together.
     ///
     /// `UnGraph` bodies are not cleaned, by design: their nodes consume wires
     /// but are not consumed, so there is no "unused" to test.
@@ -77,11 +77,11 @@ fn erase_dead_in_block<L: Dialect>(
     Ok(erased)
 }
 
-/// Erase the dead members of `graph`, starting from its sinks.
+/// Erase the dead members of `graph` in one batch, after finding them from
+/// its sinks without editing the IR, in O(members + edges).
 ///
-/// Erasing a member queues its producers. A producer still used by another
-/// consumer is skipped when popped, and queued again when that consumer is
-/// erased, so each is queued once per erased consumer: O(members + edges).
+/// A use from inside a dead member's nested body is not counted down. Its
+/// producer is erased by the next sweep's cleanup.
 fn erase_dead_in_digraph<L: Dialect>(
     rewriter: &mut Rewriter<'_, L>,
     graph: DiGraph,
@@ -96,21 +96,67 @@ fn erase_dead_in_digraph<L: Dialect>(
         erased += erase_dead_nested_in(rewriter, member)?;
     }
 
-    // The sinks: members no other member or yield uses.
-    let mut worklist: Vec<Statement> = members
-        .into_iter()
-        .filter(|&member| results_unused(rewriter.stage(), member))
-        .collect();
+    let stage = rewriter.stage();
+    let Some(info) = graph.get_info(stage) else {
+        return Ok(erased);
+    };
+    let index_of = |member: Statement| {
+        info.node_idx_of(member)
+            .expect("a member of the graph")
+            .index()
+    };
+    // `uses_left[i]` is the remaining uses of the member whose petgraph node
+    // index is `i`: those left once the dead members found so far are
+    // erased. Erasures leave gaps in the node indices, so the vector
+    // is as long as the largest index requires, not the member count.
+    let bound = members.iter().map(|&member| index_of(member) + 1).max();
+    let mut uses_left = vec![0; bound.unwrap_or(0)];
+    let mut worklist = Vec::new();
+    for &member in &members {
+        let uses = use_count(stage, member);
+        uses_left[index_of(member)] = uses;
+        if uses == 0 {
+            worklist.push(member);
+        }
+    }
+    // A member found dead takes one off the count of each member producing
+    // one of its operands. A member whose count reaches 0 is queued, so
+    // each is queued at most once.
+    let mut dead = Vec::new();
     while let Some(node) = worklist.pop() {
-        if !is_dead(rewriter.stage(), node) {
+        let definition = node.expect_info(stage).definition();
+        if definition.is_terminator() || !definition.is_pure() {
             continue;
         }
-        let producers = producers_in(rewriter.stage(), node, graph);
-        erase(rewriter, node)?;
-        erased += 1;
-        worklist.extend(producers);
+        dead.push(node);
+        for producer in producers_in(stage, node, graph) {
+            let left = &mut uses_left[index_of(producer)];
+            *left -= 1;
+            if *left == 0 {
+                worklist.push(producer);
+            }
+        }
     }
-    Ok(erased)
+
+    // The statement owning the graph: no one member is to blame.
+    let owner = info.parent();
+    rewriter
+        .erase_digraph_members(graph, &dead)
+        .map_err(|error| DriverError::DeadCode {
+            stmt: owner.unwrap_or(dead[0]),
+            error,
+        })?;
+    Ok(erased + dead.len())
+}
+
+/// The number of uses of `stmt`'s results.
+fn use_count<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> usize {
+    stmt.expect_info(stage)
+        .definition()
+        .results()
+        .filter_map(|&result| SSAValue::from(result).get_info(stage))
+        .map(|value| value.uses().len())
+        .sum()
 }
 
 /// The members of `graph` producing `node`'s operands, once per operand.
@@ -149,16 +195,5 @@ fn is_dead<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> bool {
         return false;
     };
     let definition = info.definition();
-    !definition.is_terminator() && definition.is_pure() && results_unused(stage, stmt)
-}
-
-/// Whether `stmt` is live and none of its results is used.
-fn results_unused<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> bool {
-    stmt.get_info(stage).is_some_and(|info| {
-        info.definition().results().all(|&result| {
-            SSAValue::from(result)
-                .get_info(stage)
-                .is_none_or(|value| value.uses().is_empty())
-        })
-    })
+    !definition.is_terminator() && definition.is_pure() && use_count(stage, stmt) == 0
 }
