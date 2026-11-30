@@ -18,4 +18,32 @@ impl kirin_prettyless::RenderDispatch for Stage {
             ),
         }
     }
+    fn render_staged_function_for_program(
+        &self,
+        sf: kirin_ir::StagedFunction,
+        config: &kirin_prettyless::Config,
+        global_symbols: &kirin_ir::InternTable<String, kirin_ir::GlobalSymbol>,
+    ) -> Result<Option<String>, std::fmt::Error> {
+        match self {
+            Stage::Source(s) => {
+                kirin_prettyless::RenderDispatch::render_staged_function_for_program(
+                    s,
+                    sf,
+                    config,
+                    global_symbols,
+                )
+            }
+        }
+    }
+    fn render_modules(
+        &self,
+        config: &kirin_prettyless::Config,
+        global_symbols: &kirin_ir::InternTable<String, kirin_ir::GlobalSymbol>,
+    ) -> Result<Vec<String>, std::fmt::Error> {
+        match self {
+            Stage::Source(s) => {
+                kirin_prettyless::RenderDispatch::render_modules(s, config, global_symbols)
+            }
+        }
+    }
 }

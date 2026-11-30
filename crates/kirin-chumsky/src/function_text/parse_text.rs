@@ -1,7 +1,10 @@
 //! Stage-dispatched program parser for textual function declarations.
 //!
 //! This module parses a sequence of `stage` and `specialize` declarations into
-//! a [`Program`](kirin_ir::Program). Each declaration starts with a symbolic
+//! a [`Program`](kirin_ir::Program). A `stage @A mod @name { ... }`
+//! declaration places a module in stage `A`; its members are parsed and
+//! emitted in pass 1 with the stage's dialect, and the module is created only
+//! once the whole parse has succeeded. Each declaration starts with a symbolic
 //! stage (for example `@A`), and the concrete dialect parser is chosen at
 //! runtime by dispatching on that stage's actual `StageInfo<L>` variant.
 //!
@@ -84,12 +87,12 @@ use rustc_hash::FxHashMap;
 use chumsky::span::SimpleSpan;
 use kirin_ir::{
     CompileStage, Dialect, Function, GetInfo, GlobalSymbol, Id, Program, Signature, StageInfo,
-    StageMeta, StageStatus, StagedFunction,
+    StageMeta, StageStatus, StagedFunction, Statement,
 };
 use kirin_lexer::Token;
 use strsim::levenshtein;
 
-use crate::{EmitContext, HasParser, ParseEmit};
+use crate::{EmitContext, HasParser, ParseEmit, PendingModule};
 
 use super::dispatch::ParseDispatch;
 use super::error::{DiagnosticError, FunctionParseError, FunctionParseErrorKind};
@@ -97,6 +100,9 @@ use super::syntax::{Declaration, Header, RichError, parse_one_declaration, token
 use crate::ast::SymbolName;
 
 /// Parse function text into a program using stage-driven dialect dispatch.
+///
+/// Inside a module, `specialize fn @f(...) ...` registers the emitted member
+/// as the definition.
 pub trait ParseProgramText {
     fn parse(&mut self, src: &str) -> Result<Vec<Function>, FunctionParseError>;
 }
@@ -183,9 +189,19 @@ pub struct FirstPassCtx<'t> {
     pub state: &'t mut ParseState,
 }
 
+struct PendingSpecialization<'src> {
+    start_index: usize,
+    stage_id: CompileStage,
+    stage: SymbolName<'src>,
+    function: SymbolName<'src>,
+    // An already emitted module member.
+    member: Option<Statement>,
+}
+
 /// Bundled state for second-pass dispatch. Created by the program impl and
 /// passed to [`ParseDispatch::dispatch_second_pass`] or [`second_pass_concrete`].
 pub struct SecondPassCtx<'t> {
+    member: Option<Statement>,
     pub tokens: &'t [(Token<'t>, SimpleSpan)],
     pub start_index: usize,
     pub src: &'t str,
@@ -197,7 +213,7 @@ pub struct SecondPassCtx<'t> {
     /// The function name (from parse_declaration_head, always available).
     pub function_name: &'t str,
     /// Link info for the program to connect function ↔ staged function.
-    /// Set by second_pass_concrete after apply_specialize_declaration.
+    /// Set after second-pass registration.
     pub link: Option<(Function, StagedFunction)>,
 }
 
@@ -269,6 +285,12 @@ where
     L: Dialect + ParseEmit<L> + HasParser<'t> + kirin_ir::HasSignature<L>,
     L::Type: kirin_ir::Placeholder + HasParser<'t, Output = L::Type>,
 {
+    if let Some(member) = ctx.member {
+        let span = ctx.tokens[ctx.start_index].1;
+        ctx.link = Some(register_specialization(stage, stage_id, ctx, member, span)?);
+        return Ok(ctx.start_index + 1);
+    }
+
     let (declaration, consumed_span) = parse_one_declaration::<L>(&ctx.tokens[ctx.start_index..])
         .map_err(parse_error_from_chumsky)?;
     let next_index = advance_to_next_declaration(ctx.tokens, ctx.start_index, consumed_span);
@@ -288,28 +310,10 @@ where
 
     let definition_text = &ctx.src[definition_span.start..definition_span.end];
 
-    // Use the function name from parse_declaration_head (always available),
-    // not from the chumsky Declaration (empty for dialect-controlled format).
-    let function_name = SymbolName {
-        name: ctx.function_name,
-        span,
-    };
-
-    let (function, staged_function) = apply_specialize_declaration::<L>(
-        stage,
-        stage_id,
-        &function_name,
-        ctx.function_symbol,
-        definition_text,
-        span,
-        &mut *ctx.function_lookup,
-        &mut *ctx.staged_lookup,
-        ctx.state,
-    )?;
-
-    // Return link info for the program to connect function ↔ staged function
-    ctx.link = Some((function, staged_function));
-
+    let definition = emit_inline_definition(stage, definition_text, span)?;
+    ctx.link = Some(register_specialization(
+        stage, stage_id, ctx, definition, span,
+    )?);
     Ok(next_index)
 }
 
@@ -337,10 +341,25 @@ where
         // We intentionally defer specialize bodies to pass 2 so forward
         // references like `specialize @A fn @foo ...` before `stage @A fn @foo`
         // are validated against the full header set.
-        let mut pending_specializations: Vec<(usize, CompileStage, SymbolName<'_>)> = Vec::new();
+        let mut pending_specializations = Vec::new();
+        // Created only after pass 2, so a failed parse leaves no module behind.
+        let mut pending_modules: Vec<(CompileStage, PendingModule)> = Vec::new();
+        let mut pending_module_names = HashSet::new();
 
         let mut index = 0;
         while index < tokens.len() {
+            if let Some(next) = parse_module_declaration(
+                self,
+                &tokens,
+                src,
+                index,
+                &mut pending_modules,
+                &mut pending_module_names,
+                &mut pending_specializations,
+            )? {
+                index = next;
+                continue;
+            }
             let head = parse_declaration_head(&tokens, index)?;
             let stage_id = resolve_or_create_stage_symbol(self, &head.stage)?;
             let (function, function_symbol) = if matches!(head.keyword, DeclKeyword::Stage) {
@@ -399,28 +418,36 @@ where
             )?;
 
             if matches!(outcome.keyword, DeclKeyword::Specialize) {
-                pending_specializations.push((index, stage_id, head.stage));
+                pending_specializations.push(PendingSpecialization {
+                    start_index: index,
+                    stage_id,
+                    stage: head.stage,
+                    function: head.function,
+                    member: None,
+                });
             }
 
             index = outcome.next_index;
         }
 
-        for (start_index, stage_id, stage_symbol) in pending_specializations {
+        for pending in pending_specializations {
+            let stage_id = pending.stage_id;
+            let stage_symbol = pending.stage;
             // Pre-create the abstract function (needed for auto-create staged fn path)
-            let head = parse_declaration_head(&tokens, start_index)?;
             let function =
-                get_or_create_function_by_name(self, &mut function_lookup, head.function.name);
+                get_or_create_function_by_name(self, &mut function_lookup, pending.function.name);
             let function_symbol = fn_symbol(self, function)?;
 
             let mut ctx = SecondPassCtx {
                 tokens: &tokens,
-                start_index,
+                start_index: pending.start_index,
                 src,
                 function_lookup: &mut function_lookup,
                 staged_lookup: &mut staged_lookup,
                 state: &mut state,
                 function_symbol,
-                function_name: head.function.name,
+                function_name: pending.function.name,
+                member: pending.member,
                 link: None,
             };
             let status = self.stage_status(stage_id);
@@ -448,10 +475,16 @@ where
 
             ensure_forward_progress(
                 next_index,
-                start_index,
+                pending.start_index,
                 stage_symbol.span,
                 "failed to advance while parsing specialize declaration",
             )?;
+        }
+
+        for (stage_id, pending) in pending_modules {
+            self.stage_mut(stage_id)
+                .expect("a module's stage stays available during parsing")
+                .dispatch_attach_module(pending);
         }
 
         Ok(state.touched_functions)
@@ -461,6 +494,131 @@ where
 // ---------------------------------------------------------------------------
 // Internal helpers (unchanged from original)
 // ---------------------------------------------------------------------------
+
+/// Parse `stage @A mod [@name] { ... }` at `start_index` into stage `A`
+/// and return the token index after the closing brace, or `None` if the
+/// tokens there start some other declaration.
+fn parse_module_declaration<'src, S>(
+    program: &mut Program<S>,
+    tokens: &[(Token<'src>, SimpleSpan)],
+    src: &'src str,
+    start_index: usize,
+    pending_modules: &mut Vec<(CompileStage, PendingModule)>,
+    pending_module_names: &mut HashSet<(CompileStage, &'src str)>,
+    pending_specializations: &mut Vec<PendingSpecialization<'src>>,
+) -> Result<Option<usize>, FunctionParseError>
+where
+    S: StageMeta + ParseDispatch,
+{
+    let [
+        (Token::Identifier("stage"), _),
+        (Token::Symbol(stage_name), stage_span),
+        (Token::Identifier("mod"), mod_span),
+        rest @ ..,
+    ] = &tokens[start_index..]
+    else {
+        return Ok(None);
+    };
+    // Only the extent is found here; the module parser checks the body.
+    // `mod [@name]` must be followed directly by `{`, so a malformed header
+    // is reported here rather than at a later declaration.
+    let (name, body) = match rest {
+        [(Token::Symbol(name), span), body @ ..] => (Some((*name, *span)), body),
+        _ => (None, rest),
+    };
+    let header_end = name.map_or(mod_span.end, |(_, span)| span.end);
+    let header = SimpleSpan::from(mod_span.start..header_end);
+    let header_text = &src[header.start..header.end];
+    let Some((Token::LBrace, open_span)) = body.first() else {
+        let found = body
+            .first()
+            .map_or("end of input".to_string(), |(token, _)| {
+                format!("`{token}`")
+            });
+        return Err(FunctionParseError::new(
+            FunctionParseErrorKind::InvalidModule,
+            Some(header),
+            format!("expected '{{' after `{header_text}`, found {found}"),
+        ));
+    };
+    // Walk only through the `}` that closes the module's `{`.
+    let mut depth = 0usize;
+    let close = body
+        .iter()
+        .position(|(token, _)| {
+            match token {
+                Token::LBrace => depth += 1,
+                Token::RBrace => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })
+        .ok_or_else(|| {
+            FunctionParseError::new(
+                FunctionParseErrorKind::InvalidModule,
+                Some(*open_span),
+                format!("unclosed '{{' in `{header_text}`"),
+            )
+        })?;
+    let close_index = start_index + 3 + usize::from(name.is_some()) + close;
+    let span = SimpleSpan::from(mod_span.start..tokens[close_index].1.end);
+
+    let stage_symbol = SymbolName {
+        name: stage_name,
+        span: *stage_span,
+    };
+    let stage_id = resolve_or_create_stage_symbol(program, &stage_symbol)?;
+    if let Some((name, span)) = name
+        && !pending_module_names.insert((stage_id, name))
+    {
+        return Err(FunctionParseError::new(
+            FunctionParseErrorKind::InvalidModule,
+            Some(span),
+            format!("duplicate module @{name}"),
+        ));
+    }
+    let status = program.stage_status(stage_id);
+    let stage = program
+        .stage_mut(stage_id)
+        .ok_or_else(|| stage_missing_error(stage_name, status, Some(*stage_span)))?;
+    let shift =
+        |inner: SimpleSpan| SimpleSpan::from(inner.start + span.start..inner.end + span.start);
+    let pending = stage
+        .dispatch_module(&src[span.start..span.end])
+        .map_err(|error| match error {
+            crate::ChumskyError::Parse(errors) => FunctionParseError::new(
+                FunctionParseErrorKind::InvalidModule,
+                errors.first().map(|error| shift(error.span)),
+                errors
+                    .iter()
+                    .map(|error| error.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ),
+            crate::ChumskyError::Emit(error) => FunctionParseError::new(
+                FunctionParseErrorKind::EmitFailed,
+                Some(span),
+                error.to_string(),
+            ),
+        })?
+        .ok_or_else(|| stage_dialect_mismatch_error(stage_name, Some(*stage_span)))?;
+    for &(statement, name) in &pending.bindings {
+        let name = shift(name);
+        let token_index = tokens.partition_point(|(_, token)| token.start < name.start);
+        pending_specializations.push(PendingSpecialization {
+            start_index: token_index,
+            stage_id,
+            stage: stage_symbol.clone(),
+            function: SymbolName {
+                name: &src[name.start + 1..name.end],
+                span: name,
+            },
+            member: Some(statement),
+        });
+    }
+    pending_modules.push((stage_id, pending));
+    Ok(Some(close_index + 1))
+}
 
 fn parse_declaration_head<'src>(
     tokens: &[(Token<'src>, SimpleSpan)],
@@ -604,23 +762,12 @@ where
     Ok(Some(staged_function))
 }
 
-fn apply_specialize_declaration<L>(
+fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     stage: &mut StageInfo<L>,
-    stage_id: CompileStage,
-    function_name: &SymbolName<'_>,
-    function_symbol: GlobalSymbol,
     definition_text: &str,
     span: SimpleSpan,
-    function_lookup: &mut FxHashMap<String, Function>,
-    staged_lookup: &mut FxHashMap<StagedKey, StagedFunction>,
-    state: &mut ParseState,
-) -> Result<(Function, StagedFunction), FunctionParseError>
-where
-    L: Dialect + ParseEmit<L> + kirin_ir::HasSignature<L>,
-    L::Type: kirin_ir::Placeholder,
-{
-    // Parse and emit the definition first — we need it to extract the signature.
-    let definition = stage
+) -> Result<Statement, FunctionParseError> {
+    stage
         .with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
             L::parse_and_emit(definition_text, &mut emit_ctx).map_err(|err| {
@@ -645,27 +792,37 @@ where
                 Some(span),
                 err.to_string(),
             )
-        })?;
+        })
+}
 
-    // Get the signature from HasSignature on the definition statement.
-    // The Signature field is populated by the statement parser from format string elements.
-    let definition_value = definition.expect_info(stage).definition();
-    let signature = definition_value.signature().unwrap_or_else(|| {
-        // Fallback: create a placeholder signature if the definition type
-        // doesn't carry one (e.g., no Signature field).
-        kirin_ir::Signature::placeholder()
-    });
-
+fn register_specialization<L: Dialect + kirin_ir::HasSignature<L>>(
+    stage: &mut StageInfo<L>,
+    stage_id: CompileStage,
+    ctx: &mut SecondPassCtx<'_>,
+    definition: Statement,
+    span: SimpleSpan,
+) -> Result<(Function, StagedFunction), FunctionParseError>
+where
+    L::Type: kirin_ir::Placeholder,
+{
+    let signature = definition
+        .definition(stage)
+        .signature()
+        .unwrap_or_else(Signature::placeholder);
+    let function_name = SymbolName {
+        name: ctx.function_name,
+        span,
+    };
     // Resolve or auto-create the staged function
     let (function, staged_function) = resolve_or_create_specialize_target::<L>(
         stage,
         stage_id,
-        function_name,
-        function_symbol,
+        &function_name,
+        ctx.function_symbol,
         &signature,
         span,
-        function_lookup,
-        staged_lookup,
+        ctx.function_lookup,
+        ctx.staged_lookup,
     )?;
 
     // Construct the specialization
@@ -693,7 +850,7 @@ where
             )
         })?;
 
-    state.record(function);
+    ctx.state.record(function);
     Ok((function, staged_function))
 }
 

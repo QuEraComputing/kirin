@@ -1,6 +1,6 @@
 use kirin_ir::{
-    Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Port, SSAInfo, SSAValue,
-    Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
+    Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
+    SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
 };
 use prettyless::DocAllocator;
 
@@ -328,11 +328,19 @@ where
     /// specialize @A fn @name(Type0, Type1) -> RetType cfg { ... }
     /// ```
     pub fn print_staged_function(&'a self, func: &StagedFunction) -> ArenaDoc<'a> {
+        self.print_staged_function_where(func, |_| true)
+    }
+
+    pub(crate) fn print_staged_function_where(
+        &'a self,
+        func: &StagedFunction,
+        include: impl Fn(&Statement) -> bool,
+    ) -> ArenaDoc<'a> {
         let info = func.expect_info(self.stage);
         let active: Vec<_> = info
             .specializations()
             .iter()
-            .filter(|s| !s.is_invalidated())
+            .filter(|s| !s.is_invalidated() && include(s.definition()))
             .collect();
 
         let mut doc = self.print_stage_header(info.name(), info.signature());
@@ -365,6 +373,11 @@ where
         self.text("fn @") + self.print_fn_signature(name, sig)
     }
 
+    /// Print a module as written in program text: `stage @A mod @name { ... }`.
+    pub fn print_stage_module(&'a self, module: &Module) -> ArenaDoc<'a> {
+        self.print_stage_module_with_bindings(module, &Default::default())
+    }
+
     fn print_stage_header(
         &'a self,
         name: Option<GlobalSymbol>,
@@ -395,7 +408,7 @@ where
             .unwrap_or_else(|| "unnamed".to_string())
     }
 
-    fn stage_symbol_text(&self) -> String {
+    pub(super) fn stage_symbol_text(&self) -> String {
         if let Some(name) = self.stage.name() {
             return self.resolve_global_symbol(name);
         }

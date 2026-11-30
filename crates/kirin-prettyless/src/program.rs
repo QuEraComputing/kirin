@@ -33,6 +33,8 @@ use crate::{Config, Document, PrettyPrint, RenderError};
 ///             Stage::B(ctx) => ctx.render_staged_function(sf, config, gs),
 ///         }
 ///     }
+///     // `render_staged_function_for_program` and `render_modules` delegate
+///     // the same way.
 /// }
 /// ```
 pub trait RenderDispatch {
@@ -49,6 +51,23 @@ pub trait RenderDispatch {
         config: &Config,
         global_symbols: &InternTable<String, GlobalSymbol>,
     ) -> Result<Option<String>, std::fmt::Error>;
+
+    /// Like [`render_staged_function`](Self::render_staged_function), but omits
+    /// specializations whose definition is a module member: whole-program text
+    /// prints those inside [`render_modules`](Self::render_modules).
+    fn render_staged_function_for_program(
+        &self,
+        sf: StagedFunction,
+        config: &Config,
+        global_symbols: &InternTable<String, GlobalSymbol>,
+    ) -> Result<Option<String>, std::fmt::Error>;
+
+    /// Render each of this stage's modules as `stage @A mod @name { ... }`.
+    fn render_modules(
+        &self,
+        config: &Config,
+        global_symbols: &InternTable<String, GlobalSymbol>,
+    ) -> Result<Vec<String>, std::fmt::Error>;
 }
 
 /// Generic blanket implementation: any `StageInfo<L>` where `L` supports pretty
@@ -73,6 +92,62 @@ where
         let mut doc = Document::with_global_symbols(config.clone(), self, global_symbols);
         let rendered = doc.render(&sf)?;
         Ok(Some(rendered))
+    }
+
+    fn render_staged_function_for_program(
+        &self,
+        sf: StagedFunction,
+        config: &Config,
+        global_symbols: &InternTable<String, GlobalSymbol>,
+    ) -> Result<Option<String>, std::fmt::Error> {
+        let Some(info) = self.staged_function_arena().get(sf) else {
+            return Ok(None);
+        };
+        if info.is_invalidated() {
+            return Ok(None);
+        }
+        let doc = Document::with_global_symbols(config.clone(), self, global_symbols);
+        doc.render_doc(doc.print_staged_function_where(&sf, |def| {
+            !matches!(def.parent(self), Some(kirin_ir::StatementParent::Module(_)))
+        }))
+        .map(Some)
+    }
+
+    fn render_modules(
+        &self,
+        config: &Config,
+        global_symbols: &InternTable<String, GlobalSymbol>,
+    ) -> Result<Vec<String>, std::fmt::Error> {
+        if self.module_arena().iter().next().is_none() {
+            return Ok(Vec::new());
+        }
+        let mut bindings = std::collections::HashMap::new();
+        for function in self
+            .staged_function_arena()
+            .iter()
+            .filter(|f| !f.is_invalidated())
+        {
+            for spec in function
+                .specializations()
+                .iter()
+                .filter(|s| !s.is_invalidated())
+            {
+                let definition = *spec.definition();
+                if matches!(
+                    definition.parent(self),
+                    Some(kirin_ir::StatementParent::Module(_))
+                ) {
+                    bindings.insert(definition, function.name());
+                }
+            }
+        }
+        self.module_arena()
+            .iter()
+            .map(|info| {
+                let doc = Document::with_global_symbols(config.clone(), self, global_symbols);
+                doc.render_doc(doc.print_stage_module_with_bindings(&info.id(), &bindings))
+            })
+            .collect()
     }
 }
 
@@ -99,6 +174,14 @@ impl<'a, S: RenderDispatch> ProgramDocument<'a, S> {
     /// separated by blank lines. The stage prefix (e.g., `stage @A`) is derived
     /// from each context's own identity — no external prefix is needed.
     pub fn render_function(&self, func: Function) -> Result<String, RenderError> {
+        self.render_function_impl(func, false)
+    }
+
+    fn render_function_impl(
+        &self,
+        func: Function,
+        modules_rendered: bool,
+    ) -> Result<String, RenderError> {
         let gs = self.program.global_symbols();
         let func_info = self
             .program
@@ -121,7 +204,12 @@ impl<'a, S: RenderDispatch> ProgramDocument<'a, S> {
                 output.push_str(&note);
                 continue;
             };
-            if let Some(rendered) = stage.render_staged_function(sf_id, &self.config, gs)? {
+            let rendered = if modules_rendered {
+                stage.render_staged_function_for_program(sf_id, &self.config, gs)?
+            } else {
+                stage.render_staged_function(sf_id, &self.config, gs)?
+            };
+            if let Some(rendered) = rendered {
                 if !output.is_empty() {
                     output.push_str("\n\n");
                 }
@@ -174,7 +262,7 @@ impl<'a, S: RenderDispatch> FunctionRenderBuilder<'a, S> {
     }
 }
 
-/// Builder for rendering all functions in a [`Program`].
+/// Builder for rendering all modules and functions in a [`Program`].
 #[must_use = "call .into_string(), .print(), or .bat() to produce output"]
 pub struct ProgramRenderBuilder<'a, S> {
     program: &'a Program<S>,
@@ -190,10 +278,14 @@ impl<'a, S: RenderDispatch> ProgramRenderBuilder<'a, S> {
 
     /// Render to a string, consuming the builder.
     pub fn into_string(self) -> Result<String, RenderError> {
-        let doc = ProgramDocument::new(self.config, self.program);
+        let gs = self.program.global_symbols();
         let mut parts = Vec::new();
+        for stage in self.program.stages() {
+            parts.extend(stage.render_modules(&self.config, gs)?);
+        }
+        let doc = ProgramDocument::new(self.config, self.program);
         for func_info in self.program.function_arena().iter() {
-            let rendered = doc.render_function(func_info.id())?;
+            let rendered = doc.render_function_impl(func_info.id(), true)?;
             if !rendered.is_empty() {
                 parts.push(rendered);
             }
@@ -252,11 +344,11 @@ impl PrintExt for Function {
     }
 }
 
-/// Extension trait for printing all functions in a [`Program`].
+/// Extension trait for printing all modules and functions in a [`Program`].
 pub trait ProgramPrintExt {
     type Stage: RenderDispatch;
 
-    /// Create a builder for rendering every function in the program.
+    /// Create a builder for rendering every module and function in the program.
     fn render(&self) -> ProgramRenderBuilder<'_, Self::Stage>;
 
     /// Convenience shorthand: render to string with default config.
