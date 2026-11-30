@@ -343,12 +343,18 @@ where
         let mut pending_specializations: Vec<(usize, CompileStage, SymbolName<'_>)> = Vec::new();
         // Created only after pass 2, so a failed parse leaves no module behind.
         let mut pending_modules: Vec<(CompileStage, PendingModule)> = Vec::new();
+        let mut pending_module_names = HashSet::new();
 
         let mut index = 0;
         while index < tokens.len() {
-            if let Some(next) =
-                parse_module_declaration(self, &tokens, src, index, &mut pending_modules)?
-            {
+            if let Some(next) = parse_module_declaration(
+                self,
+                &tokens,
+                src,
+                index,
+                &mut pending_modules,
+                &mut pending_module_names,
+            )? {
                 index = next;
                 continue;
             }
@@ -482,12 +488,13 @@ where
 /// Parse `stage @A mod [@name] { ... }` at `start_index` into stage `A`
 /// and return the token index after the closing brace, or `None` if the
 /// tokens there start some other declaration.
-fn parse_module_declaration<S>(
+fn parse_module_declaration<'src, S>(
     program: &mut Program<S>,
-    tokens: &[(Token<'_>, SimpleSpan)],
+    tokens: &[(Token<'src>, SimpleSpan)],
     src: &str,
     start_index: usize,
     pending_modules: &mut Vec<(CompileStage, PendingModule)>,
+    pending_module_names: &mut HashSet<(CompileStage, &'src str)>,
 ) -> Result<Option<usize>, FunctionParseError>
 where
     S: StageMeta + ParseDispatch,
@@ -504,13 +511,13 @@ where
     // Only the extent is found here; the module parser checks the body.
     // `mod [@name]` must be followed directly by `{`, so a malformed header
     // is reported here rather than at a later declaration.
-    let name_len = usize::from(matches!(rest.first(), Some((Token::Symbol(_), _))));
-    let header_end = rest[..name_len]
-        .last()
-        .map_or(mod_span.end, |(_, span)| span.end);
+    let (name, body) = match rest {
+        [(Token::Symbol(name), span), body @ ..] => (Some((*name, *span)), body),
+        _ => (None, rest),
+    };
+    let header_end = name.map_or(mod_span.end, |(_, span)| span.end);
     let header = SimpleSpan::from(mod_span.start..header_end);
     let header_text = &src[header.start..header.end];
-    let body = &rest[name_len..];
     let Some((Token::LBrace, open_span)) = body.first() else {
         let found = body
             .first()
@@ -542,7 +549,7 @@ where
                 format!("unclosed '{{' in `{header_text}`"),
             )
         })?;
-    let close_index = start_index + 3 + name_len + close;
+    let close_index = start_index + 3 + usize::from(name.is_some()) + close;
     let span = SimpleSpan::from(mod_span.start..tokens[close_index].1.end);
 
     let stage_symbol = SymbolName {
@@ -550,6 +557,15 @@ where
         span: *stage_span,
     };
     let stage_id = resolve_or_create_stage_symbol(program, &stage_symbol)?;
+    if let Some((name, span)) = name
+        && !pending_module_names.insert((stage_id, name))
+    {
+        return Err(FunctionParseError::new(
+            FunctionParseErrorKind::InvalidModule,
+            Some(span),
+            format!("duplicate module @{name}"),
+        ));
+    }
     let status = program.stage_status(stage_id);
     let stage = program
         .stage_mut(stage_id)
@@ -575,19 +591,6 @@ where
             ),
         })?
         .ok_or_else(|| stage_dialect_mismatch_error(stage_name, Some(*stage_span)))?;
-    // Earlier modules in this text are not in the stage yet.
-    if let (Some(name), Some(name_span)) = (pending.name, pending.name_span)
-        && pending_modules
-            .iter()
-            .any(|(stage, other)| *stage == stage_id && other.name == Some(name))
-    {
-        let name_span = shift(name_span);
-        return Err(FunctionParseError::new(
-            FunctionParseErrorKind::InvalidModule,
-            Some(name_span),
-            format!("duplicate module {}", &src[name_span.start..name_span.end]),
-        ));
-    }
     pending_modules.push((stage_id, pending));
     Ok(Some(close_index + 1))
 }

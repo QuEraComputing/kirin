@@ -109,13 +109,18 @@ fn json_roundtrip_restores_module_name_lookup() {
 }
 
 #[test]
-fn program_text_rejects_duplicate_module_in_a_stage() {
-    let src = "stage @decls mod @a {}\nstage @decls mod @a {}";
+fn program_text_rejects_duplicate_module_before_emitting_its_members() {
+    let src = "stage @decls mod @a {}\nstage @decls mod @a { decl @unexpected; }";
     let mut program: Program<TestStage> = Program::new();
     let error = program.parse(src).unwrap_err();
     assert!(error.to_string().contains("duplicate module @a"), "{error}");
     let span = error.span.unwrap();
     assert_eq!(span.start, src.rfind("@a").unwrap());
+    let id = program.stage_by_name("decls").unwrap();
+    let Some(TestStage::Decls(stage)) = program.stage(id) else {
+        panic!("@decls holds TestLanguage");
+    };
+    assert_eq!(stage.statement_arena().len(), 0);
 }
 
 /// Modules are created only once the whole text has parsed, so a later

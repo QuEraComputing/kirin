@@ -46,9 +46,7 @@ where
 /// Program text holds these until the whole parse succeeds, so a failed parse
 /// creates no module. Attach it to the stage it was emitted into.
 pub struct PendingModule {
-    pub(crate) name: Option<Symbol>,
-    /// Span of the written `@name`, relative to the module text.
-    pub(crate) name_span: Option<SimpleSpan>,
+    name: Option<Symbol>,
     members: Vec<Statement>,
 }
 
@@ -105,11 +103,7 @@ impl PendingModule {
                 .map_err(|message| ChumskyError::Parse(vec![ParseError { message, span }]))?;
             members.push(member);
         }
-        Ok(Self {
-            name,
-            name_span: ast.name.map(|name| name.span),
-            members,
-        })
+        Ok(Self { name, members })
     }
 
     fn attach_on<L: Dialect>(self, stage: &mut BuilderStageInfo<L>) -> Module {
