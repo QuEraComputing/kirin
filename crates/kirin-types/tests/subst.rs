@@ -56,7 +56,7 @@ fn close_then_instantiate_gives_back_the_term() {
     let guarded = f.term(StaticTerm::Guard(geq, token));
     let forall = f.term(StaticTerm::Forall(int(), guarded));
 
-    let closed = f.statics.close(forall, var);
+    let closed = f.statics.close(forall, &[var]);
     assert!(!f.statics.mentions(closed, var));
     let rebound = f.term(StaticTerm::Exists(int(), closed));
     assert_eq!(
@@ -67,6 +67,125 @@ fn close_then_instantiate_gives_back_the_term() {
 
     let reopened = f.statics.instantiate(closed, &[n]);
     assert!(f.statics.term_eq(reopened, forall));
+}
+
+#[test]
+fn close_binds_the_first_variable_outermost() {
+    let mut f = Fixture::new();
+    // ≥(x, y) closed over (x, y) is ≥(Bound(1), Bound(0)), as the signature
+    // quantifiers (x, y) would bind it
+    let (x, y) = (
+        f.statics.fresh_var(int(), Some("x".into())),
+        f.statics.fresh_var(int(), Some("y".into())),
+    );
+    let (fx, fy) = (f.term(StaticTerm::Free(x)), f.term(StaticTerm::Free(y)));
+    let geq = f.int_con(IntStaticCon::Geq, vec![fx, fy]);
+
+    let closed = f.statics.close(geq, &[x, y]);
+    let (outer, inner) = (f.bound(1), f.bound(0));
+    let expected = f.int_con(IntStaticCon::Geq, vec![outer, inner]);
+    assert!(f.statics.term_eq(closed, expected));
+
+    let reopened = f.statics.instantiate(closed, &[fx, fy]);
+    assert!(f.statics.term_eq(reopened, geq));
+}
+
+#[test]
+fn close_moves_outer_bound_variables_out() {
+    let mut f = Fixture::new();
+    // ∀m: int. ≥(m + n, Bound(1)), with n free and Bound(1) referring past
+    // the ∀. Closed over (n, o), n becomes Bound(2) under the ∀, and the
+    // two new binders sit between Bound(1) and its own binder: Bound(3).
+    let (n, o) = (
+        f.statics.fresh_var(int(), Some("n".into())),
+        f.statics.fresh_var(int(), Some("o".into())),
+    );
+    let (m, outer, fn_, fo) = (
+        f.bound(0),
+        f.bound(1),
+        f.term(StaticTerm::Free(n)),
+        f.term(StaticTerm::Free(o)),
+    );
+    let sum = f.int_con(IntStaticCon::Add, vec![m, fn_]);
+    let geq = f.int_con(IntStaticCon::Geq, vec![sum, outer]);
+    let forall = f.term(StaticTerm::Forall(int(), geq));
+
+    let closed = f.statics.close(forall, &[n, o]);
+    let (m, closed_n, moved) = (f.bound(0), f.bound(2), f.bound(3));
+    let sum = f.int_con(IntStaticCon::Add, vec![m, closed_n]);
+    let geq = f.int_con(IntStaticCon::Geq, vec![sum, moved]);
+    let expected = f.term(StaticTerm::Forall(int(), geq));
+    assert!(f.statics.term_eq(closed, expected));
+
+    let reopened = f.statics.instantiate(closed, &[fn_, fo]);
+    assert!(f.statics.term_eq(reopened, forall));
+}
+
+#[test]
+fn close_over_no_variables_shares_the_term() {
+    let mut f = Fixture::new();
+    let outer = f.bound(0);
+    assert_eq!(f.statics.close(outer, &[]), outer);
+}
+
+#[test]
+fn substitute_replaces_only_the_given_variables() {
+    let mut f = Fixture::new();
+    // ∀m: int. ≥(m, x + y) with x ↦ 5: the binder and y are untouched
+    let (x, y) = (
+        f.statics.fresh_var(int(), Some("x".into())),
+        f.statics.fresh_var(int(), Some("y".into())),
+    );
+    let (fx, fy, m, five) = (
+        f.term(StaticTerm::Free(x)),
+        f.term(StaticTerm::Free(y)),
+        f.bound(0),
+        f.lit(5),
+    );
+    let sum = f.int_con(IntStaticCon::Add, vec![fx, fy]);
+    let geq = f.int_con(IntStaticCon::Geq, vec![m, sum]);
+    let forall = f.term(StaticTerm::Forall(int(), geq));
+
+    let substituted = f
+        .statics
+        .substitute(forall, &|var| (var == x).then_some(five));
+    assert_eq!(
+        f.statics.display(substituted, 0).to_string(),
+        "∀a0: int. ≥(a0, +(Index(IntSortT(5)), y))"
+    );
+
+    // a term without the replaced variable is shared
+    assert_eq!(
+        f.statics.substitute(fy, &|var| (var == x).then_some(five)),
+        fy
+    );
+}
+
+#[test]
+fn free_vars_lists_each_variable_once_in_order_of_occurrence() {
+    let mut f = Fixture::new();
+    // Fn([int(y)], [int(x + y)]) under a ∀: y, then x
+    let (x, y) = (
+        f.statics.fresh_var(int(), None),
+        f.statics.fresh_var(int(), None),
+    );
+    let (fx, fy, m) = (
+        f.term(StaticTerm::Free(x)),
+        f.term(StaticTerm::Free(y)),
+        f.bound(0),
+    );
+    let int_y = f.int_con(IntStaticCon::IntOf, vec![fy]);
+    let sum = f.int_con(IntStaticCon::Add, vec![fx, fy]);
+    let sum = f.int_con(IntStaticCon::Add, vec![sum, m]);
+    let int_sum = f.int_con(IntStaticCon::IntOf, vec![sum]);
+    let (args, results) = (f.types(vec![int_y]), f.types(vec![int_sum]));
+    let fun = f.fun(args, results);
+    let forall = f.term(StaticTerm::Forall(int(), fun));
+
+    // `IndexSet` equality ignores order, so compare as a `Vec`
+    let in_order: Vec<_> = f.statics.free_vars(forall).into_iter().collect();
+    assert_eq!(in_order, vec![y, x]);
+    assert!(f.statics.free_vars(m).is_empty());
 }
 
 #[test]

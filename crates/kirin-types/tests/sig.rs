@@ -51,6 +51,21 @@ fn scf_for_carries_any_number_of_values() {
 }
 
 #[test]
+fn display_sig_names_the_quantifiers_by_level() {
+    let mut f = Fixture::new();
+    let sig = scf_for(&mut f);
+    assert_eq!(
+        f.statics.display_sig(&sig).to_string(),
+        "∀a0: int, a1: int, a2: int, a3: [type]. ≥(a2, Index(IntSortT(1))) ⊃ \
+         [int(a0), int(a1), int(a2), a3] ⇒ [a3]"
+    );
+
+    // no binders, guards or asserts
+    let empty = universal(vec![], vec![], vec![], vec![]);
+    assert_eq!(f.statics.display_sig(&empty).to_string(), "[] ⇒ []");
+}
+
+#[test]
 fn scf_if_returns_any_number_of_values() {
     let mut f = Fixture::new();
     // ∀τ̄: [type]. ∀b: bool. [bool(b)] ⇒ [τ̄]
@@ -88,6 +103,11 @@ fn existentials_relate_the_results() {
         results: vec![left, right],
     };
     assert_eq!(f.statics.check_sig(&sig), Ok(()));
+    assert_eq!(
+        f.statics.display_sig(&sig).to_string(),
+        "∀a0: type, a1: int. [Tensor(a0, [a1])] ⇒ ∃a2: int, a3: int. \
+         =(+(a2, a3), a1) ∧ [Tensor(a0, [a2]), Tensor(a0, [a3])]"
+    );
 
     // a use: the static arguments, then fresh rigid witnesses
     let (token, ten) = (f.token(), f.lit(10));

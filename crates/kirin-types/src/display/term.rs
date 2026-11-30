@@ -1,5 +1,3 @@
-//! Rendering sorts and static terms for diagnostics.
-
 use std::fmt::{self, Display};
 
 use kirin_ir::Id;
