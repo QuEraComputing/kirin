@@ -1036,10 +1036,13 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// statement leaves the graph's member map.
     ///
     /// Rejects — leaving the stage untouched — if `stmt` is unknown, is owned
-    /// by nothing, or still has results that are used elsewhere (a `DiGraph`
+    /// by nothing, still has results that are used elsewhere (a `DiGraph`
     /// yield counts as a use, and so does a node reading an `UnGraph` edge
-    /// statement's wire). Records [`MutationEvent::ErasedStatement`], followed
-    /// by [`MutationEvent::ChangedTerminator`] when `stmt` was a terminator,
+    /// statement's wire), or a surviving block branches to a block nested in
+    /// it at any depth ([`RewriteError::BlockHasPredecessors`]; edges from
+    /// the block of an erased terminator go away with it). Records
+    /// [`MutationEvent::ErasedStatement`], followed by
+    /// [`MutationEvent::ChangedTerminator`] when `stmt` was a terminator,
     /// [`MutationEvent::ChangedDiGraphTopology`] when it was a `DiGraph`
     /// member, or [`MutationEvent::ChangedUnGraphTopology`] when it was an
     /// `UnGraph` member.
@@ -1047,9 +1050,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         if let Some(item) = stmt.get_info(self.stage) {
             match item.parent {
                 Some(StatementParent::DiGraph(graph)) => {
+                    self.check_no_outside_predecessors_within(bodies_of(&item.definition), None)?;
                     return self.erase_digraph_member(stmt, graph);
                 }
                 Some(StatementParent::UnGraph(graph)) => {
+                    self.check_no_outside_predecessors_within(bodies_of(&item.definition), None)?;
                     return self.erase_ungraph_member(stmt, graph);
                 }
                 _ => {}
@@ -1080,6 +1085,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         };
 
         self.ensure_results_unused(stmt)?;
+        // Erasing a terminator removes its block's outgoing edges, so edges
+        // from that block into the nested bodies go away with it.
+        self.check_no_outside_predecessors_within(
+            bodies_of(&stmt.expect_info(self.stage).definition),
+            is_terminator.then_some(block),
+        )?;
 
         if is_terminator {
             // The terminator is not in the chain; clear the block's pointer.
@@ -1280,7 +1291,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// ([`RewriteError::BodyOwnedElsewhere`]), was not created by this
     /// `Rewriter` ([`RewriteError::BodyNotDetached`]), is named twice
     /// ([`RewriteError::BodyListedTwice`]), or encloses `stmt`
-    /// ([`RewriteError::BodyEnclosesOwner`]).
+    /// ([`RewriteError::BodyEnclosesOwner`]). It also rejects if a surviving
+    /// block branches to a block nested at any depth in a body it drops, or a
+    /// new successor targets one ([`RewriteError::BlockHasPredecessors`]); a
+    /// replaced terminator's old edges go away with it.
     ///
     /// Records [`MutationEvent::ReplacedStatement`], then
     /// [`MutationEvent::ChangedBodyNesting`] if the bodies changed, followed by
@@ -1376,11 +1390,34 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         // new one gains must be free for `stmt` to own.
         let new_bodies = bodies_of(definition);
         self.check_new_bodies(&new_bodies, &old_bodies, parent)?;
-        let dropped_bodies = old_bodies
+        let dropped_bodies: SmallVec<[Body; 2]> = old_bodies
             .iter()
             .copied()
             .filter(|body| !new_bodies.contains(body))
             .collect();
+        // The dropped bodies are tombstoned, so no surviving block may branch
+        // into them. A terminator's old edges are replaced by its new ones, so
+        // its block's old edges into them are fine, but no new one may target
+        // a block they delete.
+        let except_edges_from = match parent {
+            StatementParent::Block(block) if old_is_terminator => Some(block),
+            _ => None,
+        };
+        let to_be_deleted = self.check_no_outside_predecessors_within(
+            dropped_bodies.iter().copied(),
+            except_edges_from,
+        )?;
+        if let Some(block) = except_edges_from {
+            for successor in definition.successors() {
+                let target = successor.target();
+                if to_be_deleted.contains(&target) {
+                    return Err(RewriteError::BlockHasPredecessors {
+                        block: target,
+                        pred: block,
+                    });
+                }
+            }
+        }
         let gained_bodies = new_bodies
             .into_iter()
             .filter(|body| !old_bodies.contains(body))

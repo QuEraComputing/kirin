@@ -3,6 +3,7 @@
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
+use super::bodies_of;
 use crate::arena::GetInfo;
 use crate::{
     Block, BlockParent, Body, CFG, Dialect, MutationEvent, RewriteError, Rewriter, SSAValue,
@@ -29,9 +30,10 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// - a statement owns it ([`RewriteError::BodyOwnedElsewhere`]);
     /// - nothing owns it but this `Rewriter` did not create it
     ///   ([`RewriteError::BodyNotDetached`]);
-    /// - a block outside it branches to one of its blocks
+    /// - a block outside it branches to a block it deletes: one of its own
+    ///   blocks or a block nested at any depth in its statements' bodies
     ///   ([`RewriteError::BlockHasPredecessors`]); retarget those edges first.
-    ///   Branches between its own blocks, such as a self-loop, are fine;
+    ///   Branches between blocks it deletes, such as a self-loop, are fine;
     /// - a value it defines at top level is used outside it (values in nested
     ///   bodies are not checked; `verify_derived` catches those)
     ///   ([`RewriteError::BlockArgumentInUse`] /
@@ -82,33 +84,21 @@ impl<L: Dialect> Rewriter<'_, L> {
         Ok(None)
     }
 
-    /// Reject erasing `body` if a block outside it branches into it, or a
-    /// value it defines is used outside it.
+    /// Reject erasing `body` if a block outside it branches to a block it
+    /// deletes, at any depth, or a value it defines is used outside it.
     ///
     /// The values checked are those `body` defines at its top level: block
     /// arguments, graph ports, and results of its blocks' statements or graph
     /// members. Results of statements nested deeper are not checked: a use of
     /// those outside `body` would already break scoping.
     fn check_no_outside_references(&self, body: Body) -> Result<(), RewriteError> {
+        self.check_no_outside_predecessors_within([body], None)?;
+
         let blocks: SmallVec<[Block; 4]> = match body {
             Body::Block(block) => SmallVec::from_slice(&[block]),
             Body::CFG(cfg) => cfg.blocks(self.stage).collect(),
             Body::DiGraph(_) | Body::UnGraph(_) => SmallVec::new(),
         };
-        // A set, so checking each predecessor stays constant-time even for a
-        // CFG with many blocks.
-        let own_blocks: FxHashSet<Block> = blocks.iter().copied().collect();
-        for &block in &blocks {
-            let outside = self
-                .live_block(block)?
-                .predecessors
-                .iter()
-                .find(|pred| !own_blocks.contains(pred));
-            if let Some(&pred) = outside {
-                return Err(RewriteError::BlockHasPredecessors { block, pred });
-            }
-        }
-
         let mut inside = FxHashSet::from_iter([body]);
         let mut members: Vec<Statement> = Vec::new();
         for &block in &blocks {
@@ -148,6 +138,87 @@ impl<L: Dialect> Rewriter<'_, L> {
             }
         }
         Ok(())
+    }
+
+    /// Reject deleting `bodies` if a surviving block branches to a block
+    /// they delete: one of their own blocks, or a block nested at any depth in
+    /// the bodies of their statements or graph members.
+    ///
+    /// Edges from `except_edges_from` are not counted. This exception is
+    /// needed when the edit erases or replaces that block's terminator: the
+    /// terminator's branches go away with it, so they will not dangle.
+    ///
+    /// Returns the blocks the deletion removes.
+    pub(in crate::rewrite) fn check_no_outside_predecessors_within(
+        &self,
+        bodies: impl IntoIterator<Item = Body>,
+        except_edges_from: Option<Block>,
+    ) -> Result<FxHashSet<Block>, RewriteError> {
+        // Every block reached so far; all of them are deleted with `bodies`.
+        let mut to_be_deleted: FxHashSet<Block> = FxHashSet::default();
+        // `(block, pred)` edges whose `pred` was not yet in `to_be_deleted` when
+        // `block` was reached. The walk may still reach `pred` later, so these
+        // are only decided once it ends.
+        let mut candidates: Vec<(Block, Block)> = Vec::new();
+        let mut pending: Vec<Body> = bodies.into_iter().collect();
+        // Reversed so the stack pops them in the order given.
+        pending.reverse();
+        while let Some(body) = pending.pop() {
+            let members: Vec<Statement> = match body {
+                Body::Block(block) => {
+                    // Insert first, so a self-loop is never a candidate.
+                    to_be_deleted.insert(block);
+                    // A predecessor already reached is deleted too; skip it
+                    // here so the candidate list holds only the few edges
+                    // whose source the walk reaches later (back edges, edges
+                    // between sibling bodies) or never (outside edges).
+                    // Edges from `except_edges_from` are skipped too.
+                    candidates.extend(
+                        self.live_block(block)?
+                            .predecessors
+                            .iter()
+                            .filter(|&&pred| {
+                                Some(pred) != except_edges_from && !to_be_deleted.contains(&pred)
+                            })
+                            .map(|&pred| (block, pred)),
+                    );
+                    self.block_statements(block)
+                }
+                Body::CFG(cfg) => {
+                    // Pushed in reverse so the stack pops them in list order:
+                    // a forward edge's source is then reached first, and only
+                    // back edges become candidates.
+                    let blocks: SmallVec<[Block; 4]> = cfg.blocks(self.stage).collect();
+                    pending.extend(blocks.into_iter().rev().map(Body::Block));
+                    Vec::new()
+                }
+                Body::DiGraph(graph) => self
+                    .live_digraph(graph)?
+                    .members()
+                    .map(|(stmt, _)| stmt)
+                    .collect(),
+                Body::UnGraph(graph) => self
+                    .live_ungraph(graph)?
+                    .members()
+                    .map(|(stmt, _)| stmt)
+                    .collect(),
+            };
+            // Reversed like a CFG's blocks, so nested bodies are popped in the
+            // order their statements and fields list them.
+            for stmt in members.into_iter().rev() {
+                let bodies = bodies_of(&stmt.expect_info(self.stage).definition);
+                pending.extend(bodies.into_iter().rev());
+            }
+        }
+        // The walk is over, so `to_be_deleted` is complete: a candidate whose
+        // predecessor is still missing from it is an edge from outside.
+        match candidates
+            .iter()
+            .find(|(_, pred)| !to_be_deleted.contains(pred))
+        {
+            Some(&(block, pred)) => Err(RewriteError::BlockHasPredecessors { block, pred }),
+            None => Ok(to_be_deleted),
+        }
     }
 
     /// Whether some use of `value` lies outside every body in `inside`.

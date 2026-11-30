@@ -401,6 +401,96 @@ fn a_new_digraph_gets_its_yields_from_set_yields() {
     assert_eq!(verify_derived(&f.stage), Ok(()));
 }
 
+/// A CFG `nested` filled by [`fill_cfg`], whose entry block `^a` an
+/// unowned block outside it branches to. Returns `(nested, ^a, source)`.
+fn nested_cfg_with_outside_edge(
+    rewriter: &mut Rewriter<'_, BuilderDialect>,
+    x: SSAValue,
+) -> (CFG, Block, Block) {
+    let nested = rewriter.new_cfg();
+    let (a, _, _) = fill_cfg(rewriter, nested, x);
+    let source = rewriter.new_block([]);
+    rewriter
+        .create(
+            InsertionPoint::Terminator(source),
+            BuilderDialect::Branch(Successor::from_block(a)),
+        )
+        .unwrap();
+    (nested, a, source)
+}
+
+#[test]
+fn erase_body_rejects_a_cfg_with_an_edge_into_a_nested_block() {
+    let mut f = fixture();
+    let mut rewriter = Rewriter::new(&mut f.stage);
+    let (nested, a, source) = nested_cfg_with_outside_edge(&mut rewriter, f.x);
+
+    // outer { host: own_cfg nested; return }
+    let outer = rewriter.new_cfg();
+    let host = rewriter.append_block(outer, []).unwrap();
+    let ret = rewriter
+        .create(InsertionPoint::Terminator(host), BuilderDialect::Return)
+        .unwrap();
+    rewriter
+        .create(InsertionPoint::Before(ret), BuilderDialect::OwnCFG(nested))
+        .unwrap();
+
+    assert_eq!(
+        rewriter.erase_body(outer),
+        Err(RewriteError::BlockHasPredecessors {
+            block: a,
+            pred: source
+        })
+    );
+    assert!(outer.get_info(rewriter.stage()).is_some());
+    assert!(a.get_info(rewriter.stage()).is_some());
+}
+
+#[test]
+fn erase_body_rejects_a_graph_with_an_edge_into_a_nested_block() {
+    let mut f = fixture();
+    let mut rewriter = Rewriter::new(&mut f.stage);
+    let (nested, a, source) = nested_cfg_with_outside_edge(&mut rewriter, f.x);
+
+    // dg { member: own_cfg nested }
+    let dg = rewriter.new_digraph([], []);
+    rewriter
+        .create(InsertionPoint::DiGraph(dg), BuilderDialect::OwnCFG(nested))
+        .unwrap();
+
+    assert_eq!(
+        rewriter.erase_body(dg),
+        Err(RewriteError::BlockHasPredecessors {
+            block: a,
+            pred: source
+        })
+    );
+    assert!(dg.get_info(rewriter.stage()).is_some());
+    assert!(a.get_info(rewriter.stage()).is_some());
+}
+
+#[test]
+fn erase_statement_rejects_a_graph_member_with_an_edge_into_a_nested_block() {
+    let mut f = fixture();
+    let mut rewriter = Rewriter::new(&mut f.stage);
+    let (nested, a, source) = nested_cfg_with_outside_edge(&mut rewriter, f.x);
+
+    let dg = rewriter.new_digraph([], []);
+    let member = rewriter
+        .create(InsertionPoint::DiGraph(dg), BuilderDialect::OwnCFG(nested))
+        .unwrap();
+
+    assert_eq!(
+        rewriter.erase_statement(member),
+        Err(RewriteError::BlockHasPredecessors {
+            block: a,
+            pred: source
+        })
+    );
+    assert!(member.get_info(rewriter.stage()).is_some());
+    assert!(a.get_info(rewriter.stage()).is_some());
+}
+
 #[test]
 fn erase_body_counts_yields_of_the_erased_graph_as_inside_it() {
     let mut f = fixture();

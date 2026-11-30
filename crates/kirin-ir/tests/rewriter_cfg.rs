@@ -390,6 +390,127 @@ fn erase_body_tombstones_nested_bodies() {
     verify_derived(&stage).unwrap();
 }
 
+/// `entry: br inner_block; host { owner { inner { inner_block: ret } }; ret }`:
+/// `entry` branches into a block nested in `host`, owned by `owner`.
+struct NestedEdge {
+    stage: StageInfo<BuilderDialect>,
+    entry: Block,
+    host: Block,
+    owner: Statement,
+    inner: CFG,
+    inner_block: Block,
+}
+
+fn nested_edge() -> NestedEdge {
+    let mut stage = new_stage();
+    let inner_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let inner_block = stage.block().terminator(inner_ret).new();
+    let inner = stage.cfg().add_block(inner_block).new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnCFG(inner))
+        .new();
+    let host_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let host = stage.block().stmt(owner).terminator(host_ret).new();
+    let entry_br = stage.statement().definition(br(inner_block)).new();
+    let entry = stage.block().terminator(entry_br).new();
+    let _cfg = stage.cfg().add_block(entry).add_block(host).new();
+    NestedEdge {
+        stage: stage.finalize().unwrap(),
+        entry,
+        host,
+        owner,
+        inner,
+        inner_block,
+    }
+}
+
+#[test]
+fn erase_body_rejects_edges_into_nested_blocks() {
+    let mut f = nested_edge();
+    let mut rw = Rewriter::new(&mut f.stage);
+    assert_eq!(
+        rw.erase_body(f.host),
+        Err(RewriteError::BlockHasPredecessors {
+            block: f.inner_block,
+            pred: f.entry,
+        })
+    );
+    assert!(rw.events().is_empty());
+    assert!(f.host.get_info(rw.stage()).is_some());
+    assert!(f.inner_block.get_info(rw.stage()).is_some());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_statement_rejects_edges_into_nested_blocks() {
+    let mut f = nested_edge();
+    let mut rw = Rewriter::new(&mut f.stage);
+    assert_eq!(
+        rw.erase_statement(f.owner),
+        Err(RewriteError::BlockHasPredecessors {
+            block: f.inner_block,
+            pred: f.entry,
+        })
+    );
+    assert!(rw.events().is_empty());
+    assert!(f.owner.get_info(rw.stage()).is_some());
+    assert!(f.inner_block.get_info(rw.stage()).is_some());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn replace_statement_rejects_dropping_a_body_with_edges_into_it() {
+    let mut f = nested_edge();
+    let mut rw = Rewriter::new(&mut f.stage);
+    assert_eq!(
+        rw.replace_statement(f.owner, BuilderDialect::Nop),
+        Err(RewriteError::BlockHasPredecessors {
+            block: f.inner_block,
+            pred: f.entry,
+        })
+    );
+    assert!(rw.events().is_empty());
+    assert!(f.inner_block.get_info(rw.stage()).is_some());
+
+    // Keeping the body deletes nothing, so the edge into it is fine.
+    rw.replace_statement(f.owner, BuilderDialect::OwnCFG(f.inner))
+        .unwrap();
+    assert!(f.inner_block.get_info(rw.stage()).is_some());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_body_allows_edges_from_nested_blocks_to_blocks_it_deletes() {
+    let mut stage = new_stage();
+
+    // host { owner { inner { inner_block: br host } } }: the walk reaches
+    // host before inner_block, so host's predecessor is not yet known to be
+    // deleted when host is visited.
+    let inner_block = stage.block().new();
+    let inner = stage.cfg().add_block(inner_block).new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnCFG(inner))
+        .new();
+    let host_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let host = stage.block().stmt(owner).terminator(host_ret).new();
+    let entry_ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage.block().terminator(entry_ret).new();
+    let cfg = stage.cfg().add_block(entry).add_block(host).new();
+
+    let mut stage = stage.finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+    rw.create(InsertionPoint::Terminator(inner_block), br(host))
+        .unwrap();
+    assert_eq!(preds(rw.stage(), host), HashSet::from([inner_block]));
+
+    rw.erase_body(host).unwrap();
+    assert!(inner_block.get_info(rw.stage()).is_none());
+    assert_eq!(cfg.blocks(rw.stage()).collect::<Vec<_>>(), vec![entry]);
+    verify_derived(rw.stage()).unwrap();
+}
+
 #[test]
 fn split_block_moves_suffix_and_leaves_original_unterminated() {
     let mut stage = new_stage();

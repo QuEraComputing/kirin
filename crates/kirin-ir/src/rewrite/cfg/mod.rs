@@ -11,13 +11,14 @@
 //! ([`CFGInfo::blocks`](crate::node::CFGInfo)) — and check executable
 //! preconditions before writing.
 //!
-//! They never leave a dangling reference. Removing a block (erasing it, or
-//! merging it into another) is rejected while some other block still
-//! branches to it ([`RewriteError::BlockHasPredecessors`](super::RewriteError::BlockHasPredecessors))
-//! or a value it defines is used outside it; retarget those edges and replace
-//! those uses first. Other CFG well-formedness (terminators present, edge
-//! arguments matching block arguments) may be broken between calls and is
-//! left to verification.
+//! They never leave a dangling reference. Erasing a block is rejected while a
+//! surviving block branches to it or to a block nested in it, or a value it
+//! defines is used outside it; merging a block into another is rejected while
+//! a block other than the target branches to it
+//! ([`RewriteError::BlockHasPredecessors`](super::RewriteError::BlockHasPredecessors)).
+//! Retarget those edges and replace those uses first. Other CFG
+//! well-formedness (terminators present, edge arguments matching block
+//! arguments) may be broken between calls and is left to verification.
 //!
 //! Erasure tombstones eagerly: a block's arguments, statements, results, and
 //! nested statement-owned bodies are marked deleted in one walk. Liveness
