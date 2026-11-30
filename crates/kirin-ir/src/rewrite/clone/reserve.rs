@@ -1,10 +1,6 @@
-use crate::arena::{GetInfo, GetInfoMut, Id};
-use crate::node::linked_list::LinkedList;
-use crate::node::{CFGInfo, Port, PortParent};
-use crate::{
-    Block, BlockParent, Body, CFG, DiGraph, DiGraphInfo, Dialect, SSAInfo, SSAKind, SSAValue,
-    Statement, UnGraph, UnGraphInfo,
-};
+use crate::arena::GetInfo;
+use crate::node::Port;
+use crate::{Block, BlockParent, Body, CFG, DiGraph, Dialect, SSAValue, Statement, UnGraph};
 
 use super::IRMap;
 use crate::rewrite::bodies::bodies_of;
@@ -37,11 +33,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// First pass for `cfg`: allocate a CFG with no parent and its blocks,
     /// unlinked. The second pass links them in order.
     pub(super) fn reserve_cfg(&mut self, cfg: CFG, map: &mut IRMap) -> CFG {
-        let copy = self
-            .stage
-            .nodes
-            .cfgs
-            .alloc_with_id(|id| CFGInfo::builder().id(id).blocks(LinkedList::new()).new());
+        let copy = self.alloc_cfg();
         map.map_cfg(cfg, copy);
         let blocks: Vec<Block> = cfg.blocks(self.stage).collect();
         for block in blocks {
@@ -57,12 +49,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let info = graph.expect_info(self.stage);
             (info.ports().to_vec(), info.edge_count())
         };
-        let copy = self.stage.nodes.digraphs.alloc_with_id(|id| {
-            DiGraphInfo::from_parts(id, None, None, Vec::new(), edge_count, Vec::new())
-        });
-        let ports = self.copy_ports(&ports, PortParent::DiGraph(copy), map);
-        if let Some(info) = copy.get_info_mut(self.stage) {
-            info.ports = ports;
+        let (edge_types, capture_types) = self.port_types(&ports, edge_count);
+        let copy = self.alloc_digraph(edge_types, capture_types);
+        for (&port, &copied) in ports.iter().zip(copy.expect_info(self.stage).ports()) {
+            map.map_value(port, copied);
         }
         map.map_digraph(graph, copy);
         for stmt in self.body_statements(Body::DiGraph(graph)) {
@@ -76,13 +66,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let info = graph.expect_info(self.stage);
             (info.ports().to_vec(), info.edge_count())
         };
-        let copy =
-            self.stage.nodes.ungraphs.alloc_with_id(|id| {
-                UnGraphInfo::from_parts(id, None, None, Vec::new(), edge_count)
-            });
-        let ports = self.copy_ports(&ports, PortParent::UnGraph(copy), map);
-        if let Some(info) = copy.get_info_mut(self.stage) {
-            info.ports = ports;
+        let (edge_types, capture_types) = self.port_types(&ports, edge_count);
+        let copy = self.alloc_ungraph(edge_types, capture_types);
+        for (&port, &copied) in ports.iter().zip(copy.expect_info(self.stage).ports()) {
+            map.map_value(port, copied);
         }
         map.map_ungraph(graph, copy);
         for stmt in self.body_statements(Body::UnGraph(graph)) {
@@ -90,20 +77,15 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
     }
 
-    /// Allocate a copy of each of `ports`, in order, as ports of `parent`.
-    fn copy_ports(&mut self, ports: &[Port], parent: PortParent, map: &mut IRMap) -> Vec<Port> {
-        let mut copies = Vec::with_capacity(ports.len());
-        for (index, &port) in ports.iter().enumerate() {
-            let port = SSAValue::from(port);
-            let ty = port.expect_info(self.stage).ty().clone();
-            let copy = self
-                .stage
-                .ssas
-                .alloc_with_id(|id| Some(SSAInfo::new(id, None, ty, SSAKind::Port(parent, index))));
-            map.map_value(port, copy);
-            copies.push(Port::from(Id::from(copy)));
-        }
-        copies
+    /// The types of `ports`, split into the first `edge_count` (edge ports)
+    /// and the rest (capture ports).
+    fn port_types(&self, ports: &[Port], edge_count: usize) -> (Vec<L::Type>, Vec<L::Type>) {
+        let mut edge_types: Vec<L::Type> = ports
+            .iter()
+            .map(|&port| SSAValue::from(port).expect_info(self.stage).ty().clone())
+            .collect();
+        let capture_types = edge_types.split_off(edge_count);
+        (edge_types, capture_types)
     }
 
     /// First pass for `block`: allocate an empty block under `parent` with

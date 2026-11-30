@@ -1,5 +1,6 @@
 //! Creating bodies owned by nothing.
 
+use crate::arena::GetInfoMut;
 use crate::node::CFGInfo;
 use crate::node::linked_list::LinkedList;
 use crate::{
@@ -67,12 +68,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// or [`MutationEvent::ChangedBodyNesting`](crate::MutationEvent::ChangedBodyNesting).
     /// Edits inside it record their usual events.
     pub fn new_cfg(&mut self) -> CFG {
-        let cfg = self.stage.nodes.cfgs.alloc_with_id(|id| {
-            CFGInfo::builder()
-                .id(id)
-                .blocks(LinkedList::default())
-                .new()
-        });
+        let cfg = self.alloc_cfg();
         self.unowned_bodies.insert(Body::CFG(cfg));
         cfg
     }
@@ -107,11 +103,7 @@ impl<L: Dialect> Rewriter<'_, L> {
         edge_port_types: impl IntoIterator<Item = L::Type>,
         capture_types: impl IntoIterator<Item = L::Type>,
     ) -> DiGraph {
-        let graph = self.stage.nodes.digraphs.next_id();
-        let (ports, edge_count) =
-            self.alloc_ports(PortParent::DiGraph(graph), edge_port_types, capture_types);
-        let info = DiGraphInfo::from_parts(graph, None, None, ports, edge_count, Vec::new());
-        let _ = self.stage.nodes.digraphs.alloc(info);
+        let graph = self.alloc_digraph(edge_port_types, capture_types);
         self.unowned_bodies.insert(Body::DiGraph(graph));
         graph
     }
@@ -137,12 +129,61 @@ impl<L: Dialect> Rewriter<'_, L> {
         edge_port_types: impl IntoIterator<Item = L::Type>,
         capture_types: impl IntoIterator<Item = L::Type>,
     ) -> UnGraph {
-        let graph = self.stage.nodes.ungraphs.next_id();
+        let graph = self.alloc_ungraph(edge_port_types, capture_types);
+        self.unowned_bodies.insert(Body::UnGraph(graph));
+        graph
+    }
+
+    /// Allocate an empty CFG with no parent. Callers track what owns it.
+    pub(in crate::rewrite) fn alloc_cfg(&mut self) -> CFG {
+        self.stage.nodes.cfgs.alloc_with_id(|id| {
+            CFGInfo::builder()
+                .id(id)
+                .blocks(LinkedList::default())
+                .new()
+        })
+    }
+
+    /// Allocate an empty `DiGraph` with no parent, name, members or yields,
+    /// with edge ports of `edge_port_types` followed by capture ports of
+    /// `capture_types`. Callers track what owns it.
+    pub(in crate::rewrite) fn alloc_digraph(
+        &mut self,
+        edge_port_types: impl IntoIterator<Item = L::Type>,
+        capture_types: impl IntoIterator<Item = L::Type>,
+    ) -> DiGraph {
+        let graph =
+            self.stage.nodes.digraphs.alloc_with_id(|id| {
+                DiGraphInfo::from_parts(id, None, None, Vec::new(), 0, Vec::new())
+            });
+        let (ports, edge_count) =
+            self.alloc_ports(PortParent::DiGraph(graph), edge_port_types, capture_types);
+        if let Some(info) = graph.get_info_mut(self.stage) {
+            info.ports = ports;
+            info.edge_count = edge_count;
+        }
+        graph
+    }
+
+    /// Allocate an empty `UnGraph` with no parent, name or members, with edge
+    /// ports of `edge_port_types` followed by capture ports of
+    /// `capture_types`. Callers track what owns it.
+    pub(in crate::rewrite) fn alloc_ungraph(
+        &mut self,
+        edge_port_types: impl IntoIterator<Item = L::Type>,
+        capture_types: impl IntoIterator<Item = L::Type>,
+    ) -> UnGraph {
+        let graph = self
+            .stage
+            .nodes
+            .ungraphs
+            .alloc_with_id(|id| UnGraphInfo::from_parts(id, None, None, Vec::new(), 0));
         let (ports, edge_count) =
             self.alloc_ports(PortParent::UnGraph(graph), edge_port_types, capture_types);
-        let info = UnGraphInfo::from_parts(graph, None, None, ports, edge_count);
-        let _ = self.stage.nodes.ungraphs.alloc(info);
-        self.unowned_bodies.insert(Body::UnGraph(graph));
+        if let Some(info) = graph.get_info_mut(self.stage) {
+            info.ports = ports;
+            info.edge_count = edge_count;
+        }
         graph
     }
 
