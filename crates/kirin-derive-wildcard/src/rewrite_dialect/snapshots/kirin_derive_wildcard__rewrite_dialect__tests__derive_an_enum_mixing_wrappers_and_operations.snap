@@ -1,0 +1,145 @@
+---
+source: crates/kirin-derive-wildcard/src/rewrite_dialect/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Language`] operation a statement is."]
+#[automatically_derived]
+pub enum LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+    Ops(<Ops as ::kirin_wildcard::RewriteDialect>::Kind),
+    Tagged(<Constant as ::kirin_wildcard::RewriteDialect>::Kind),
+    Nop,
+}
+#[automatically_derived]
+impl ::core::clone::Clone for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Ops(a), Self::Ops(b)) => a == b,
+            (Self::Tagged(a), Self::Tagged(b)) => a == b,
+            (Self::Nop, Self::Nop) => true,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+    fn hash<H: ::core::hash::Hasher>(&self, state: &mut H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Ops(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Tagged(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Nop => {}
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for LanguageKind
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Ops(kind) => f.debug_tuple("Ops").field(kind).finish(),
+            Self::Tagged(kind) => f.debug_tuple("Tagged").field(kind).finish(),
+            Self::Nop => f.write_str("Nop"),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin_wildcard::RewriteDialect for Language
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Constant: ::kirin_wildcard::RewriteDialect,
+    Language: ::kirin_wildcard::__private::ir::Dialect,
+{
+    type Kind = LanguageKind;
+    fn kind(&self) -> Self::Kind {
+        match self {
+            Self::Ops { 0: __self_0, .. } => {
+                LanguageKind::Ops(<Ops as ::kirin_wildcard::RewriteDialect>::kind(__self_0))
+            }
+            Self::Tagged {
+                inner: __self_inner,
+                ..
+            } => LanguageKind::Tagged(<Constant as ::kirin_wildcard::RewriteDialect>::kind(
+                __self_inner,
+            )),
+            Self::Nop { .. } => LanguageKind::Nop,
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(
+            ::kirin_wildcard::__private::ir::Symbol,
+            ::kirin_wildcard::__private::ir::Symbol,
+        ) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Ops { 0: __self_0, .. }, Self::Ops { 0: __other_0, .. }) => {
+                (<Ops as ::kirin_wildcard::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            (
+                Self::Tagged {
+                    inner: __self_inner,
+                    tag: __self_tag,
+                    ..
+                },
+                Self::Tagged {
+                    inner: __other_inner,
+                    tag: __other_tag,
+                    ..
+                },
+            ) => {
+                (<Constant as ::kirin_wildcard::RewriteDialect>::same_op(
+                    __self_inner,
+                    __other_inner,
+                    same_symbol,
+                )) && (__self_tag == __other_tag)
+            }
+            (Self::Nop { .. }, Self::Nop { .. }) => true,
+            _ => false,
+        }
+    }
+}

@@ -1,0 +1,35 @@
+---
+source: crates/kirin-derive-wildcard/src/rewrite_dialect/tests.rs
+expression: generate(input)
+---
+#[automatically_derived]
+impl ::kirin_wildcard::RewriteDialect for Wrapped
+where
+    Ops: ::kirin_wildcard::RewriteDialect,
+    Wrapped: ::kirin_wildcard::__private::ir::Dialect,
+{
+    type Kind = <Ops as ::kirin_wildcard::RewriteDialect>::Kind;
+    fn kind(&self) -> Self::Kind {
+        let Self { 0: __self_0, .. } = self;
+        <Ops as ::kirin_wildcard::RewriteDialect>::kind(__self_0)
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(
+            ::kirin_wildcard::__private::ir::Symbol,
+            ::kirin_wildcard::__private::ir::Symbol,
+        ) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
+                (<Ops as ::kirin_wildcard::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+        }
+    }
+}

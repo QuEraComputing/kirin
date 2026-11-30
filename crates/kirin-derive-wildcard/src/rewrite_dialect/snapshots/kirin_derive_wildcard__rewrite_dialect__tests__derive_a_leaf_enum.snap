@@ -1,0 +1,101 @@
+---
+source: crates/kirin-derive-wildcard/src/rewrite_dialect/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Ops`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum OpsKind {
+    Neg,
+    Scale,
+    Pack,
+    Global,
+    Maybe,
+    Names,
+}
+#[automatically_derived]
+impl ::kirin_wildcard::RewriteDialect for Ops
+where
+    Ops: ::kirin_wildcard::__private::ir::Dialect,
+{
+    type Kind = OpsKind;
+    fn kind(&self) -> Self::Kind {
+        match self {
+            Self::Neg { .. } => OpsKind::Neg,
+            Self::Scale { .. } => OpsKind::Scale,
+            Self::Pack { .. } => OpsKind::Pack,
+            Self::Global { .. } => OpsKind::Global,
+            Self::Maybe { .. } => OpsKind::Maybe,
+            Self::Names { .. } => OpsKind::Names,
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(
+            ::kirin_wildcard::__private::ir::Symbol,
+            ::kirin_wildcard::__private::ir::Symbol,
+        ) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Neg { .. }, Self::Neg { .. }) => true,
+            (
+                Self::Scale {
+                    factor: __self_factor,
+                    ..
+                },
+                Self::Scale {
+                    factor: __other_factor,
+                    ..
+                },
+            ) => (__self_factor == __other_factor),
+            (Self::Pack { xs: __self_xs, .. }, Self::Pack { xs: __other_xs, .. }) => {
+                (__self_xs.len() == __other_xs.len())
+            }
+            (
+                Self::Global {
+                    name: __self_name, ..
+                },
+                Self::Global {
+                    name: __other_name, ..
+                },
+            ) => (same_symbol(*__self_name, *__other_name)),
+            (
+                Self::Maybe {
+                    name: __self_name,
+                    x: __self_x,
+                    ..
+                },
+                Self::Maybe {
+                    name: __other_name,
+                    x: __other_x,
+                    ..
+                },
+            ) => {
+                (match (__self_name, __other_name) {
+                    (Some(a), Some(b)) => same_symbol(*a, *b),
+                    (None, None) => true,
+                    _ => false,
+                }) && (__self_x.is_some() == __other_x.is_some())
+            }
+            (
+                Self::Names {
+                    names: __self_names,
+                    ..
+                },
+                Self::Names {
+                    names: __other_names,
+                    ..
+                },
+            ) => {
+                (__self_names.len() == __other_names.len()
+                    && __self_names
+                        .iter()
+                        .zip(__other_names.iter())
+                        .all(|(a, b)| same_symbol(*a, *b)))
+            }
+            _ => false,
+        }
+    }
+}
