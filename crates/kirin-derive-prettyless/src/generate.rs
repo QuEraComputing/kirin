@@ -33,6 +33,18 @@ pub(crate) fn generate(input: &DeriveInput) -> Result<TokenStream2, syn::Error> 
                 }
             }
 
+            fn render_staged_function_for_program(
+                &self,
+                sf: #ir_crate::StagedFunction,
+                config: &#pretty_crate::Config,
+                global_symbols: &#ir_crate::InternTable<String, #ir_crate::GlobalSymbol>,
+            ) -> Result<Option<String>, std::fmt::Error> {
+                match self {
+                    #( #enum_ident::#all_idents(s) =>
+                        #pretty_crate::RenderDispatch::render_staged_function_for_program(s, sf, config, global_symbols), )*
+                }
+            }
+
             fn render_modules(
                 &self,
                 config: &#pretty_crate::Config,

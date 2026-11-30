@@ -7,7 +7,7 @@ use crate::{BoxedParser, HasParser, SymbolName, Token, TokenInput, identifier, s
 #[derive(Clone, PartialEq)]
 pub(super) struct ModuleText<'t> {
     pub name: Option<SymbolName<'t>>,
-    pub members: Vec<SimpleSpan>,
+    pub members: Vec<(Option<SymbolName<'t>>, SimpleSpan)>,
 }
 
 impl<'t> HasParser<'t> for ModuleText<'t> {
@@ -43,7 +43,10 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
                     .to(Token::LBracket),
             ))
         });
-        let member = tree
+        let specialization = identifier("specialize")
+            .ignore_then(identifier("fn").ignore_then(symbol()).rewind())
+            .or_not();
+        let body = tree
             .filter(|token| *token != Token::Semicolon)
             .repeated()
             .at_least(1)
@@ -53,7 +56,8 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
         identifier("mod")
             .ignore_then(symbol().or_not())
             .then(
-                member
+                specialization
+                    .then(body)
                     .repeated()
                     .collect::<Vec<_>>()
                     .delimited_by(just(Token::LBrace), just(Token::RBrace)),
@@ -78,7 +82,7 @@ mod tests {
         let members: Vec<_> = ast
             .members
             .iter()
-            .map(|span| &input[span.start..span.end])
+            .map(|(_, span)| &input[span.start..span.end])
             .collect();
         assert_eq!(
             members,

@@ -48,6 +48,7 @@ where
 pub struct PendingModule {
     name: Option<Symbol>,
     members: Vec<Statement>,
+    pub(crate) bindings: Vec<(Statement, SimpleSpan)>,
 }
 
 impl PendingModule {
@@ -57,7 +58,7 @@ impl PendingModule {
     where
         L: Dialect + ParseEmit<L>,
     {
-        stage.with_builder(|builder| Self::emit_on(builder, input))
+        stage.with_builder(|builder| Self::emit_on(builder, input, true))
     }
 
     /// Create the module and attach its members.
@@ -65,7 +66,11 @@ impl PendingModule {
         stage.with_builder(|builder| self.attach_on(builder))
     }
 
-    fn emit_on<L>(stage: &mut BuilderStageInfo<L>, input: &str) -> Result<Self, ChumskyError>
+    fn emit_on<L>(
+        stage: &mut BuilderStageInfo<L>,
+        input: &str,
+        program_text: bool,
+    ) -> Result<Self, ChumskyError>
     where
         L: Dialect + ParseEmit<L>,
     {
@@ -83,7 +88,14 @@ impl PendingModule {
             }]));
         }
         let mut members = Vec::with_capacity(ast.members.len());
-        for span in ast.members {
+        let mut bindings = Vec::new();
+        for (specialization, span) in ast.members {
+            if !program_text && let Some(name) = &specialization {
+                return Err(ChumskyError::Parse(vec![ParseError {
+                    message: "nested specializations require program text".into(),
+                    span: name.span,
+                }]));
+            }
             let shift = |error: ChumskyError| match error {
                 ChumskyError::Parse(mut errors) => {
                     for error in &mut errors {
@@ -101,9 +113,16 @@ impl PendingModule {
             ctx.stage
                 .check_module_member(member)
                 .map_err(|message| ChumskyError::Parse(vec![ParseError { message, span }]))?;
+            if let Some(name) = specialization {
+                bindings.push((member, name.span));
+            }
             members.push(member);
         }
-        Ok(Self { name, members })
+        Ok(Self {
+            name,
+            members,
+            bindings,
+        })
     }
 
     fn attach_on<L: Dialect>(self, stage: &mut BuilderStageInfo<L>) -> Module {
@@ -121,7 +140,7 @@ where
 {
     fn parse_module(&mut self, (): (), input: &str) -> Result<Module, ChumskyError> {
         self.with_builder(|builder| {
-            let pending = PendingModule::emit_on(builder, input)?;
+            let pending = PendingModule::emit_on(builder, input, false)?;
             Ok(pending.attach_on(builder))
         })
     }

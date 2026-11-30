@@ -340,3 +340,41 @@ fn module_syntax_errors_and_member_spans() {
             .all(|e| e.span.start >= input.find("unknown_statement").unwrap())
     );
 }
+
+#[test]
+fn program_text_keeps_specialization_definition_as_module_member() {
+    let mut program = Program::<TestStage>::new();
+    program.parse(TWO_STAGE_PROGRAM).unwrap();
+    let id = program.stage_by_name("code").unwrap();
+    let function = program.resolve_staged_function("f", id).unwrap();
+    let Some(TestStage::Code(stage)) = program.stage_mut(id) else {
+        panic!("@code holds GraphFunctionLanguage");
+    };
+    let definition = *function.expect_info(stage).specializations()[0].definition();
+    let module = stage.module_arena().iter().next().unwrap().id();
+    stage.with_builder(|builder| builder.add_module_member(module, definition));
+
+    let standalone = PrintExt::sprint(&program.lookup_function_by_name("f").unwrap(), &program);
+    assert!(standalone.contains("ret %x;"), "{standalone}");
+    Program::<TestStage>::new().parse(&standalone).unwrap();
+
+    let mut restored = Program::<TestStage>::new();
+    let printed = program.sprint();
+    restored.parse(&printed).unwrap();
+    let id = restored.stage_by_name("code").unwrap();
+    let function = restored.resolve_staged_function("f", id).unwrap();
+    let module = restored
+        .resolve_module::<GraphFunctionLanguage>("a", id)
+        .unwrap();
+    let Some(TestStage::Code(stage)) = restored.stage(id) else {
+        panic!("@code holds GraphFunctionLanguage");
+    };
+    let definition = *function.expect_info(stage).specializations()[0].definition();
+    assert_eq!(module.members(stage).nth(1), Some(definition));
+    assert_eq!(
+        *definition.parent(stage),
+        Some(StatementParent::Module(module))
+    );
+    assert!(printed.contains("specialize fn @f"), "{printed}");
+    assert_eq!(printed.matches("ret %x;").count(), 1, "{printed}");
+}
