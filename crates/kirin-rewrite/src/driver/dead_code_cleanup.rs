@@ -19,12 +19,14 @@ impl<L: OpEquivalence, O: WalkOrder> RewriteDriver<'_, L, O> {
     /// A statement is dead if it is pure, is not a terminator, and none of
     /// its results is used. Bodies nested in a statement are cleaned before
     /// the statement itself, and erasing a dead statement can only make its
-    /// operands' producers dead, so each body is cleaned in one pass:
+    /// operands' producers dead, so each body is cleaned in one pass, except
+    /// as noted for a `DiGraph`:
     ///
     /// - a block is walked from its end, so producers come after their users;
     /// - a `DiGraph` is searched from its sinks, the members whose results
     ///   are unused, back through their producers. The dead members it finds
-    ///   are then erased together.
+    ///   are then erased together. A producer used only from inside a dead
+    ///   member's nested body is left for the next sweep's cleanup.
     ///
     /// `UnGraph` bodies are not cleaned, by design: their nodes consume wires
     /// but are not consumed, so there is no "unused" to test.

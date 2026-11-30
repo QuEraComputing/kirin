@@ -49,8 +49,8 @@ fn rewrite(rules: &RuleSet<L>, input: &str) -> (String, RewriteSummary) {
 #[test]
 fn dead_digraph_members_are_erased_from_the_sinks_back() {
     let no_rules = RuleSet::build(|_| Vec::<Statement>::new()).unwrap();
-    // `%u` is an unused sink. `%p` has two consumers, both dead, so it only
-    // becomes dead once the second is erased. `%k` is a sink kept alive by
+    // `%u` is an unused sink. `%p` has two consumers, both dead, so it is only
+    // found dead once the second is. `%k` is a sink kept alive by
     // the yield.
     let input = graph_program(
         "  %u = add %x, %x -> i64;\n  \
