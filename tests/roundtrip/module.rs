@@ -378,3 +378,19 @@ fn program_text_keeps_specialization_definition_as_module_member() {
     assert!(printed.contains("specialize fn @f"), "{printed}");
     assert_eq!(printed.matches("ret %x;").count(), 1, "{printed}");
 }
+
+#[test]
+fn standalone_module_text_rejects_nested_specialization() {
+    let mut program: Program<StageInfo<TestLanguage>> = Program::new();
+    let id = program.add_stage().stage(StageInfo::default()).new();
+    let input = "mod @m { specialize fn @f(i64) -> i64 cfg { ^e(%x: i64) { ret %x; } }; }";
+    let ChumskyError::Parse(errors) = program.parse_module(id, input).unwrap_err() else {
+        panic!("expected parse error");
+    };
+    assert_eq!(
+        errors[0].message,
+        "nested specializations require program text"
+    );
+    assert_eq!(errors[0].span.start, input.find("@f").unwrap());
+    assert_eq!(program.stage(id).unwrap().module_arena().iter().count(), 0);
+}
