@@ -280,14 +280,19 @@ fn a_pattern_rule_matches_an_op_replaced_earlier_in_the_visit() {
     rules.add_pattern_rule(rule).unwrap();
     rules.add_statement_rule("erase_used_sub", || EraseUsedSub);
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
-    assert_eq!(
-        output,
-        "stage @arith fn @f(i64, i64) -> i64;
-specialize @arith fn @f (i64, i64) -> i64 cfg {
+    assert_eq!(output, {
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program
+            .parse(
+                "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
   ^entry(%x: i64, %y: i64) {
     ret %x;
   }
 }
-"
-    );
+",
+            )
+            .expect("the program parses");
+        program.sprint()
+    });
 }
