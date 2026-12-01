@@ -161,6 +161,14 @@ impl RewriteDialectCodegen<'_> {
         // none, and Rust would warn that `_` is unreachable.
         let variant_count = self.ops.len() + usize::from(phantom.is_some());
         let eq_fallback = (variant_count > 1).then(|| quote! { _ => false, });
+        // The hasher's type parameter: `__H`, with leading underscores added
+        // until no type or const parameter of the input has the name.
+        let mut hasher = format_ident!("__H");
+        while generics.type_params().any(|param| param.ident == hasher)
+            || generics.const_params().any(|param| param.ident == hasher)
+        {
+            hasher = format_ident!("_{}", hasher);
+        }
         let hash_wrapped = wrapped.clone().map(|op| op.variant);
         let hash_unit = unit.clone().map(|op| op.variant);
         let debug_wrapped = wrapped.map(|op| {
@@ -208,7 +216,7 @@ impl RewriteDialectCodegen<'_> {
 
             #[automatically_derived]
             impl #impl_generics ::core::hash::Hash for #kind_name #ty_generics #where_clause {
-                fn hash<H: ::core::hash::Hasher>(&self, state: &mut H) {
+                fn hash<#hasher: ::core::hash::Hasher>(&self, state: &mut #hasher) {
                     ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
                     match self {
                         #(Self::#hash_wrapped(kind) => ::core::hash::Hash::hash(kind, state),)*

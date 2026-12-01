@@ -58,7 +58,7 @@ where
     Ops: ::kirin_wildcard::RewriteDialect,
     Constant: ::kirin_wildcard::RewriteDialect,
 {
-    fn hash<H: ::core::hash::Hasher>(&self, state: &mut H) {
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
         match self {
             Self::Ops(kind) => ::core::hash::Hash::hash(kind, state),

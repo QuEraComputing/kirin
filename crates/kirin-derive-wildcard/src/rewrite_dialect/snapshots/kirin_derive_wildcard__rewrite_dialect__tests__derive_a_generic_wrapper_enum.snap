@@ -61,7 +61,7 @@ where
     Arith<T>: ::kirin_wildcard::RewriteDialect,
     Constant<T>: ::kirin_wildcard::RewriteDialect,
 {
-    fn hash<H: ::core::hash::Hasher>(&self, state: &mut H) {
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
         match self {
             Self::Arith(kind) => ::core::hash::Hash::hash(kind, state),
