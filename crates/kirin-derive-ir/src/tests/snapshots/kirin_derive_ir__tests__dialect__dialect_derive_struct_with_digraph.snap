@@ -488,6 +488,34 @@ impl ::kirin::ir::HasCallableBody for QuantumEval {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for QuantumEval {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+        ::std::vec![
+            ::kirin::ir::ValueField::Single(qubit),
+            ::kirin::ir::ValueField::Single(angle)
+        ]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(res)]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for QuantumEval {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

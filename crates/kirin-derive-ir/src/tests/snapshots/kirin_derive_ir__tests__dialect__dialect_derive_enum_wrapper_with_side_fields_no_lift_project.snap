@@ -589,6 +589,37 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for MixedWraps
+where
+    SimpleOp: ::kirin::ir::HasValueFields,
+    InnerOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::HasValueFields>::argument_fields(inner)
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::HasValueFields>::result_fields(inner)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for MixedWraps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

@@ -770,6 +770,40 @@ impl<T: CompileTimeValue> ::kirin::ir::HasCallableBody for Arith<T> {
     }
 }
 #[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::HasValueFields for Arith<T> {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => ::std::vec![
+                ::kirin::ir::ValueField::Single(lhs),
+                ::kirin::ir::ValueField::Single(rhs)
+            ],
+            Self::CondBr { condition, target } => {
+                ::std::vec![::kirin::ir::ValueField::Single(condition)]
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => ::std::vec![::kirin::ir::ValueField::Single(result)],
+            Self::CondBr { condition, target } => ::std::vec![],
+        }
+    }
+}
+#[automatically_derived]
 impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

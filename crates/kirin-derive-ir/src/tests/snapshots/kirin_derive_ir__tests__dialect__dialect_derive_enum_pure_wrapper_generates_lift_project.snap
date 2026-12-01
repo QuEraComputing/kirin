@@ -659,6 +659,42 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for CompositeOps
+where
+    AlphaOp: ::kirin::ir::HasValueFields,
+    BetaOp: ::kirin::ir::HasValueFields,
+    GammaOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Alpha(field_0) => {
+                <AlphaOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+            Self::Beta(field_0) => {
+                <BetaOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+            Self::Gamma(field_0) => {
+                <GammaOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Alpha(field_0) => {
+                <AlphaOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+            Self::Beta(field_0) => <BetaOp as ::kirin::ir::HasValueFields>::result_fields(field_0),
+            Self::Gamma(field_0) => {
+                <GammaOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for CompositeOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

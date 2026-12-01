@@ -412,6 +412,24 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for WrapperOp
+where
+    InnerOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for WrapperOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         let Self(field_0) = self;
