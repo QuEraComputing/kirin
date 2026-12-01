@@ -3077,8 +3077,8 @@ id-independent operation kind or generated field-wise comparison/remapping over
 the operation's typed Rust fields. `PartialEq` / `Debug` / text on the statement are
 not substitutes: `PartialEq` is contractually full structural equality, so it
 compares concrete ids, while the matcher needs kind equality *then* id binding.
-The fix is a fieldless **kind** mirror carrying the ordinary
-`PartialEq`/`Eq`/`Hash`/`Debug` derives — kind equality is plain `==`, the
+The fix is a **kind** mirror that holds none of the operation's fields and
+implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`, the
 root-op index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a readable
 op identity.
 
