@@ -88,6 +88,18 @@ enum GenericLanguage<T: CompileTimeValue> {
     Cast(Cast<T>),
 }
 
+/// A generic language with a wrapped dialect, an operation of its own, and
+/// a hidden variant, which has no kind.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[kirin(type = T)]
+enum HiddenLanguage<T: CompileTimeValue> {
+    #[wraps]
+    Cast(Cast<T>),
+    Nop,
+    #[doc(hidden)]
+    __Phantom(std::marker::PhantomData<T>),
+}
+
 fn ssa(id: usize) -> SSAValue {
     TestSSAValue(id).into()
 }
@@ -273,4 +285,23 @@ fn same_op_compares_a_wrappers_side_fields() {
     assert!(same(&tagged(1, 0), &tagged(1, 0)));
     assert!(!same(&tagged(1, 0), &tagged(1, 1)));
     assert!(!same(&tagged(1, 0), &tagged(2, 0)));
+}
+
+#[test]
+fn hidden_variants_have_no_kind_beside_wrapped_kinds() {
+    let cast = || {
+        HiddenLanguage::Cast(Cast::To {
+            x: ssa(0),
+            ty: SimpleType::I64,
+            result: result(1),
+        })
+    };
+    assert_eq!(cast().kind(), HiddenLanguageKind::Cast(CastKind::To));
+    assert_eq!(
+        HiddenLanguage::<SimpleType>::Nop.kind(),
+        HiddenLanguageKind::Nop
+    );
+    assert_ne!(cast().kind(), HiddenLanguage::Nop.kind());
+    assert!(same(&cast(), &cast()));
+    assert!(!same(&cast(), &HiddenLanguage::Nop));
 }

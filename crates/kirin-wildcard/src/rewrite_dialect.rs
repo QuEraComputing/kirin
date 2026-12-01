@@ -13,11 +13,11 @@ use kirin::ir::{Dialect, Symbol};
 pub trait RewriteDialect: Dialect {
     /// Which operation a statement is, ignoring every field.
     ///
-    /// The derive generates a fieldless `<Name>Kind` type with one variant
-    /// per operation, e.g. `ArithKind::Add`. A `#[wraps]` variant holds the
-    /// wrapped type's kind, as `Language::Arith(Arith<T>)` gives
-    /// `LanguageKind::Arith(ArithKind::Add)`, and a `#[wraps]` struct uses
-    /// the wrapped type's kind as its own.
+    /// The derive generates a `<Name>Kind` type with one variant per
+    /// operation and none of its fields, e.g. `ArithKind::Add`. A `#[wraps]`
+    /// variant holds the wrapped type's kind, as `Language::Arith(Arith<T>)`
+    /// gives `LanguageKind::Arith(ArithKind::Add)`, and a `#[wraps]` struct
+    /// uses the wrapped type's kind as its own.
     type Kind: Copy + Eq + Hash + Debug;
 
     /// The operation this statement is.
