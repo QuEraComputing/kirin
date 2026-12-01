@@ -67,9 +67,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ///
     /// Place its blocks with [`Rewriter::splice_cfg_after`], or make it the
     /// body of a new statement with [`Rewriter::create`]. A copy still
-    /// detached when the `Rewriter` is dropped, including one a splice left
-    /// empty, is tombstoned, leaving any reader of the values in its blocks
-    /// dangling (see [`Rewriter::insert`]). Values are mapped as for
+    /// detached when [`Rewriter::into_events`] runs, or when the `Rewriter` is
+    /// dropped without calling it, is tombstoned. This includes a copy a splice
+    /// left empty. Any reader of the values in its blocks is left dangling
+    /// (see [`Rewriter::insert`]). Values are mapped as for
     /// [`Rewriter::clone_statement`].
     ///
     /// Rejects, leaving the stage untouched, if `source` is unknown

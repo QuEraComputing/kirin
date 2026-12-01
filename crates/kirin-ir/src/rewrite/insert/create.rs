@@ -104,8 +104,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`Rewriter::create`].
     ///
     /// A detached statement's results can be read before it is placed, but
-    /// one never placed is tombstoned when the `Rewriter` is dropped, leaving
-    /// the statements reading its results with dangling operands.
+    /// one never placed is tombstoned when [`Rewriter::into_events`] runs, or
+    /// when the `Rewriter` is dropped without calling it. The statements
+    /// reading its results are then left with dangling operands.
     /// [`verify_derived`](crate::verify_derived) reports them, so
     /// [`Program::run_pass`](crate::Program::run_pass) quarantines the
     /// stage.
