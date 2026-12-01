@@ -1,5 +1,5 @@
 import struct
-from typing import Hashable, final
+from typing import Any, Hashable, final
 from dataclasses import field, dataclass
 
 from kirin import ir, types, interp
@@ -14,6 +14,18 @@ class Frame(ForwardFrame[Result]):
     """If any ir.MaybePure is actually pure."""
     frame_is_not_pure: bool = False
     """If we hit any non-pure statement."""
+
+
+def scalar_key(data: Any) -> Hashable | None:
+    """Return a value-based key for scalar constants, or None for other types."""
+    kind = type(data)
+    if kind in (int, bool, str, bytes, type(None)):
+        return (kind, data)
+    if kind is float:
+        return (kind, struct.pack("<d", data))
+    if kind is complex:
+        return (kind, struct.pack("<dd", data.real, data.imag))
+    return None
 
 
 def _fact_key(fact: Result) -> Hashable:
@@ -34,14 +46,9 @@ def _fact_key(fact: Result) -> Hashable:
     - any other fact by its identity.
     """
     if isinstance(fact, Value):
-        data, kind = fact.data, type(fact.data)
-        if kind in (int, bool, str, bytes, type(None)):
-            return (Value, kind, data)
-        if kind is float:
-            return (Value, kind, struct.pack("<d", data))
-        if kind is complex:
-            return (Value, kind, struct.pack("<dd", data.real, data.imag))
-        return (Value, id(data))
+        if (key := scalar_key(fact.data)) is not None:
+            return (Value, key)
+        return (Value, id(fact.data))
     if isinstance(fact, PartialLambda):
         return (
             PartialLambda,
