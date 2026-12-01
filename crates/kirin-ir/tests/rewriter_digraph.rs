@@ -555,13 +555,10 @@ fn replace_statement_on_member_updates_operand_edges() {
         HashMap::from([((q, n, rq), 1), ((n, d, rn), 1)])
     );
 
-    // Same operands again: the topology is unchanged, so no topology event.
+    // The same definition again: nothing changes, so no event.
     rw.replace_statement(n, BuilderDialect::Compute(rq, placeholder))
         .unwrap();
-    assert_eq!(
-        log.read_and_advance(&rw),
-        vec![MutationEvent::ReplacedStatement { stmt: n }]
-    );
+    assert!(log.read_and_advance(&rw).is_empty());
     drop(rw);
 
     assert_eq!(*rn.get_info(&stage).unwrap().kind(), SSAKind::Result(n, 0));

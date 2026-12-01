@@ -816,12 +816,9 @@ fn replace_statement_on_ungraph_node_moves_its_wires() {
         ]
     );
 
-    // The same operands again change no topology.
+    // The same definition again: nothing changes, so no event.
     rw.replace_statement(b, BuilderDialect::Use(v)).unwrap();
-    assert_eq!(
-        log.read_and_advance(&rw),
-        vec![MutationEvent::ReplacedStatement { stmt: b }]
-    );
+    assert!(log.read_and_advance(&rw).is_empty());
     drop(rw);
 
     assert_eq!(*a.definition(&stage), BuilderDialect::Use(w));
@@ -850,14 +847,12 @@ fn replace_statement_on_edge_statement_keeps_its_wire() {
     log.advance(&rw);
 
     // The result slot is overwritten with the statement's own result, so `w`
-    // stays the wire and keeps its readers.
+    // stays the wire and keeps its readers. That makes this the same
+    // definition, so nothing changes and no event is recorded.
     let placeholder = ResultValue::from(TestSSAValue(0));
     rw.replace_statement(w_stmt, BuilderDialect::Wire(placeholder))
         .unwrap();
-    assert_eq!(
-        log.read_and_advance(&rw),
-        vec![MutationEvent::ReplacedStatement { stmt: w_stmt }]
-    );
+    assert!(log.read_and_advance(&rw).is_empty());
     drop(rw);
 
     assert_eq!(
