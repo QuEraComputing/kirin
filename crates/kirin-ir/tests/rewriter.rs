@@ -797,12 +797,12 @@ fn replace_statement_preserves_result_identity() {
 
     {
         let mut rw = Rewriter::new(&mut stage);
-        // Pass a bogus result id; replace_statement must keep the original.
-        rw.replace_statement(
-            wire,
-            BuilderDialect::Wire(ResultValue::from(TestSSAValue(0))),
-        )
-        .unwrap();
+        // Pass a different result id; replace_statement must keep the
+        // original.
+        let other = ResultValue::from(TestSSAValue(9_999));
+        assert_ne!(SSAValue::from(other), wire_ssa);
+        rw.replace_statement(wire, BuilderDialect::Wire(other))
+            .unwrap();
     }
 
     // The wire's result slot still names the original SSA value, and the
@@ -812,6 +812,34 @@ fn replace_statement_preserves_result_identity() {
         other => panic!("expected Wire, got {other:?}"),
     }
     assert_eq!(uses_set(&stage, wire_ssa), HashSet::from([so(consumer, 0)]));
+}
+
+#[test]
+fn replace_statement_with_the_same_definition_records_nothing() {
+    let mut stage = new_stage();
+
+    let (wire, wire_ssa) = make_wire(&mut stage);
+    let consumer = stage
+        .statement()
+        .definition(BuilderDialect::Use(wire_ssa))
+        .new();
+    let _block = stage.block().stmt(wire).stmt(consumer).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    rw.replace_statement(consumer, BuilderDialect::Use(wire_ssa))
+        .unwrap();
+    // A different result id is replaced by the original, so this stores the
+    // same definition too.
+    let other = ResultValue::from(TestSSAValue(9_999));
+    assert_ne!(SSAValue::from(other), wire_ssa);
+    rw.replace_statement(wire, BuilderDialect::Wire(other))
+        .unwrap();
+    assert!(rw.events().is_empty());
+    drop(rw);
+
+    assert_eq!(uses_set(&stage, wire_ssa), HashSet::from([so(consumer, 0)]));
+    verify_derived(&stage).unwrap();
 }
 
 #[test]

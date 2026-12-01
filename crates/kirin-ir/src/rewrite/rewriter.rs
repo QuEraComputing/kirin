@@ -1350,7 +1350,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`MutationEvent::ChangedTerminator`] when `stmt` is a terminator, or by
     /// [`MutationEvent::ChangedDiGraphTopology`] /
     /// [`MutationEvent::ChangedUnGraphTopology`] when it is a graph member whose
-    /// edges changed.
+    /// edges changed. If `definition`, with `stmt`'s result ids in its result
+    /// slots, equals `stmt`'s definition, nothing changes and no event is
+    /// recorded.
     pub fn replace_statement(
         &mut self,
         stmt: Statement,
@@ -1512,6 +1514,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let mut definition = definition;
         for (slot, old) in definition.results_mut().zip(old_results) {
             *slot = old;
+        }
+        // Nothing to change: `definition` is the one `stmt` already has.
+        if stmt.expect_info(self.stage).definition == definition {
+            return;
         }
 
         // An UnGraph node's slots may leave some wires and join others.
