@@ -1562,12 +1562,13 @@ fn splice_cfg_after_the_last_block_and_from_an_empty_cfg() {
     rw.splice_cfg_after(callee, c).unwrap();
     assert_eq!(block_order(rw.stage(), caller), [b, c, e, f]);
 
-    // `callee` is now empty: splicing it again moves nothing.
+    // `callee` is now empty: splicing it again moves nothing and records
+    // nothing.
     let mut log = EventCursor::default();
     log.advance(&rw);
     rw.splice_cfg_after(callee, b).unwrap();
     assert_eq!(block_order(rw.stage(), caller), [b, c, e, f]);
-    assert_eq!(log.read_and_advance(&rw).len(), 3);
+    assert!(log.read_and_advance(&rw).is_empty());
     verify_derived(rw.stage()).unwrap();
 }
 
