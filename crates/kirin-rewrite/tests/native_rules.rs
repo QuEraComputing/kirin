@@ -21,6 +21,16 @@ fn double_neg() {
     })
 }
 
+/// `(x + y) - y` is `x`.
+#[rewrite_rule(language = L)]
+fn add_then_sub() {
+    let a = op![Arith::add(x, y)];
+    let r = op![Arith::sub(a, y)];
+    rewrite!(r, {
+        replace!(r, x);
+    })
+}
+
 /// `-(-(-(-x)))`: two double negations, the second only once the first is
 /// gone.
 const FOUR_NEGS: &str = "stage @arith fn @f(i64) -> i64;
@@ -107,6 +117,50 @@ impl StatementRule<L> for EraseUsedNeg {
     }
 }
 
+/// Rewrites `%r = add %a, %n` with `%n = neg %y` to `%r = sub %a, %y` in
+/// place, so `%r`'s statement becomes an op of another kind.
+struct AddOfNegToSub;
+
+impl StatementRule<L> for AddOfNegToSub {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        let stage = rewriter.stage();
+        let L::Arith(Arith::Add { lhs, rhs, result }) = stmt.expect_info(stage).definition() else {
+            return Ok(WalkResult::Advance);
+        };
+        let SSAKind::Result(producer, _) = *rhs.expect_info(stage).kind() else {
+            return Ok(WalkResult::Advance);
+        };
+        let L::Arith(Arith::Neg { operand: y, .. }) = producer.expect_info(stage).definition()
+        else {
+            return Ok(WalkResult::Advance);
+        };
+        let sub = L::from(Arith::new_sub(*lhs, *y, *result));
+        rewriter.replace_statement(stmt, sub)?;
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Erases the first `sub` it visits, which the rewriter refuses while the
+/// `sub`'s result is used.
+struct EraseUsedSub;
+
+impl StatementRule<L> for EraseUsedSub {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        if let L::Arith(Arith::Sub { .. }) = stmt.expect_info(rewriter.stage()).definition() {
+            rewriter.erase_statement(stmt)?;
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
 /// A rule set with no pattern rules yet.
 fn no_patterns() -> RuleSet<L> {
     RuleSet::build(|_| Vec::<PatternRule<L>>::new()).expect("an empty rule set is valid")
@@ -125,8 +179,14 @@ fn with_double_neg() -> (RuleSet<L>, PatternRule<L>) {
 /// Run `rules` over [`FOUR_NEGS`] in pre-order: the printed result and the
 /// summary, or the error.
 fn run(rules: &RuleSet<L>) -> Result<(String, RewriteSummary), DriverError> {
+    run_on(rules, FOUR_NEGS)
+}
+
+/// Run `rules` over `source` in pre-order: the printed result and the
+/// summary, or the error.
+fn run_on(rules: &RuleSet<L>, source: &str) -> Result<(String, RewriteSummary), DriverError> {
     let mut program: Program<StageInfo<L>> = Program::new();
-    program.parse(FOUR_NEGS).expect("the program parses");
+    program.parse(source).expect("the program parses");
     let stage = program.stage_by_name("arith").expect("the stage exists");
     let driver = RewriteDriver::new(rules);
     let mut outcome = None;
@@ -192,4 +252,42 @@ fn a_failing_statement_rule_fails_the_run_with_its_name() {
     };
     assert_eq!(rule, "erase_used_neg");
     assert_eq!(error, RewriteError::StatementResultsInUse(stmt));
+}
+
+/// `%a + (-y)`, with `%a = x + y`: `x`, in two rewrites at `%r`'s visit.
+const ADD_OF_NEG: &str = "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %a = add %x, %y -> i64;
+    %n = neg %y -> i64;
+    %r = add %a, %n -> i64;
+    ret %r;
+  }
+}
+";
+
+/// Once `add_of_neg_to_sub` turns `%r`'s `add` into a `sub`, `add_then_sub`,
+/// rooted at `sub`, folds it in the same visit, so `erase_used_sub` after it
+/// finds `%r` unused. Trying rules by the kind `%r` had when the visit began
+/// would skip `add_then_sub` and fail the run at `erase_used_sub`.
+#[test]
+fn a_pattern_rule_matches_an_op_replaced_earlier_in_the_visit() {
+    let mut stage = BuilderStageInfo::<PatternLanguage<L>>::default();
+    let rule = add_then_sub(&mut stage);
+    let stage = stage.finalize().expect("the patterns finalize");
+    let mut rules = RuleSet::new(stage);
+    rules.add_statement_rule("add_of_neg_to_sub", || AddOfNegToSub);
+    rules.add_pattern_rule(rule).unwrap();
+    rules.add_statement_rule("erase_used_sub", || EraseUsedSub);
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_eq!(
+        output,
+        "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f (i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    ret %x;
+  }
+}
+"
+    );
 }
