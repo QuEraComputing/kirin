@@ -2921,10 +2921,11 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   `OpEquivalence::same_op`, with stage-local symbols compared by name
   through the two symbol tables. Only `Symbol`, `Option<Symbol>` and
   `Vec<Symbol>` fields are compared by name; a symbol nested in another field
-  type compares by its stage-local id and can match a different name. Ops with bodies or
-  successors are rejected; types are not compared (macro-built patterns use
-  placeholder types); every rule is tried at every statement (no root-op
-  index yet).
+  type compares by its stage-local id and can match a different name. Ops
+  with bodies or successors are rejected; types are not compared
+  (macro-built patterns use placeholder types). At each statement the driver
+  skips the pattern rules whose root op has another `kind()`, comparing
+  kinds rule by rule in rule order; there is no hashed root-op index.
 - Rewrite bodies support `replace`, `erase`, and native actions; building new
   ops in a rewrite body is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
@@ -3089,10 +3090,9 @@ generation when its fields or wrapped types cannot support it. A dialect
 can also implement `OpEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
-compares them directly. The rule set owns the rules and can use `kind()` to
-index them. Statement matching calls `same_op()` before binding SSA values.
-The matcher uses `same_op()` to compare operations. Remapping operands and
-results for construction is follow-up work.
+compares them directly. The driver uses `kind()` to skip incompatible pattern
+rules, and the matcher calls `same_op()` before binding SSA values. Remapping
+operands and results for construction is follow-up work.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 
