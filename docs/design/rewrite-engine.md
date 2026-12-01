@@ -2400,7 +2400,7 @@ kirin-ir
       cfg_blocks
 
 kirin-wildcard
-  dialect
+  rewrite_dialect
     RewriteDialect
   rule
     RewriteRule
