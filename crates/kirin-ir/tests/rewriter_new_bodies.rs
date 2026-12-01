@@ -52,6 +52,18 @@ fn uses_of(stage: &StageInfo<BuilderDialect>, value: SSAValue) -> usize {
     value.expect_info(stage).uses().len()
 }
 
+/// The statements `events` record as erased, in order; panics on any other
+/// event.
+fn erased_statements(events: &[MutationEvent]) -> Vec<Statement> {
+    events
+        .iter()
+        .map(|event| match event {
+            MutationEvent::ErasedStatement { stmt, .. } => *stmt,
+            other => panic!("expected only erasures, got {other:?}"),
+        })
+        .collect()
+}
+
 #[test]
 fn new_cfg_is_empty_and_records_no_event() {
     let mut f = fixture();
@@ -78,7 +90,7 @@ fn inserted_statement_adopts_a_new_cfg() {
         .unwrap();
     assert_eq!(
         rewriter.events().last(),
-        Some(&MutationEvent::InsertedStatement { stmt: owner })
+        Some(&MutationEvent::CreatedStatement { stmt: owner })
     );
     assert_eq!(
         rewriter.create(InsertionPoint::After(owner), BuilderDialect::OwnCFG(cfg)),
@@ -120,14 +132,18 @@ fn erase_body_discards_an_unowned_new_cfg() {
     let mut f = fixture();
     let mut rewriter = Rewriter::new(&mut f.stage);
     let cfg = rewriter.new_cfg();
-    let (a, b, _) = fill_cfg(&mut rewriter, cfg, f.x);
+    let (a, b, use_x) = fill_cfg(&mut rewriter, cfg, f.x);
+    let br = a.terminator(rewriter.stage()).unwrap();
+    let ret = b.terminator(rewriter.stage()).unwrap();
     let events_before = rewriter.events().len();
 
     rewriter.erase_body(cfg).unwrap();
+    // Each statement records its erasure, block by block, each block's
+    // chain before its terminator; the CFG was in no CFG list, so no
+    // block-list or CFG event.
     assert_eq!(
-        rewriter.events().len(),
-        events_before,
-        "erasing a body owned by nothing records no event"
+        erased_statements(&rewriter.events()[events_before..]),
+        [use_x, br, ret]
     );
     assert!(cfg.get_info(rewriter.stage()).is_none());
     for block in [a, b] {
@@ -269,7 +285,7 @@ fn inserted_statement_adopts_new_graphs() {
         .unwrap();
     assert_eq!(
         rewriter.events().last(),
-        Some(&MutationEvent::InsertedStatement { stmt: owner })
+        Some(&MutationEvent::CreatedStatement { stmt: owner })
     );
     assert_eq!(dg.expect_info(rewriter.stage()).parent(), Some(owner));
     assert_eq!(ug.expect_info(rewriter.stage()).parent(), Some(owner));
@@ -317,15 +333,15 @@ fn erase_body_discards_unowned_new_graphs() {
     let mut rewriter = Rewriter::new(&mut f.stage);
     let dg = rewriter.new_digraph([], []);
     let ug = rewriter.new_ungraph([TestType::Qubit], []);
-    fill_graphs(&mut rewriter, dg, ug, f.x);
+    let (use_x, wire, gate) = fill_graphs(&mut rewriter, dg, ug, f.x);
     let events_before = rewriter.events().len();
 
     rewriter.erase_body(dg).unwrap();
     rewriter.erase_body(ug).unwrap();
+    // Each member records its erasure; the graphs record no topology event.
     assert_eq!(
-        rewriter.events().len(),
-        events_before,
-        "erasing a body owned by nothing records no event"
+        erased_statements(&rewriter.events()[events_before..]),
+        [use_x, wire, gate]
     );
     assert!(dg.get_info(rewriter.stage()).is_none());
     assert!(ug.get_info(rewriter.stage()).is_none());

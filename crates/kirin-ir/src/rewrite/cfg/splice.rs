@@ -22,7 +22,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ///
     /// Records [`MutationEvent::ChangedBlockList`] for `source`, then for the
     /// destination, then [`MutationEvent::SplicedCfg`]. A walk visiting a
-    /// statement of `source` reports the splice (see [`crate::walk`]).
+    /// statement of `source` reports the splice (see [`crate::walk`]). If
+    /// `source` has no blocks, nothing moves and no event is recorded.
     pub fn splice_cfg_after(&mut self, source: CFG, anchor: Block) -> Result<(), RewriteError> {
         if source.get_info(self.stage).is_none() {
             return Err(RewriteError::UnknownCfg(source));
@@ -47,6 +48,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             Some(info) => std::mem::take(&mut info.blocks),
             None => LinkedList::new(),
         };
+        // Nothing to move: `source` has no blocks (for example, after an
+        // earlier splice emptied it).
+        if chain.is_empty() {
+            return Ok(());
+        }
         let next = anchor.expect_info(self.stage).node.next;
         self.link(chain, dest, Some(anchor), next);
 
