@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
-use kirin_ir::{Block, Dialect, GetInfo, Rewriter, StageInfo, Statement};
+use kirin_ir::{Block, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement};
 
 use super::{DriverError, Match, Worklist};
 use crate::rule::{NativeRule, Rule};
@@ -109,14 +109,14 @@ impl std::ops::AddAssign for RewriteSummary {
 /// ```ignore
 /// program.run_pass(stage, |rewriter| driver.run(rewriter))?;
 /// ```
-pub struct RewriteDriver<'r, L: Dialect, O: WalkOrder = PreOrder> {
+pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
     max_sweeps: usize,
     max_rewrites_per_sweep: usize,
     order: PhantomData<O>,
 }
 
-impl<'r, L: Dialect> RewriteDriver<'r, L> {
+impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     /// A driver applying `rules` in [`PreOrder`], with the default limits.
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
@@ -128,7 +128,7 @@ impl<'r, L: Dialect> RewriteDriver<'r, L> {
     }
 }
 
-impl<'r, L: Dialect, O: WalkOrder> RewriteDriver<'r, L, O> {
+impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// The sweep limit of a new driver.
     pub const DEFAULT_MAX_SWEEPS: usize = 10_000;
 
@@ -285,7 +285,7 @@ impl<'r, L: Dialect, O: WalkOrder> RewriteDriver<'r, L, O> {
 /// copies, at different times: a statement rule one per sweep, so the sweep
 /// builds it at the start and keeps it; a block rule one per block, so the
 /// sweep keeps its recipe and builds a copy at each block.
-enum SweepRule<'r, L: Dialect> {
+enum SweepRule<'r, L: OpEquivalence> {
     Pattern(&'r CheckedRule<L>),
     Statement {
         name: &'r str,
@@ -294,7 +294,7 @@ enum SweepRule<'r, L: Dialect> {
     Block(&'r NativeRule<dyn BlockRule<L>>),
 }
 
-impl<'r, L: Dialect> SweepRule<'r, L> {
+impl<'r, L: OpEquivalence> SweepRule<'r, L> {
     fn new(rule: &'r Rule<L>) -> Self {
         match rule {
             Rule::Pattern(rule) => SweepRule::Pattern(rule),
