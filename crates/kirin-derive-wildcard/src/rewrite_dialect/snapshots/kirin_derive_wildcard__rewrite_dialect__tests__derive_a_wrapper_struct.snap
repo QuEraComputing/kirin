@@ -9,7 +9,7 @@ where
     Wrapped: ::kirin_wildcard::__private::ir::Dialect,
 {
     type Kind = <Ops as ::kirin_wildcard::RewriteDialect>::Kind;
-    fn kind(&self) -> Self::Kind {
+    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
         let Self { 0: __self_0, .. } = self;
         <Ops as ::kirin_wildcard::RewriteDialect>::kind(__self_0)
     }

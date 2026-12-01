@@ -14,7 +14,7 @@ where
     Ops<T>: ::kirin_wildcard::__private::ir::Dialect,
 {
     type Kind = OpsKind;
-    fn kind(&self) -> Self::Kind {
+    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
         match self {
             Self::Neg { .. } => OpsKind::Neg,
             _ => unreachable!(),

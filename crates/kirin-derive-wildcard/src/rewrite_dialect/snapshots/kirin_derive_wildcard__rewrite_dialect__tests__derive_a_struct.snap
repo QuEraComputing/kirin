@@ -12,7 +12,7 @@ where
     Constant: ::kirin_wildcard::__private::ir::Dialect,
 {
     type Kind = ConstantKind;
-    fn kind(&self) -> Self::Kind {
+    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
         ConstantKind
     }
     #[allow(unused_variables)]

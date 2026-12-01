@@ -120,7 +120,7 @@ impl<'a> RewriteDialectCodegen<'a> {
             impl #impl_generics #krate::RewriteDialect for #name #ty_generics #where_clause {
                 type Kind = #kind_ty;
 
-                fn kind(&self) -> Self::Kind {
+                fn kind(&self) -> <Self as #krate::RewriteDialect>::Kind {
                     #kind_body
                 }
 

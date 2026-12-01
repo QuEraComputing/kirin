@@ -89,7 +89,7 @@ where
     Language: ::kirin_wildcard::__private::ir::Dialect,
 {
     type Kind = LanguageKind;
-    fn kind(&self) -> Self::Kind {
+    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
         match self {
             Self::Ops { 0: __self_0, .. } => {
                 LanguageKind::Ops(<Ops as ::kirin_wildcard::RewriteDialect>::kind(__self_0))
