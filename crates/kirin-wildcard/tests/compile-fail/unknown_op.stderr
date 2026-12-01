@@ -15,6 +15,6 @@ note: if you're trying to build a new `kirin_arith::Arith<_>` consider using one
       and $N others
  --> $WORKSPACE/crates/kirin-arith/src/lib.rs
   |
-  | #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+  | #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
   |                                             ^^^^^^^
   = note: this error originates in the attribute macro `rewrite_rule` which comes from the expansion of the derive macro `Dialect` (in Nightly builds, run with -Z macro-backtrace for more info)

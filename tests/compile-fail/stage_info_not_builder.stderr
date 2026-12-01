@@ -15,7 +15,7 @@ help: the trait `AsBuildStage<L>` is implemented for `BuilderStageInfo<L>`
 note: required by a bound in `SimpleLanguage::op_add`
   --> crates/kirin-test-languages/src/simple_language.rs
    |
-   | #[derive(Clone, Debug, PartialEq, Dialect)]
+   | #[derive(Clone, Debug, PartialEq, Dialect, RewriteDialect)]
    |                                   ^^^^^^^ required by this bound in `SimpleLanguage::op_add`
 ...
    |     Add(
