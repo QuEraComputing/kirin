@@ -447,6 +447,21 @@ impl ::kirin::ir::HasCallableBody for CallOp {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for CallOp {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self { args, result } = self;
+        ::std::vec![::kirin::ir::ValueField::Multiple(args.as_slice())]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        let Self { args, result } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(result)]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for CallOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

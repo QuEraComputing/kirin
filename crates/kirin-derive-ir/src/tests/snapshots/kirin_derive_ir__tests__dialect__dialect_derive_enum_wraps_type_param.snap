@@ -661,6 +661,33 @@ where
     }
 }
 #[automatically_derived]
+impl<L: Dialect> ::kirin::ir::HasValueFields for PatternOps<L>
+where
+    L: ::kirin::ir::HasValueFields,
+    HoleOp<L::Type>: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Op(field_0) => <L as ::kirin::ir::HasValueFields>::argument_fields(field_0),
+            Self::Hole(field_0) => {
+                <HoleOp<L::Type> as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Op(field_0) => <L as ::kirin::ir::HasValueFields>::result_fields(field_0),
+            Self::Hole(field_0) => {
+                <HoleOp<L::Type> as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl<L: Dialect> ::kirin::ir::BranchOp for PatternOps<L> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

@@ -519,6 +519,27 @@ impl ::kirin::ir::HasCallableBody for ZxEval {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for ZxEval {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self {
+            boundary,
+            captures,
+            body,
+        } = self;
+        ::std::vec![
+            ::kirin::ir::ValueField::Multiple(boundary.as_slice()),
+            ::kirin::ir::ValueField::Multiple(captures.as_slice())
+        ]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        ::std::vec![]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for ZxEval {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

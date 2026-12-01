@@ -649,6 +649,28 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for MixedOps
+where
+    AddOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Add(field_0) => <AddOp as ::kirin::ir::HasValueFields>::argument_fields(field_0),
+            Self::Literal { value } => ::std::vec![],
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Add(field_0) => <AddOp as ::kirin::ir::HasValueFields>::result_fields(field_0),
+            Self::Literal { value } => ::std::vec![],
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for MixedOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

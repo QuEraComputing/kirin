@@ -447,6 +447,20 @@ impl ::kirin::ir::HasCallableBody for CallExtern {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for CallExtern {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self { target, args } = self;
+        ::std::vec![::kirin::ir::ValueField::Multiple(args.as_slice())]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        ::std::vec![]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for CallExtern {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

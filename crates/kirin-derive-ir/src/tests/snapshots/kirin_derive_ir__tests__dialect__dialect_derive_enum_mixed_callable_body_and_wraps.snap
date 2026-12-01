@@ -770,6 +770,34 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for CallableLanguage
+where
+    LambdaOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Function { body } => ::std::vec![],
+            Self::Nop { value } => ::std::vec![],
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Function { body } => ::std::vec![],
+            Self::Nop { value } => ::std::vec![],
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for CallableLanguage {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

@@ -27,6 +27,26 @@ fn test_dialect_derive_struct_with_ssa_fields() {
 }
 
 #[test]
+fn test_dialect_derive_value_fields_of_each_collection() {
+    // `HasValueFields`: a `Single` field is one entry, and a `Vec` or
+    // `Option` field is one `Multiple` entry, for named and tuple fields.
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        enum ValueFieldsOp {
+            Named {
+                lhs: SSAValue,
+                rest: Vec<SSAValue>,
+                maybe: Option<SSAValue>,
+                out: ResultValue,
+                outs: Vec<ResultValue>,
+            },
+            Tuple(SSAValue, ResultValue),
+        }
+    };
+    insta::assert_snapshot!(generate_dialect_code(input));
+}
+
+#[test]
 fn test_dialect_derive_struct_with_cfg_block() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = SimpleType)]

@@ -18,6 +18,33 @@ impl HasCallableBody for BuilderDialect {
     }
 }
 
+impl HasValueFields for BuilderDialect {
+    fn argument_fields(&self) -> Vec<ValueField<'_, SSAValue>> {
+        match self {
+            BuilderDialect::Add(a, b) | BuilderDialect::Gate(a, b) => {
+                vec![ValueField::Single(a), ValueField::Single(b)]
+            }
+            BuilderDialect::Use(a)
+            | BuilderDialect::Yield(a)
+            | BuilderDialect::Compute(a, _)
+            | BuilderDialect::ParamWire(a, _) => vec![ValueField::Single(a)],
+            BuilderDialect::Jump(_, args) => vec![ValueField::Multiple(args)],
+            _ => vec![],
+        }
+    }
+
+    fn result_fields(&self) -> Vec<ValueField<'_, ResultValue>> {
+        match self {
+            BuilderDialect::Wire(r)
+            | BuilderDialect::Invoke(r)
+            | BuilderDialect::Compute(_, r)
+            | BuilderDialect::ParamWire(_, r) => vec![ValueField::Single(r)],
+            BuilderDialect::Split(a, b) => vec![ValueField::Single(a), ValueField::Single(b)],
+            _ => vec![],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Dialect)]
 #[kirin(type = TestType, crate = kirin_ir, no_op_equivalence)]
 #[wraps]

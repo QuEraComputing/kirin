@@ -449,6 +449,20 @@ impl ::kirin::ir::HasCallableBody for ZxWire {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for ZxWire {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        ::std::vec![]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        let Self { res } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(res)]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for ZxWire {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

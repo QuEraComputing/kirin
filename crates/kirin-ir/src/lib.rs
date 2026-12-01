@@ -3,6 +3,7 @@ mod body;
 mod builder;
 mod comptime;
 mod derived;
+mod fields;
 mod intern;
 mod language;
 mod lattice;
@@ -35,6 +36,7 @@ pub use derived::{
     BlockBody, ChainDefect, ChainFinding, DanglingParent, DeriveError, Finding, Mismatch,
     VerifyError, verify_derived,
 };
+pub use fields::{HasValueFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
     BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,

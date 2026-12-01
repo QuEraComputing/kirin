@@ -449,6 +449,20 @@ impl ::kirin::ir::HasCallableBody for BinaryOp {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for BinaryOp {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self { result, lhs, rhs } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(result)]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        ::std::vec![]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for BinaryOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

@@ -1,0 +1,928 @@
+---
+source: crates/kirin-derive-ir/src/tests/dialect.rs
+expression: generate_dialect_code(input)
+---
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasArguments<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpArgumentsIter<'a>;
+    fn arguments(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpArgumentsIter::Named(
+                std::iter::once(lhs).chain(rest.iter()).chain(maybe.iter()),
+            ),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpArgumentsIter::Tuple(std::iter::once(field_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpArgumentsIter<'a> {
+    Named(
+        std::iter::Chain<
+            std::iter::Chain<
+                std::iter::Once<&'a ::kirin::ir::SSAValue>,
+                std::slice::Iter<'a, ::kirin::ir::SSAValue>,
+            >,
+            std::option::Iter<'a, ::kirin::ir::SSAValue>,
+        >,
+    ),
+    Tuple(std::iter::Once<&'a ::kirin::ir::SSAValue>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpArgumentsIter<'a> {
+    type Item = &'a ::kirin::ir::SSAValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpArgumentsMutIter<'a>;
+    fn arguments_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpArgumentsMutIter::Named(
+                std::iter::once(lhs)
+                    .chain(rest.iter_mut())
+                    .chain(maybe.iter_mut()),
+            ),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpArgumentsMutIter::Tuple(std::iter::once(field_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpArgumentsMutIter<'a> {
+    Named(
+        std::iter::Chain<
+            std::iter::Chain<
+                std::iter::Once<&'a mut ::kirin::ir::SSAValue>,
+                std::slice::IterMut<'a, ::kirin::ir::SSAValue>,
+            >,
+            std::option::IterMut<'a, ::kirin::ir::SSAValue>,
+        >,
+    ),
+    Tuple(std::iter::Once<&'a mut ::kirin::ir::SSAValue>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpArgumentsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::SSAValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResults<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpResultsIter<'a>;
+    fn results(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpResultsIter::Named(std::iter::once(out).chain(outs.iter())),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpResultsIter::Tuple(std::iter::once(field_1))
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpResultsIter<'a> {
+    Named(
+        std::iter::Chain<
+            std::iter::Once<&'a ::kirin::ir::ResultValue>,
+            std::slice::Iter<'a, ::kirin::ir::ResultValue>,
+        >,
+    ),
+    Tuple(std::iter::Once<&'a ::kirin::ir::ResultValue>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpResultsIter<'a> {
+    type Item = &'a ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpResultsMutIter<'a>;
+    fn results_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpResultsMutIter::Named(std::iter::once(out).chain(outs.iter_mut())),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpResultsMutIter::Tuple(std::iter::once(field_1))
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpResultsMutIter<'a> {
+    Named(
+        std::iter::Chain<
+            std::iter::Once<&'a mut ::kirin::ir::ResultValue>,
+            std::slice::IterMut<'a, ::kirin::ir::ResultValue>,
+        >,
+    ),
+    Tuple(std::iter::Once<&'a mut ::kirin::ir::ResultValue>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpResultsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasBlocks<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpBlocksIter<'a>;
+    fn blocks(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpBlocksIter::Named(std::iter::empty::<&'a ::kirin::ir::Block>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpBlocksIter::Tuple(std::iter::empty::<&'a ::kirin::ir::Block>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpBlocksIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::Block>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::Block>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpBlocksIter<'a> {
+    type Item = &'a ::kirin::ir::Block;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasBlocksMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpBlocksMutIter<'a>;
+    fn blocks_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                ValueFieldsOpBlocksMutIter::Named(std::iter::empty::<&'a mut ::kirin::ir::Block>())
+            }
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpBlocksMutIter::Tuple(std::iter::empty::<&'a mut ::kirin::ir::Block>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpBlocksMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::Block>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::Block>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpBlocksMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::Block;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasSuccessors<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpSuccessorsIter<'a>;
+    fn successors(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                ValueFieldsOpSuccessorsIter::Named(std::iter::empty::<&'a ::kirin::ir::Successor>())
+            }
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpSuccessorsIter::Tuple(std::iter::empty::<&'a ::kirin::ir::Successor>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpSuccessorsIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::Successor>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::Successor>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpSuccessorsIter<'a> {
+    type Item = &'a ::kirin::ir::Successor;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpSuccessorsMutIter<'a>;
+    fn successors_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpSuccessorsMutIter::Named(std::iter::empty::<
+                &'a mut ::kirin::ir::Successor,
+            >()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpSuccessorsMutIter::Tuple(std::iter::empty::<
+                    &'a mut ::kirin::ir::Successor,
+                >())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpSuccessorsMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::Successor>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::Successor>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpSuccessorsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::Successor;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasCFG<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpCFGIter<'a>;
+    fn cfgs(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpCFGIter::Named(std::iter::empty::<&'a ::kirin::ir::CFG>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpCFGIter::Tuple(std::iter::empty::<&'a ::kirin::ir::CFG>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpCFGIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::CFG>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::CFG>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpCFGIter<'a> {
+    type Item = &'a ::kirin::ir::CFG;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasCFGMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpCFGMutIter<'a>;
+    fn cfgs_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpCFGMutIter::Named(std::iter::empty::<&'a mut ::kirin::ir::CFG>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpCFGMutIter::Tuple(std::iter::empty::<&'a mut ::kirin::ir::CFG>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpCFGMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::CFG>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::CFG>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpCFGMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::CFG;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasDigraphs<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpDigraphsIter<'a>;
+    fn digraphs(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpDigraphsIter::Named(std::iter::empty::<&'a ::kirin::ir::DiGraph>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpDigraphsIter::Tuple(std::iter::empty::<&'a ::kirin::ir::DiGraph>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpDigraphsIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::DiGraph>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::DiGraph>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpDigraphsIter<'a> {
+    type Item = &'a ::kirin::ir::DiGraph;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpDigraphsMutIter<'a>;
+    fn digraphs_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpDigraphsMutIter::Named(std::iter::empty::<
+                &'a mut ::kirin::ir::DiGraph,
+            >()),
+            Self::Tuple(field_0, field_1) => ValueFieldsOpDigraphsMutIter::Tuple(
+                std::iter::empty::<&'a mut ::kirin::ir::DiGraph>(),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpDigraphsMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::DiGraph>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::DiGraph>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpDigraphsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::DiGraph;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasUngraphs<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpUngraphsIter<'a>;
+    fn ungraphs(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpUngraphsIter::Named(std::iter::empty::<&'a ::kirin::ir::UnGraph>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpUngraphsIter::Tuple(std::iter::empty::<&'a ::kirin::ir::UnGraph>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpUngraphsIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::UnGraph>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::UnGraph>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpUngraphsIter<'a> {
+    type Item = &'a ::kirin::ir::UnGraph;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpUngraphsMutIter<'a>;
+    fn ungraphs_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpUngraphsMutIter::Named(std::iter::empty::<
+                &'a mut ::kirin::ir::UnGraph,
+            >()),
+            Self::Tuple(field_0, field_1) => ValueFieldsOpUngraphsMutIter::Tuple(
+                std::iter::empty::<&'a mut ::kirin::ir::UnGraph>(),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpUngraphsMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::UnGraph>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::UnGraph>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpUngraphsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::UnGraph;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasSymbols<'a> for ValueFieldsOp {
+    type Iter = ValueFieldsOpSymbolsIter<'a>;
+    fn symbols(&'a self) -> Self::Iter {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ValueFieldsOpSymbolsIter::Named(std::iter::empty::<&'a ::kirin::ir::Symbol>()),
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpSymbolsIter::Tuple(std::iter::empty::<&'a ::kirin::ir::Symbol>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpSymbolsIter<'a> {
+    Named(std::iter::Empty<&'a ::kirin::ir::Symbol>),
+    Tuple(std::iter::Empty<&'a ::kirin::ir::Symbol>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpSymbolsIter<'a> {
+    type Item = &'a ::kirin::ir::Symbol;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ValueFieldsOp {
+    type IterMut = ValueFieldsOpSymbolsMutIter<'a>;
+    fn symbols_mut(&'a mut self) -> Self::IterMut {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                ValueFieldsOpSymbolsMutIter::Named(std::iter::empty::<&'a mut ::kirin::ir::Symbol>())
+            }
+            Self::Tuple(field_0, field_1) => {
+                ValueFieldsOpSymbolsMutIter::Tuple(std::iter::empty::<&'a mut ::kirin::ir::Symbol>())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ValueFieldsOpSymbolsMutIter<'a> {
+    Named(std::iter::Empty<&'a mut ::kirin::ir::Symbol>),
+    Tuple(std::iter::Empty<&'a mut ::kirin::ir::Symbol>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ValueFieldsOpSymbolsMutIter<'a> {
+    type Item = &'a mut ::kirin::ir::Symbol;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.next(),
+            Self::Tuple(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Named(inner) => inner.nth(n),
+            Self::Tuple(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::IsTerminator for ValueFieldsOp {
+    fn is_terminator(&self) -> bool {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => false || false,
+            Self::Tuple(field_0, field_1) => false || false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::IsConstant for ValueFieldsOp {
+    fn is_constant(&self) -> bool {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => false || false,
+            Self::Tuple(field_0, field_1) => false || false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::IsPure for ValueFieldsOp {
+    fn is_pure(&self) -> bool {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => false || false,
+            Self::Tuple(field_0, field_1) => false || false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::IsSpeculatable for ValueFieldsOp {
+    fn is_speculatable(&self) -> bool {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => false || false,
+            Self::Tuple(field_0, field_1) => false || false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::IsEdge for ValueFieldsOp {
+    fn is_edge(&self) -> bool {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => false || false,
+            Self::Tuple(field_0, field_1) => false || false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Dialect for ValueFieldsOp {
+    type Type = SimpleType;
+}
+#[automatically_derived]
+impl ::kirin::ir::HasSignature<Self> for ValueFieldsOp {
+    fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => None,
+            Self::Tuple(field_0, field_1) => None,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::HasCallableBody for ValueFieldsOp {
+    fn callable_body(&self) -> ::core::option::Option<::kirin::ir::Body> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ::core::option::Option::None,
+            Self::Tuple(field_0, field_1) => ::core::option::Option::None,
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::HasValueFields for ValueFieldsOp {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ::std::vec![
+                ::kirin::ir::ValueField::Single(lhs),
+                ::kirin::ir::ValueField::Multiple(rest.as_slice()),
+                ::kirin::ir::ValueField::Multiple(maybe.as_slice())
+            ],
+            Self::Tuple(field_0, field_1) => ::std::vec![::kirin::ir::ValueField::Single(field_0)],
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => ::std::vec![
+                ::kirin::ir::ValueField::Single(out),
+                ::kirin::ir::ValueField::Multiple(outs.as_slice())
+            ],
+            Self::Tuple(field_0, field_1) => ::std::vec![::kirin::ir::ValueField::Single(field_1)],
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::BranchOp for ValueFieldsOp {
+    fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                let _ = index;
+                ::core::option::Option::None
+            }
+            Self::Tuple(field_0, field_1) => {
+                let _ = index;
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn successor_operands_mut(
+        &mut self,
+        index: usize,
+    ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                let _ = index;
+                ::core::option::Option::None
+            }
+            Self::Tuple(field_0, field_1) => {
+                let _ = index;
+                ::core::option::Option::None
+            }
+        }
+    }
+}
+#[doc = "Which [`ValueFieldsOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum ValueFieldsOpKind {
+    Named,
+    Tuple,
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for ValueFieldsOp
+where
+    ValueFieldsOp: ::kirin::ir::Dialect,
+{
+    type Kind = ValueFieldsOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Named { .. } => ValueFieldsOpKind::Named,
+            Self::Tuple { .. } => ValueFieldsOpKind::Tuple,
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self::Named {
+                    rest: __self_rest,
+                    maybe: __self_maybe,
+                    outs: __self_outs,
+                    ..
+                },
+                Self::Named {
+                    rest: __other_rest,
+                    maybe: __other_maybe,
+                    outs: __other_outs,
+                    ..
+                },
+            ) => {
+                (__self_rest.len() == __other_rest.len())
+                    && (__self_maybe.is_some() == __other_maybe.is_some())
+                    && (__self_outs.len() == __other_outs.len())
+            }
+            (Self::Tuple { .. }, Self::Tuple { .. }) => true,
+            _ => false,
+        }
+    }
+}

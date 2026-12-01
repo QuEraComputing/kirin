@@ -230,6 +230,9 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
         .add(crate::has_signature::has_signature_template(crate_path))
         .add(crate::has_callable_body::has_callable_body_template(
             crate_path,
+        ))
+        .add(crate::has_value_fields::has_value_fields_template(
+            crate_path,
         ));
 
     // `#[kirin(branch_op)]` dialects implement `BranchOp` by hand.
