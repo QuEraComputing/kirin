@@ -86,7 +86,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let mut copied = Copied::default();
         self.fill_body(Body::CFG(source), map, &mut copied);
         self.finish_copy(copied, map);
-        self.detached_cfgs.insert(copy);
+        self.unowned_bodies.insert(Body::CFG(copy));
         Ok(copy)
     }
 
@@ -142,29 +142,6 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             SSAKind::Port(PortParent::DiGraph(graph), _) => StatementParent::DiGraph(graph),
             SSAKind::Port(PortParent::UnGraph(graph), _) => StatementParent::UnGraph(graph),
         };
-        bodies.iter().any(|&body| self.body_contains(body, place))
-    }
-
-    /// The statements directly in `body`: a block's chain then its
-    /// terminator, every block's in order for a CFG, and a graph's members in
-    /// member order.
-    pub(super) fn body_statements(&self, body: Body) -> Vec<Statement> {
-        match body {
-            Body::Block(block) => self.block_statements(block),
-            Body::CFG(cfg) => cfg
-                .blocks(self.stage)
-                .flat_map(|block| self.block_statements(block))
-                .collect(),
-            Body::DiGraph(graph) => graph
-                .expect_info(self.stage)
-                .members()
-                .map(|(stmt, _)| stmt)
-                .collect(),
-            Body::UnGraph(graph) => graph
-                .expect_info(self.stage)
-                .members()
-                .map(|(stmt, _)| stmt)
-                .collect(),
-        }
+        self.is_within(place, &mut bodies.iter().copied().collect())
     }
 }
