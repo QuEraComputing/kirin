@@ -745,6 +745,104 @@ fn a_call_with_several_results_takes_every_returned_value() {
     verify_derived(&stage).unwrap();
 }
 
+#[test]
+fn a_multi_block_call_with_several_results_keeps_the_returned_order() {
+    // fn @w(%p, %q) { ^e(%p, %q): cond_br %p then=^t(%p, %q) else=^f(%p, %q);
+    // ^t(%a, %b): ret %b, %a; ^f(%a, %b): ret %a, %b }
+    let mut b = Builder::default();
+    let ta = b.block_argument().index(0);
+    let tb = b.block_argument().index(1);
+    let ret_t = Return::<ArithType>::new(&mut b, vec![tb, ta]);
+    let t = b
+        .block()
+        .argument(ArithType::I64)
+        .argument(ArithType::I64)
+        .terminator(ret_t)
+        .new();
+    let fa = b.block_argument().index(0);
+    let fb = b.block_argument().index(1);
+    let ret_f = Return::<ArithType>::new(&mut b, vec![fa, fb]);
+    let f = b
+        .block()
+        .argument(ArithType::I64)
+        .argument(ArithType::I64)
+        .terminator(ret_f)
+        .new();
+    let p = b.block_argument().index(0);
+    let q = b.block_argument().index(1);
+    let cond_br = b
+        .statement()
+        .definition(TestLang::Cf(ControlFlow::ConditionalBranch {
+            condition: p,
+            true_target: Successor::from_block(t),
+            true_args: vec![p, q],
+            false_target: Successor::from_block(f),
+            false_args: vec![p, q],
+        }))
+        .new();
+    let entry = b
+        .block()
+        .argument(ArithType::I64)
+        .argument(ArithType::I64)
+        .terminator(cond_br)
+        .new();
+    let w_body = b.cfg().add_block(entry).add_block(t).add_block(f).new();
+    let w = define(&mut b, w_body, 2);
+    // ^g(%x, %y): %c0, %c1 = call @w(%x, %y); %d = add %c0, %c1; ret %d
+    let x = b.block_argument().index(0);
+    let y = b.block_argument().index(1);
+    let call = Call::<ArithType>::build(&mut b)
+        .specialized(w)
+        .args(vec![x, y])
+        .results(2)
+        .insert();
+    let d = Arith::<ArithType>::op_add(
+        &mut b,
+        SSAValue::from(call.results[0]),
+        SSAValue::from(call.results[1]),
+    );
+    let d_id = d.id;
+    let ret = Return::<ArithType>::new(&mut b, vec![d.result.into()]);
+    let g = b
+        .block()
+        .argument(ArithType::I64)
+        .argument(ArithType::I64)
+        .stmt(call)
+        .stmt(d)
+        .terminator(ret)
+        .new();
+    let body = b.cfg().add_block(g).new();
+    define(&mut b, body, 2);
+    let mut stage = b.finalize().unwrap();
+    let d = d_id;
+
+    let mut rw = Rewriter::new(&mut stage);
+    assert_eq!(inline_calls(&mut rw, body, branch), inlined([w]));
+    drop(rw);
+
+    // ^t'(%a, %b): br ^c(%b, %a)     ^f'(%a, %b): br ^c(%a, %b)
+    // ^c(%r0, %r1): %d = add %r0, %r1; ret %d
+    let blocks: Vec<Block> = body.blocks(&stage).collect();
+    let [_, _, t2, f2, cont] = blocks[..] else {
+        panic!("expected five blocks, found {}", blocks.len());
+    };
+    assert_eq!(
+        *definition(&stage, t2.terminator(&stage).unwrap()),
+        branch(cont, vec![arg(&stage, t2, 1), arg(&stage, t2, 0)])
+    );
+    assert_eq!(
+        *definition(&stage, f2.terminator(&stage).unwrap()),
+        branch(cont, vec![arg(&stage, f2, 0), arg(&stage, f2, 1)])
+    );
+    let (r0, r1) = (arg(&stage, cont, 0), arg(&stage, cont, 1));
+    assert_eq!(cont.statements(&stage).collect::<Vec<_>>(), [d]);
+    assert!(matches!(
+        definition(&stage, d),
+        TestLang::Arith(Arith::Add { lhs, rhs, .. }) if *lhs == r0 && *rhs == r1
+    ));
+    verify_derived(&stage).unwrap();
+}
+
 /// A block calling `target` with `args` and `results`, in a body of its own.
 fn calling(b: &mut Builder, target: SpecializedFunction, results: usize) -> (CFG, Statement) {
     let x = b.block_argument().index(0);
