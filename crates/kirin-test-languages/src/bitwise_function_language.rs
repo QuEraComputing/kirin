@@ -3,10 +3,11 @@ use kirin_bitwise::Bitwise;
 use kirin_cf::ControlFlow;
 use kirin_function::Return;
 use kirin_ir::{CFG, Dialect, Signature};
+use kirin_wildcard::RewriteDialect;
 
 /// Test language: Function + Bitwise + ControlFlow + Return.
 /// Used for bitwise program roundtrip tests.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[cfg_attr(feature = "parser", derive(kirin_chumsky::HasParser))]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[kirin(builders, type = ArithType, crate = kirin_ir)]

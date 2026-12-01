@@ -11,8 +11,9 @@ use kirin_function::{Call, Return};
 use kirin_ir::{
     Block, CFG, DiGraph, Dialect, Placeholder as _, ResultValue, SSAValue, Signature, UnGraph,
 };
+use kirin_wildcard::RewriteDialect;
 
-#[derive(Debug, Clone, PartialEq, Dialect)]
+#[derive(Debug, Clone, PartialEq, Dialect, RewriteDialect)]
 #[cfg_attr(feature = "parser", derive(kirin_chumsky::HasParser))]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[kirin(builders, type = ArithType, crate = kirin_ir)]

@@ -35,6 +35,7 @@ pub use interpreter::{
 
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
+use kirin_wildcard::RewriteDialect;
 
 #[cfg(test)]
 mod tests;
@@ -43,7 +44,18 @@ mod tests;
 ///
 /// Use `#[wraps]` delegation so that each variant's `Dialect` impl is
 /// forwarded to the inner type.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    RewriteDialect,
+    HasParser,
+    PrettyPrint,
+    Interpretable,
+)]
 #[wraps]
 #[kirin(builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -59,7 +71,7 @@ pub enum StructuredControlFlow<T: CompileTimeValue> {
 ///
 /// Supports void-if (0 results) through multi-result (N results).
 /// Corresponds to MLIR's `scf.if`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$if {condition} then {then_body} else {else_body}[ -> {results:type}]")]
 #[kirin(builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -100,7 +112,7 @@ impl<T: CompileTimeValue> If<T> {
 ///
 /// Supports multi-accumulator loops with `Vec<ResultValue>` results.
 /// Corresponds to MLIR's `scf.for`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(
     format = "$for {induction_var} in {start}..{end} step {step} iter_args({init_args}) do {body}[ -> {results:type}]"
 )]
@@ -162,7 +174,7 @@ impl<T: CompileTimeValue> For<T> {
 /// `If` or `For` operation. Analogous to MLIR's `scf.yield`.
 ///
 /// Supports zero values (void-if) through N values (multi-result).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$yield[ {values}]")]
 #[kirin(terminator, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

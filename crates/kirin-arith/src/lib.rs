@@ -48,6 +48,7 @@ pub mod interpreter;
 mod types;
 
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
 pub use checked_ops::{CheckedDiv, CheckedRem};
 pub use types::{ArithConversionError, ArithType, ArithValue};
@@ -80,7 +81,7 @@ pub use types::{ArithConversionError, ArithType, ArithValue};
 /// let add_stmt = Arith::<ArithType>::op_add(&mut stage, a, b);
 /// let _sum = add_stmt.result;
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

@@ -1,7 +1,8 @@
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
+use kirin_wildcard::RewriteDialect;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(type = T)]
 #[chumsky(format = "$named {target}({args})[ -> {results:type}]")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -15,7 +16,7 @@ pub struct CallNamed<T: CompileTimeValue> {
     marker: std::marker::PhantomData<T>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(type = T)]
 #[chumsky(format = "$function {target}({args})[ -> {results:type}]")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -29,7 +30,7 @@ pub struct CallFunction<T: CompileTimeValue> {
     marker: std::marker::PhantomData<T>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(type = T)]
 #[chumsky(format = "$staged {target}({args})[ -> {results:type}]")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -43,7 +44,7 @@ pub struct CallStaged<T: CompileTimeValue> {
     marker: std::marker::PhantomData<T>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(type = T)]
 #[chumsky(format = "$specialized {target}({args})[ -> {results:type}]")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -57,7 +58,18 @@ pub struct CallSpecialized<T: CompileTimeValue> {
     marker: std::marker::PhantomData<T>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    RewriteDialect,
+    HasParser,
+    PrettyPrint,
+    Interpretable,
+)]
 #[wraps]
 #[kirin(type = T)]
 #[chumsky(format = "call")]

@@ -1,6 +1,7 @@
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(terminator, builders, type = T)]
 #[chumsky(format = "$ret[ {values}]")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

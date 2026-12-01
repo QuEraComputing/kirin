@@ -16,6 +16,7 @@
 
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
+use kirin_wildcard::RewriteDialect;
 
 pub mod bind;
 pub mod call;
@@ -34,7 +35,18 @@ pub mod interpreter;
 #[cfg(test)]
 mod tests;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    RewriteDialect,
+    HasParser,
+    PrettyPrint,
+    Interpretable,
+)]
 #[wraps]
 #[kirin(builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -45,7 +57,18 @@ pub enum Lexical<T: CompileTimeValue> {
     Return(Return<T>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    RewriteDialect,
+    HasParser,
+    PrettyPrint,
+    Interpretable,
+)]
 #[wraps]
 #[kirin(builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

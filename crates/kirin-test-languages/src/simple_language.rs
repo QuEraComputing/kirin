@@ -1,7 +1,8 @@
 use crate::{SimpleType, Value};
 use kirin_ir::{CFG, Dialect, ResultValue, SSAValue};
+use kirin_wildcard::RewriteDialect;
 
-#[derive(Clone, Debug, PartialEq, Dialect)]
+#[derive(Clone, Debug, PartialEq, Dialect, RewriteDialect)]
 #[cfg_attr(feature = "parser", derive(kirin_chumsky::HasParser))]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[kirin(builders, type = SimpleType, crate = kirin_ir)]

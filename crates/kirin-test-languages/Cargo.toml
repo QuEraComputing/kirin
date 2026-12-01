@@ -7,6 +7,7 @@ edition = "2024"
 [dependencies]
 serde = { workspace = true, optional = true }
 kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
+kirin-wildcard = { workspace = true }
 kirin-test-types = { workspace = true, features = ["parser", "pretty"] }
 kirin-chumsky = { workspace = true, optional = true }
 kirin-lexer = { workspace = true, optional = true }

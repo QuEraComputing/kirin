@@ -1,4 +1,5 @@
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
 /// A lambda expression that captures variables from the enclosing scope.
 ///
@@ -30,7 +31,7 @@ use kirin::prelude::*;
 /// If your use case requires an explicit lambda signature (e.g., for a typed
 /// intermediate representation where every term carries its type), define a
 /// custom lambda type with a `sig: Signature<T>` field.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = T)]
 #[chumsky(format = "$lambda {name} captures({captures}) {body} -> {res:type}")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

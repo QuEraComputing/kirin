@@ -9,11 +9,12 @@
 
 use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue, UnGraph};
 use kirin_test_types::SimpleType;
+use kirin_wildcard::RewriteDialect;
 
 /// Edge operation — creates an edge SSAValue in an ungraph.
 ///
 /// Corresponds to `edge %w0 = wire -> EdgeType;` in the text format.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[kirin(edge, builders, type = SimpleType, crate = kirin_ir)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UngraphEdge {
@@ -23,7 +24,7 @@ pub struct UngraphEdge {
 /// Unary node — one captured parameter plus variable edge connections.
 ///
 /// Models operations like ZX spiders: `node_a(%param, %e0, %e1, ...);`
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[kirin(builders, type = SimpleType, crate = kirin_ir)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UngraphNodeA {
@@ -34,7 +35,7 @@ pub struct UngraphNodeA {
 /// Binary node — two captured parameters plus variable edge connections.
 ///
 /// Models operations with two parameters: `node_b(%p0, %p1, %e0, ...);`
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[kirin(builders, type = SimpleType, crate = kirin_ir)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UngraphNodeB {
@@ -55,7 +56,7 @@ pub struct UngraphNodeB {
 ///   }
 /// } -> T;
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[kirin(builders, type = SimpleType, crate = kirin_ir)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UngraphCompound {
@@ -65,7 +66,7 @@ pub struct UngraphCompound {
 }
 
 /// Undirected-graph test language — composes edge, node, and compound types.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[kirin(builders, type = SimpleType, crate = kirin_ir)]
 #[wraps]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

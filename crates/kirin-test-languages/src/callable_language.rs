@@ -1,10 +1,11 @@
 use kirin_arith::ArithType;
 use kirin_function::{Bind, Call, Return};
 use kirin_ir::{CFG, Dialect, Signature};
+use kirin_wildcard::RewriteDialect;
 
 /// Test language: Function + Bind + Call + Return.
 /// Used for function call/bind roundtrip tests.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
 #[cfg_attr(feature = "parser", derive(kirin_chumsky::HasParser))]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[kirin(builders, type = ArithType, crate = kirin_ir)]

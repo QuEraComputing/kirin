@@ -62,6 +62,7 @@ pub mod interpreter;
 
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
+use kirin_wildcard::RewriteDialect;
 
 #[cfg(test)]
 mod tests;
@@ -70,7 +71,18 @@ mod tests;
 ///
 /// Use `#[wraps]` delegation so that each variant's `Dialect` impl is
 /// forwarded to the inner type.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    RewriteDialect,
+    HasParser,
+    PrettyPrint,
+    Interpretable,
+)]
 #[wraps]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -84,7 +96,7 @@ pub enum Tuple<T: CompileTimeValue> {
 /// Packs multiple SSA values into a single tuple value.
 ///
 /// The result is a single `ResultValue` holding the packed tuple.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$new_tuple({args}) -> {result:type}")]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -103,7 +115,7 @@ pub struct NewTuple<T: CompileTimeValue> {
 /// [`Get`] with an index instead.
 ///
 /// Uses `Vec<ResultValue>` to support an arbitrary number of output values.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$unpack {source} -> {results:type}")]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -124,7 +136,7 @@ pub struct Unpack<T: CompileTimeValue> {
 ///
 /// Analogues: CIRCT `hw.struct_extract`, Flang `fir.extract_value`,
 /// mlir-tuple-dialect `tuple.get`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$get {source}, {index} -> {result:type}")]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -140,7 +152,7 @@ pub struct Get<T: CompileTimeValue> {
 ///
 /// Returns a single SSA value holding the element count. Useful for
 /// abstract interpretation and dynamic dispatch over tuple structures.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$len {source} -> {result:type}")]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

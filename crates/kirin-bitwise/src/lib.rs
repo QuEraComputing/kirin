@@ -45,6 +45,7 @@ mod checked_ops;
 pub mod interpreter;
 
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
 pub use checked_ops::{CheckedShl, CheckedShr};
 
@@ -52,7 +53,7 @@ pub use checked_ops::{CheckedShl, CheckedShr};
 mod tests;
 
 /// Generic bitwise statements parameterized by a compile-time type lattice.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

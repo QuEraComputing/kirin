@@ -23,8 +23,9 @@
 //! - `ConditionalBranch` ↔ `cf.cond_br`
 
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
-#[derive(Clone, Hash, PartialEq, Eq, Debug, Dialect, HasParser, PrettyPrint)]
+#[derive(Clone, Hash, PartialEq, Eq, Debug, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(terminator, builders, branch_op, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

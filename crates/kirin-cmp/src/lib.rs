@@ -3,6 +3,7 @@ mod value;
 pub use value::CompareValue;
 
 use kirin::prelude::*;
+use kirin_wildcard::RewriteDialect;
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +12,7 @@ mod tests;
 ///
 /// Each operation takes two operands and produces a result of the same type `T`.
 /// The result convention follows integer semantics: 1 for true, 0 for false.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

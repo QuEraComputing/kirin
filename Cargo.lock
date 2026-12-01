@@ -731,6 +731,7 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-interpreter",
+ "kirin-wildcard",
  "serde",
  "thiserror 2.0.18",
 ]
@@ -742,6 +743,7 @@ dependencies = [
  "kirin",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
  "thiserror 2.0.18",
 ]
@@ -753,6 +755,7 @@ dependencies = [
  "kirin",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
  "smallvec",
 ]
@@ -782,6 +785,7 @@ dependencies = [
  "kirin",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
 ]
 
@@ -791,6 +795,7 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-interpreter",
+ "kirin-wildcard",
  "serde",
 ]
 
@@ -908,6 +913,7 @@ dependencies = [
  "kirin-constant",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
  "smallvec",
 ]
@@ -1010,6 +1016,7 @@ dependencies = [
  "kirin-function",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
  "smallvec",
 ]
@@ -1031,6 +1038,7 @@ dependencies = [
  "kirin-prettyless",
  "kirin-scf",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
 ]
 
@@ -1065,6 +1073,7 @@ dependencies = [
  "kirin",
  "kirin-interpreter",
  "kirin-test-types",
+ "kirin-wildcard",
  "serde",
  "smallvec",
  "thiserror 2.0.18",
