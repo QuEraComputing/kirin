@@ -734,7 +734,7 @@ impl RuleParser {
             if self.model().is_matched_native_result(replacement.value) {
                 return Err(syn::Error::new_spanned(
                     replacement_expr,
-                    "cannot `replace!` with the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build a replacement",
+                    "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body",
                 ));
             }
             if replacement.value == matched.value {

@@ -359,7 +359,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         "the root of the rewrite must be an `op![..]` matched before it, or one of its results";
     let erase = "`erase!` can only act on an `op![..]` before the rewrite, or one of its results";
     let replace = "`replace!` can only act on the result of an `op![..]` before the rewrite";
-    let native = "cannot `replace!` with the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build a replacement";
+    let native = "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body";
     let no_action =
         "the body of `rewrite!` must contain an `erase!`, a `replace!` or a native call";
     let cases: [(syn::ItemFn, &str); 9] = [
