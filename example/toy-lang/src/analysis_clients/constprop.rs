@@ -10,8 +10,8 @@ use kirin_constant::Constant;
 use kirin_constprop::{CallCtx, ConstPropValue};
 use kirin_interpreter::{AnalysisResults, Callee, CrossStageLinker, ForwardEval, LinkTarget};
 use kirin_rewrite::{
-    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, PatternRule, RewriteDriver,
-    RuleSet, StatementRule,
+    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, NativeRule, PatternRule,
+    RewriteDriver, RuleSet, StatementRule,
 };
 use rustc_hash::FxHashMap;
 
@@ -147,13 +147,14 @@ impl StatementRule<LowLevel> for FoldConstants {
 fn fold_constants(stage: CompileStage) -> RuleSet<LowLevel> {
     let mut rules = RuleSet::build(|_| Vec::<PatternRule<LowLevel>>::new())
         .expect("an empty rule set is valid");
-    rules
-        .add_statement_rule("fold_constants", move |cache: &AnalysisCache| {
+    rules.add_statement_rule(
+        NativeRule::new("fold_constants", move |cache: &AnalysisCache| {
             FoldConstants {
                 facts: cache.get::<ConstPropFacts>(&stage).expect("declared"),
             }
         })
-        .requires::<ConstPropFacts>(stage);
+        .requires::<ConstPropFacts>(stage),
+    );
     rules
 }
 

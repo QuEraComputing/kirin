@@ -7,7 +7,7 @@ use kirin_ir::{
 use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
-use crate::rule::{NativeRule, Rule};
+use crate::rule::{NativeRule, Recipe, Rule};
 use crate::{AnalysisCache, BlockRule, CheckedRule, RuleSet, StatementRule};
 
 /// What a driver run did.
@@ -116,7 +116,7 @@ impl std::ops::AddAssign for RewriteSummary {
 /// Native rules' recipes build them from the analysis results given with
 /// [`with_cache`](Self::with_cache), or from an empty cache if none was
 /// given. Before its first sweep, a run checks that the cache holds every
-/// result a rule [declared](crate::AddedRule::requires), and fails with
+/// result a rule [declared](crate::NativeRule::requires), and fails with
 /// [`DriverError::MissingAnalysis`] otherwise.
 ///
 /// The driver edits through the [`Rewriter`] a pass is given, so it runs
@@ -382,7 +382,7 @@ enum SweepRule<'r, L: OpEquivalence> {
         name: &'r str,
         rule: Box<dyn StatementRule<L>>,
     },
-    Block(&'r NativeRule<dyn BlockRule<L>>),
+    Block(&'r NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
 impl<'r, L: OpEquivalence> SweepRule<'r, L> {

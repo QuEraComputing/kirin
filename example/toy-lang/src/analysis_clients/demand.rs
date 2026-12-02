@@ -8,8 +8,8 @@ use kirin_constant::Constant;
 use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
 use kirin_interpreter::{AnalysisResults, Callee, InterpreterError, LinkTarget, StrongDemand};
 use kirin_rewrite::{
-    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, PatternRule, RewriteDriver,
-    RuleSet, StatementRule,
+    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, NativeRule, PatternRule,
+    RewriteDriver, RuleSet, StatementRule,
 };
 use rustc_hash::FxHashSet;
 
@@ -130,13 +130,14 @@ impl StatementRule<LowLevel> for FreeUndemanded {
 fn free_undemanded(stage: CompileStage) -> RuleSet<LowLevel> {
     let mut rules = RuleSet::build(|_| Vec::<PatternRule<LowLevel>>::new())
         .expect("an empty rule set is valid");
-    rules
-        .add_statement_rule("free_undemanded", move |cache: &AnalysisCache| {
+    rules.add_statement_rule(
+        NativeRule::new("free_undemanded", move |cache: &AnalysisCache| {
             FreeUndemanded {
                 demand: cache.get::<DemandFacts>(&stage).expect("declared"),
             }
         })
-        .requires::<DemandFacts>(stage);
+        .requires::<DemandFacts>(stage),
+    );
     rules
 }
 

@@ -416,22 +416,23 @@ pass, is therefore kept.
 As in MLIR, where a pattern receives analysis results in its constructor, a
 native rule receives them in its **recipe**: the function the rule set calls
 to build a fresh rule for each sweep (or each block). A recipe is a
-`Fn(&AnalysisCache) -> R`, and the rule keeps the `Arc`s it needs. Adding a
-native rule returns an `AddedRule`, through which the rule declares what it
-requires:
+`Fn(&AnalysisCache) -> R`, and the rule keeps the `Arc`s it needs. A
+`NativeRule` pairs the recipe with the rule's name and declares what the
+recipe requires, before the rule is added:
 
 ```rust
 // Sound only if `main` is the program's only entry point.
 let roots = BTreeMap::from([((stage, main), vec![Top])]);
-rules
-    .add_statement_rule("fold", {
+rules.add_statement_rule(
+    NativeRule::new("fold", {
         let roots = roots.clone();
-        move |cache: &AnalysisCache| {
+        move |cache| {
             let facts = cache.get::<ConstPropFacts>(&roots).expect("required");
             ConstFold::new(facts)
         }
     })
-    .requires::<ConstPropFacts>(roots);
+    .requires::<ConstPropFacts>(roots),
+);
 ```
 
 A rule is built knowing the keys it reads. A rule that reads several
