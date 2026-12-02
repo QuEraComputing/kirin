@@ -1,14 +1,15 @@
 use kirin_ir::{BuilderStageInfo, Dialect, StageInfo};
 use kirin_wildcard::{PatternLanguage, PatternRule};
 
+use super::native::Recipe;
 use super::{BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, StatementRule};
-use crate::{AnalysisCache, AnalysisKind, Requirement};
+use crate::{AnalysisCache, Requirement};
 
 /// A rule of a [`RuleSet`]: a checked pattern or a native rule's recipe.
 pub(crate) enum Rule<L: Dialect> {
     Pattern(CheckedRule<L>),
-    Statement(NativeRule<dyn StatementRule<L>>),
-    Block(NativeRule<dyn BlockRule<L>>),
+    Statement(NativeRule<Recipe<dyn StatementRule<L>>>),
+    Block(NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
 impl<L: Dialect> Rule<L> {
@@ -28,22 +29,6 @@ impl<L: Dialect> Rule<L> {
             Rule::Statement(native) => native.requirements(),
             Rule::Block(native) => native.requirements(),
         }
-    }
-}
-
-/// A native rule just added to a [`RuleSet`], to declare the analysis results
-/// its recipe reads.
-pub struct AddedRule<'a> {
-    requirements: &'a mut Vec<Requirement>,
-}
-
-impl AddedRule<'_> {
-    /// Declare that the rule reads analysis `A`'s result for `key`, so that
-    /// [`RuleSet::required`] lists it and a pass computes it first. A rule
-    /// that reads several results declares each.
-    pub fn requires<A: AnalysisKind>(&mut self, key: A::Key) -> &mut Self {
-        self.requirements.push(Requirement::of::<A>(key));
-        self
     }
 }
 
@@ -101,50 +86,37 @@ impl<L: Dialect> RuleSet<L> {
         Ok(self)
     }
 
-    /// Add a native statement rule as the last rule to try. `build` makes a
-    /// new copy of the rule from the analysis results the pass was given, and
-    /// the driver calls it at the start of every sweep. `name` identifies the
-    /// rule in errors. Declare the results `build` reads with
-    /// [`AddedRule::requires`].
-    pub fn add_statement_rule<R: StatementRule<L> + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        build: impl Fn(&AnalysisCache) -> R + 'static,
-    ) -> AddedRule<'_> {
-        self.rules.push(Rule::Statement(NativeRule::new(
-            name.into(),
-            Box::new(move |cache| Box::new(build(cache))),
-        )));
-        self.last_added()
+    /// Add a native statement rule as the last rule to try. The driver
+    /// builds a fresh copy of it with its recipe at the start of every sweep.
+    pub fn add_statement_rule<F, R>(&mut self, rule: NativeRule<F>) -> &mut Self
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: StatementRule<L> + 'static,
+    {
+        self.rules.push(Rule::Statement(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn StatementRule<L>> {
+                Box::new(build(cache))
+            })
+        })));
+        self
     }
 
-    /// Add a native block rule as the last rule to try. `build` makes a new
-    /// copy of the rule from the analysis results the pass was given, and the
-    /// driver calls it for every block. `name` identifies the rule in errors.
-    /// Declare the results `build` reads with [`AddedRule::requires`].
-    pub fn add_block_rule<R: BlockRule<L> + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        build: impl Fn(&AnalysisCache) -> R + 'static,
-    ) -> AddedRule<'_> {
-        self.rules.push(Rule::Block(NativeRule::new(
-            name.into(),
-            Box::new(move |cache| Box::new(build(cache))),
-        )));
-        self.last_added()
+    /// Add a native block rule as the last rule to try. The driver builds a
+    /// fresh copy of it with its recipe for every block.
+    pub fn add_block_rule<F, R>(&mut self, rule: NativeRule<F>) -> &mut Self
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: BlockRule<L> + 'static,
+    {
+        self.rules.push(Rule::Block(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn BlockRule<L>> {
+                Box::new(build(cache))
+            })
+        })));
+        self
     }
 
-    /// The native rule just added.
-    fn last_added(&mut self) -> AddedRule<'_> {
-        let requirements = match self.rules.last_mut() {
-            Some(Rule::Statement(native)) => native.requirements_mut(),
-            Some(Rule::Block(native)) => native.requirements_mut(),
-            _ => unreachable!("called right after adding a native rule"),
-        };
-        AddedRule { requirements }
-    }
-
-    /// Every rule's [declared](AddedRule::requires) analysis results, in
+    /// Every rule's [declared](NativeRule::requires) analysis results, in
     /// rule order, for [`Database::run_pass`](crate::Database::run_pass). A
     /// result two rules read is listed twice; computing it the second time
     /// is a cache hit.

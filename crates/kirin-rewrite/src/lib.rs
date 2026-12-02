@@ -37,5 +37,5 @@ pub use analysis::{
 pub use driver::{DriverError, RewriteDriver, RewriteSummary};
 pub use kirin_wildcard::{ActionFn, CheckFn, NativeError, NativeFailure, NativeValue, PatternRule};
 pub use rule::{
-    AddedRule, BlockRule, CheckedRule, RuleError, RuleErrorKind, RuleSet, StatementRule,
+    BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, RuleSet, StatementRule,
 };

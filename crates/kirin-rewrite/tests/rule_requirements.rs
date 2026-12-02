@@ -11,7 +11,7 @@ use kirin_ir::SSAKind;
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_rewrite::{
     Analysis, AnalysisCache, AnalysisError, AnalysisKind, BlockRule, Database, DriverError,
-    PatternRule, Requirement, RewriteDriver, RuleSet, RunPassError, StatementRule,
+    NativeRule, PatternRule, Requirement, RewriteDriver, RuleSet, RunPassError, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 
@@ -115,11 +115,12 @@ impl StatementRule<L> for FoldListed {
 fn fold_listed(stage: CompileStage) -> RuleSet<L> {
     let mut rules =
         RuleSet::build(|_| Vec::<PatternRule<L>>::new()).expect("an empty rule set is valid");
-    rules
-        .add_statement_rule("fold_listed", move |cache: &AnalysisCache| FoldListed {
+    rules.add_statement_rule(
+        NativeRule::new("fold_listed", move |cache: &AnalysisCache| FoldListed {
             targets: cache.get::<FoldTargets>(&stage).expect("declared"),
         })
-        .requires::<FoldTargets>(stage);
+        .requires::<FoldTargets>(stage),
+    );
     rules
 }
 
@@ -174,12 +175,13 @@ fn a_block_rule_reads_the_result_its_pass_was_given() {
     let mut rules =
         RuleSet::build(|_| Vec::<PatternRule<L>>::new()).expect("an empty rule set is valid");
     let recorded = Rc::clone(&seen);
-    rules
-        .add_block_rule("record_answer", move |cache: &AnalysisCache| RecordAnswer {
+    rules.add_block_rule(
+        NativeRule::new("record_answer", move |cache: &AnalysisCache| RecordAnswer {
             answer: *cache.get::<Answer>(&()).expect("declared"),
             seen: Rc::clone(&recorded),
         })
-        .requires::<Answer>(());
+        .requires::<Answer>(()),
+    );
     let mut db = Database::new(program);
     db.register::<Answer>();
     db.run_pass(stage, rules.required(), |rewriter, cache| {
@@ -193,12 +195,13 @@ fn a_block_rule_reads_the_result_its_pass_was_given() {
 fn required_lists_every_rules_requirements_in_order() {
     let (_, stage) = parse(FOUR_NEGS);
     let mut rules = fold_listed(stage);
-    rules
-        .add_statement_rule("reads_two", |_| FoldListed {
+    rules.add_statement_rule(
+        NativeRule::new("reads_two", |_| FoldListed {
             targets: Arc::default(),
         })
         .requires::<Answer>(())
-        .requires::<FoldTargets>(stage);
+        .requires::<FoldTargets>(stage),
+    );
     let names: Vec<&str> = rules.required().iter().map(Requirement::name).collect();
     let fold_targets = std::any::type_name::<FoldTargets>();
     let answer = std::any::type_name::<Answer>();

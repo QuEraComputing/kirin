@@ -2526,9 +2526,9 @@ An executable Rust rule used when matching or replacement cannot yet be
 expressed as declarative `RewriteRule` data. It has a name, which driver
 errors report, and its scope is the trait it implements: `StatementRule` or
 `BlockRule`. It declares the analysis results it reads with
-`.requires::<A>(key)` on the handle `add_statement_rule` or `add_block_rule`
-returns, and its recipe builds it from those results, handed over as an
-`AnalysisCache`. Before its first sweep, the driver checks that the cache
+`.requires::<A>(key)` before it is passed to `add_statement_rule` or
+`add_block_rule`, and its recipe builds it from those results, handed over
+as an `AnalysisCache`. Before its first sweep, the driver checks that the cache
 holds every declared result, and fails with `MissingAnalysis` before editing
 anything otherwise. Native rules remain subject to restricted in-place
 mutation through the pass's `Rewriter`; “native” is not raw mutable arena
