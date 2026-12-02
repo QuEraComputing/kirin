@@ -75,8 +75,8 @@ impl<L: Dialect> CheckedRule<L> {
     /// Check `rule`'s pattern and record its parts.
     ///
     /// The matched ops are the root and, through their operands, the ops
-    /// producing them, stopping at holes. Every other op is rejected, as is
-    /// anything the driver cannot run yet.
+    /// producing them, stopping at holes. Every other op of the pattern body
+    /// is rejected, as is anything the driver cannot run yet.
     ///
     /// A rule may erase its root, which is recorded so the driver can check
     /// it against the walk order (see [`kirin_ir::walk`]). The other ops a

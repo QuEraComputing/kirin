@@ -1,5 +1,8 @@
 use kirin_ir::walk::WalkResult;
-use kirin_ir::{Dialect, GetInfo, RewriteError, Rewriter, SSAValue, Statement};
+use kirin_ir::{
+    Dialect, GetInfo, InsertionPoint, RewriteError, Rewriter, SSAValue, StageInfo, Statement,
+    StatementParent,
+};
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
 use super::{DriverError, Match};
@@ -50,7 +53,11 @@ impl Match {
                             .expect("CheckedRule::new checked `erase` names a matched op");
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
-                    PatternLanguage::Op(_) => todo!("build the op"),
+                    PatternLanguage::Op(op) => {
+                        let definition = self.built(rule, patterns, rewriter, op)?;
+                        let at = insertion_point(rewriter.stage(), root);
+                        rewriter.create(at, definition).map_err(failed)?;
+                    }
                     _ => unreachable!("CheckedRule::new rejects other rewrite-body statements"),
                 },
             }
@@ -73,6 +80,47 @@ impl Match {
         }
     }
 
+    /// Build the IR op for the rewrite-body op `op`, without inserting it.
+    ///
+    /// Each operand is replaced by the value the match bound it to. Each
+    /// result is replaced by a fresh value of the type the rule writes, and
+    /// bound so later steps can read it. Each symbol is replaced by the
+    /// stage's symbol of the same name; a name the stage does not have fails
+    /// with [`DriverError::UnknownSymbol`].
+    fn built<L: Dialect>(
+        &mut self,
+        rule: &CheckedRule<L>,
+        patterns: &StageInfo<PatternLanguage<L>>,
+        rewriter: &mut Rewriter<'_, L>,
+        op: &L,
+    ) -> Result<L, DriverError> {
+        let mut definition = op.clone();
+        for operand in definition.arguments_mut() {
+            *operand = self.ssa(rule, *operand)?;
+        }
+        for result in definition.results_mut() {
+            let pattern = SSAValue::from(*result);
+            let fresh = rewriter.new_result(pattern.expect_info(patterns).ty().clone());
+            self.bind(pattern, fresh.into());
+            *result = fresh;
+        }
+        for symbol in definition.symbols_mut() {
+            let name = patterns
+                .symbol_table()
+                .resolve(*symbol)
+                .expect("a pattern's symbols are in its stage's symbol table");
+            *symbol = rewriter
+                .stage()
+                .symbol_table()
+                .lookup(name.as_str())
+                .ok_or_else(|| DriverError::UnknownSymbol {
+                    rule: rule.name().to_string(),
+                    name: name.clone(),
+                })?;
+        }
+        Ok(definition)
+    }
+
     /// The SSA value pattern value `value` is bound to.
     fn ssa<L: Dialect>(
         &self,
@@ -84,5 +132,17 @@ impl Match {
             .ok_or_else(|| DriverError::NotAnSsaValue {
                 rule: rule.name().to_string(),
             })
+    }
+}
+
+/// Where an op the rewrite body builds goes: a new member of the graph
+/// `root` is in, or else just before `root`, which `create` rejects unless
+/// `root` is in a block.
+fn insertion_point<L: Dialect>(stage: &StageInfo<L>, root: Statement) -> InsertionPoint {
+    let parent = root.get_info(stage).and_then(|_| *root.parent(stage));
+    match parent {
+        Some(StatementParent::DiGraph(graph)) => InsertionPoint::DiGraph(graph),
+        Some(StatementParent::UnGraph(graph)) => InsertionPoint::UnGraph(graph),
+        _ => InsertionPoint::Before(root),
     }
 }

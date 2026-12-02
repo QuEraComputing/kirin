@@ -58,8 +58,12 @@ pub enum DriverError {
     Unbound { rule: String },
     /// A `constraint` tested a value that is not a `bool`.
     ConstraintNotBool { rule: String },
-    /// A `replace` redirected to or from a value that is not an SSA value.
+    /// A `replace` or an op the rewrite body builds named a value that is not
+    /// an SSA value.
     NotAnSsaValue { rule: String },
+    /// An op the rewrite body builds names the symbol `name`, which the
+    /// stage being rewritten does not have.
+    UnknownSymbol { rule: String, name: String },
     /// A `walk_result` read a value that is not a
     /// [`WalkResult`](kirin_ir::walk::WalkResult). `#[rewrite_rule]` rejects
     /// this at compile time, so only a rule built by hand can fail with it.
@@ -177,7 +181,13 @@ impl fmt::Display for DriverError {
             DriverError::NotAnSsaValue { rule } => {
                 write!(
                     f,
-                    "rule `{rule}`: a replace names a value that is not an SSA value"
+                    "rule `{rule}`: a replace or a built op names a value that is not an SSA value"
+                )
+            }
+            DriverError::UnknownSymbol { rule, name } => {
+                write!(
+                    f,
+                    "rule `{rule}`: a built op names `@{name}`, which the stage does not have"
                 )
             }
             DriverError::NotAWalkResult { rule } => {
