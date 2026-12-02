@@ -6,7 +6,7 @@ use kirin_arith::Arith;
 use kirin_ir::SSAKind;
 use kirin_ir::walk::WalkResult;
 use kirin_rewrite::{
-    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
+    DriverError, NativeRule, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::{PatternLanguage, rewrite_rule};
@@ -210,7 +210,7 @@ fn folded() -> String {
 #[test]
 fn a_statement_rule_is_fresh_each_sweep() {
     let mut rules = no_patterns();
-    rules.add_statement_rule("fold_once", |_| FoldOnce::default());
+    rules.add_statement_rule(NativeRule::new("fold_once", |_| FoldOnce::default()));
     let (output, summary) = run(&rules).unwrap();
     assert_eq!(output, folded());
     assert_eq!(summary.sweeps, 3);
@@ -223,7 +223,7 @@ fn a_statement_rule_is_fresh_each_sweep() {
 #[test]
 fn statement_rules_run_in_list_order_with_patterns() {
     let (mut rules, rule) = with_double_neg();
-    rules.add_statement_rule("interrupt", |_| InterruptAtDoubleNeg);
+    rules.add_statement_rule(NativeRule::new("interrupt", |_| InterruptAtDoubleNeg));
     rules.add_pattern_rule(rule).unwrap();
     let (output, summary) = run(&rules).unwrap();
     assert_eq!(output, {
@@ -236,7 +236,7 @@ fn statement_rules_run_in_list_order_with_patterns() {
 
     let (mut rules, rule) = with_double_neg();
     rules.add_pattern_rule(rule).unwrap();
-    rules.add_statement_rule("interrupt", |_| InterruptAtDoubleNeg);
+    rules.add_statement_rule(NativeRule::new("interrupt", |_| InterruptAtDoubleNeg));
     let (output, summary) = run(&rules).unwrap();
     assert_eq!(output, folded());
     assert_eq!(summary.sweeps, 3);
@@ -246,7 +246,7 @@ fn statement_rules_run_in_list_order_with_patterns() {
 #[test]
 fn a_failing_statement_rule_fails_the_run_with_its_name() {
     let mut rules = no_patterns();
-    rules.add_statement_rule("erase_used_neg", |_| EraseUsedNeg);
+    rules.add_statement_rule(NativeRule::new("erase_used_neg", |_| EraseUsedNeg));
     let Err(DriverError::Rewrite { rule, stmt, error }) = run(&rules) else {
         panic!("the run fails with a rewrite error");
     };
