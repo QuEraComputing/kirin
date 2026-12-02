@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-wildcard/src/codegen/tests.rs
+assertion_line: 609
 expression: "kirin_test_utils::rustfmt(code.to_string())"
 ---
 #[doc = r" Rewrites `-x + _` into `-log2(x)` when `x` is a power of two."]
@@ -130,7 +131,7 @@ pub fn rule(
     let value_n: ::kirin_wildcard::__private::ir::ResultValue = stage
         .ssa()
         .name("n")
-        .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
+        .ty(ArithType::I64)
         .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
             statement_7,
             0usize,

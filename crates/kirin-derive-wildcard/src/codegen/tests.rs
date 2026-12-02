@@ -258,7 +258,10 @@ fn first_op(item: &syn::ItemFn) -> (String, String) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
-    let StmtKind::Op { op, args: operands } = &model.statement(stmt).kind else {
+    let StmtKind::Op {
+        op, args: operands, ..
+    } = &model.statement(stmt).kind
+    else {
         panic!("expected an op");
     };
     let tokens = codegen.op(stmt, op, operands);
@@ -596,7 +599,7 @@ fn generate_expands_a_rule_using_every_statement() {
             is_power_of_two(x);
             rewrite!(s, {
                 let k = math::log2(x);
-                let n = op![Arith::neg(k)];
+                let n = create![Arith::neg(k) -> ArithType::I64];
                 replace!(r, n);
                 erase!(s);
             })
@@ -645,7 +648,7 @@ fn generate_expands_a_rule_generic_over_its_language() {
             let nb = op![Arith::neg(b)];
             let r = op![Cmp::eq(na, nb)];
             rewrite!(r, {
-                let eq = op![Cmp::eq(a, b)];
+                let eq = create![Cmp::eq(a, b) -> ArithType::I64];
                 replace!(r, eq);
             })
         }

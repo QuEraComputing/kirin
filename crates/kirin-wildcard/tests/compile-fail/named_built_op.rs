@@ -4,7 +4,7 @@
 //! The macro then emits only the error, so the imports go unused.
 #![allow(unused_imports)]
 
-use kirin_arith::Arith;
+use kirin_arith::{Arith, ArithType};
 use kirin_test_languages::GraphFunctionLanguage as L;
 use kirin_wildcard::rewrite_rule;
 
@@ -12,7 +12,7 @@ use kirin_wildcard::rewrite_rule;
 fn rule() {
     let r = op![Arith::neg(x)];
     rewrite!(r, {
-        let n @ y = op![Arith::neg(x)];
+        let n @ y = create![Arith::neg(x) -> ArithType::I64];
         replace!(r, y);
     })
 }

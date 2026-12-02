@@ -90,8 +90,8 @@ fn parse_lowers_a_whole_rule() {
             let shift = shift_amount(val);
             rewrite!(r, {
                 let log_val = log2(shift);
-                let new_c = op![Constant::constant(log_val)];
-                let new_r = op![Bitwise::shl(x, new_c)];
+                let new_c = create![Constant::constant(log_val) -> ArithType::I64];
+                let new_r = create![Bitwise::shl(x, new_c) -> ArithType::I64];
                 replace!(r, new_r);
                 erase!(r);
             })
@@ -151,8 +151,8 @@ fn parse_accepts_ops_in_the_rewrite_body() {
             is_power_of_two(val);
             rewrite!(r, {
                 let k = log2(val);
-                let new_c = op![Constant::constant(k)];
-                let new_r = op![Bitwise::shl(x, new_c)];
+                let new_c = create![Constant::constant(k) -> ArithType::I64];
+                let new_r = create![Bitwise::shl(x, new_c) -> ArithType::I64];
                 replace!(r, new_r);
                 erase!(r);
             })
@@ -317,7 +317,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(_)];
+                        let n = create![Arith::neg(_) -> ArithType::I64];
                         replace!(r, n);
                     })
                 }
@@ -412,7 +412,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(x)];
+                        let n = create![Arith::neg(x) -> ArithType::I64];
                         erase!(n);
                     })
                 }
@@ -446,7 +446,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(x)];
+                        let n = create![Arith::neg(x) -> ArithType::I64];
                     })
                 }
             ),
@@ -493,7 +493,7 @@ fn parse_accepts_replacing_with_a_hole_a_matched_value_or_a_built_value() {
             fn rule() {
                 let r = op![Arith::neg(x)];
                 rewrite!(r, {
-                    let n = op![Arith::neg(x)];
+                    let n = create![Arith::neg(x) -> ArithType::I64];
                     replace!(r, n);
                 })
             }

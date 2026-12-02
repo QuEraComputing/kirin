@@ -10,7 +10,7 @@ impl RuleCodegen {
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
-            StmtKind::Op { op, args } => self.op(id, op, args),
+            StmtKind::Op { op, args, .. } => self.op(id, op, args),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -38,6 +38,10 @@ impl RuleCodegen {
         let stage = self.stage_ident();
         let statement = self.statement_ident(stmt);
         let values = &self.model.statement(stmt).results;
+        let types = match &self.model.statement(stmt).kind {
+            StmtKind::Op { result_types, .. } => result_types.as_ref(),
+            _ => None,
+        };
 
         let idents: Vec<_> = values.iter().map(|&id| self.value_ident(id)).collect();
         let declarations = values
@@ -50,12 +54,20 @@ impl RuleCodegen {
                     let name = name.unraw().to_string();
                     quote! { .name(#name) }
                 });
+                // A built op's result has the type the rule writes; a
+                // matched one's is not compared, so it gets a placeholder.
+                let ty = match types {
+                    Some(types) => {
+                        let ty = &types[index];
+                        quote! { #ty }
+                    }
+                    None => quote! { #ir::Placeholder::placeholder() },
+                };
                 quote! {
                     let #value: #ir::ResultValue = #stage
                         .ssa()
                         #name
-                        // The type is inferred as the language's IR type.
-                        .ty(#ir::Placeholder::placeholder())
+                        .ty(#ty)
                         .kind(#ir::BuilderSSAKind::Result(#statement, #index))
                         .new()
                         .into();
@@ -98,10 +110,10 @@ impl RuleCodegen {
         }
     }
 
-    /// `let r = op![Arith::mul(x, c)];`: an op of the language, as
-    /// `PatternLanguage::Op(..)`, built by the dialect's generated constructor
-    /// `Arith::new_mul(x, c, r)` and converted into the pattern's language
-    /// via its `From` impl.
+    /// `let r = op![Arith::mul(x, c)];`, or `create![..]` in a `rewrite!`
+    /// body: an op of the language, as `PatternLanguage::Op(..)`, built by the
+    /// dialect's generated constructor `Arith::new_mul(x, c, r)` and converted
+    /// into the pattern's language via its `From` impl.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
     /// op declaring its fields in another order fails to compile.

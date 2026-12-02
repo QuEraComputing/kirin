@@ -1,8 +1,8 @@
 # Pattern Language
 
 Formal definition of the pattern matching language used in defining Kirin's rewrite rules. 
-Currently, operation types and attributes (e.g. constant's value) are not considered. 
-This is a planned extension.
+Currently, matching considers neither operation types nor attributes (e.g. constant's value).
+This is a planned extension. A built op writes the IR type of each of its results.
 
 ## 1. Grammar
 
@@ -10,6 +10,7 @@ Metavariables:
 * $x, y$ value names; 
 * $s$ op names (same namespace as values); 
 * $O$ ops (referenced as `Dialect::op`, e.g. `Arith::add`); 
+* $T$ IR types, values of the language's type (e.g. `ArithType::I64`); 
 * $f$ native functions; 
 * $n$ pattern names.
 
@@ -23,7 +24,7 @@ e ::=\ & \textsf{let}\ x = \square;\ e && \text{hole} \\
 \mid\ & \textsf{rewrite}\ s\ \{\ r\ \} && \text{rewrite} \\
 r ::=\ & w \mid a;\ r && \text{rewrite body} \\
 w ::=\ & \epsilon \mid \textsf{advance} \mid \textsf{skip} \mid \textsf{interrupt} \mid \textsf{walk}\ x && \text{walk result} \\
-a ::=\ & \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m) && \text{build} \\
+a ::=\ & \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m) \to (T_1, \ldots, T_n) && \text{build} \\
 \mid\ & \textsf{let}\ (y_1, \ldots, y_n) = f(x_1, \ldots, x_m) && \text{native computation} \\
 \mid\ & \textsf{replace}\ y\ \textsf{with}\ x && \text{redirect uses} \\
 \mid\ & \textsf{erase}\ s && \text{erase}
@@ -93,7 +94,8 @@ The split carries meaning the syntax does not. A native computation has the same
 $r$, so it must be the judgment checking it that decides whether it may produce $\textsf{ir}$ (only
 under $\vdash_{\textsf{rw}}$). Likewise, the judgment decides whether an op is matched
 ($\text{M\footnotesize ATCH}$, added to $\Sigma$) or built ($\text{B\footnotesize UILD}$): the two
-differ only in that a matched op is named with $s\ @$, and the surface syntax writes both as `op![..]`.
+differ only in that a matched op is named with $s\ @$. The surface syntax writes a matched op as
+`op![..]` and a built one as `create![..]`, which also writes the type of each of its results.
 
 ## 4. Match rules
 
@@ -111,7 +113,7 @@ $$\frac{\Gamma(x) = \textsf{host} \qquad \Gamma;\ \Sigma \vdash_{\textsf{m}} e\ 
 $$\frac{w \in \{\epsilon, \textsf{advance}, \textsf{skip}, \textsf{interrupt}\}}{\Gamma;\ \Sigma \vdash_{\textsf{rw}} w\ \textsf{ok}}\ \text{D\footnotesize ONE}
 \qquad \frac{\Gamma(x) = \textsf{host}}{\Gamma;\ \Sigma \vdash_{\textsf{rw}} \textsf{walk}\ x\ \textsf{ok}}\ \text{W\footnotesize ALK}$$
 
-$$\frac{O : m \to n \qquad \Gamma(x_j) = \textsf{ir} \qquad \Gamma, y_1{:}\textsf{ir}, \ldots, y_n{:}\textsf{ir};\ \Sigma \vdash_{\textsf{rw}} r\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{rw}} \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m);\ r\ \textsf{ok}}\ \text{B\footnotesize UILD}$$
+$$\frac{O : m \to n \qquad \Gamma(x_j) = \textsf{ir} \qquad \Gamma, y_1{:}\textsf{ir}, \ldots, y_n{:}\textsf{ir};\ \Sigma \vdash_{\textsf{rw}} r\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{rw}} \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m) \to (T_1, \ldots, T_n);\ r\ \textsf{ok}}\ \text{B\footnotesize UILD}$$
 
 $$\frac{f : m \to (\tau_1, \ldots, \tau_n) \qquad \Gamma(x_j) \in \{\textsf{ir}, \textsf{host}\} \qquad \Gamma, y_1{:}\tau_1, \ldots, y_n{:}\tau_n;\ \Sigma \vdash_{\textsf{rw}} r\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{rw}} \textsf{let}\ (y_1, \ldots, y_n) = f(x_1, \ldots, x_m);\ r\ \textsf{ok}}\ \text{C\footnotesize OMPUTE}$$
 
@@ -159,6 +161,7 @@ The table below describes the conversion from the the grammar syntax above to th
 | $\textsf{let}\ x = \square$ | Any name used as a value before any `let` binds it (declared at first use). Also anonymous `_` as an op argument |
 | $\textsf{let}\ s\ @\ (\vec y) = O(\vec x)$ | `let s @ (y1, .., yn) = op![Dialect::op(x1, .., xm)];`. Binding for 1-result: `s @ y`, and 0-results: `s @ ()` |
 | "" | Without binding the op to `s`: `let (y1, .., yn) = op![..];` or `let y = op![..];` |
+| $\textsf{let}\ (\vec y) = O(\vec x) \to (\vec T)$ | `let (y1, .., yn) = create![Dialect::op(x1, .., xm) -> (T1, .., Tn)];` in a `rewrite!` body, with one type per result, each an expression of the language's type. 1-result: `let y = create![.. -> T];`, 0-results: `let () = create![..];` |
 | $\textsf{let}\ (\vec y) = f(\vec x)$ | `let (y1, .., yn) = f(x1, ..);` or `let y = f(..);` |
 | $\textsf{let}\ y = f(\vec x);\ \textsf{constraint}\ y$ | `f(x1, ..);`, with `f` returning `bool`|
 | $\textsf{rewrite}\ s\ \{\ r\ \}$ | `rewrite!(s, { .. })` or `rewrite!(y, { .. })` with $y \in \Sigma(s)$
@@ -183,7 +186,10 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | Condition | Checked by |
 |---|---|
 | fresh names, no use before `let` | macro |
+| `op!` only before `rewrite!`, `create!` only in its body | macro |
 | built ops in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
+| a built op writes one type per result | macro |
+| each written type is a value of the language's type | rustc, through the generated result's type |
 | op arguments are all $\textsf{ir}$ (no match-time native results) | macro |
 | root, `replace` and `erase` targets are matched in `op!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro

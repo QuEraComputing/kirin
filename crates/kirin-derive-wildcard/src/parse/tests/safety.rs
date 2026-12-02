@@ -22,7 +22,7 @@ fn a_replaced_value_is_never_used_again() {
                 let r = op![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
-                    let n = op![Arith::neg(r)];
+                    let n = create![Arith::neg(r) -> ArithType::I64];
                 })
             }
         ),
@@ -192,7 +192,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
                     rewrite!(dm, {
                         replace!(q, x);
                         erase!(dm);
-                        let n = op![Arith::neg(rem)];
+                        let n = create![Arith::neg(rem) -> ArithType::I64];
                     })
                 }
             ),
@@ -227,7 +227,7 @@ fn every_use_of_something_removed_is_reported_at_once() {
             let dm @ (q, rem) = op![Arith::divmod(x, y)];
             rewrite!(dm, {
                 replace!(q, x);
-                let n = op![Arith::add(q, rem)];
+                let n = create![Arith::add(q, rem) -> ArithType::I64];
                 erase!(dm);
                 replace!(rem, n);
                 erase!(dm);
@@ -270,11 +270,11 @@ fn a_built_op_cannot_take_a_native_result_from_the_match() {
                 let r = op![Arith::neg(x)];
                 let k = log2(x);
                 rewrite!(r, {
-                    let n = op![Arith::neg(k)];
+                    let n = create![Arith::neg(k) -> ArithType::I64];
                     replace!(r, n);
                 })
             }
         )),
-        "an `op![..]` cannot take the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build IR"
+        "a `create![..]` cannot take the result of a native function called before `rewrite!`: call it in the `rewrite!` body"
     );
 }
