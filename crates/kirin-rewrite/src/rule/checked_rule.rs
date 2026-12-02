@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use kirin_ir::{Dialect, GetInfo, SSAKind, SSAValue, StageInfo, Statement};
+use kirin_ir::{Block, Dialect, GetInfo, SSAKind, SSAValue, StageInfo, Statement};
 use kirin_wildcard::{
     ActionFn, CheckFn, NativeCall, PatternLanguage, PatternRule, PatternStatement,
 };
@@ -21,13 +21,16 @@ pub struct CheckedRule<L: Dialect> {
     /// The `native_call`s and `constraint`s of the pattern body, in order.
     checks: Vec<Step<CheckFn<L>>>,
     /// The rewrite body, in order.
-    actions: Vec<Step<ActionFn<L>>>,
+    actions: Actions<L>,
     /// Whether the rewrite body erases the root.
     erases_root: bool,
     /// The rewrite body's terminator, saying how the driver goes on walking.
     /// `None` advances.
     walk_result: Option<Statement>,
 }
+
+/// The rewrite body's steps, in order.
+type Actions<L> = Vec<Step<ActionFn<L>>>;
 
 /// A statement of a pattern or rewrite body, in the order the driver runs
 /// them.
@@ -108,9 +111,34 @@ impl<L: Dialect> CheckedRule<L> {
         if !body.contains(&root) {
             return Err(error(RuleErrorKind::RootNotInBody));
         }
-        let position = |stmt: Statement| body.iter().position(|&s| s == stmt).unwrap_or_default();
+        let matched = Self::matched_ops(stage, root, &body).map_err(error)?;
+        let checks = Self::pattern_checks(stage, &natives, &body, &matched).map_err(error)?;
+        let (actions, erases_root) =
+            Self::rewrite_actions(stage, &natives, rewrite.body(), root, &matched)
+                .map_err(error)?;
+        let walk_result =
+            Self::checked_walk_result(stage, rewrite.body(), &actions).map_err(error)?;
 
-        // The root and its producers.
+        Ok(Self {
+            name,
+            root,
+            checks,
+            actions,
+            erases_root,
+            walk_result,
+        })
+    }
+
+    /// Collect the matched ops: the root and, through their operands, the ops
+    /// producing them, stopping at holes. Rejects a matched statement that is
+    /// not an op, owns bodies or successors, or reads an operand that is
+    /// neither a hole nor the result of an op.
+    fn matched_ops(
+        stage: &StageInfo<PatternLanguage<L>>,
+        root: Statement,
+        body: &[Statement],
+    ) -> Result<HashSet<Statement>, RuleErrorKind> {
+        let position = |stmt: Statement| body.iter().position(|&s| s == stmt).unwrap_or_default();
         let mut matched = HashSet::new();
         let mut pending = vec![root];
         while let Some(stmt) = pending.pop() {
@@ -118,7 +146,7 @@ impl<L: Dialect> CheckedRule<L> {
                 continue;
             }
             let PatternLanguage::Op(op) = stmt.expect_info(stage).definition() else {
-                return Err(error(RuleErrorKind::RootNotAnOp));
+                return Err(RuleErrorKind::RootNotAnOp);
             };
             let owns_bodies = op.blocks().next().is_some()
                 || op.cfgs().next().is_some()
@@ -126,29 +154,40 @@ impl<L: Dialect> CheckedRule<L> {
                 || op.ungraphs().next().is_some()
                 || op.successors().next().is_some();
             if owns_bodies {
-                return Err(error(RuleErrorKind::OpWithBodies {
+                return Err(RuleErrorKind::OpWithBodies {
                     position: position(stmt),
-                }));
+                });
             }
             for &operand in op.arguments() {
                 match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
                     Some((_, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {}
                     Some((producer, PatternLanguage::Op(_))) => pending.push(producer),
                     _ => {
-                        return Err(error(RuleErrorKind::UnsupportedOperand {
+                        return Err(RuleErrorKind::UnsupportedOperand {
                             position: position(stmt),
-                        }));
+                        });
                     }
                 }
             }
         }
+        Ok(matched)
+    }
 
+    /// Check the pattern body and return its `native_call`s and
+    /// `constraint`s in order, each `native_call` with its one check
+    /// function. Rejects an op of the body that is not matched.
+    fn pattern_checks(
+        stage: &StageInfo<PatternLanguage<L>>,
+        natives: &PatternRule<L>,
+        body: &[Statement],
+        matched: &HashSet<Statement>,
+    ) -> Result<Vec<Step<CheckFn<L>>>, RuleErrorKind> {
         let mut checks = Vec::new();
         for (position, &stmt) in body.iter().enumerate() {
             match stmt.expect_info(stage).definition() {
                 PatternLanguage::Op(_) if matched.contains(&stmt) => {}
                 PatternLanguage::Op(_) => {
-                    return Err(error(RuleErrorKind::UnmatchedOp { position }));
+                    return Err(RuleErrorKind::UnmatchedOp { position });
                 }
                 PatternLanguage::Wildcard(PatternStatement::Hole(_)) => {}
                 PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => {
@@ -158,8 +197,8 @@ impl<L: Dialect> CheckedRule<L> {
                     let mut found = natives.checks_of(stmt);
                     let function = match (found.next(), found.next()) {
                         (Some(function), None) => function.clone(),
-                        (None, _) => return Err(error(RuleErrorKind::UnknownCheck(name()))),
-                        (Some(_), Some(_)) => return Err(error(RuleErrorKind::TwoChecks(name()))),
+                        (None, _) => return Err(RuleErrorKind::UnknownCheck(name())),
+                        (Some(_), Some(_)) => return Err(RuleErrorKind::TwoChecks(name())),
                     };
                     checks.push(Step::Native { stmt, function });
                 }
@@ -171,25 +210,36 @@ impl<L: Dialect> CheckedRule<L> {
                         )
                     });
                     if !computed {
-                        return Err(error(RuleErrorKind::ConstraintWithoutNativeCall {
-                            position,
-                        }));
+                        return Err(RuleErrorKind::ConstraintWithoutNativeCall { position });
                     }
                     checks.push(Step::Other(stmt));
                 }
-                _ => return Err(error(RuleErrorKind::UnexpectedStatement { position })),
+                _ => return Err(RuleErrorKind::UnexpectedStatement { position }),
             }
         }
+        Ok(checks)
+    }
 
+    /// Check the rewrite body and return its steps in order, each
+    /// `native_call` with its one action function, and whether it erases the
+    /// root. Rejects a `replace` that does not redirect a matched result and
+    /// an `erase` that does not name a matched op.
+    fn rewrite_actions(
+        stage: &StageInfo<PatternLanguage<L>>,
+        natives: &PatternRule<L>,
+        rewrite_body: Block,
+        root: Statement,
+        matched: &HashSet<Statement>,
+    ) -> Result<(Actions<L>, bool), RuleErrorKind> {
         let mut actions = Vec::new();
         let mut erases_root = false;
-        for (position, stmt) in rewrite.body().statements(stage).enumerate() {
+        for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
                 PatternLanguage::Wildcard(PatternStatement::Replace(replace)) => {
                     let redirects_match =
                         producer(stage, replace.matched()).is_some_and(|p| matched.contains(&p));
                     if !redirects_match {
-                        return Err(error(RuleErrorKind::ReplaceNotMatched { position }));
+                        return Err(RuleErrorKind::ReplaceNotMatched { position });
                     }
                     actions.push(Step::Other(stmt));
                 }
@@ -197,7 +247,7 @@ impl<L: Dialect> CheckedRule<L> {
                     let target = erase.target();
                     erases_root |= target == root;
                     if !matched.contains(&target) {
-                        return Err(error(RuleErrorKind::EraseNotMatched { position }));
+                        return Err(RuleErrorKind::EraseNotMatched { position });
                     }
                     actions.push(Step::Other(stmt));
                 }
@@ -207,18 +257,26 @@ impl<L: Dialect> CheckedRule<L> {
                     let mut found = natives.actions_of(stmt);
                     let function = match (found.next(), found.next()) {
                         (Some(function), None) => function.clone(),
-                        (None, _) => return Err(error(RuleErrorKind::UnknownAction(name()))),
-                        (Some(_), Some(_)) => return Err(error(RuleErrorKind::TwoActions(name()))),
+                        (None, _) => return Err(RuleErrorKind::UnknownAction(name())),
+                        (Some(_), Some(_)) => return Err(RuleErrorKind::TwoActions(name())),
                     };
                     actions.push(Step::Native { stmt, function });
                 }
-                _ => return Err(error(RuleErrorKind::UnsupportedAction { position })),
+                _ => return Err(RuleErrorKind::UnsupportedAction { position }),
             }
         }
+        Ok((actions, erases_root))
+    }
 
-        // The body ends in a walk result, if any; a `walk_result` reads what a
-        // native call of the body computed.
-        let walk_result = rewrite.body().terminator(stage);
+    /// Check the rewrite body's terminator, if it has one, and return it.
+    /// Rejects a terminator that is not a walk result, and a `walk_result`
+    /// reading a value no `native_call` of the body computed.
+    fn checked_walk_result(
+        stage: &StageInfo<PatternLanguage<L>>,
+        rewrite_body: Block,
+        actions: &[Step<ActionFn<L>>],
+    ) -> Result<Option<Statement>, RuleErrorKind> {
+        let walk_result = rewrite_body.terminator(stage);
         if let Some(terminator) = walk_result {
             match terminator.expect_info(stage).definition() {
                 PatternLanguage::Wildcard(
@@ -234,21 +292,13 @@ impl<L: Dialect> CheckedRule<L> {
                             .any(|step| matches!(step, Step::Native { stmt, .. } if *stmt == p))
                     });
                     if !computed {
-                        return Err(error(RuleErrorKind::WalkResultWithoutNativeCall));
+                        return Err(RuleErrorKind::WalkResultWithoutNativeCall);
                     }
                 }
-                _ => return Err(error(RuleErrorKind::UnexpectedTerminator)),
+                _ => return Err(RuleErrorKind::UnexpectedTerminator),
             }
         }
-
-        Ok(Self {
-            name,
-            root,
-            checks,
-            actions,
-            erases_root,
-            walk_result,
-        })
+        Ok(walk_result)
     }
 }
 
