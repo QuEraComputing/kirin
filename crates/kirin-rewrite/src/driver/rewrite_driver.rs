@@ -132,7 +132,7 @@ impl std::ops::AddAssign for RewriteSummary {
 /// ```
 pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
-    cache: Option<&'r AnalysisCache>,
+    cache: &'r AnalysisCache,
     max_sweeps: usize,
     max_rewrites_per_sweep: usize,
     order: PhantomData<O>,
@@ -143,7 +143,7 @@ impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
             rules,
-            cache: None,
+            cache: AnalysisCache::empty(),
             max_sweeps: Self::DEFAULT_MAX_SWEEPS,
             max_rewrites_per_sweep: Self::DEFAULT_MAX_REWRITES_PER_SWEEP,
             order: PhantomData,
@@ -172,7 +172,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// Build native rules from the analysis results in `cache`, such as the
     /// cache [`Database::run_pass`](crate::Database::run_pass) hands a pass.
     pub fn with_cache(mut self, cache: &'r AnalysisCache) -> Self {
-        self.cache = Some(cache);
+        self.cache = cache;
         self
     }
 
@@ -200,8 +200,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             .filter(|specialization| !specialization.is_invalidated())
             .map(|specialization| *specialization.definition())
             .collect();
-        let empty = AnalysisCache::default();
-        let cache = self.checked_cache(&empty)?;
+        let cache = self.checked_cache()?;
         let mut summary = RewriteSummary::default();
         let mut worklist = Worklist::default();
         for root in roots {
@@ -216,18 +215,14 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         rewriter: &mut Rewriter<'_, L>,
         root: Statement,
     ) -> Result<RewriteSummary, DriverError> {
-        let empty = AnalysisCache::default();
-        let cache = self.checked_cache(&empty)?;
+        let cache = self.checked_cache()?;
         self.run_with(rewriter, root, &mut Worklist::default(), cache)
     }
 
-    /// The cache native rules are built from, `empty` if none was given,
-    /// once every rule's declared results are checked to be in it.
-    fn checked_cache<'c>(
-        &'c self,
-        empty: &'c AnalysisCache,
-    ) -> Result<&'c AnalysisCache, DriverError> {
-        let cache = self.cache.unwrap_or(empty);
+    /// The cache native rules are built from, once every rule's declared
+    /// results are checked to be in it.
+    fn checked_cache(&self) -> Result<&'r AnalysisCache, DriverError> {
+        let cache = self.cache;
         for rule in self.rules.rules() {
             if let Some(missing) = rule
                 .requirements()
