@@ -1,6 +1,6 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use super::AnalysisKind;
 
@@ -31,6 +31,12 @@ pub struct AnalysisCache {
 }
 
 impl AnalysisCache {
+    /// The cache holding no results, shared by every user that has none.
+    pub(crate) fn empty() -> &'static AnalysisCache {
+        static EMPTY: LazyLock<AnalysisCache> = LazyLock::new(AnalysisCache::default);
+        &EMPTY
+    }
+
     /// The cached result of `A` for `key`, never computing.
     pub fn get<A: AnalysisKind>(&self, key: &A::Key) -> Option<Arc<A::Output>> {
         let table = self.tables.get(&TypeId::of::<A>())?;
