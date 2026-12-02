@@ -50,6 +50,7 @@ impl Match {
                             .expect("CheckedRule::new checked `erase` names a matched op");
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
+                    PatternLanguage::Op(_) => todo!("build the op"),
                     _ => unreachable!("CheckedRule::new rejects other rewrite-body statements"),
                 },
             }

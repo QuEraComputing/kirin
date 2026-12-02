@@ -37,7 +37,8 @@ type Actions<L> = Vec<Step<ActionFn<L>>>;
 pub(crate) enum Step<F> {
     /// A `native_call`, with the function it calls.
     Native { stmt: Statement, function: F },
-    /// Any other statement: a `constraint`, `replace` or `erase`.
+    /// Any other statement: a `constraint`, `replace`, `erase`, or an op the
+    /// rewrite body builds.
     Other(Statement),
 }
 
@@ -148,12 +149,7 @@ impl<L: Dialect> CheckedRule<L> {
             let PatternLanguage::Op(op) = stmt.expect_info(stage).definition() else {
                 return Err(RuleErrorKind::RootNotAnOp);
             };
-            let owns_bodies = op.blocks().next().is_some()
-                || op.cfgs().next().is_some()
-                || op.digraphs().next().is_some()
-                || op.ungraphs().next().is_some()
-                || op.successors().next().is_some();
-            if owns_bodies {
+            if owns_bodies(op) {
                 return Err(RuleErrorKind::OpWithBodies {
                     position: position(stmt),
                 });
@@ -222,8 +218,9 @@ impl<L: Dialect> CheckedRule<L> {
 
     /// Check the rewrite body and return its steps in order, each
     /// `native_call` with its one action function, and whether it erases the
-    /// root. Rejects a `replace` that does not redirect a matched result and
-    /// an `erase` that does not name a matched op.
+    /// root. Rejects a `replace` that does not redirect a matched result, an
+    /// `erase` that does not name a matched op, and an op it builds that owns
+    /// bodies or successors or reads a value no earlier statement provides.
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -233,8 +230,34 @@ impl<L: Dialect> CheckedRule<L> {
     ) -> Result<(Actions<L>, bool), RuleErrorKind> {
         let mut actions = Vec::new();
         let mut erases_root = false;
+        // The ops and native calls of the body so far, whose results a later
+        // op may read.
+        let mut earlier = HashSet::new();
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
+                PatternLanguage::Op(op) => {
+                    if owns_bodies(op) {
+                        return Err(RuleErrorKind::BuiltOpWithBodies { position });
+                    }
+                    for &operand in op.arguments() {
+                        // The operand must exist when the op is built: the
+                        // statement producing it is a matched op, an op or
+                        // native call earlier in the rewrite body, or a hole.
+                        let bound = producer(stage, operand).is_some_and(|p| {
+                            matched.contains(&p)
+                                || earlier.contains(&p)
+                                || matches!(
+                                    p.expect_info(stage).definition(),
+                                    PatternLanguage::Wildcard(PatternStatement::Hole(_))
+                                )
+                        });
+                        if !bound {
+                            return Err(RuleErrorKind::UnboundOperand { position });
+                        }
+                    }
+                    earlier.insert(stmt);
+                    actions.push(Step::Other(stmt));
+                }
                 PatternLanguage::Wildcard(PatternStatement::Replace(replace)) => {
                     let redirects_match =
                         producer(stage, replace.matched()).is_some_and(|p| matched.contains(&p));
@@ -260,6 +283,7 @@ impl<L: Dialect> CheckedRule<L> {
                         (None, _) => return Err(RuleErrorKind::UnknownAction(name())),
                         (Some(_), Some(_)) => return Err(RuleErrorKind::TwoActions(name())),
                     };
+                    earlier.insert(stmt);
                     actions.push(Step::Native { stmt, function });
                 }
                 _ => return Err(RuleErrorKind::UnsupportedAction { position }),
@@ -300,6 +324,15 @@ impl<L: Dialect> CheckedRule<L> {
         }
         Ok(walk_result)
     }
+}
+
+/// Whether `op` owns blocks, CFGs, graphs or successors.
+fn owns_bodies<L: Dialect>(op: &L) -> bool {
+    op.blocks().next().is_some()
+        || op.cfgs().next().is_some()
+        || op.digraphs().next().is_some()
+        || op.ungraphs().next().is_some()
+        || op.successors().next().is_some()
 }
 
 /// The `native_call` a [`Step::Native`] runs.

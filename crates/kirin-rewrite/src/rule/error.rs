@@ -40,8 +40,14 @@ pub enum RuleErrorKind {
     /// The `erase` at this position of the rewrite body does not name a
     /// matched op.
     EraseNotMatched { position: usize },
-    /// A rewrite-body statement the driver cannot run yet, such as building
-    /// a new op.
+    /// The op built at this position of the rewrite body owns blocks, CFGs,
+    /// graphs, or successors, which the driver cannot build yet.
+    BuiltOpWithBodies { position: usize },
+    /// An operand of the op built at this position of the rewrite body is
+    /// neither a hole, a result of a matched op, nor a result of an earlier
+    /// op or `native_call` of the rewrite body.
+    UnboundOperand { position: usize },
+    /// A rewrite-body statement that cannot appear there.
     UnsupportedAction { position: usize },
     /// A `native_call` in the pattern body named this has no check function
     /// attached.
@@ -120,9 +126,17 @@ impl fmt::Display for RuleError {
                 f,
                 "the `erase` at position {position} of the rewrite body does not name a matched op"
             ),
+            RuleErrorKind::BuiltOpWithBodies { position } => write!(
+                f,
+                "the op built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
+            ),
+            RuleErrorKind::UnboundOperand { position } => write!(
+                f,
+                "an operand of the op built at position {position} of the rewrite body is neither a hole, a matched result, nor a result of an earlier statement of the rewrite body"
+            ),
             RuleErrorKind::UnsupportedAction { position } => write!(
                 f,
-                "the statement at position {position} of the rewrite body is not supported yet"
+                "the statement at position {position} of the rewrite body cannot appear there"
             ),
             RuleErrorKind::UnknownCheck(name) => {
                 write!(f, "a call of `{name}` has no check function attached")
