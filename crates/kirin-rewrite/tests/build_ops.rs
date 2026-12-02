@@ -1,11 +1,12 @@
 //! Ops a rewrite body builds with `create![..]`: which rules [`RuleSet`]
-//! accepts.
+//! accepts, and what the driver builds.
 
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
+use kirin_function::Call;
 use kirin_ir::{BuilderSSAKind, Placeholder};
-use kirin_rewrite::{PatternRule, RuleErrorKind, RuleSet};
-use kirin_test_languages::ArithFunctionLanguage as L;
+use kirin_rewrite::{DriverError, PatternRule, RewriteDriver, RuleErrorKind, RuleSet};
+use kirin_test_languages::{ArithFunctionLanguage as L, GraphFunctionLanguage as G};
 use kirin_wildcard::{Hole, Pattern, PatternLanguage, Replace, Rewrite, rewrite_rule};
 
 type Stage = BuilderStageInfo<PatternLanguage<L>>;
@@ -136,4 +137,182 @@ fn a_built_op_with_a_body_rejects_the_rule() {
         })
     });
     assert_eq!(kind, RuleErrorKind::BuiltOpWithBodies { position: 0 });
+}
+
+/// Run `rules` over `source`, a program of stage `@s`: the printed result,
+/// or the error.
+fn run(rules: &RuleSet<L>, source: &str) -> Result<String, DriverError> {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(source).expect("the program parses");
+    let stage = program.stage_by_name("s").expect("the stage exists");
+    let driver = RewriteDriver::new(rules);
+    let mut outcome = None;
+    let _ = program.run_pass(stage, |rewriter| {
+        let result = driver.run(rewriter);
+        outcome = Some(result.clone());
+        result
+    });
+    outcome.expect("the pass ran")?;
+    Ok(program.sprint())
+}
+
+/// `%x - (-%y)`.
+const SUB_OF_NEG: &str = "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %n = neg %y -> i64;
+    %r = sub %x, %n -> i64;
+    ret %r;
+  }
+}
+";
+
+#[test]
+fn a_built_op_replaces_the_root() {
+    let rules = RuleSet::build(|stage| vec![sub_of_neg(stage)]).unwrap();
+    assert_eq!(
+        run(&rules, SUB_OF_NEG).unwrap(),
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %4 = add %x, %y -> i64;
+    ret %4;
+  }
+}"
+    );
+}
+
+/// `x - (-y)` is `x + (-(-y))`: each built op reads the one built before it.
+#[rewrite_rule(language = L)]
+fn sub_of_neg_through_two_negs() {
+    let n = op![Arith::neg(y)];
+    let r = op![Arith::sub(x, n)];
+    rewrite!(r, {
+        let m = create![Arith::neg(y) -> ArithType::I64];
+        let p = create![Arith::neg(m) -> ArithType::I64];
+        let s = create![Arith::add(x, p) -> ArithType::I64];
+        replace!(r, s);
+    })
+}
+
+#[test]
+fn a_built_op_reads_an_op_built_before_it() {
+    let rules = RuleSet::build(|stage| vec![sub_of_neg_through_two_negs(stage)]).unwrap();
+    assert_eq!(
+        run(&rules, SUB_OF_NEG).unwrap(),
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %4 = neg %y -> i64;
+    %5 = neg %4 -> i64;
+    %6 = add %x, %5 -> i64;
+    ret %6;
+  }
+}"
+    );
+}
+
+#[test]
+fn a_built_op_reads_a_native_result() {
+    let rules = RuleSet::build(|stage| vec![sub_of_neg_through_a_native(stage)]).unwrap();
+    assert_eq!(
+        run(&rules, SUB_OF_NEG).unwrap(),
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %4 = add %x, %y -> i64;
+    ret %4;
+  }
+}"
+    );
+}
+
+/// `x - (-y)` is `x + y`, in a language with graph bodies.
+#[rewrite_rule(language = G)]
+fn graph_sub_of_neg() {
+    let n = op![Arith::neg(y)];
+    let r = op![Arith::sub(x, n)];
+    rewrite!(r, {
+        let s = create![Arith::add(x, y) -> ArithType::I64];
+        replace!(r, s);
+    })
+}
+
+#[test]
+fn a_built_op_joins_the_graph_of_its_root() {
+    let rules = RuleSet::build(|stage| vec![graph_sub_of_neg(stage)]).unwrap();
+    let mut program: Program<StageInfo<G>> = Program::new();
+    program
+        .parse(
+            "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f(i64, i64) -> i64 digraph ^graph(%x: i64, %y: i64) {
+  %n = neg %y -> i64;
+  %r = sub %x, %n -> i64;
+  yield %r;
+}
+",
+        )
+        .expect("the program parses");
+    let stage = program.stage_by_name("s").expect("the stage exists");
+    let driver = RewriteDriver::new(&rules);
+    program
+        .run_pass(stage, |rewriter| driver.run(rewriter))
+        .expect("the pass succeeds");
+    assert_eq!(
+        program.sprint(),
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 digraph ^graph(%x: i64, %y: i64) {
+  %4 = add %x, %y -> i64;
+  yield %4;
+}"
+    );
+}
+
+/// The named call to `target`, with no arguments or results.
+fn named_call(target: Symbol) -> G {
+    let mut stage = BuilderStageInfo::<G>::default();
+    let call = Call::<ArithType>::build(&mut stage).named(target).insert();
+    stage.statement_arena()[call.id].definition().clone()
+}
+
+#[test]
+fn a_built_op_naming_a_symbol_the_stage_lacks_fails_the_run() {
+    // `create!` takes no symbols, so the rule is built by hand: at a call
+    // to `@foo`, build a call to `@bar`.
+    let rules = RuleSet::build(|stage| {
+        let foo = stage.symbol_table_mut().intern("foo".to_string());
+        let bar = stage.symbol_table_mut().intern("bar".to_string());
+        let root = stage
+            .statement()
+            .definition(PatternLanguage::Op(named_call(foo)))
+            .new();
+        let built = stage
+            .statement()
+            .definition(PatternLanguage::Op(named_call(bar)))
+            .new();
+        let rewrite_body = stage.block().stmt(built).new();
+        let rewrite = Rewrite::<ArithType>::new(stage, root, rewrite_body);
+        let body = stage.block().stmt(root).terminator(rewrite.id).new();
+        let name = stage.symbol_table_mut().intern("call_bar".to_string());
+        vec![PatternRule::new(
+            Pattern::<ArithType>::new(stage, name, body).id,
+        )]
+    })
+    .unwrap();
+
+    // The stage has `@foo` but no `@bar`.
+    let mut builder = BuilderStageInfo::<G>::default();
+    let foo = builder.symbol_table_mut().intern("foo".to_string());
+    let root = builder.statement().definition(named_call(foo)).new();
+    let mut stage = builder.finalize().unwrap();
+    let error = RewriteDriver::new(&rules)
+        .run_at(&mut Rewriter::new(&mut stage), root)
+        .unwrap_err();
+    assert_eq!(
+        error,
+        DriverError::UnknownSymbol {
+            rule: "call_bar".to_string(),
+            name: "bar".to_string(),
+        }
+    );
 }
