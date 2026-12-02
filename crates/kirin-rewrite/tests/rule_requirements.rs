@@ -11,7 +11,7 @@ use kirin_ir::SSAKind;
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_rewrite::{
     Analysis, AnalysisCache, AnalysisError, AnalysisKind, BlockRule, Database, DriverError,
-    NativeRule, PatternRule, Requirement, RewriteDriver, RuleSet, RunPassError, StatementRule,
+    NativeRule, PatternRule, RewriteDriver, RuleSet, RunPassError, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 
@@ -202,7 +202,10 @@ fn required_lists_every_rules_requirements_in_order() {
         .requires::<Answer>(())
         .requires::<FoldTargets>(stage),
     );
-    let names: Vec<&str> = rules.required().iter().map(Requirement::name).collect();
+    let names: Vec<&str> = rules
+        .required()
+        .map(|requirement| requirement.name())
+        .collect();
     let fold_targets = std::any::type_name::<FoldTargets>();
     let answer = std::any::type_name::<Answer>();
     // A result two rules read is listed twice.

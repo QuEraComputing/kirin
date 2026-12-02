@@ -117,15 +117,14 @@ impl<L: Dialect> RuleSet<L> {
     }
 
     /// Every rule's [declared](NativeRule::requires) analysis results, in
-    /// rule order, for [`Database::run_pass`](crate::Database::run_pass). A
-    /// result two rules read is listed twice; computing it the second time
-    /// is a cache hit.
-    pub fn required(&self) -> Vec<Requirement> {
+    /// rule order, for [`Database::run_pass`](crate::Database::run_pass),
+    /// read from the rules as the caller iterates. A result two rules read is
+    /// listed twice; computing it the second time is a cache hit.
+    pub fn required(&self) -> impl Iterator<Item = Requirement> + '_ {
         self.rules
             .iter()
             .flat_map(|rule| rule.requirements())
             .cloned()
-            .collect()
     }
 
     /// The rules, in the order they are tried.
