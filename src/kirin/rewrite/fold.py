@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from kirin import ir
 from kirin.analysis import const
-from kirin.dialects import cf
+from kirin.dialects import cf, func
 from kirin.rewrite.abc import RewriteRule, RewriteResult
 from kirin.dialects.py.constant import Constant
 
@@ -30,6 +30,11 @@ class ConstantFold(RewriteRule):
         for old_result in node.results:
             if (value := self.get_const(old_result)) is not None:
                 if not old_result.uses:
+                    continue
+                # A closure-producing operation must allocate a fresh method.
+                if isinstance(node, (func.Call, func.Invoke)) and isinstance(
+                    value.data, ir.Method
+                ):
                     continue
                 stmt = Constant(value.data)
                 stmt.insert_before(node)

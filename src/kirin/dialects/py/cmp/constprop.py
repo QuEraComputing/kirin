@@ -14,10 +14,13 @@ def _eval_is(frame: const.Frame, stmt: stmts.Cmp) -> bool | None:
         return None
     if type(lhs.data) is not type(rhs.data):
         return False
+    if lhs.data is None or type(lhs.data) is bool:
+        return lhs.data is rhs.data
     lhs_key = scalar_key(lhs.data)
     if lhs_key is None:
         return None
-    return lhs_key == scalar_key(rhs.data)
+    # Equal scalar facts do not preserve object identity across joins or calls.
+    return False if lhs_key != scalar_key(rhs.data) else None
 
 
 @dialect.register(key="constprop")
