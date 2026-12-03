@@ -3,7 +3,7 @@
 
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
-use kirin_function::Call;
+use kirin_function::{Call, Return};
 use kirin_ir::{BuilderSSAKind, Placeholder};
 use kirin_rewrite::{DriverError, PatternRule, RewriteDriver, RuleErrorKind, RuleSet};
 use kirin_test_languages::{ArithFunctionLanguage as L, GraphFunctionLanguage as G};
@@ -132,6 +132,22 @@ fn a_built_operand_no_matched_op_reads_rejects_the_rule() {
         })
     });
     assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
+}
+
+#[test]
+fn a_built_terminator_rejects_the_rule() {
+    let kind = rejection(|stage| {
+        neg_rewritten_by(stage, |stage, x, r| {
+            let ret = stage
+                .statement()
+                .definition(PatternLanguage::<L>::Op(L::from(
+                    Return::<ArithType>::new_return(vec![x]),
+                )))
+                .new();
+            vec![ret, Replace::<ArithType>::new(stage, r, x).id]
+        })
+    });
+    assert_eq!(kind, RuleErrorKind::BuiltTerminator { position: 0 });
 }
 
 #[test]

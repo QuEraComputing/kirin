@@ -1021,8 +1021,8 @@ There is no intermediate plan between the match and the IR: each step is one
   results to fresh values of the written types (`new_result`), and its symbols
   to the stage's symbols of the same name. `create` inserts it just before the
   root, or as a new member of the root's graph if the root is in one. Later
-  steps can read its results. Ops with bodies or successors are rejected when
-  the rule is built.
+  steps can read its results. Ops with bodies or successors, and terminators,
+  which neither insertion point can hold, are rejected when the rule is built.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -2975,8 +2975,8 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   skips the pattern rules whose root op has another `kind()`, comparing
   kinds rule by rule in rule order; there is no hashed root-op index.
 - Rewrite bodies support `replace`, `erase`, native actions, and building ops
-  without bodies or successors (`create![..]`); building ops with bodies, such
-  as `scf.if`, is not yet supported.
+  without bodies or successors that are not terminators (`create![..]`);
+  building ops with bodies, such as `scf.if`, is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty
   table of the expressions seen so far. It therefore cannot reuse a value

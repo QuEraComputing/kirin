@@ -230,8 +230,8 @@ impl<L: Dialect> CheckedRule<L> {
     /// `native_call` with its one action function, and whether it erases the
     /// root. Rejects a `replace` that does not redirect a matched result, an
     /// `erase` that does not name a matched op, and an op it builds that owns
-    /// bodies or successors or reads a value that neither the match binds nor
-    /// an earlier statement of the body provides.
+    /// bodies or successors, is a terminator, or reads a value that neither
+    /// the match binds nor an earlier statement of the body provides.
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -250,6 +250,9 @@ impl<L: Dialect> CheckedRule<L> {
                 PatternLanguage::Op(op) => {
                     if owns_bodies(op) {
                         return Err(RuleErrorKind::BuiltOpWithBodies { position });
+                    }
+                    if op.is_terminator() {
+                        return Err(RuleErrorKind::BuiltTerminator { position });
                     }
                     for &operand in op.arguments() {
                         // The operand must be bound when the op is built: the

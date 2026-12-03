@@ -43,6 +43,10 @@ pub enum RuleErrorKind {
     /// The op built at this position of the rewrite body owns blocks, CFGs,
     /// graphs, or successors, which the driver cannot build yet.
     BuiltOpWithBodies { position: usize },
+    /// The op built at this position of the rewrite body is a terminator.
+    /// The driver inserts a built op before the root or into the root's
+    /// graph, and neither can hold a terminator.
+    BuiltTerminator { position: usize },
     /// An operand of the op built at this position of the rewrite body is
     /// neither a hole a matched op reads, a result of a matched op, nor a
     /// result of an earlier op or `native_call` of the rewrite body. A hole
@@ -130,6 +134,10 @@ impl fmt::Display for RuleError {
             RuleErrorKind::BuiltOpWithBodies { position } => write!(
                 f,
                 "the op built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
+            ),
+            RuleErrorKind::BuiltTerminator { position } => write!(
+                f,
+                "the op built at position {position} of the rewrite body is a terminator, which the driver cannot insert"
             ),
             RuleErrorKind::UnboundOperand { position } => write!(
                 f,
