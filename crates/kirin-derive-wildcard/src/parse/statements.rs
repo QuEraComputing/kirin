@@ -341,9 +341,9 @@ impl RuleParser {
     }
 
     /// Resolve an operand of `op![..]` or `create![..]` like
-    /// [`Self::parse_use`], except that `_` is a fresh anonymous hole. Only an
-    /// op's operands can be one: matching binds a hole by reading the operand
-    /// slot it sits in.
+    /// [`Self::parse_use`], except that `_` is a fresh anonymous hole.
+    /// Matching binds a hole by reading the operand slot it sits in, so only
+    /// `op![..]` gives `_` a value; in `create![..]`, verification rejects it.
     pub(super) fn parse_operand(&mut self, arg: &syn::Expr) -> syn::Result<Use> {
         let syn::Expr::Infer(infer) = arg else {
             return self.parse_use(arg);

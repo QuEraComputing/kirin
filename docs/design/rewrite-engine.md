@@ -2920,8 +2920,9 @@ policy.
   result slot is either bound or a real tombstone. Replacement-arena result SSA
   records already carry the types to copy. `Rewriter` allocates fresh ids and
   checks mechanical arity but makes no generic type-compatibility judgment; that
-  belongs to rule authoring or later verification. Generated field-wise
-  remapping in M4 must solve result allocation anyway.
+  belongs to rule authoring or later verification. The pattern driver (M4) is
+  a client: each op a `rewrite!` body builds with `create![..]` gets its
+  results from `new_result`, typed as the rule writes them.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine
