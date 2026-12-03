@@ -1433,6 +1433,14 @@ fn test_digraph_with_yield() {
 }
 
 #[test]
+fn digraph_yield_takes_precedence_over_language_yield() {
+    let language = recursive(|_| identifier("yield").ignore_then(ssa_name()).boxed());
+    let (statements, yields) = test_parse!("yield %x;", digraph_body_statements(language)).unwrap();
+    assert!(statements.is_empty());
+    assert_eq!(yields[0].value, "x");
+}
+
+#[test]
 fn test_ungraph_with_edge_prefix() {
     let language = graph_lang!();
     let result = test_parse!(
