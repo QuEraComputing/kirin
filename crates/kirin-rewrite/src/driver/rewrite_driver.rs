@@ -294,7 +294,9 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         let mut kind = kind_of(rewriter);
         let mut walk_result = WalkResult::Advance;
         for rule in sweep_rules {
-            if let SweepRule::Pattern { kind: root_kind, .. } = rule
+            if let SweepRule::Pattern {
+                kind: root_kind, ..
+            } = rule
                 && *root_kind != kind
             {
                 continue;
