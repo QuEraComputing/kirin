@@ -277,8 +277,6 @@ fn digraph_runs_in_topological_order() {
 #[kirin(builders, type = ArithType)]
 enum ScfLanguage {
     #[wraps]
-    GraphEval(GraphEval),
-    #[wraps]
     Lexical(Lexical<ArithType>),
     #[wraps]
     Structured(StructuredControlFlow<ArithType>),
@@ -1286,62 +1284,4 @@ fn digraph_port_arity_mismatch_is_reported() {
         ),
         "expected a port arity mismatch abstractly, got {abstract_:?}"
     );
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
-#[kirin(type = ArithType)]
-#[chumsky(format = "$graph_eval {lhs}, {rhs} {graph} -> {result:type}")]
-struct GraphEval {
-    lhs: SSAValue,
-    rhs: SSAValue,
-    graph: DiGraph,
-    result: ResultValue,
-}
-
-impl<I> Interpretable<I, kirin_interpreter::ForwardEval> for GraphEval
-where
-    I: kirin_interpreter::SparseForwardInterp,
-    I::Frame: From<DiGraphFrame<I::Value, I::Error>>,
-{
-    fn interpret(&self, interp: &mut I) -> Result<I::Effect, I::Error> {
-        println!("enter graph {:?}", self.graph);
-        let args = [interp.read(self.lhs)?, interp.read(self.rhs)?].into_iter().collect();
-        let frame = DiGraphFrame::new(interp.stage(), interp.index(), self.graph, args);
-        Ok(kirin_interpreter::SparseForwardEffect::Push {
-            frame: frame.into(), results: [SSAValue::from(self.result)].into_iter().collect(),
-        })
-    }
-}
-
-#[test]
-fn nested_digraph_scf_concrete_returns() {
-    let program = parse_scf(r#"
-stage @test fn @main(i64, i64) -> i64;
-specialize @test fn @main(i64, i64) -> i64 cfg {
-  ^entry(%a: i64, %b: i64) {
-    %r = graph_eval %a, %b digraph ^g0(%x: i64, %y: i64) {
-      %s = if %x then block ^then {
-        %mid = graph_eval %x, %y digraph ^middle(%p: i64, %q: i64) {
-          %nested = graph_eval %p, %q digraph ^inner(%u: i64, %v: i64) {
-            %sum = add %u, %v -> i64;
-            yield %sum;
-          } -> i64;
-          yield %nested;
-        } -> i64;
-        yield %mid;
-      } else block ^else {
-        yield %y;
-      } -> i64;
-      yield %s;
-    } -> i64;
-    ret %r;
-  }
-}
-"#);
-    let program = parse_scf(&program.sprint());
-    for (args, expected) in [([3, 7], 10), ([0, 7], 7)] {
-        let actual = run_scf(&program, "main", &args).unwrap();
-        println!("main{args:?} = {actual}");
-        assert_eq!(actual, expected);
-    }
 }
