@@ -203,7 +203,7 @@ fn a_built_op_replaces_the_root() {
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
         "stage @s fn @f(i64, i64) -> i64;
-specialize @s fn @f (i64, i64) -> i64 cfg {
+specialize @s fn @f (i64, i64) -> i64 {
   ^entry(%x: i64, %y: i64) {
     %4 = add %x, %y -> i64;
     ret %4;
@@ -231,7 +231,7 @@ fn a_built_op_reads_an_op_built_before_it() {
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
         "stage @s fn @f(i64, i64) -> i64;
-specialize @s fn @f (i64, i64) -> i64 cfg {
+specialize @s fn @f (i64, i64) -> i64 {
   ^entry(%x: i64, %y: i64) {
     %4 = neg %y -> i64;
     %5 = neg %4 -> i64;
@@ -248,7 +248,7 @@ fn a_built_op_reads_a_native_result() {
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
         "stage @s fn @f(i64, i64) -> i64;
-specialize @s fn @f (i64, i64) -> i64 cfg {
+specialize @s fn @f (i64, i64) -> i64 {
   ^entry(%x: i64, %y: i64) {
     %4 = add %x, %y -> i64;
     ret %4;
@@ -291,9 +291,11 @@ specialize @s fn @f(i64, i64) -> i64 digraph ^graph(%x: i64, %y: i64) {
     assert_eq!(
         program.sprint(),
         "stage @s fn @f(i64, i64) -> i64;
-specialize @s fn @f (i64, i64) -> i64 digraph ^graph(%x: i64, %y: i64) {
-  %4 = add %x, %y -> i64;
-  yield %4;
+specialize @s fn @f (i64, i64) -> i64 {
+  digraph ^graph(%x: i64, %y: i64) {
+    %4 = add %x, %y -> i64;
+    yield %4;
+  }
 }"
     );
 }
