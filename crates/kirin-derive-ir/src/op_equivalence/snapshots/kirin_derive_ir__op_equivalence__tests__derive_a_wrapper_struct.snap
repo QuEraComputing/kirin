@@ -1,0 +1,28 @@
+---
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+expression: generate(input)
+---
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for Wrapped
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Wrapped: ::kirin::ir::Dialect,
+{
+    type Kind = <Ops as ::kirin::ir::OpEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        let Self { 0: __self_0, .. } = self;
+        <Ops as ::kirin::ir::OpEquivalence>::kind(__self_0)
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
+                (<Ops as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+        }
+    }
+}

@@ -402,3 +402,27 @@ impl kirin_ir::BranchOp for Nop {
         }
     }
 }
+#[doc = "Which [`Nop`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct NopKind;
+#[automatically_derived]
+impl kirin_ir::OpEquivalence for Nop
+where
+    Nop: kirin_ir::Dialect,
+{
+    type Kind = NopKind;
+    fn kind(&self) -> <Self as kirin_ir::OpEquivalence>::Kind {
+        NopKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(kirin_ir::Symbol, kirin_ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { .. }, Self { .. }) => true,
+        }
+    }
+}

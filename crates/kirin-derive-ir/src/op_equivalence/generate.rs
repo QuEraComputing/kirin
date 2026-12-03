@@ -1,54 +1,22 @@
 use kirin_derive_toolkit::codegen::combine_where_clauses;
-use kirin_derive_toolkit::ir::{Data, HasCratePath, Input, Layout, Statement};
-use kirin_derive_toolkit::misc::debug_dump;
-use kirin_derive_toolkit::prelude::darling::{self, FromDeriveInput};
+use kirin_derive_toolkit::ir::{Data, Input, StandardLayout, Statement};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-/// Expand `#[derive(RewriteDialect)]` on `input`.
-pub(crate) fn expand(input: &syn::DeriveInput) -> darling::Result<TokenStream> {
-    let ir = Input::<RewriteLayout>::from_derive_input(input)?;
-    let tokens = RewriteDialectCodegen::new(&ir, &input.vis).generate();
-    debug_dump(&tokens);
-    Ok(tokens)
-}
-
-/// The layout for `#[derive(RewriteDialect)]`: the standard IR attributes
-/// plus `#[wildcard(crate = ...)]` at the type level.
-#[derive(Debug, Clone)]
-pub(super) struct RewriteLayout;
-
-impl Layout for RewriteLayout {
-    type StatementExtra = ();
-    type ExtraGlobalAttrs = RewriteGlobalAttrs;
-    type ExtraStatementAttrs = ();
-    type ExtraFieldAttrs = ();
-
-    fn extra_statement_attrs_from_input(_input: &syn::DeriveInput) -> darling::Result<()> {
-        Ok(())
-    }
-}
-
-/// The type-level `#[wildcard(...)]` attributes.
-#[derive(Debug, Clone, FromDeriveInput)]
-#[darling(attributes(wildcard))]
-pub(super) struct RewriteGlobalAttrs {
-    /// The path to the `kirin_wildcard` crate.
-    #[darling(rename = "crate")]
-    crate_path: Option<syn::Path>,
-}
-
-impl HasCratePath for RewriteGlobalAttrs {
-    fn crate_path(&self) -> Option<&syn::Path> {
-        self.crate_path.as_ref()
-    }
+/// Generate the matching part of `#[derive(Dialect)]`.
+pub(crate) fn generate(
+    input: &Input<StandardLayout>,
+    vis: &syn::Visibility,
+    crate_path: &syn::Path,
+) -> TokenStream {
+    OpEquivalenceCodegen::new(input, vis, crate_path).generate()
 }
 
 /// One operation of the derive input: the struct, or one enum variant.
 pub(super) struct Op<'a> {
     /// The enum variant, or `None` for a struct.
     pub(super) variant: Option<&'a syn::Ident>,
-    pub(super) stmt: &'a Statement<RewriteLayout>,
+    pub(super) stmt: &'a Statement<StandardLayout>,
 }
 
 impl Op<'_> {
@@ -61,20 +29,24 @@ impl Op<'_> {
     }
 }
 
-/// The code generator for one `#[derive(RewriteDialect)]` input.
-pub(super) struct RewriteDialectCodegen<'a> {
-    pub(super) input: &'a Input<RewriteLayout>,
+/// The generator for the matching portion of one `#[derive(Dialect)]`.
+pub(super) struct OpEquivalenceCodegen<'a> {
+    pub(super) input: &'a Input<StandardLayout>,
     /// The visibility of the input, given to the generated kind type.
     pub(super) vis: &'a syn::Visibility,
-    /// The path to `kirin_wildcard`.
-    pub(super) krate: syn::Path,
+    /// The IR crate path from `#[kirin(crate = ...)]`.
+    pub(super) krate: &'a syn::Path,
     pub(super) ops: Vec<Op<'a>>,
     /// Whether the enum has `__`-prefixed variants, which have no operation.
     pub(super) has_hidden_variants: bool,
 }
 
-impl<'a> RewriteDialectCodegen<'a> {
-    fn new(input: &'a Input<RewriteLayout>, vis: &'a syn::Visibility) -> Self {
+impl<'a> OpEquivalenceCodegen<'a> {
+    fn new(
+        input: &'a Input<StandardLayout>,
+        vis: &'a syn::Visibility,
+        krate: &'a syn::Path,
+    ) -> Self {
         let (ops, has_hidden_variants) = match &input.data {
             Data::Struct(data) => (
                 vec![Op {
@@ -97,7 +69,7 @@ impl<'a> RewriteDialectCodegen<'a> {
         Self {
             input,
             vis,
-            krate: input.extra_crate_path(|| syn::parse_quote!(::kirin_wildcard)),
+            krate,
             ops,
             has_hidden_variants,
         }
@@ -108,7 +80,18 @@ impl<'a> RewriteDialectCodegen<'a> {
         let name = &self.input.name;
         let (impl_generics, ty_generics, _) = self.input.generics.split_for_impl();
         let mut predicates = self.wrapper_predicates();
-        predicates.push(quote! { #name #ty_generics: #krate::__private::ir::Dialect });
+        predicates.push(quote! { #name #ty_generics: #krate::Dialect });
+        // A dialect's own PartialEq impl does not imply equality for its
+        // generic attributes. Bind the comparison on the matching impl.
+        if !self.input.generics.params.is_empty() {
+            predicates.extend(
+                self.ops
+                    .iter()
+                    .flat_map(|op| op.stmt.iter_all_fields())
+                    .filter_map(|field| field.value_type())
+                    .map(|ty| quote! { #ty: ::core::cmp::PartialEq }),
+            );
+        }
         let where_clause = self.where_clause(&predicates);
         let kind = self.kind();
         let (kind_definition, kind_ty, kind_body) = (&kind.definition, &kind.ty, &kind.body);
@@ -117,10 +100,10 @@ impl<'a> RewriteDialectCodegen<'a> {
             #kind_definition
 
             #[automatically_derived]
-            impl #impl_generics #krate::RewriteDialect for #name #ty_generics #where_clause {
+            impl #impl_generics #krate::OpEquivalence for #name #ty_generics #where_clause {
                 type Kind = #kind_ty;
 
-                fn kind(&self) -> <Self as #krate::RewriteDialect>::Kind {
+                fn kind(&self) -> <Self as #krate::OpEquivalence>::Kind {
                     #kind_body
                 }
 
@@ -129,8 +112,8 @@ impl<'a> RewriteDialectCodegen<'a> {
                     &self,
                     other: &Self,
                     same_symbol: &mut dyn FnMut(
-                        #krate::__private::ir::Symbol,
-                        #krate::__private::ir::Symbol,
+                        #krate::Symbol,
+                        #krate::Symbol,
                     ) -> bool,
                 ) -> bool {
                     #same_op_body
@@ -139,7 +122,7 @@ impl<'a> RewriteDialectCodegen<'a> {
         }
     }
 
-    /// `Wrapped: RewriteDialect` for each type a `#[wraps]` delegates to.
+    /// `Wrapped: OpEquivalence` for each type a `#[wraps]` delegates to.
     pub(super) fn wrapper_predicates(&self) -> Vec<TokenStream> {
         let krate = &self.krate;
         self.ops
@@ -147,7 +130,7 @@ impl<'a> RewriteDialectCodegen<'a> {
             .filter_map(|op| op.stmt.wraps.as_ref())
             .map(|wrapper| {
                 let ty = &wrapper.ty;
-                quote! { #ty: #krate::RewriteDialect }
+                quote! { #ty: #krate::OpEquivalence }
             })
             .collect()
     }

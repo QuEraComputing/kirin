@@ -1,13 +1,13 @@
-//! `#[derive(RewriteDialect)]`: the generated `Kind` types and `same_op`.
+//! `#[derive(Dialect)]`: the generated `Kind` types and `same_op`.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Debug};
 
 use kirin::prelude::*;
-use kirin_test_types::{SimpleType, UnitType};
-use kirin_wildcard::RewriteDialect;
+use kirin_test_languages::SimpleType;
+use kirin_test_utils::UnitType;
 
 /// A leaf dialect with one operation per kind of field `same_op` handles.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 enum Ops {
     Neg {
@@ -37,7 +37,7 @@ enum Ops {
 }
 
 /// A one-operation dialect.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 struct Constant {
     value: i64,
@@ -45,14 +45,14 @@ struct Constant {
 }
 
 /// A struct wrapping another dialect.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 #[wraps]
 struct Wrapped(Ops);
 
 /// A language mixing wrapped dialects, a wrapper with a side field, and an
 /// operation of its own.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 enum Language {
     #[wraps]
@@ -69,7 +69,7 @@ enum Language {
 
 /// A generic leaf dialect, whose type parameter is not `Copy` for
 /// `SimpleType`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = T)]
 enum Cast<T: CompileTimeValue> {
     To {
@@ -81,7 +81,7 @@ enum Cast<T: CompileTimeValue> {
 
 /// A generic language: its kind enum names `Cast<T>`'s kind, so it is
 /// generic over `T` too.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = T)]
 #[wraps]
 enum GenericLanguage<T: CompileTimeValue> {
@@ -90,7 +90,7 @@ enum GenericLanguage<T: CompileTimeValue> {
 
 /// A generic language with a wrapped dialect, an operation of its own, and
 /// a hidden variant, which has no kind.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, RewriteDialect)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = T)]
 enum HiddenLanguage<T: CompileTimeValue> {
     #[wraps]
@@ -98,6 +98,30 @@ enum HiddenLanguage<T: CompileTimeValue> {
     Nop,
     #[doc(hidden)]
     __Phantom(std::marker::PhantomData<T>),
+}
+
+#[derive(Debug, Clone, Dialect)]
+#[kirin(type = UnitType)]
+struct Tagged<T: Clone + Debug> {
+    tag: T,
+    operand: SSAValue,
+}
+
+// This dialect only needs operand equality outside the rewrite matcher.
+impl<T: Clone + Debug> PartialEq for Tagged<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.operand == other.operand
+    }
+}
+
+#[test]
+fn matching_adds_the_equality_bound_for_generic_attributes() {
+    let make = |tag, operand| Tagged {
+        tag,
+        operand: ssa(operand),
+    };
+    assert!(same(&make("a", 0), &make("a", 1)));
+    assert!(!same(&make("a", 0), &make("b", 1)));
 }
 
 fn ssa(id: usize) -> SSAValue {
@@ -131,7 +155,7 @@ fn constant(value: i64) -> Constant {
 }
 
 /// `same_op` with symbols compared by `==`.
-fn same<L: RewriteDialect>(a: &L, b: &L) -> bool {
+fn same<L: OpEquivalence>(a: &L, b: &L) -> bool {
     a.same_op(b, &mut |a, b| a == b)
 }
 

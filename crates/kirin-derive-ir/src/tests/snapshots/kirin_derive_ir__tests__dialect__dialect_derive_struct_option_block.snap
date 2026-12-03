@@ -488,3 +488,36 @@ impl ::kirin::ir::BranchOp for ConditionalOp {
         }
     }
 }
+#[doc = "Which [`ConditionalOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct ConditionalOpKind;
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for ConditionalOp
+where
+    ConditionalOp: ::kirin::ir::Dialect,
+{
+    type Kind = ConditionalOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        ConditionalOpKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    else_block: __self_else_block,
+                    ..
+                },
+                Self {
+                    else_block: __other_else_block,
+                    ..
+                },
+            ) => (__self_else_block.is_some() == __other_else_block.is_some()),
+        }
+    }
+}

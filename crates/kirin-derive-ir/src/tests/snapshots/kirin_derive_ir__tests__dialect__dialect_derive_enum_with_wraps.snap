@@ -611,3 +611,113 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
         }
     }
 }
+#[doc = "Which [`ArithLanguage`] operation a statement is."]
+#[automatically_derived]
+enum ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
+    Sub(<SubOp as ::kirin::ir::OpEquivalence>::Kind),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Add(a), Self::Add(b)) => a == b,
+            (Self::Sub(a), Self::Sub(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Add(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Sub(kind) => ::core::hash::Hash::hash(kind, state),
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Add(kind) => f.debug_tuple("Add").field(kind).finish(),
+            Self::Sub(kind) => f.debug_tuple("Sub").field(kind).finish(),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for ArithLanguage
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
+    ArithLanguage: ::kirin::ir::Dialect,
+{
+    type Kind = ArithLanguageKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Add { 0: __self_0, .. } => {
+                ArithLanguageKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Sub { 0: __self_0, .. } => {
+                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
+                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (Self::Sub { 0: __self_0, .. }, Self::Sub { 0: __other_0, .. }) => {
+                (<SubOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            _ => false,
+        }
+    }
+}

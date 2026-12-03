@@ -5,4 +5,4 @@ mod same_op;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use generate::expand;
+pub(crate) use generate::generate;

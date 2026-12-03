@@ -737,3 +737,131 @@ impl ::kirin::ir::TryProjectTo<GammaOp> for CompositeOps {
         }
     }
 }
+#[doc = "Which [`CompositeOps`] operation a statement is."]
+#[automatically_derived]
+enum CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+    Alpha(<AlphaOp as ::kirin::ir::OpEquivalence>::Kind),
+    Beta(<BetaOp as ::kirin::ir::OpEquivalence>::Kind),
+    Gamma(<GammaOp as ::kirin::ir::OpEquivalence>::Kind),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Alpha(a), Self::Alpha(b)) => a == b,
+            (Self::Beta(a), Self::Beta(b)) => a == b,
+            (Self::Gamma(a), Self::Gamma(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Alpha(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Beta(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Gamma(kind) => ::core::hash::Hash::hash(kind, state),
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Alpha(kind) => f.debug_tuple("Alpha").field(kind).finish(),
+            Self::Beta(kind) => f.debug_tuple("Beta").field(kind).finish(),
+            Self::Gamma(kind) => f.debug_tuple("Gamma").field(kind).finish(),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for CompositeOps
+where
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
+    CompositeOps: ::kirin::ir::Dialect,
+{
+    type Kind = CompositeOpsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Alpha { 0: __self_0, .. } => {
+                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Beta { 0: __self_0, .. } => {
+                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Gamma { 0: __self_0, .. } => {
+                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Alpha { 0: __self_0, .. }, Self::Alpha { 0: __other_0, .. }) => {
+                (<AlphaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (Self::Beta { 0: __self_0, .. }, Self::Beta { 0: __other_0, .. }) => {
+                (<BetaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (Self::Gamma { 0: __self_0, .. }, Self::Gamma { 0: __other_0, .. }) => {
+                (<GammaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            _ => false,
+        }
+    }
+}

@@ -693,3 +693,112 @@ impl ::kirin::ir::BranchOp for CallableLanguage {
         }
     }
 }
+#[doc = "Which [`CallableLanguage`] operation a statement is."]
+#[automatically_derived]
+enum CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+{
+    Function,
+    Nop,
+    Lambda(<LambdaOp as ::kirin::ir::OpEquivalence>::Kind),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for CallableLanguageKind where LambdaOp: ::kirin::ir::OpEquivalence {}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Lambda(a), Self::Lambda(b)) => a == b,
+            (Self::Function, Self::Function) => true,
+            (Self::Nop, Self::Nop) => true,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for CallableLanguageKind where LambdaOp: ::kirin::ir::OpEquivalence {}
+#[automatically_derived]
+impl ::core::hash::Hash for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Lambda(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Function => {}
+            Self::Nop => {}
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Lambda(kind) => f.debug_tuple("Lambda").field(kind).finish(),
+            Self::Function => f.write_str("Function"),
+            Self::Nop => f.write_str("Nop"),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for CallableLanguage
+where
+    LambdaOp: ::kirin::ir::OpEquivalence,
+    CallableLanguage: ::kirin::ir::Dialect,
+{
+    type Kind = CallableLanguageKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Function { .. } => CallableLanguageKind::Function,
+            Self::Nop { .. } => CallableLanguageKind::Nop,
+            Self::Lambda { 0: __self_0, .. } => CallableLanguageKind::Lambda(
+                <LambdaOp as ::kirin::ir::OpEquivalence>::kind(__self_0),
+            ),
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Function { .. }, Self::Function { .. }) => true,
+            (
+                Self::Nop {
+                    value: __self_value,
+                    ..
+                },
+                Self::Nop {
+                    value: __other_value,
+                    ..
+                },
+            ) => (__self_value == __other_value),
+            (Self::Lambda { 0: __self_0, .. }, Self::Lambda { 0: __other_0, .. }) => {
+                (<LambdaOp as ::kirin::ir::OpEquivalence>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            _ => false,
+        }
+    }
+}
