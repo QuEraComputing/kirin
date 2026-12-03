@@ -17,7 +17,7 @@ fn sub_of_neg() {
     let n = op![Arith::neg(y)];
     let r = op![Arith::sub(x, n)];
     rewrite!(r, {
-        let s = create![Arith::add(x, y) -> ArithType::I64];
+        let s = create![Arith::add(x, y)];
         replace!(r, s);
     })
 }
@@ -34,7 +34,7 @@ fn sub_of_neg_through_a_native() {
     let r = op![Arith::sub(x, n)];
     rewrite!(r, {
         let z = same(y);
-        let s = create![Arith::add(x, z) -> ArithType::I64];
+        let s = create![Arith::add(x, z)];
         replace!(r, s);
     })
 }
@@ -218,9 +218,9 @@ fn sub_of_neg_through_two_negs() {
     let n = op![Arith::neg(y)];
     let r = op![Arith::sub(x, n)];
     rewrite!(r, {
-        let m = create![Arith::neg(y) -> ArithType::I64];
-        let p = create![Arith::neg(m) -> ArithType::I64];
-        let s = create![Arith::add(x, p) -> ArithType::I64];
+        let m = create![Arith::neg(y)];
+        let p = create![Arith::neg(m)];
+        let s = create![Arith::add(x, p)];
         replace!(r, s);
     })
 }
@@ -263,7 +263,7 @@ fn graph_sub_of_neg() {
     let n = op![Arith::neg(y)];
     let r = op![Arith::sub(x, n)];
     rewrite!(r, {
-        let s = create![Arith::add(x, y) -> ArithType::I64];
+        let s = create![Arith::add(x, y)];
         replace!(r, s);
     })
 }

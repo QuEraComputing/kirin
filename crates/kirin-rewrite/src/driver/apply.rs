@@ -83,8 +83,9 @@ impl Match {
     /// Build the IR op for the rewrite-body op `op`, without inserting it.
     ///
     /// Each operand is replaced by the value the match bound it to. Each
-    /// result is replaced by a fresh value of the type the rule writes, and
-    /// bound so later steps can read it. Each symbol is replaced by the
+    /// result is replaced by a fresh value of the pattern result's type, and
+    /// bound so later steps can read it. For a `#[rewrite_rule]`, that type
+    /// is the placeholder. Each symbol is replaced by the
     /// stage's symbol of the same name; a name the stage does not have fails
     /// with [`DriverError::UnknownSymbol`].
     fn built<L: Dialect>(

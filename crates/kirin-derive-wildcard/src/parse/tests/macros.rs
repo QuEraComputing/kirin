@@ -13,7 +13,7 @@ fn parse_op_reads_the_op_name_and_arguments() {
     let kind = parser
         .parse_op(&parse_quote!(op![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { op, args, .. } = kind else {
+    let StmtKind::Op { op, args } = kind else {
         panic!("expected an op");
     };
     let expected: syn::Path = parse_quote!(Arith::add);
@@ -55,54 +55,20 @@ fn parse_op_makes_each_underscore_its_own_anonymous_hole() {
     }
 }
 
-/// The types `create![..]` writes after `->`: one, a tuple of several, or
-/// none without `->`. A matched op has none.
-#[test]
-fn parse_op_reads_the_result_types_of_create() {
-    let types = |mac: syn::Macro, allowed| {
-        let StmtKind::Op { result_types, .. } = parser().parse_op(&mac, allowed).unwrap() else {
-            panic!("expected an op");
-        };
-        result_types.map(|types| types.len())
-    };
-    assert_eq!(
-        types(
-            parse_quote!(create![Arith::add(x, y) -> ArithType::I64]),
-            OpMacro::Create
-        ),
-        Some(1)
-    );
-    assert_eq!(
-        types(
-            parse_quote!(create![Arith::divmod(x, y) -> (ArithType::I64, ArithType::I64)]),
-            OpMacro::Create
-        ),
-        Some(2)
-    );
-    assert_eq!(
-        types(parse_quote!(create![Sink::sink(x)]), OpMacro::Create),
-        Some(0)
-    );
-    assert_eq!(
-        types(parse_quote!(op![Arith::add(x, y)]), OpMacro::Op),
-        None
-    );
-}
-
 /// The checks on an op's path name the macro the op is named with.
 #[test]
 fn parse_op_names_create_in_its_path_errors() {
     let cases: [(syn::Macro, &str); 3] = [
         (
-            parse_quote!(create![add(x) -> ArithType::I64]),
-            "ops in `create![..]` must name their dialect, e.g. `create![Arith::add(x, y) -> ArithType::I64]`",
+            parse_quote!(create![add(x)]),
+            "ops in `create![..]` must name their dialect, e.g. `create![Arith::add(x, y)]`",
         ),
         (
             parse_quote!(create![Arith::CondBr(x)]),
             "ops in `create![..]` are written in snake case: use `cond_br` instead of `CondBr`",
         ),
         (
-            parse_quote!(create![Arith::add::<T>(x) -> ArithType::I64]),
+            parse_quote!(create![Arith::add::<T>(x)]),
             "the op in `create![..]` cannot have generic arguments",
         ),
     ];
@@ -111,18 +77,23 @@ fn parse_op_names_create_in_its_path_errors() {
     }
 }
 
-/// `op![..]` takes only `Dialect::op(args..)`: result types are not
-/// compared when matching, so writing one is a syntax error.
+/// `op![..]` and `create![..]` take only `Dialect::op(args..)`: result
+/// types are not compared when matching, and a built op's results get the
+/// placeholder type, so writing one is a syntax error.
 #[test]
-fn parse_op_rejects_result_types_on_a_matched_op() {
-    assert!(
-        parser()
-            .parse_op(
-                &parse_quote!(op![Arith::add(x, y) -> ArithType::I64]),
-                OpMacro::Op
-            )
-            .is_err()
-    );
+fn parse_op_rejects_result_types() {
+    for (mac, allowed) in [
+        (
+            parse_quote!(op![Arith::add(x, y) -> ArithType::I64]),
+            OpMacro::Op,
+        ),
+        (
+            parse_quote!(create![Arith::add(x, y) -> ArithType::I64]),
+            OpMacro::Create,
+        ),
+    ] {
+        assert!(parser().parse_op(&mac, allowed).is_err());
+    }
 }
 
 /// Only `op![..]` initializes a `let` before `rewrite!`, and only
@@ -130,15 +101,12 @@ fn parse_op_rejects_result_types_on_a_matched_op() {
 #[test]
 fn parse_op_accepts_only_the_allowed_macro() {
     assert_eq!(
-        error(parser().parse_op(
-            &parse_quote!(create![Arith::neg(x) -> ArithType::I64]),
-            OpMacro::Op
-        )),
+        error(parser().parse_op(&parse_quote!(create![Arith::neg(x)]), OpMacro::Op)),
         "only `op!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = op![Arith::add(x, y)];`"
     );
     assert_eq!(
         error(parser().parse_op(&parse_quote!(op![Arith::neg(x)]), OpMacro::Create)),
-        "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y) -> ArithType::I64];`"
+        "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y)];`"
     );
 }
 
@@ -324,7 +292,7 @@ fn parse_replacement_accepts_lets_and_actions() {
         .parse_replacement(&parse_quote!(let k = log2(val);))
         .unwrap();
     let op = parser
-        .parse_replacement(&parse_quote!(let s = create![Bitwise::shl(x, k) -> ArithType::I64];))
+        .parse_replacement(&parse_quote!(let s = create![Bitwise::shl(x, k)];))
         .unwrap();
     let replace = parser
         .parse_replacement(&parse_quote!(replace!(r, s);))
@@ -369,40 +337,13 @@ fn parse_replacement_accepts_a_native_call_on_its_own() {
     }
 }
 
-/// A built op writes one type per result its `let` binds.
-#[test]
-fn parse_replacement_rejects_a_type_count_unlike_the_result_count() {
-    let message = |results: usize, types: usize| {
-        format!(
-            "`create![..]` binds {results} result(s) but writes {types} type(s): write one type per result"
-        )
-    };
-    let cases: [(syn::Stmt, String); 3] = [
-        (
-            parse_quote!(let s = create![Arith::add(x, r)];),
-            message(1, 0),
-        ),
-        (
-            parse_quote!(let (q, m) = create![Arith::divmod(x, r) -> ArithType::I64];),
-            message(2, 1),
-        ),
-        (
-            parse_quote!(let () = create![Sink::sink(r) -> ArithType::I64];),
-            message(0, 1),
-        ),
-    ];
-    for (stmt, message) in cases {
-        assert_eq!(error(matched_parser().parse_replacement(&stmt)), message);
-    }
-}
-
 /// An op built in the body is never the root, replaced, or erased, so `@`
 /// cannot name it, with or without results.
 #[test]
 fn parse_replacement_rejects_naming_a_built_op() {
     let message = "`@` cannot name a statement built in the body of `rewrite!`";
     let cases: [syn::Stmt; 2] = [
-        parse_quote!(let n @ y = create![Arith::neg(r) -> ArithType::I64];),
+        parse_quote!(let n @ y = create![Arith::neg(r)];),
         parse_quote!(let k @ () = create![Sink::sink(r)];),
     ];
     for stmt in cases {

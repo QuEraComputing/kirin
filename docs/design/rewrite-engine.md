@@ -1016,10 +1016,11 @@ There is no intermediate plan between the match and the IR: each step is one
   step's arguments; the values it returns are bound to the step's results, so
   later steps can read them;
 - `create![..]` in the rewrite body, which builds a new op, e.g.
-  `let s = create![Arith::add(x, y) -> ArithType::I64];`. The driver clones the
-  pattern op, then sets its operands to the values the match bound, its
-  results to fresh values of the written types (`new_result`), and its symbols
-  to the stage's symbols of the same name. `create` inserts it just before the
+  `let s = create![Arith::add(x, y)];`. The driver clones the pattern op,
+  then sets its operands to the values the match bound, its results to fresh
+  values of the placeholder type (`new_result`), as the dialect's builder gives
+  a result without `#[kirin(type = ..)]`, and its symbols to the stage's
+  symbols of the same name. `create` inserts it just before the
   root, or as a new member of the root's graph if the root is in one. Later
   steps can read its results. Ops with bodies or successors, and terminators,
   which neither insertion point can hold, are rejected when the rule is built.
@@ -2922,7 +2923,7 @@ policy.
   checks mechanical arity but makes no generic type-compatibility judgment; that
   belongs to rule authoring or later verification. The pattern driver (M4) is
   a client: each op a `rewrite!` body builds with `create![..]` gets its
-  results from `new_result`, typed as the rule writes them.
+  results from `new_result`, with the placeholder type.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine

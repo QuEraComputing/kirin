@@ -111,7 +111,7 @@ impl RuleParser {
     /// - a native call, `let v = f(x);`, or with `?`, `let v = f(x)?;`;
     /// - an op named with the `allowed` macro: `let r = op![Arith::add(x, y)];`
     ///   before `rewrite!`, or
-    ///   `let s = create![Arith::add(x, y) -> ArithType::I64];` in its body.
+    ///   `let s = create![Arith::add(x, y)];` in its body.
     pub(super) fn parse_local(
         &mut self,
         local: &syn::Local,
@@ -141,21 +141,6 @@ impl RuleParser {
             syn::Expr::Macro(syn::ExprMacro { mac, .. }) => {
                 let kind = self.parse_op(mac, allowed)?;
                 let (op_name, values) = Self::parse_op_pat(&local.pat)?;
-                if let StmtKind::Op {
-                    result_types: Some(types),
-                    ..
-                } = &kind
-                    && types.len() != values.len()
-                {
-                    return Err(syn::Error::new_spanned(
-                        mac,
-                        format!(
-                            "`create![..]` binds {} result(s) but writes {} type(s): write one type per result",
-                            values.len(),
-                            types.len()
-                        ),
-                    ));
-                }
                 (kind, op_name, values)
             }
             expr => {
@@ -357,8 +342,7 @@ impl RuleParser {
 
     /// Parse the initializer of a `let` binding an op's results, named with
     /// the `allowed` macro: `op![Dialect::op(args..)]` matching it, or
-    /// `create![Dialect::op(args..) -> types]` building it with the given
-    /// result types.
+    /// `create![Dialect::op(args..)]` building it.
     pub(super) fn parse_op(&mut self, mac: &syn::Macro, allowed: OpMacro) -> syn::Result<StmtKind> {
         if OpMacro::of(mac) != Some(allowed) {
             let message = match allowed {
@@ -366,7 +350,7 @@ impl RuleParser {
                     "only `op!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = op![Arith::add(x, y)];`"
                 }
                 OpMacro::Create => {
-                    "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y) -> ArithType::I64];`"
+                    "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y)];`"
                 }
             };
             return Err(syn::Error::new_spanned(mac, message));
@@ -379,13 +363,7 @@ impl RuleParser {
             ));
         }
 
-        let (call, result_types) = match allowed {
-            OpMacro::Op => (mac.parse_body::<syn::ExprCall>()?, None),
-            OpMacro::Create => {
-                let (call, types) = Self::parse_create(mac)?;
-                (call, Some(types))
-            }
-        };
+        let call: syn::ExprCall = mac.parse_body()?;
 
         let syn::Expr::Path(path) = call.func.as_ref() else {
             return Err(syn::Error::new_spanned(
@@ -400,38 +378,7 @@ impl RuleParser {
             .iter()
             .map(|arg| self.parse_operand(arg))
             .collect::<syn::Result<_>>()?;
-        Ok(StmtKind::Op {
-            op,
-            args,
-            result_types,
-        })
-    }
-
-    /// Parse the body of `create![..]`: the call, then the result types
-    /// written after `->`, one, a tuple of several, or none without `->`.
-    /// The op's path is parsed before its arguments, so `->` is never read as
-    /// a subtraction.
-    fn parse_create(mac: &syn::Macro) -> syn::Result<(syn::ExprCall, Vec<syn::Expr>)> {
-        mac.parse_body_with(|input: syn::parse::ParseStream| {
-            let func: syn::ExprPath = input.parse()?;
-            let args;
-            let paren_token = syn::parenthesized!(args in input);
-            let call = syn::ExprCall {
-                attrs: Vec::new(),
-                func: Box::new(syn::Expr::Path(func)),
-                paren_token,
-                args: Punctuated::parse_terminated(&args)?,
-            };
-            if !input.peek(Token![->]) {
-                return Ok((call, Vec::new()));
-            }
-            input.parse::<Token![->]>()?;
-            let types = match input.parse::<syn::Expr>()? {
-                syn::Expr::Tuple(tuple) => tuple.elems.into_iter().collect(),
-                ty => vec![ty],
-            };
-            Ok((call, types))
-        })
+        Ok(StmtKind::Op { op, args })
     }
 
     /// Check that `path` names an op as `Dialect::op`, with `op` the snake-case
@@ -445,7 +392,7 @@ impl RuleParser {
                     "ops in `op![..]` must name their dialect, e.g. `op![Arith::add(x, y)]`"
                 }
                 OpMacro::Create => {
-                    "ops in `create![..]` must name their dialect, e.g. `create![Arith::add(x, y) -> ArithType::I64]`"
+                    "ops in `create![..]` must name their dialect, e.g. `create![Arith::add(x, y)]`"
                 }
             };
             syn::Error::new_spanned(path, message)

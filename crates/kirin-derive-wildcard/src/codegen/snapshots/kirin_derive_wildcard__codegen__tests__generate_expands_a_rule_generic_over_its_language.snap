@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-wildcard/src/codegen/tests.rs
-assertion_line: 657
 expression: "kirin_test_utils::rustfmt(code.to_string())"
 ---
 #[doc = r" Rewrites `-a == -b` into `a == b` in any language containing"]
@@ -114,7 +113,7 @@ where
     let value_eq: ::kirin_wildcard::__private::ir::ResultValue = stage
         .ssa()
         .name("eq")
-        .ty(ArithType::I64)
+        .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
         .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
             statement_5,
             0usize,

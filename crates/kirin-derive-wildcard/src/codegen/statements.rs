@@ -10,7 +10,7 @@ impl RuleCodegen {
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
-            StmtKind::Op { op, args, .. } => self.op(id, op, args),
+            StmtKind::Op { op, args } => self.op(id, op, args),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -38,10 +38,6 @@ impl RuleCodegen {
         let stage = self.stage_ident();
         let statement = self.statement_ident(stmt);
         let values = &self.model.statement(stmt).results;
-        let types = match &self.model.statement(stmt).kind {
-            StmtKind::Op { result_types, .. } => result_types.as_ref(),
-            _ => None,
-        };
 
         let idents: Vec<_> = values.iter().map(|&id| self.value_ident(id)).collect();
         let declarations = values
@@ -54,20 +50,14 @@ impl RuleCodegen {
                     let name = name.unraw().to_string();
                     quote! { .name(#name) }
                 });
-                // A built op's result has the type the rule writes; a
-                // matched one's is not compared, so it gets a placeholder.
-                let ty = match types {
-                    Some(types) => {
-                        let ty = &types[index];
-                        quote! { #ty }
-                    }
-                    None => quote! { #ir::Placeholder::placeholder() },
-                };
                 quote! {
                     let #value: #ir::ResultValue = #stage
                         .ssa()
                         #name
-                        .ty(#ty)
+                        // A matched op's result types are not compared, and
+                        // a built op's results keep this type, as the
+                        // builder gives a result without `#[kirin(type = ..)]`.
+                        .ty(#ir::Placeholder::placeholder())
                         .kind(#ir::BuilderSSAKind::Result(#statement, #index))
                         .new()
                         .into();

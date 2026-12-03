@@ -28,11 +28,10 @@ use proc_macro::TokenStream;
 /// | `f(x);` in the `rewrite!` body | `()`, or an `Option` or `Result` with `?` |
 ///
 /// `let r = op![Arith::add(x, y)];` in the match matches an op.
-/// `let s = create![Arith::add(x, y) -> ArithType::I64];` in the `rewrite!`
-/// body builds one, writing the type of each result after `->`: one type per
-/// result, `-> (T1, T2)` for two, and no `->` for an op without results
-/// (`let () = create![..];`). Each type is an expression of the language's
-/// type.
+/// `let s = create![Arith::add(x, y)];` in the `rewrite!` body builds one;
+/// `let () = create![..];` builds an op without results. As with the
+/// dialect's builder, each result's type is the placeholder
+/// (`Placeholder::placeholder()`).
 ///
 /// Each call is compiled on its own, so one function may be called in
 /// several of these ways, e.g. both `f(x)?` and `f(x)`, or as a constraint
