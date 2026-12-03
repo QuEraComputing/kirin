@@ -1,7 +1,7 @@
 use chumsky::input::Stream;
 use chumsky::prelude::*;
 use kirin_ir::{Dialect, Signature};
-use kirin_lexer::{Logos, Token};
+use kirin_lexer::{Token, lex_source};
 
 use crate::ast::SymbolName;
 use crate::parsers::{identifier, symbol};
@@ -69,39 +69,36 @@ where
         .labelled("function signature")
 }
 
-/// Definition span scanner. Skips everything before the first `{` — the
-/// definition's keyword and signature plus the body's discriminator and
-/// header, i.e. whatever the dialect's format string puts there — then matches
-/// a brace-balanced `{ ... }`. Returns the span covering everything from the
-/// first token through the matching closing brace. Does not parse the
-/// definition; that is the dialect statement parser's job, which is what keeps
-/// dialect-level validation intact.
-///
-/// All four body kinds carry an explicit textual discriminator, and each is
-/// scanned by the same rule:
-///
-/// ```text
-/// fn @f(..) -> T cfg { ^entry(..) { .. } }      // keyword, then the CFG's braces
-/// fn @f(..) -> T block ^body(..) { .. }         // keyword + header, then braces
-/// fn @f(..) -> T digraph ^g0(..) { .. }         // keyword + header, then braces
-/// fn @f(..) -> T ungraph ^u0(..) { .. }         // keyword + header, then braces
-/// ```
-///
-/// Projected formats (`fn @f(..) -> T (%x: T) { .. }`) work the same way: the
-/// scanner does not care what the prefix tokens are, only where the first `{`
-/// is.
-fn definition_span<'src, I>() -> impl Parser<'src, I, SimpleSpan, ParserError<'src>>
+/// Scan the body after the parsed signature. Legacy tagged bodies and custom
+/// projected formats can have a header before their opening brace. Skip braces
+/// within a parenthesized header and stop at the next declaration if the body
+/// is missing.
+fn definition_body<'src, I>() -> impl Parser<'src, I, (), ParserError<'src>>
 where
     I: TokenInput<'src>,
 {
     chumsky::primitive::custom(|input: &mut chumsky::input::InputRef<'src, '_, I, _>| {
-        let start = input.cursor();
-        // Skip tokens until we find the opening brace. This is what lets the
-        // discriminator and header through: `cfg {`, `block ^name(args...) {`,
-        // `digraph ^name(ports...) {`, `ungraph ^name(...) {`.
+        let mut parentheses = 0;
         loop {
+            let start = input.cursor();
             match input.next() {
-                Some(Token::LBrace) => break,
+                Some(Token::LBrace) if parentheses == 0 => break,
+                Some(Token::LParen) => parentheses += 1,
+                Some(Token::RParen) if parentheses > 0 => parentheses -= 1,
+                Some(Token::Identifier("stage" | "specialize"))
+                    if parentheses == 0 && matches!(input.peek(), Some(Token::Symbol(_))) =>
+                {
+                    return Err(Rich::custom(
+                        input.span_since(&start),
+                        "expected '{' in function definition",
+                    ));
+                }
+                Some(Token::Semicolon | Token::RBrace) if parentheses == 0 => {
+                    return Err(Rich::custom(
+                        input.span_since(&start),
+                        "expected '{' in function definition",
+                    ));
+                }
                 Some(_) => {}
                 None => {
                     return Err(Rich::custom(
@@ -111,16 +108,19 @@ where
                 }
             }
         }
-        let mut depth: u32 = 1;
+        let start = input.cursor();
+        let mut depth = 1;
         while depth > 0 {
             match input.next() {
                 Some(Token::LBrace) => depth += 1,
                 Some(Token::RBrace) => depth -= 1,
                 Some(_) => {}
-                None => return Err(Rich::custom(input.span_since(&start), "unclosed '{'")),
+                None => {
+                    return Err(Rich::custom(input.span_since(&start), "unclosed '{'"));
+                }
             }
         }
-        Ok(input.span_since(&start))
+        Ok(())
     })
 }
 
@@ -144,13 +144,15 @@ where
             })
         });
 
-    // Unified specialize path: framework only strips `specialize @stage`.
-    // The full remaining text (from keyword through closing `}`) is passed
-    // to the dialect's statement parser, which handles {:name}, {sig}, {body}, etc.
-    // The function name is extracted post-parse from EmitContext::function_name().
+    // Parse the signature to locate the body, then pass the entire definition
+    // to the dialect's statement parser for its format and body validation.
     let specialize_decl = identifier("specialize")
         .ignore_then(symbol())
-        .then(definition_span::<I>()) // captures from keyword (e.g. `fn`) through closing `}`
+        .then(
+            fn_signature_parser::<I, L>()
+                .ignore_then(definition_body::<I>())
+                .to_span(),
+        )
         .map_with(|(stage, definition_span), extra| Declaration::Specialize {
             stage,
             definition_span,
@@ -161,9 +163,8 @@ where
 }
 
 pub(super) fn tokenize<'src>(src: &'src str) -> Vec<(Token<'src>, SimpleSpan)> {
-    Token::lexer(src)
-        .spanned()
-        .map(|(token, span)| (token.unwrap_or(Token::Error), SimpleSpan::from(span)))
+    lex_source(src)
+        .map(|(token, span)| (token, SimpleSpan::from(span)))
         .collect()
 }
 

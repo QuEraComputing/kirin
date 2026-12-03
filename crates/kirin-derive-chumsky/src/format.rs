@@ -189,6 +189,8 @@ pub enum FormatOption {
     Default,
     /// Body structural projection on a field (`{field:ports}`, `{field:body}`, etc.).
     Body(BodyProjection),
+    /// Whole callable body with an outer brace pair (`{field:callable}`).
+    Callable,
     /// Signature projection on a Signature field (`{sig:inputs}`, `{sig:return}`).
     Signature(SignatureProjection),
 }
@@ -255,6 +257,7 @@ impl<'src> Format<'src> {
                             Token::Identifier("ports") => FormatOption::Body(BodyProjection::Ports),
                             Token::Identifier("captures") => FormatOption::Body(BodyProjection::Captures),
                             Token::Identifier("args") => FormatOption::Body(BodyProjection::Args),
+                            Token::Identifier("callable") => FormatOption::Callable,
                             Token::Identifier("body") => FormatOption::Body(BodyProjection::Body),
                             Token::Identifier("inputs") => FormatOption::Signature(SignatureProjection::Inputs),
                             Token::Identifier("return") => FormatOption::Signature(SignatureProjection::Return),

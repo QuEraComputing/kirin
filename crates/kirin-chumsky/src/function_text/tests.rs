@@ -79,7 +79,13 @@ trivial_type_lattice!(
     "()",
     just(Token::LParen).ignore_then(just(Token::RParen))
 );
-trivial_type_lattice!(I32Type, "i32", just(Token::Identifier("i32")));
+trivial_type_lattice!(
+    I32Type,
+    "i32",
+    just(Token::Identifier("i32")).or(just(Token::Identifier("record")).then_ignore(
+        just(Token::Identifier("i32")).delimited_by(just(Token::LBrace), just(Token::RBrace),)
+    ),)
+);
 
 // ---------------------------------------------------------------------------
 // Test dialects
@@ -87,7 +93,7 @@ trivial_type_lattice!(I32Type, "i32", just(Token::Identifier("i32")));
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, kirin_ir::Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = UnitType, crate = kirin_ir)]
-#[chumsky(crate = crate, format = "fn {:name}{sig} {body}")]
+#[chumsky(crate = crate, format = "fn {:name}{sig} {body:callable}")]
 struct FunctionDefinition {
     body: CFG,
     sig: Signature<UnitType>,
@@ -95,7 +101,7 @@ struct FunctionDefinition {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, kirin_ir::Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = I32Type, crate = kirin_ir)]
-#[chumsky(crate = crate, format = "fn {:name}{sig} {body}")]
+#[chumsky(crate = crate, format = "fn {:name}{sig} {body:callable}")]
 struct LowerBody {
     body: CFG,
     sig: Signature<I32Type>,
@@ -571,6 +577,37 @@ fn test_body_span_rejects_an_unclosed_brace() {
             .any(|e| format!("{e}").contains("unclosed '{'")),
         "expected an unclosed-brace diagnostic, got: {errors:?}"
     );
+}
+
+#[test]
+fn test_signature_braces_do_not_end_the_definition() {
+    for body in [
+        "fn @f(record {i32}) -> record {i32} cfg { ^entry { } }",
+        "fn @f(i32) -> record {i32} { ^entry { } }",
+        "fn @f(i32) -> i32 digraph ^g(%x: record {i32}) { }",
+    ] {
+        assert_eq!(scanned_body_span(&format!("specialize @A {body}")), body);
+    }
+    let mut program: Program<StageInfo<LowerBody>> = Program::new();
+    program
+        .parse("specialize @A fn @f(record {i32}) -> record {i32} {^entry(%x: record {i32}) {}}")
+        .expect("brace-bearing types should parse through specialization");
+}
+
+#[test]
+fn test_missing_body_does_not_consume_the_next_definition() {
+    let source = "specialize @A fn @f() -> i32
+specialize @A fn @g() -> i32 { ^entry { } }";
+    let tokens = super::syntax::tokenize(source);
+    let errors = super::syntax::parse_one_declaration::<LowerBody>(&tokens)
+        .expect_err("a missing body must not consume the next declaration");
+    assert_eq!(errors[0].span().start, source.rfind("specialize").unwrap());
+}
+
+#[test]
+fn test_compact_cfg_closing_braces() {
+    let body = "fn @f(i32) -> i32 cfg {^entry(%x: i32) {}}";
+    assert_eq!(scanned_body_span(&format!("specialize @A {body}")), body);
 }
 
 /// A position a failed pass poisoned still answers to its name, so parsing

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint, Serialize, Deserialize)]
 #[kirin(builders, type = SimpleType)]
 pub enum BenchmarkLanguage {
-    #[chumsky(format = "fn {:name}{signature} {body}")]
+    #[chumsky(format = "fn {:name}{signature} {body:callable}")]
     Function {
         #[kirin(callable_body)]
         body: CFG,

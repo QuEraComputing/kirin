@@ -1,5 +1,5 @@
 use chumsky::prelude::*;
-use kirin_lexer::Token;
+use kirin_lexer::{Token, unescape_string_literal};
 
 use crate::traits::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 
@@ -28,20 +28,14 @@ impl<'t> HasParser<'t> for String {
     where
         I: TokenInput<'t>,
     {
-        // Accept both string literals and identifiers
-        select! {
-            Token::StringLit(s) => {
-                // Remove surrounding quotes if present
-                if s.starts_with('"') && s.ends_with('"') && s.len() >= 2 {
-                    s[1..s.len()-1].to_string()
-                } else {
-                    s
-                }
-            },
-            Token::Identifier(id) => id.to_string(),
-        }
-        .labelled("string")
-        .boxed()
+        let quoted = select! { Token::StringLit(s) => s }.try_map(|literal, span| {
+            unescape_string_literal(&literal)
+                .ok_or_else(|| Rich::custom(span, "invalid string literal"))
+        });
+        quoted
+            .or(select! { Token::Identifier(id) => id.to_string() })
+            .labelled("string")
+            .boxed()
     }
 }
 

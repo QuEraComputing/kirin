@@ -1,16 +1,15 @@
 use kirin_chumsky::HasParser;
 use kirin_chumsky::chumsky::input::{Input, Stream, ValueInput};
 use kirin_chumsky::chumsky::span::SimpleSpan;
-use kirin_lexer::{Logos, Token};
+use kirin_lexer::{Token, lex_source};
 
 pub use kirin_chumsky::chumsky::Parser;
 
 pub type TokenWithSpan<'src> = (Token<'src>, SimpleSpan);
 
 pub fn tokenize<'src>(input: &'src str) -> Vec<TokenWithSpan<'src>> {
-    Token::lexer(input)
-        .spanned()
-        .map(|(token, span)| (token.unwrap_or(Token::Error), SimpleSpan::from(span)))
+    lex_source(input)
+        .map(|(token, span)| (token, SimpleSpan::from(span)))
         .collect()
 }
 

@@ -8,6 +8,29 @@ fn test_ssa_kind(block: Block) -> BuilderSSAKind {
     BuilderSSAKind::BlockArgument(block, 0)
 }
 
+#[test]
+fn test_string_roundtrip() {
+    let stage = StageInfo::<SimpleLanguage>::default();
+    let doc = Document::new(Config::default(), &stage);
+
+    for value in [
+        "",
+        "\"quoted\" and a backslash \\",
+        r"\n \t \0 \u{1f} \b \f",
+        "\n\r\t\0\u{8}\u{c}\u{1f}\u{7f}",
+        "café 雪 🦀 e\u{301}\u{200d}\u{10ffff}",
+    ] {
+        let mut printed = String::new();
+        value
+            .to_owned()
+            .pretty_print(&doc)
+            .render_fmt(80, &mut printed)
+            .unwrap();
+        let parsed = kirin_test_utils::parser::parse_has_parser::<String>(&printed).unwrap();
+        assert_eq!(parsed, value, "printed as {printed}");
+    }
+}
+
 /// Test roundtrip: parse -> emit -> print should produce output matching input.
 #[test]
 fn test_roundtrip_add() {
