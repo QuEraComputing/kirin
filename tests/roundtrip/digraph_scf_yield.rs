@@ -122,3 +122,73 @@ fn case_c() {
         .parse(&printed)
         .unwrap();
 }
+
+#[test]
+fn nested_digraph_and_scf_yields_roundtrip() {
+    let source = r#"
+stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %r = graph_eval %a, %b digraph ^outer(%x: i64, %y: i64) {
+      %selected = if %x then block ^then {
+        %computed = graph_eval %x, %y digraph ^inner(%p: i64, %q: i64) {
+          %sum = add %p, %q -> i64;
+          yield %sum;
+        } -> i64;
+        yield %computed;
+      } else block ^else {
+        yield %y;
+      } -> i64;
+      yield %selected;
+    } -> i64;
+    ret %r;
+  }
+}
+"#;
+    let mut program = Program::<StageInfo<WithScf>>::new();
+    program.parse(source).unwrap();
+
+    let printed = program.sprint();
+    let mut reparsed = Program::<StageInfo<WithScf>>::new();
+    reparsed.parse(&printed).unwrap();
+    assert_eq!(reparsed.sprint(), printed);
+
+    let stage = reparsed
+        .stage(reparsed.stage_by_name("test").unwrap())
+        .unwrap();
+    kirin::ir::verify_derived(stage).unwrap();
+    let symbols = stage.symbol_table();
+    let assert_yield = |values: &[SSAValue], output| {
+        let [value] = values else {
+            panic!("expected one yield operand, got {values:?}");
+        };
+        assert_eq!(
+            value.expect_info(stage).name().unwrap(),
+            symbols.lookup(output).unwrap()
+        );
+    };
+
+    for (name, output) in [("outer", "selected"), ("inner", "sum")] {
+        let symbol = symbols.lookup(name).unwrap();
+        let graph = stage
+            .digraph_arena()
+            .iter()
+            .find(|graph| graph.name() == Some(symbol))
+            .unwrap();
+        assert_yield(graph.yields(), output);
+    }
+
+    for (name, output) in [("then", "computed"), ("else", "y")] {
+        let symbol = symbols.lookup(name).unwrap();
+        let block = stage
+            .block_arena()
+            .iter()
+            .find(|block| block.name() == Some(symbol))
+            .unwrap();
+        let terminator = block.terminator().unwrap().expect_info(stage);
+        let WithScf::Scf(StructuredControlFlow::Yield(op)) = terminator.definition() else {
+            panic!("expected SCF yield in block {name}");
+        };
+        assert_yield(op.values(), output);
+    }
+}
