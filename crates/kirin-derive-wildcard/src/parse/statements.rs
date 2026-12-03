@@ -763,6 +763,11 @@ impl RuleParser {
                     "`{name}!()` can only be the last expression of the body of `rewrite!`, without a semicolon"
                 ),
             ));
+        } else if OpMacro::of(mac) == Some(OpMacro::Create) {
+            return Err(syn::Error::new_spanned(
+                mac,
+                "a `create![..]` must be bound with `let`: write `let () = create![..];` for an op without results",
+            ));
         } else {
             return Err(syn::Error::new_spanned(
                 mac,

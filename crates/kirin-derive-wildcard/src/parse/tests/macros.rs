@@ -455,7 +455,7 @@ fn parse_action_reads_replace_and_erase() {
 
 #[test]
 fn parse_action_rejects_malformed_actions() {
-    let cases: [(syn::Macro, &str); 5] = [
+    let cases: [(syn::Macro, &str); 6] = [
         (parse_quote!(erase!(a, b)), "expected `erase!(matched)`"),
         (
             parse_quote!(replace!(r)),
@@ -468,6 +468,10 @@ fn parse_action_rejects_malformed_actions() {
         (
             parse_quote!(other!(r)),
             "expected `erase!` or `replace!` in the body of `rewrite!`",
+        ),
+        (
+            parse_quote!(create![Sink::sink(r)]),
+            "a `create![..]` must be bound with `let`: write `let () = create![..];` for an op without results",
         ),
         (
             parse_quote!(erase!(1)),
