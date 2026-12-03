@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use kirin_ir::{
-    Dialect, GetInfo, HasResults, ResultValue, SSAKind, SSAValue, StageInfo, Statement,
+    Dialect, GetInfo, HasResults, OpEquivalence, ResultValue, SSAKind, SSAValue, StageInfo,
+    Statement,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -22,7 +23,7 @@ pub(crate) struct Match {
 impl Match {
     /// Match `rule` rooted at `stmt`, then run its checks. `Ok(None)` if the
     /// structure does not match or a check fails.
-    pub(crate) fn find<L: Dialect>(
+    pub(crate) fn find<L: OpEquivalence>(
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,
         stage: &StageInfo<L>,
@@ -90,12 +91,11 @@ impl Match {
     /// Match pattern op `pattern` against IR statement `stmt`, then its
     /// producers against `stmt`'s.
     ///
-    /// Two ops match when they have the same kind and attributes. Stage-local
-    /// symbols are compared by name through their respective tables. The
-    /// pattern clone's symbol, operand and result IDs are then normalized to
-    /// the candidate's before comparing the remaining fields with `==`.
-    /// Ops with bodies or successors are rejected when the rule is built.
-    fn op<L: Dialect>(
+    /// Two ops match when [`OpEquivalence::same_op`] holds: they are the
+    /// same operation with the same attributes, with stage-local symbols
+    /// compared by name through their respective tables. Ops with bodies or
+    /// successors are rejected when the rule is built.
+    fn op<L: OpEquivalence>(
         &mut self,
         patterns: &StageInfo<PatternLanguage<L>>,
         stage: &StageInfo<L>,
@@ -122,50 +122,20 @@ impl Match {
             return false;
         };
 
-        // Step 1: an op of another kind, or with another number of operands
-        // or results, cannot match, so reject it before cloning the pattern
-        // op. Only the outermost enum variant is compared here; ops that pass
-        // are compared in full below.
-        if std::mem::discriminant(op) != std::mem::discriminant(concrete)
-            || op.arguments().count() != concrete.arguments().count()
-            || op.results().count() != concrete.results().count()
-        {
+        // Step 1: compare the operation and its attributes. `same_op` also
+        // checks that each operand and result field holds as many values on
+        // both sides, so the `zip`s below pair them all.
+        let same_symbol = &mut |pattern_symbol, symbol| {
+            patterns
+                .symbol_table()
+                .resolve(pattern_symbol)
+                .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
+        };
+        if !op.same_op(concrete, same_symbol) {
             return false;
         }
 
-        // Step 2: compare attributes across stages, normalizing local IDs
-        // on a clone before using structural equality.
-        let mut probe = op.clone();
-        {
-            let mut pattern_symbols = probe.symbols_mut();
-            let mut concrete_symbols = concrete.symbols();
-            loop {
-                match (pattern_symbols.next(), concrete_symbols.next()) {
-                    (Some(pattern_symbol), Some(&concrete_symbol)) => {
-                        let Some(name) = patterns.symbol_table().resolve(*pattern_symbol) else {
-                            return false;
-                        };
-                        if stage.symbol_table().resolve(concrete_symbol) != Some(name) {
-                            return false;
-                        }
-                        *pattern_symbol = concrete_symbol;
-                    }
-                    (None, None) => break,
-                    _ => return false,
-                }
-            }
-        }
-        for (slot, &operand) in probe.arguments_mut().zip(concrete.arguments()) {
-            *slot = operand;
-        }
-        for (slot, &result) in probe.results_mut().zip(concrete.results()) {
-            *slot = result;
-        }
-        if probe != *concrete {
-            return false;
-        }
-
-        // Step 3: record what each pattern value stands for in this match,
+        // Step 2: record what each pattern value stands for in this match,
         // starting with the results.
         self.statements.insert(pattern, stmt);
         self.matched.insert(stmt);
@@ -174,7 +144,7 @@ impl Match {
                 return false;
             }
         }
-        // Step 4: follow each operand. A hole takes whatever value is there;
+        // Step 3: follow each operand. A hole takes whatever value is there;
         // an op must match the IR statement producing that value.
         for (&pattern_operand, &operand) in op.arguments().zip(concrete.arguments()) {
             let Some(producer) = producer(patterns, pattern_operand) else {

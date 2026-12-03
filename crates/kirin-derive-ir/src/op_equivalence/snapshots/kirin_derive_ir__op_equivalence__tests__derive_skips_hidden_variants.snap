@@ -1,0 +1,34 @@
+---
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Ops`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum OpsKind {
+    Neg,
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::OpEquivalence for Ops<T>
+where
+    Ops<T>: ::kirin::ir::Dialect,
+{
+    type Kind = OpsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Neg { .. } => OpsKind::Neg,
+            _ => unreachable!(),
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Neg { .. }, Self::Neg { .. }) => true,
+            _ => false,
+        }
+    }
+}

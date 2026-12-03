@@ -504,3 +504,27 @@ impl ::kirin::ir::BranchOp for QuantumEval {
         }
     }
 }
+#[doc = "Which [`QuantumEval`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct QuantumEvalKind;
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for QuantumEval
+where
+    QuantumEval: ::kirin::ir::Dialect,
+{
+    type Kind = QuantumEvalKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        QuantumEvalKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { .. }, Self { .. }) => true,
+        }
+    }
+}

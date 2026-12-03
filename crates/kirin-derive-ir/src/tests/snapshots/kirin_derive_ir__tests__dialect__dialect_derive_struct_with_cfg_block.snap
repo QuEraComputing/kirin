@@ -504,3 +504,36 @@ impl ::kirin::ir::BranchOp for IfOp {
         }
     }
 }
+#[doc = "Which [`IfOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct IfOpKind;
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for IfOp
+where
+    IfOp: ::kirin::ir::Dialect,
+{
+    type Kind = IfOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        IfOpKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    condition: __self_condition,
+                    ..
+                },
+                Self {
+                    condition: __other_condition,
+                    ..
+                },
+            ) => (__self_condition == __other_condition),
+        }
+    }
+}

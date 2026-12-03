@@ -470,3 +470,27 @@ impl ::kirin::ir::TryProjectTo<OtherLeafOp> for WrapperOp {
             .map_err(|_| ::kirin::ir::ProjectError::InvalidVariant)
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for WrapperOp
+where
+    InnerOp: ::kirin::ir::OpEquivalence,
+    WrapperOp: ::kirin::ir::Dialect,
+{
+    type Kind = <InnerOp as ::kirin::ir::OpEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        let Self { 0: __self_0, .. } = self;
+        <InnerOp as ::kirin::ir::OpEquivalence>::kind(__self_0)
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
+                (<InnerOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+        }
+    }
+}

@@ -239,6 +239,9 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
 
     let mut output = builder.build()?;
     output.extend(crate::project::generate_project(&ir, crate_path));
+    if !ir.attrs.no_op_equivalence {
+        output.extend(crate::op_equivalence::generate(&ir, &ast.vis, crate_path));
+    }
     Ok(output)
 }
 

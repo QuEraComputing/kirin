@@ -1,0 +1,136 @@
+---
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Language`] operation a statement is."]
+#[automatically_derived]
+pub enum LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+    Ops(<Ops as ::kirin::ir::OpEquivalence>::Kind),
+    Tagged(<Constant as ::kirin::ir::OpEquivalence>::Kind),
+    Nop,
+}
+#[automatically_derived]
+impl ::core::clone::Clone for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Ops(a), Self::Ops(b)) => a == b,
+            (Self::Tagged(a), Self::Tagged(b)) => a == b,
+            (Self::Nop, Self::Nop) => true,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Ops(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Tagged(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Nop => {}
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for LanguageKind
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Ops(kind) => f.debug_tuple("Ops").field(kind).finish(),
+            Self::Tagged(kind) => f.debug_tuple("Tagged").field(kind).finish(),
+            Self::Nop => f.write_str("Nop"),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for Language
+where
+    Ops: ::kirin::ir::OpEquivalence,
+    Constant: ::kirin::ir::OpEquivalence,
+    Language: ::kirin::ir::Dialect,
+{
+    type Kind = LanguageKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Ops { 0: __self_0, .. } => {
+                LanguageKind::Ops(<Ops as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Tagged {
+                inner: __self_inner,
+                ..
+            } => LanguageKind::Tagged(<Constant as ::kirin::ir::OpEquivalence>::kind(__self_inner)),
+            Self::Nop { .. } => LanguageKind::Nop,
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Ops { 0: __self_0, .. }, Self::Ops { 0: __other_0, .. }) => {
+                (<Ops as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (
+                Self::Tagged {
+                    inner: __self_inner,
+                    tag: __self_tag,
+                    ..
+                },
+                Self::Tagged {
+                    inner: __other_inner,
+                    tag: __other_tag,
+                    ..
+                },
+            ) => {
+                (<Constant as ::kirin::ir::OpEquivalence>::same_op(
+                    __self_inner,
+                    __other_inner,
+                    same_symbol,
+                )) && (__self_tag == __other_tag)
+            }
+            (Self::Nop { .. }, Self::Nop { .. }) => true,
+            _ => false,
+        }
+    }
+}
