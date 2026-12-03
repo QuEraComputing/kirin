@@ -14,7 +14,7 @@ use kirin_ir::{CFG, Dialect, Signature};
 pub enum CallableLanguage {
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     Function {
         #[kirin(callable_body)]

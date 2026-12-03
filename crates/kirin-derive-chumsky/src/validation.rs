@@ -403,9 +403,11 @@ impl<'ir> ValidationVisitor<'ir> {
             FormatOption::Type => {
                 syn::Ident::new(&format!("{}_type", field), proc_macro2::Span::call_site())
             }
-            FormatOption::Default => field.ident.clone().unwrap_or_else(|| {
-                syn::Ident::new(&format!("{}", field), proc_macro2::Span::call_site())
-            }),
+            FormatOption::Default | FormatOption::Callable => {
+                field.ident.clone().unwrap_or_else(|| {
+                    syn::Ident::new(&format!("{}", field), proc_macro2::Span::call_site())
+                })
+            }
             FormatOption::Body(proj) => {
                 let suffix = match proj {
                     crate::format::BodyProjection::Ports => format!("{}_ports", field),
@@ -462,7 +464,10 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
             let option_name = match option {
                 FormatOption::Name => ":name",
                 FormatOption::Type => ":type",
-                FormatOption::Default | FormatOption::Body(_) | FormatOption::Signature(_) => {
+                FormatOption::Default
+                | FormatOption::Callable
+                | FormatOption::Body(_)
+                | FormatOption::Signature(_) => {
                     unreachable!()
                 }
             };
@@ -471,6 +476,22 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
                  The :name and :type options are only valid for SSAValue and ResultValue fields.",
                 option_name,
                 field.category().ast_kind_name(),
+                field
+            ));
+            return Ok(());
+        }
+
+        if matches!(option, FormatOption::Callable)
+            && (!matches!(
+                field.category(),
+                FieldCategory::Block
+                    | FieldCategory::CFG
+                    | FieldCategory::DiGraph
+                    | FieldCategory::UnGraph
+            ) || field.collection != Collection::Single)
+        {
+            self.add_error(format!(
+                "':callable' requires a single Block, CFG, DiGraph, or UnGraph field, but was used on '{}'",
                 field
             ));
             return Ok(());
@@ -530,7 +551,7 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
         }
 
         // Check for duplicate default occurrences
-        if matches!(option, FormatOption::Default) {
+        if matches!(option, FormatOption::Default | FormatOption::Callable) {
             if self.default_occurrences.contains(&field.index) {
                 self.add_error(format!(
                     "field '{}' appears multiple times with default format option. \

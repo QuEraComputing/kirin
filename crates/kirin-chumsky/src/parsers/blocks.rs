@@ -235,15 +235,22 @@ where
     S: Clone,
 {
     just(Token::Identifier("cfg"))
-        .ignore_then(
-            untagged_block::<_, T, S>(language)
-                .then_ignore(just(Token::Semicolon).or_not())
-                .repeated()
-                .collect::<Vec<_>>()
-                .delimited_by(just(Token::LBrace), just(Token::RBrace)),
-        )
-        .map(|blocks| CFG { blocks })
+        .ignore_then(callable_cfg::<_, T, S>(language))
         .labelled("cfg")
+}
+
+/// Parse a brace-delimited CFG without a body-kind keyword.
+pub fn callable_cfg<'t, I, T, S>(
+    language: RecursiveParser<'t, I, S>,
+) -> impl Parser<'t, I, CFG<'t, <T as HasParser<'t>>::Output, S>, ParserError<'t>>
+where
+    I: TokenInput<'t>,
+    T: HasParser<'t>,
+    S: Clone,
+{
+    cfg_body::<_, T, S>(language)
+        .delimited_by(just(Token::LBrace), just(Token::RBrace))
+        .map(|blocks| CFG { blocks })
 }
 
 /// Parses block body statements (without header, without braces).

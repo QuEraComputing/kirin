@@ -13,7 +13,7 @@ use kirin_test_utils::roundtrip;
 #[chumsky(crate = kirin::parsers)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum SplitSigLanguage {
-    #[chumsky(format = "fn {:name}({sig:inputs}) -> {sig:return} {body}")]
+    #[chumsky(format = "fn {:name}({sig:inputs}) -> {sig:return} {body:callable}")]
     Function {
         body: CFG,
         sig: Signature<SimpleType>,

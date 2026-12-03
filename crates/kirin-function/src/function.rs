@@ -7,7 +7,7 @@ use kirin::prelude::*;
 /// which returns `Some(self.sig.clone())`.
 #[derive(Clone, Hash, PartialEq, Eq, Debug, Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = T)]
-#[chumsky(format = "fn {:name}{sig} {body}")]
+#[chumsky(format = "fn {:name}{sig} {body:callable}")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Function<T: CompileTimeValue> {
     #[kirin(callable_body)]

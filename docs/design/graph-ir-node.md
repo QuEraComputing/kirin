@@ -1,6 +1,6 @@
 # Native Graph IR Node — Text Format and Semantics Design
 
-This design introduces two new IR body kinds — `digraph` and `ungraph` — alongside Block and CFG (`CFG`). A graph body uses standard statement syntax where SSAValues represent edges. A leading keyword (`cfg`, `block`, `digraph`, `ungraph`) selects the backing storage: block list, linked list, petgraph DiGraph, or petgraph UnGraph.
+This design introduces two new IR body kinds — `digraph` and `ungraph` — alongside Block and CFG (`CFG`). A graph body uses standard statement syntax where SSAValues represent edges. The body form selects its backing storage: block list, linked list, petgraph DiGraph, or petgraph UnGraph.
 
 - For **directed graphs**, the text format follows MLIR graph region semantics (relaxed dominance, SSA def-use = directed edges).
 - For **undirected graphs**, `edge`-prefixed statements introduce edge SSAValues, and statements that share edge references are connected.
@@ -17,11 +17,15 @@ This design introduces two new IR body kinds — `digraph` and `ungraph` — alo
 
 ### Four Body Kinds
 
-Every body kind carries an **explicit textual discriminator**. There is no
-implicit form — nothing is disambiguated by peeking at whether the next token is
-`{` or `^`.
+Function definitions use a brace-delimited body immediately after the return
+type. Inside those braces, a list of bare member blocks is a CFG. A standalone
+block, directed graph, or undirected graph starts with `block`, `digraph`, or
+`ungraph`, respectively. Line breaks are optional whitespace.
 
-| Discriminator | Body Kind | Storage | Dominance | Edge Semantics |
+Outside the callable format, the ordinary whole-field forms carry their body-kind
+keywords.
+
+| Whole-field form | Body Kind | Storage | Dominance | Edge Semantics |
 |---------------|-----------|---------|-----------|----------------|
 | `cfg { ^bb0(args) { .. } .. }` | CFG | Block list | Enforced | N/A (control-flow edges) |
 | `block ^bb0(args) { .. }` | Block | Linked list | Enforced | N/A (sequential) |
@@ -32,11 +36,10 @@ All four use standard statement syntax.
 
 #### A CFG's member blocks stay untagged
 
-`cfg` names the body kind once for the whole container, so the blocks inside it
-are written bare:
+CFG member blocks are written bare in both callable and tagged CFG bodies:
 
 ```
-fn @f(i64) -> i64 cfg {
+fn @f(i64) -> i64 {
   ^entry(%x: i64) {
     br ^next(%x);
   }
@@ -66,10 +69,18 @@ string. A dialect writes `{body}` and gets the tagged canonical form:
 block-rendering helper), so the member-block form is defined in exactly one
 place.
 
-#### Projections stay raw
+#### Callable body interpolation
 
-Body **projections** are the escape hatch for a dialect that wants its own
-syntax, so they never inject a discriminator:
+Use `{body:callable}` in a function definition format, for example
+`fn {:name}{sig} {body:callable}`. It prints one outer brace pair for every
+body kind. In a CFG, the member blocks go directly inside that pair. For a
+Block, DiGraph, or UnGraph, the ordinary tagged form goes inside it. The
+parser also accepts the older tagged forms immediately after the signature.
+
+#### Raw component projections
+
+Raw body projections are available when a dialect wants its own
+syntax, so they never inject a discriminator.
 
 | Projection | Parses/prints |
 |------------|---------------|
@@ -123,10 +134,12 @@ digraph ^name(edge_args...) {
 ### Example: Quantum Circuit
 
 ```
-specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) digraph ^dg0(%q0: Qubit, %q1: Qubit) {
-  %0 = hadamard %q0 -> Qubit;
-  %1, %2 = cnot %0, %q1 -> (Qubit, Qubit);
-  yield %1, %2;
+specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) {
+  digraph ^dg0(%q0: Qubit, %q1: Qubit) {
+    %0 = hadamard %q0 -> Qubit;
+    %1, %2 = cnot %0, %q1 -> (Qubit, Qubit);
+    yield %1, %2;
+  }
 }
 ```
 
@@ -137,10 +150,12 @@ specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) digraph ^dg0(%
 ### Example: Parameterized Quantum Circuit
 
 ```
-specialize @quantum fn @variational(Qubit, f64, f64) -> Qubit digraph ^dg0(%q: Qubit) capture(%theta: f64, %phi: f64) {
-  %0 = rz(%theta) %q -> Qubit;
-  %1 = rx(%phi) %0 -> Qubit;
-  yield %1;
+specialize @quantum fn @variational(Qubit, f64, f64) -> Qubit {
+  digraph ^dg0(%q: Qubit) capture(%theta: f64, %phi: f64) {
+    %0 = rz(%theta) %q -> Qubit;
+    %1 = rx(%phi) %0 -> Qubit;
+    yield %1;
+  }
 }
 ```
 
@@ -151,11 +166,13 @@ specialize @quantum fn @variational(Qubit, f64, f64) -> Qubit digraph ^dg0(%q: Q
 ### Example: Dataflow / Computational Graph
 
 ```
-specialize @nn fn @layer(Tensor, Tensor, Tensor) -> Tensor digraph ^dg0(%input: Tensor, %weights: Tensor, %bias: Tensor) {
-  %0 = matmul %input, %weights -> Tensor;
-  %1 = add %0, %bias -> Tensor;
-  %2 = relu %1 -> Tensor;
-  yield %2;
+specialize @nn fn @layer(Tensor, Tensor, Tensor) -> Tensor {
+  digraph ^dg0(%input: Tensor, %weights: Tensor, %bias: Tensor) {
+    %0 = matmul %input, %weights -> Tensor;
+    %1 = add %0, %bias -> Tensor;
+    %2 = relu %1 -> Tensor;
+    yield %2;
+  }
 }
 ```
 
@@ -206,15 +223,17 @@ The edge type (`-> Type`) is dialect-defined and carries whatever metadata the d
 ### Example: ZX Diagram
 
 ```
-specialize @zx fn @simplify(Wire, Wire, f64, f64, f64) -> (Wire, Wire) ungraph ^ug0(%p0: Wire, %p1: Wire) capture(%zero: f64, %pi: f64, %half_pi: f64) {
-  edge %w0 = wire -> Wire;
-  edge %w1 = wire -> Wire;
-  edge %w2 = wire -> Wire;
-  edge %w3 = wire -> Wire;
-  edge %w4 = wire -> Wire;
-  z_spider(%zero, %p0, %w0, %w1);
-  x_spider(%pi, %w0, %w2, %w3);
-  z_spider(%half_pi, %w1, %w3, %w4);
+specialize @zx fn @simplify(Wire, Wire, f64, f64, f64) -> (Wire, Wire) {
+  ungraph ^ug0(%p0: Wire, %p1: Wire) capture(%zero: f64, %pi: f64, %half_pi: f64) {
+    edge %w0 = wire -> Wire;
+    edge %w1 = wire -> Wire;
+    edge %w2 = wire -> Wire;
+    edge %w3 = wire -> Wire;
+    edge %w4 = wire -> Wire;
+    z_spider(%zero, %p0, %w0, %w1);
+    x_spider(%pi, %w0, %w2, %w3);
+    z_spider(%half_pi, %w1, %w3, %w4);
+  }
 }
 ```
 
@@ -225,11 +244,13 @@ specialize @zx fn @simplify(Wire, Wire, f64, f64, f64) -> (Wire, Wire) ungraph ^
 ### Example: ZX Diagram with Edge Metadata
 
 ```
-specialize @zx fn @colored(Wire, Wire, f64, f64) -> Wire ungraph ^ug0(%p0: Wire, %p1: Wire) capture(%theta: f64, %phi: f64) {
-  edge %w0 = hadamard_wire -> ZXEdge;
-  edge %w1 = plain_wire -> ZXEdge;
-  z_spider(%theta, %p0, %w0);
-  x_spider(%phi, %w0, %w1);
+specialize @zx fn @colored(Wire, Wire, f64, f64) -> Wire {
+  ungraph ^ug0(%p0: Wire, %p1: Wire) capture(%theta: f64, %phi: f64) {
+    edge %w0 = hadamard_wire -> ZXEdge;
+    edge %w1 = plain_wire -> ZXEdge;
+    z_spider(%theta, %p0, %w0);
+    x_spider(%phi, %w0, %w1);
+  }
 }
 ```
 
@@ -254,19 +275,20 @@ A statement inside a graph body can contain an inner graph body, creating a comp
 ### Example: Nested ZX Diagram
 
 ```
-specialize @zx fn @composed(Wire, Wire, f64, f64, f64, f64) -> Wire
-    ungraph ^ug0(%p0: Wire, %p1: Wire)
-    capture(%theta: f64, %phi: f64, %alpha: f64, %beta: f64) {
-  edge %w0 = wire -> Wire;
-  edge %w1 = wire -> Wire;
-  edge %w3 = wire -> Wire;
-  z_spider(%theta, %p0, %w0, %w1);
-  x_spider(%phi, %w2, %w3);
-  %w2 = zx_sub(%w0, %w1, %alpha, %beta) ungraph ^ug1(%ip0: Wire, %ip1: Wire) capture(%a: f64, %b: f64) {
-    edge %iw0 = wire -> Wire;
-    z_spider(%a, %ip0, %iw0);
-    x_spider(%b, %ip1, %iw0);
-  } -> Wire;
+specialize @zx fn @composed(Wire, Wire, f64, f64, f64, f64) -> Wire {
+  ungraph ^ug0(%p0: Wire, %p1: Wire)
+  capture(%theta: f64, %phi: f64, %alpha: f64, %beta: f64) {
+    edge %w0 = wire -> Wire;
+    edge %w1 = wire -> Wire;
+    edge %w3 = wire -> Wire;
+    z_spider(%theta, %p0, %w0, %w1);
+    x_spider(%phi, %w2, %w3);
+    %w2 = zx_sub(%w0, %w1, %alpha, %beta) ungraph ^ug1(%ip0: Wire, %ip1: Wire) capture(%a: f64, %b: f64) {
+      edge %iw0 = wire -> Wire;
+      z_spider(%a, %ip0, %iw0);
+      x_spider(%b, %ip1, %iw0);
+    } -> Wire;
+  }
 }
 ```
 
@@ -277,15 +299,17 @@ specialize @zx fn @composed(Wire, Wire, f64, f64, f64, f64) -> Wire
 ### Example: Nested Directed Graph
 
 ```
-specialize @hybrid fn @nested(Qubit, Qubit, f64) -> (Qubit, Qubit) digraph ^dg0(%q0: Qubit, %q1: Qubit) capture(%theta: f64) {
-  %0 = hadamard %q0 -> Qubit;
-  %1 = sub_circuit(%q1, %theta) digraph ^dg1(%iq: Qubit) capture(%t: f64) {
-    %2 = rz(%t) %iq -> Qubit;
-    %3 = hadamard %2 -> Qubit;
-    yield %3;
-  } -> Qubit;
-  %4, %5 = cnot %0, %1 -> (Qubit, Qubit);
-  yield %4, %5;
+specialize @hybrid fn @nested(Qubit, Qubit, f64) -> (Qubit, Qubit) {
+  digraph ^dg0(%q0: Qubit, %q1: Qubit) capture(%theta: f64) {
+    %0 = hadamard %q0 -> Qubit;
+    %1 = sub_circuit(%q1, %theta) digraph ^dg1(%iq: Qubit) capture(%t: f64) {
+      %2 = rz(%t) %iq -> Qubit;
+      %3 = hadamard %2 -> Qubit;
+      yield %3;
+    } -> Qubit;
+    %4, %5 = cnot %0, %1 -> (Qubit, Qubit);
+    yield %4, %5;
+  }
 }
 ```
 
@@ -296,10 +320,12 @@ specialize @hybrid fn @nested(Qubit, Qubit, f64) -> (Qubit, Qubit) digraph ^dg0(
 A function can have a graph body directly. The function signature maps positionally to `[edge_args ++ captures]`:
 
 ```
-specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) digraph ^dg0(%q0: Qubit, %q1: Qubit) {
-  %0 = hadamard %q0 -> Qubit;
-  %1, %2 = cnot %0, %q1 -> (Qubit, Qubit);
-  yield %1, %2;
+specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) {
+  digraph ^dg0(%q0: Qubit, %q1: Qubit) {
+    %0 = hadamard %q0 -> Qubit;
+    %1, %2 = cnot %0, %q1 -> (Qubit, Qubit);
+    yield %1, %2;
+  }
 }
 ```
 
@@ -312,7 +338,7 @@ specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) digraph ^dg0(%
 Classical computation in a Block feeds into a graph body via a wrapping statement:
 
 ```
-specialize @hybrid fn @vqe(f64, f64) -> Qubit cfg {
+specialize @hybrid fn @vqe(f64, f64) -> Qubit {
   ^entry(%theta: f64, %phi: f64) {
     %angle = arith.add %theta, %phi -> f64;
     %q = qubit_alloc() -> Qubit;

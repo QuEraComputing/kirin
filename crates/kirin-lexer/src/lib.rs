@@ -139,19 +139,40 @@ impl std::fmt::Display for Token<'_> {
     }
 }
 
+/// Tokenize source text with byte spans. Doubled delimiters are escapes in
+/// derive format strings, and ordinary adjacent delimiters in source files.
+pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
+    Token::lexer(input).spanned().flat_map(|(token, span)| {
+        let delimiter = match token {
+            Ok(Token::EscapedLBrace) => Some(Token::LBrace),
+            Ok(Token::EscapedRBrace) => Some(Token::RBrace),
+            Ok(Token::EscapedLBracket) => Some(Token::LBracket),
+            Ok(Token::EscapedRBracket) => Some(Token::RBracket),
+            _ => None,
+        };
+        match delimiter {
+            Some(delimiter) => [
+                Some((delimiter.clone(), span.start..span.start + 1)),
+                Some((delimiter, span.start + 1..span.end)),
+            ],
+            None => [Some((token.unwrap_or(Token::Error), span)), None],
+        }
+        .into_iter()
+        .flatten()
+    })
+}
+
 pub fn lex<'src>(input: &'src str) -> impl Iterator<Item = Result<Token<'src>, String>> + 'src {
-    Token::lexer(input)
-        .spanned()
-        .map(|(token, span)| match token {
-            Ok(Token::Error) | Err(_) => {
-                let text = &input[span.start..span.end.min(input.len())];
-                Err(format!(
-                    "Unexpected token '{}' at position {}",
-                    text, span.start
-                ))
-            }
-            Ok(t) => Ok(t),
-        })
+    lex_source(input).map(|(token, span)| match token {
+        Token::Error => {
+            let text = &input[span.start..span.end.min(input.len())];
+            Err(format!(
+                "Unexpected token '{}' at position {}",
+                text, span.start
+            ))
+        }
+        token => Ok(token),
+    })
 }
 
 #[cfg(feature = "quote")]

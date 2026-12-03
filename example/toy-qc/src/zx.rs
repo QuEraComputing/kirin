@@ -6,7 +6,7 @@ use kirin::prelude::*;
 /// and spiders/boxes are nodes connected by those edges.
 #[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = QubitType)]
-#[chumsky(format = "fn {:name}{sig} {body}")]
+#[chumsky(format = "fn {:name}{sig} {body:callable}")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ZXFunction {
     pub body: UnGraph,

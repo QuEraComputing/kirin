@@ -217,8 +217,24 @@ where
         if let Some(elided) = self.abbreviated_body("{...}") {
             return elided;
         }
-        let inner = self.print_cfg_body_only(cfg);
-        self.text("cfg ") + self.block_indent(inner).enclose("{", "}")
+        self.text("cfg ") + self.print_callable_cfg(cfg)
+    }
+
+    /// Print a callable CFG with braces and no body-kind keyword.
+    pub fn print_callable_cfg(&'a self, cfg: &CFG) -> ArenaDoc<'a> {
+        if let Some(elided) = self.abbreviated_body("{...}") {
+            return elided;
+        }
+        self.block_indent(self.print_cfg_body_only(cfg))
+            .enclose("{", "}")
+    }
+
+    /// Enclose a tagged graph or block in the callable's outer braces.
+    pub fn print_callable_body(&'a self, body: ArenaDoc<'a>) -> ArenaDoc<'a> {
+        if let Some(elided) = self.abbreviated_body("{...}") {
+            return elided;
+        }
+        self.text("{") + self.block_indent(body) + self.line_() + self.text("}")
     }
 
     /// Pretty print a list of ports.

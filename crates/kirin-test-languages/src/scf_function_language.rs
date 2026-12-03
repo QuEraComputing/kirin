@@ -16,7 +16,7 @@ use kirin_scf::StructuredControlFlow;
 pub enum ScfFunctionLanguage {
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     Function {
         #[kirin(callable_body)]
