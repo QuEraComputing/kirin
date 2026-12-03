@@ -53,7 +53,7 @@ pub enum RuleErrorKind {
     /// no matched op reads is never bound.
     UnboundOperand { position: usize },
     /// A rewrite-body statement that cannot appear there.
-    UnsupportedAction { position: usize },
+    UnexpectedAction { position: usize },
     /// A `native_call` in the pattern body named this has no check function
     /// attached.
     UnknownCheck(String),
@@ -143,7 +143,7 @@ impl fmt::Display for RuleError {
                 f,
                 "an operand of the op built at position {position} of the rewrite body is not bound by the match or an earlier statement"
             ),
-            RuleErrorKind::UnsupportedAction { position } => write!(
+            RuleErrorKind::UnexpectedAction { position } => write!(
                 f,
                 "the statement at position {position} of the rewrite body cannot appear there"
             ),

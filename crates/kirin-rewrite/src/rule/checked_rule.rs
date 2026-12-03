@@ -297,7 +297,7 @@ impl<L: Dialect> CheckedRule<L> {
                     earlier.insert(stmt);
                     actions.push(Step::Native { stmt, function });
                 }
-                _ => return Err(RuleErrorKind::UnsupportedAction { position }),
+                _ => return Err(RuleErrorKind::UnexpectedAction { position }),
             }
         }
         Ok((actions, erases_root))
