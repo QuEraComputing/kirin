@@ -1,5 +1,9 @@
 pub use logos::Logos;
 
+mod string_literal;
+
+pub use string_literal::{escape_string_literal, unescape_string_literal};
+
 #[derive(Logos, Debug, Clone, PartialEq)]
 #[logos(skip r"[ \t\n\r\f]+")]
 #[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
@@ -38,8 +42,8 @@ pub enum Token<'src> {
     Unsigned(&'src str),
     #[regex(r"-?[0-9]+\.[0-9]+([eE]-?[0-9]+)?")]
     Float(&'src str),
-    // Simple quoted string handling
-    #[regex(r#""([^"\\]|\\["\\bnfrt]|u[a-fA-F0-9]{4})*""#, |lex| lex.slice().to_string())]
+    /// The original quoted spelling, including escapes.
+    #[regex(r#""([^"\\]|\\["\\0nrt]|\\u\{[0-9a-fA-F]{1,6}\})*""#, |lex| lex.slice().to_string())]
     StringLit(String),
 
     // --- Delimiters & Punctuation ---

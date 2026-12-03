@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+litrs = "1"
 logos.workspace = true
 proc-macro2 = { workspace = true, optional = true }
 quote = { workspace = true, optional = true }
