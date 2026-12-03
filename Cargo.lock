@@ -979,6 +979,7 @@ dependencies = [
  "insta",
  "kirin-derive-prettyless",
  "kirin-ir",
+ "kirin-lexer",
  "kirin-test-languages",
  "petgraph",
  "prettyless",

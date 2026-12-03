@@ -42,6 +42,21 @@ fn test_parse_bool() {
 fn test_parse_string() {
     assert_eq!(parse_with::<String>("hello"), Ok("hello".to_string()));
     assert_eq!(parse_with::<String>("\"quoted\""), Ok("quoted".to_string()));
+    assert_eq!(parse_with::<String>(r#""\b\f""#), Ok(r"\b\f".to_string()));
+}
+
+#[test]
+fn test_reject_invalid_string_escapes() {
+    for input in [
+        r#""\q""#,
+        r#""\u{}""#,
+        r#""\u{xyz}""#,
+        r#""\u{0000000}""#,
+        r#""\u{d800}""#,
+        r#""\u{110000}""#,
+    ] {
+        assert!(parse_with::<String>(input).is_err(), "accepted {input}");
+    }
 }
 
 // === Additional integer type tests ===

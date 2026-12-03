@@ -273,7 +273,6 @@ impl PrettyPrint for String {
     where
         L::Type: std::fmt::Display,
     {
-        // Print as quoted string with proper escaping
-        doc.text(format!("{:?}", self))
+        doc.text(kirin_lexer::escape_string_literal(self))
     }
 }
