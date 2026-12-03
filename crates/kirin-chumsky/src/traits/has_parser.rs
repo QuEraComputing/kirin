@@ -1,6 +1,6 @@
 use chumsky::input::Stream;
 use chumsky::prelude::*;
-use kirin_lexer::{Logos, Token};
+use kirin_lexer::{Token, lex_source};
 
 use super::BoxedParser;
 
@@ -110,13 +110,7 @@ pub fn parse_ast<'t, L>(input: &'t str) -> Result<L::Output, Vec<ParseError>>
 where
     L: HasParser<'t>,
 {
-    let tokens: Vec<_> = Token::lexer(input)
-        .spanned()
-        .map(|(tok, span)| {
-            let token = tok.unwrap_or(Token::Error);
-            (token, SimpleSpan::from(span))
-        })
-        .collect();
+    let tokens = lex_source(input).map(|(token, span)| (token, SimpleSpan::from(span)));
 
     let eoi = SimpleSpan::from(input.len()..input.len());
     let stream = Stream::from_iter(tokens).map(eoi, |(t, s)| (t, s));
