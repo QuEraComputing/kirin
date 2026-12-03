@@ -7,9 +7,11 @@ use crate::{Dialect, Symbol};
 /// beyond [`Dialect`]: which operation a statement is, and whether two
 /// statements are the same operation with the same attributes.
 ///
-/// `#[derive(Dialect)]` generates this implementation alongside the IR traits.
-/// A language composed with `#[wraps]` delegates to the types it wraps, so
-/// each of them must derive it too.
+/// `#[derive(Dialect)]` generates this implementation by default. Use
+/// `#[kirin(no_rewrite_dialect)]` to skip the implementation and its kind type,
+/// for example when a wrapped type lacks this trait or an attribute lacks
+/// `PartialEq`. The generated implementation for `#[wraps]` delegates to
+/// each wrapped type's `RewriteDialect` implementation.
 pub trait RewriteDialect: Dialect {
     /// Which operation a statement is, ignoring every field.
     ///

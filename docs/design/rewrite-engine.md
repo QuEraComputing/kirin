@@ -3086,8 +3086,10 @@ op identity.
 `#[derive(Dialect)]` generate its implementation alongside the other IR
 traits. Derived dialects get the associated `Kind` type, `kind()`, and
 field-wise `same_op()` through the same derive and crate path. The kind enum
-nests through composite `#[wraps]` languages. A handwritten `Dialect` can
-implement `RewriteDialect` when it needs to participate in matching.
+nests through composite `#[wraps]` languages. Use
+`#[kirin(no_rewrite_dialect)]` on a derived dialect to skip matching
+generation when its fields or wrapped types cannot support it. A dialect
+can also implement `RewriteDialect` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The rule set owns the rules and can use `kind()` to

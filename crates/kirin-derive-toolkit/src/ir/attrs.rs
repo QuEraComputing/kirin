@@ -23,6 +23,8 @@ pub struct KirinStructOptions {
     pub edge: bool,
     #[darling(default)]
     pub branch_op: bool,
+    #[darling(default)]
+    pub no_rewrite_dialect: bool,
 }
 
 /// Raw darling-parsed options for enum inputs.
@@ -47,6 +49,8 @@ pub struct KirinEnumOptions {
     pub edge: bool,
     #[darling(default)]
     pub branch_op: bool,
+    #[darling(default)]
+    pub no_rewrite_dialect: bool,
 }
 
 /// Per-variant/statement options from `#[kirin(...)]`.
@@ -171,6 +175,8 @@ pub struct GlobalOptions {
     /// Whether the type implements `BranchOp` by hand (`#[kirin(branch_op)]`),
     /// so `#[derive(Dialect)]` must not generate it.
     pub branch_op: bool,
+    /// Whether `#[derive(Dialect)]` skips the `RewriteDialect` implementation.
+    pub no_rewrite_dialect: bool,
 }
 
 impl FromDeriveInput for GlobalOptions {
@@ -210,6 +216,7 @@ impl From<KirinStructOptions> for GlobalOptions {
             terminator: opts.terminator,
             edge: opts.edge,
             branch_op: opts.branch_op,
+            no_rewrite_dialect: opts.no_rewrite_dialect,
         }
     }
 }
@@ -240,6 +247,7 @@ impl From<KirinEnumOptions> for GlobalOptions {
             terminator: value.terminator,
             edge: value.edge,
             branch_op: value.branch_op,
+            no_rewrite_dialect: value.no_rewrite_dialect,
         }
     }
 }
