@@ -1,51 +1,48 @@
+use std::borrow::Cow;
+
+use crate::{Logos, Token};
+
 /// Formats a string as a quoted Kirin literal using Rust's string debug escapes.
 pub fn escape_string_literal(value: &str) -> String {
     format!("{value:?}")
 }
 
-/// Decodes a full quoted Kirin literal, such as the text in [crate::Token::StringLit].
+/// Decodes a double-quoted string with Rust escapes, such as the text in [crate::Token::StringLit].
 ///
 /// Returns [None] for malformed literals or invalid Unicode scalars.
-/// Legacy `\b` and `\f` spellings retain their backslashes.
 pub fn unescape_string_literal(literal: &str) -> Option<String> {
-    let contents = literal.strip_prefix('"')?.strip_suffix('"')?;
-    let mut decoded = String::with_capacity(contents.len());
-    let mut chars = contents.chars();
-
-    while let Some(c) = chars.next() {
-        if c == '"' {
+    let literal = if literal.contains('\r') {
+        // Kirin accepts literal carriage returns. Check the token before
+        // escaping them so an invalid backslash followed by CR stays invalid.
+        if !matches!(Token::lexer(literal).next(), Some(Ok(Token::StringLit(quoted))) if quoted == literal)
+        {
             return None;
         }
-        if c != '\\' {
-            decoded.push(c);
-            continue;
-        }
-
-        let escaped = match chars.next()? {
-            '"' => '"',
-            '\\' => '\\',
-            '0' => '\0',
-            'n' => '\n',
-            'r' => '\r',
-            't' => '\t',
-            c @ ('b' | 'f') => {
-                decoded.push('\\');
-                c
-            }
-            'u' => {
-                let digits = chars.as_str().strip_prefix('{')?;
-                let (digits, rest) = digits.split_once('}')?;
-                if !(1..=6).contains(&digits.len())
-                    || !digits.bytes().all(|byte| byte.is_ascii_hexdigit())
-                {
-                    return None;
-                }
-                chars = rest.chars();
-                char::from_u32(u32::from_str_radix(digits, 16).ok()?)?
-            }
-            _ => return None,
-        };
-        decoded.push(escaped);
+        Cow::Owned(literal.replace('\r', r"\r"))
+    } else {
+        Cow::Borrowed(literal)
+    };
+    let parsed = litrs::StringLit::parse(literal.as_ref()).ok()?;
+    if parsed.is_raw_string() || !parsed.suffix().is_empty() {
+        return None;
     }
-    Some(decoded)
+    Some(parsed.into_value().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unescape_string_literal;
+
+    #[test]
+    fn rejects_unsupported_literal_spellings() {
+        for input in [
+            r#""\b""#,
+            r#""\f""#,
+            r#"r"text""#,
+            r#""text"suffix"#,
+            "\"\\\r\"",
+        ] {
+            assert_eq!(unescape_string_literal(input), None, "{input:?}");
+        }
+    }
 }

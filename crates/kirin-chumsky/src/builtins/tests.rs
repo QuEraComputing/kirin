@@ -42,12 +42,14 @@ fn test_parse_bool() {
 fn test_parse_string() {
     assert_eq!(parse_with::<String>("hello"), Ok("hello".to_string()));
     assert_eq!(parse_with::<String>("\"quoted\""), Ok("quoted".to_string()));
-    assert_eq!(parse_with::<String>(r#""\b\f""#), Ok(r"\b\f".to_string()));
+    assert_eq!(parse_with::<String>("\"a\r\nb\""), Ok("a\r\nb".to_string()));
 }
 
 #[test]
 fn test_reject_invalid_string_escapes() {
     for input in [
+        r#""\b""#,
+        r#""\f""#,
         r#""\q""#,
         r#""\u{}""#,
         r#""\u{xyz}""#,

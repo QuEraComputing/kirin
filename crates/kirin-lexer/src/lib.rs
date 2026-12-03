@@ -43,7 +43,7 @@ pub enum Token<'src> {
     #[regex(r"-?[0-9]+\.[0-9]+([eE]-?[0-9]+)?")]
     Float(&'src str),
     /// The original quoted spelling, including escapes.
-    #[regex(r#""([^"\\]|\\["\\0bnfrt]|\\u\{[0-9a-fA-F]{1,6}\})*""#, |lex| lex.slice().to_string())]
+    #[regex(r#""([^"\\]|\\["\\0nrt]|\\u\{[0-9a-fA-F]{1,6}\})*""#, |lex| lex.slice().to_string())]
     StringLit(String),
 
     // --- Delimiters & Punctuation ---
