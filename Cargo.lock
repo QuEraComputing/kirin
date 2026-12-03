@@ -706,6 +706,7 @@ dependencies = [
  "chumsky",
  "kirin-arith",
  "kirin-bitwise",
+ "kirin-bool",
  "kirin-cf",
  "kirin-chumsky",
  "kirin-cmp",
@@ -744,6 +745,15 @@ dependencies = [
  "kirin-test-types",
  "serde",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "kirin-bool"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-constant",
+ "serde",
 ]
 
 [[package]]
