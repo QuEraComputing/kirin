@@ -470,3 +470,27 @@ impl ::kirin::ir::BranchOp for FuncOp {
         }
     }
 }
+#[doc = "Which [`FuncOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct FuncOpKind;
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for FuncOp
+where
+    FuncOp: ::kirin::ir::Dialect,
+{
+    type Kind = FuncOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        FuncOpKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { .. }, Self { .. }) => true,
+        }
+    }
+}

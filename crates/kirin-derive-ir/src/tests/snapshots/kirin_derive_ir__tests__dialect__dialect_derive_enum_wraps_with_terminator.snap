@@ -627,3 +627,121 @@ impl ::kirin::ir::TryProjectTo<ReturnOp> for CfOps {
         }
     }
 }
+#[doc = "Which [`CfOps`] operation a statement is."]
+#[automatically_derived]
+enum CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+    Branch(<BranchOp as ::kirin::ir::RewriteDialect>::Kind),
+    Return(<ReturnOp as ::kirin::ir::RewriteDialect>::Kind),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Branch(a), Self::Branch(b)) => a == b,
+            (Self::Return(a), Self::Return(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Branch(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Return(kind) => ::core::hash::Hash::hash(kind, state),
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for CfOpsKind
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Branch(kind) => f.debug_tuple("Branch").field(kind).finish(),
+            Self::Return(kind) => f.debug_tuple("Return").field(kind).finish(),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for CfOps
+where
+    BranchOp: ::kirin::ir::RewriteDialect,
+    ReturnOp: ::kirin::ir::RewriteDialect,
+    CfOps: ::kirin::ir::Dialect,
+{
+    type Kind = CfOpsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        match self {
+            Self::Branch { 0: __self_0, .. } => {
+                CfOpsKind::Branch(<BranchOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+            }
+            Self::Return { 0: __self_0, .. } => {
+                CfOpsKind::Return(<ReturnOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+            }
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Branch { 0: __self_0, .. }, Self::Branch { 0: __other_0, .. }) => {
+                (<BranchOp as ::kirin::ir::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            (Self::Return { 0: __self_0, .. }, Self::Return { 0: __other_0, .. }) => {
+                (<ReturnOp as ::kirin::ir::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            _ => false,
+        }
+    }
+}

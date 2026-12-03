@@ -239,6 +239,7 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
 
     let mut output = builder.build()?;
     output.extend(crate::project::generate_project(&ir, crate_path));
+    output.extend(crate::rewrite_dialect::generate(&ir, &ast.vis, crate_path));
     Ok(output)
 }
 

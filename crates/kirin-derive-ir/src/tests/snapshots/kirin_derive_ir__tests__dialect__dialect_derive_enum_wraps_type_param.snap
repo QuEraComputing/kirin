@@ -604,3 +604,124 @@ impl<L: Dialect> ::kirin::ir::TryProjectTo<HoleOp<L::Type>> for PatternOps<L> {
         }
     }
 }
+#[doc = "Which [`PatternOps`] operation a statement is."]
+#[automatically_derived]
+enum PatternOpsKind<L: Dialect>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+    Op(<L as ::kirin::ir::RewriteDialect>::Kind),
+    Hole(<HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::Kind),
+    #[doc(hidden)]
+    __Phantom(
+        ::core::convert::Infallible,
+        ::core::marker::PhantomData<fn() -> (L,)>,
+    ),
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::clone::Clone for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::marker::Copy for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::cmp::PartialEq for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Op(a), Self::Op(b)) => a == b,
+            (Self::Hole(a), Self::Hole(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::cmp::Eq for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::hash::Hash for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Op(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Hole(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::__Phantom(never, _) => match *never {},
+        }
+    }
+}
+#[automatically_derived]
+impl<L: Dialect> ::core::fmt::Debug for PatternOpsKind<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Op(kind) => f.debug_tuple("Op").field(kind).finish(),
+            Self::Hole(kind) => f.debug_tuple("Hole").field(kind).finish(),
+            Self::__Phantom(never, _) => match *never {},
+        }
+    }
+}
+#[automatically_derived]
+impl<L: Dialect> ::kirin::ir::RewriteDialect for PatternOps<L>
+where
+    L: ::kirin::ir::RewriteDialect,
+    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    PatternOps<L>: ::kirin::ir::Dialect,
+{
+    type Kind = PatternOpsKind<L>;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        match self {
+            Self::Op { 0: __self_0, .. } => {
+                PatternOpsKind::Op(<L as ::kirin::ir::RewriteDialect>::kind(__self_0))
+            }
+            Self::Hole { 0: __self_0, .. } => PatternOpsKind::Hole(
+                <HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::kind(__self_0),
+            ),
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Op { 0: __self_0, .. }, Self::Op { 0: __other_0, .. }) => {
+                (<L as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (Self::Hole { 0: __self_0, .. }, Self::Hole { 0: __other_0, .. }) => {
+                (<HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            _ => false,
+        }
+    }
+}

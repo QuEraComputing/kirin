@@ -2380,6 +2380,8 @@ Recommended components:
 
 ```text
 kirin-ir
+  rewrite_dialect
+    RewriteDialect
   rewrite
     Rewriter
     MutationEvent
@@ -2400,8 +2402,6 @@ kirin-ir
       cfg_blocks
 
 kirin-wildcard
-  rewrite_dialect
-    RewriteDialect
   rule
     RewriteRule
   wildcard
@@ -2506,7 +2506,7 @@ type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
 lockstep. The `PatternLanguage` layer handles wildcard producers; an `Op(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
-[Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-dedicated-derive)
+[Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
 (illustrative types in companion §1).
 
 ### `Bindings`
@@ -3070,7 +3070,7 @@ print the four sample patterns) is a required gate *before* implementation
 lands, with the standing instruction to revisit Option B only if it forces
 invasive changes to every ordinary dialect.
 
-### Gap 2 — Rewrite-facing matching contract — RESOLVED (dedicated derive)
+### Gap 2 — Rewrite-facing matching contract — RESOLVED (core IR)
 
 `Dialect` exposes operand/result ids (`HasArguments` / `HasResults`) but not an
 id-independent operation kind or generated field-wise comparison/remapping over
@@ -3082,20 +3082,18 @@ implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`, the
 root-op index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a readable
 op identity.
 
-**Decision:** add a **dedicated `#[derive(RewriteDialect)]`** (its own
-rewrite-facing derive crate, named after the trait per the house derive-naming
-rule) that generates the associated `type Kind` + `kind()`, L-vs-L field-wise
-matching, and operand/result remapping for construction. Typed value fields stay
-inside ordinary `L`; matching and construction operate directly on those fields
-without an erased intermediate view. Rejected: folding this into the central
-`StageMeta` / `ParseDispatch` / `InterpDispatch` derives, which would couple
-rewrite-only concerns into an already-central derive. The `Kind` enum nests
-through composite `#[wraps]` languages. Note that rules are **not** attached to
-operations: `kind()` is only an index into an externally assembled `RuleSet`;
-the matcher checks a rule's pattern against the statement. The derive generates
-`Kind`, `kind()` and the field-wise `same_op`. **Remaining M4 work, not a spec
-gap:** generate operand/result remapping, with building new ops in a rewrite
-body, and match through `kind()` and `same_op`.
+**Decision:** define `RewriteDialect` in `kirin-ir` and have
+`#[derive(Dialect)]` generate its implementation alongside the other IR
+traits. Derived dialects get the associated `Kind` type, `kind()`, and
+field-wise `same_op()` through the same derive and crate path. The kind enum
+nests through composite `#[wraps]` languages. A handwritten `Dialect` can
+implement `RewriteDialect` when it needs to participate in matching.
+
+Typed value fields stay inside ordinary `L`; the generated implementation
+compares them directly. The rule set owns the rules and can use `kind()` to
+index them. Statement matching calls `same_op()` before binding SSA values.
+Wiring those methods into the matcher and remapping operands and results
+for construction are follow-up work.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 

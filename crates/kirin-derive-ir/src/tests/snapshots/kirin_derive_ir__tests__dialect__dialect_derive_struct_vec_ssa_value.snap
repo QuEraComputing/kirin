@@ -416,3 +416,34 @@ impl ::kirin::ir::BranchOp for CallOp {
         }
     }
 }
+#[doc = "Which [`CallOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct CallOpKind;
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for CallOp
+where
+    CallOp: ::kirin::ir::Dialect,
+{
+    type Kind = CallOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        CallOpKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    args: __self_args, ..
+                },
+                Self {
+                    args: __other_args, ..
+                },
+            ) => (__self_args.len() == __other_args.len()),
+        }
+    }
+}

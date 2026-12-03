@@ -418,3 +418,38 @@ impl ::kirin::ir::BranchOp for BinaryOp {
         }
     }
 }
+#[doc = "Which [`BinaryOp`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct BinaryOpKind;
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for BinaryOp
+where
+    BinaryOp: ::kirin::ir::Dialect,
+{
+    type Kind = BinaryOpKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        BinaryOpKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    lhs: __self_lhs,
+                    rhs: __self_rhs,
+                    ..
+                },
+                Self {
+                    lhs: __other_lhs,
+                    rhs: __other_rhs,
+                    ..
+                },
+            ) => (__self_lhs == __other_lhs) && (__self_rhs == __other_rhs),
+        }
+    }
+}

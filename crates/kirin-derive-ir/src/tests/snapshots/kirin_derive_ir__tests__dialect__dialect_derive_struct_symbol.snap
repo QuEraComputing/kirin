@@ -416,3 +416,41 @@ impl ::kirin::ir::BranchOp for CallExtern {
         }
     }
 }
+#[doc = "Which [`CallExtern`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct CallExternKind;
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for CallExtern
+where
+    CallExtern: ::kirin::ir::Dialect,
+{
+    type Kind = CallExternKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        CallExternKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    target: __self_target,
+                    args: __self_args,
+                    ..
+                },
+                Self {
+                    target: __other_target,
+                    args: __other_args,
+                    ..
+                },
+            ) => {
+                (same_symbol(*__self_target, *__other_target))
+                    && (__self_args.len() == __other_args.len())
+            }
+        }
+    }
+}

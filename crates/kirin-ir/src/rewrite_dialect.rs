@@ -1,13 +1,13 @@
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use kirin::ir::{Dialect, Symbol};
+use crate::{Dialect, Symbol};
 
 /// What the rewrite engine needs to know about a dialect's operations,
 /// beyond [`Dialect`]: which operation a statement is, and whether two
 /// statements are the same operation with the same attributes.
 ///
-/// Derive it with `#[derive(RewriteDialect)]` next to `#[derive(Dialect)]`.
+/// `#[derive(Dialect)]` generates this implementation alongside the IR traits.
 /// A language composed with `#[wraps]` delegates to the types it wraps, so
 /// each of them must derive it too.
 pub trait RewriteDialect: Dialect {

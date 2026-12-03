@@ -613,3 +613,135 @@ impl ::kirin::ir::BranchOp for MixedWraps {
         }
     }
 }
+#[doc = "Which [`MixedWraps`] operation a statement is."]
+#[automatically_derived]
+enum MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+    Simple(<SimpleOp as ::kirin::ir::RewriteDialect>::Kind),
+    Wrapped(<InnerOp as ::kirin::ir::RewriteDialect>::Kind),
+}
+#[automatically_derived]
+impl ::core::clone::Clone for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Simple(a), Self::Simple(b)) => a == b,
+            (Self::Wrapped(a), Self::Wrapped(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+}
+#[automatically_derived]
+impl ::core::hash::Hash for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Simple(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Wrapped(kind) => ::core::hash::Hash::hash(kind, state),
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Simple(kind) => f.debug_tuple("Simple").field(kind).finish(),
+            Self::Wrapped(kind) => f.debug_tuple("Wrapped").field(kind).finish(),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for MixedWraps
+where
+    SimpleOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::RewriteDialect,
+    MixedWraps: ::kirin::ir::Dialect,
+{
+    type Kind = MixedWrapsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        match self {
+            Self::Simple { 0: __self_0, .. } => {
+                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+            }
+            Self::Wrapped {
+                inner: __self_inner,
+                ..
+            } => MixedWrapsKind::Wrapped(<InnerOp as ::kirin::ir::RewriteDialect>::kind(
+                __self_inner,
+            )),
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Simple { 0: __self_0, .. }, Self::Simple { 0: __other_0, .. }) => {
+                (<SimpleOp as ::kirin::ir::RewriteDialect>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            (
+                Self::Wrapped {
+                    inner: __self_inner,
+                    tag: __self_tag,
+                    ..
+                },
+                Self::Wrapped {
+                    inner: __other_inner,
+                    tag: __other_tag,
+                    ..
+                },
+            ) => {
+                (<InnerOp as ::kirin::ir::RewriteDialect>::same_op(
+                    __self_inner,
+                    __other_inner,
+                    same_symbol,
+                )) && (__self_tag == __other_tag)
+            }
+            _ => false,
+        }
+    }
+}

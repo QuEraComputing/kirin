@@ -1,23 +1,23 @@
 ---
-source: crates/kirin-derive-wildcard/src/rewrite_dialect/tests.rs
+source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
 expression: generate(input)
 ---
 #[doc = "Which [`Language`] operation a statement is."]
 #[automatically_derived]
 pub enum LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
-    Ops(<Ops as ::kirin_wildcard::RewriteDialect>::Kind),
-    Tagged(<Constant as ::kirin_wildcard::RewriteDialect>::Kind),
+    Ops(<Ops as ::kirin::ir::RewriteDialect>::Kind),
+    Tagged(<Constant as ::kirin::ir::RewriteDialect>::Kind),
     Nop,
 }
 #[automatically_derived]
 impl ::core::clone::Clone for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
     fn clone(&self) -> Self {
         *self
@@ -26,15 +26,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -48,15 +48,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -70,8 +70,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for LanguageKind
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -82,22 +82,22 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin_wildcard::RewriteDialect for Language
+impl ::kirin::ir::RewriteDialect for Language
 where
-    Ops: ::kirin_wildcard::RewriteDialect,
-    Constant: ::kirin_wildcard::RewriteDialect,
-    Language: ::kirin_wildcard::__private::ir::Dialect,
+    Ops: ::kirin::ir::RewriteDialect,
+    Constant: ::kirin::ir::RewriteDialect,
+    Language: ::kirin::ir::Dialect,
 {
     type Kind = LanguageKind;
-    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
         match self {
             Self::Ops { 0: __self_0, .. } => {
-                LanguageKind::Ops(<Ops as ::kirin_wildcard::RewriteDialect>::kind(__self_0))
+                LanguageKind::Ops(<Ops as ::kirin::ir::RewriteDialect>::kind(__self_0))
             }
             Self::Tagged {
                 inner: __self_inner,
                 ..
-            } => LanguageKind::Tagged(<Constant as ::kirin_wildcard::RewriteDialect>::kind(
+            } => LanguageKind::Tagged(<Constant as ::kirin::ir::RewriteDialect>::kind(
                 __self_inner,
             )),
             Self::Nop { .. } => LanguageKind::Nop,
@@ -107,18 +107,11 @@ where
     fn same_op(
         &self,
         other: &Self,
-        same_symbol: &mut dyn FnMut(
-            ::kirin_wildcard::__private::ir::Symbol,
-            ::kirin_wildcard::__private::ir::Symbol,
-        ) -> bool,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Ops { 0: __self_0, .. }, Self::Ops { 0: __other_0, .. }) => {
-                (<Ops as ::kirin_wildcard::RewriteDialect>::same_op(
-                    __self_0,
-                    __other_0,
-                    same_symbol,
-                ))
+                (<Ops as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
             }
             (
                 Self::Tagged {
@@ -132,7 +125,7 @@ where
                     ..
                 },
             ) => {
-                (<Constant as ::kirin_wildcard::RewriteDialect>::same_op(
+                (<Constant as ::kirin::ir::RewriteDialect>::same_op(
                     __self_inner,
                     __other_inner,
                     same_symbol,

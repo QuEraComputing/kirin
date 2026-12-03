@@ -488,3 +488,41 @@ impl ::kirin::ir::BranchOp for ZxEval {
         }
     }
 }
+#[doc = "Which [`ZxEval`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct ZxEvalKind;
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for ZxEval
+where
+    ZxEval: ::kirin::ir::Dialect,
+{
+    type Kind = ZxEvalKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        ZxEvalKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    boundary: __self_boundary,
+                    captures: __self_captures,
+                    ..
+                },
+                Self {
+                    boundary: __other_boundary,
+                    captures: __other_captures,
+                    ..
+                },
+            ) => {
+                (__self_boundary.len() == __other_boundary.len())
+                    && (__self_captures.len() == __other_captures.len())
+            }
+        }
+    }
+}

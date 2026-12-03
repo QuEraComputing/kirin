@@ -579,3 +579,40 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchOp for Consta
         }
     }
 }
+#[doc = "Which [`Constant`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct ConstantKind;
+#[automatically_derived]
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::RewriteDialect for Constant<T, Ty>
+where
+    Constant<T, Ty>: ::kirin::ir::Dialect,
+    T: ::core::cmp::PartialEq,
+    std::marker::PhantomData<Ty>: ::core::cmp::PartialEq,
+{
+    type Kind = ConstantKind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        ConstantKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    value: __self_value,
+                    marker: __self_marker,
+                    ..
+                },
+                Self {
+                    value: __other_value,
+                    marker: __other_marker,
+                    ..
+                },
+            ) => (__self_value == __other_value) && (__self_marker == __other_marker),
+        }
+    }
+}

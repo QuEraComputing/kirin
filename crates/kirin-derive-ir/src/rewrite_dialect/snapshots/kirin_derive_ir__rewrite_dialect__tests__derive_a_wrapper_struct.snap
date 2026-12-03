@@ -1,0 +1,28 @@
+---
+source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
+expression: generate(input)
+---
+#[automatically_derived]
+impl ::kirin::ir::RewriteDialect for Wrapped
+where
+    Ops: ::kirin::ir::RewriteDialect,
+    Wrapped: ::kirin::ir::Dialect,
+{
+    type Kind = <Ops as ::kirin::ir::RewriteDialect>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+        let Self { 0: __self_0, .. } = self;
+        <Ops as ::kirin::ir::RewriteDialect>::kind(__self_0)
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
+                (<Ops as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+            }
+        }
+    }
+}

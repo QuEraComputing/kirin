@@ -11,6 +11,7 @@ mod product;
 mod program;
 mod project;
 mod rewrite;
+mod rewrite_dialect;
 mod signature;
 mod stage;
 #[cfg(test)]
@@ -57,6 +58,7 @@ pub use project::{Project, ProjectError, TryProject, TryProjectTo};
 pub use rewrite::{
     IRMap, InsertionPoint, MutationEvent, QuarantineCause, Quarantined, RewriteError, Rewriter,
 };
+pub use rewrite_dialect::RewriteDialect;
 pub use signature::{
     ExactSemantics, HasSignature, LatticeSemantics, Signature, SignatureCmp, SignatureSemantics,
 };

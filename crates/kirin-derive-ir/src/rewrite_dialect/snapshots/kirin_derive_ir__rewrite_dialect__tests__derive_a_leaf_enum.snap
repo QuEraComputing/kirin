@@ -1,5 +1,5 @@
 ---
-source: crates/kirin-derive-wildcard/src/rewrite_dialect/tests.rs
+source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
 expression: generate(input)
 ---
 #[doc = "Which [`Ops`] operation a statement is."]
@@ -14,12 +14,12 @@ pub enum OpsKind {
     Names,
 }
 #[automatically_derived]
-impl ::kirin_wildcard::RewriteDialect for Ops
+impl ::kirin::ir::RewriteDialect for Ops
 where
-    Ops: ::kirin_wildcard::__private::ir::Dialect,
+    Ops: ::kirin::ir::Dialect,
 {
     type Kind = OpsKind;
-    fn kind(&self) -> <Self as ::kirin_wildcard::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
         match self {
             Self::Neg { .. } => OpsKind::Neg,
             Self::Scale { .. } => OpsKind::Scale,
@@ -33,10 +33,7 @@ where
     fn same_op(
         &self,
         other: &Self,
-        same_symbol: &mut dyn FnMut(
-            ::kirin_wildcard::__private::ir::Symbol,
-            ::kirin_wildcard::__private::ir::Symbol,
-        ) -> bool,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Neg { .. }, Self::Neg { .. }) => true,

@@ -3,7 +3,6 @@ extern crate proc_macro;
 mod codegen;
 mod model;
 mod parse;
-mod rewrite_dialect;
 mod rewrite_rule;
 
 use proc_macro::TokenStream;
@@ -41,29 +40,5 @@ pub fn rewrite_rule(attr: TokenStream, item: TokenStream) -> TokenStream {
     match rewrite_rule::expand(attr.into(), item.into()) {
         Ok(tokens) => tokens.into(),
         Err(e) => e.into_compile_error().into(),
-    }
-}
-
-/// Implement `kirin_wildcard::RewriteDialect` for a type that derives
-/// `Dialect`, and generate its `<Name>Kind` type.
-///
-/// Each enum variant is one operation and becomes one variant of the kind
-/// enum; a struct is one operation and gets a unit `<Name>Kind` struct. A
-/// `#[wraps]` variant's kind holds the wrapped type's kind, and a `#[wraps]`
-/// struct uses the wrapped type's kind, so every wrapped type must implement
-/// `RewriteDialect` too.
-///
-/// `same_op` compares two statements of the same operation field by field:
-/// arena-id fields (operands, results, blocks, successors, bodies) by how
-/// many ids each holds, `Symbol` fields through the given comparison, and
-/// every other field with `==`.
-///
-/// `#[wildcard(crate = path)]` sets the path to `kirin_wildcard`.
-#[proc_macro_derive(RewriteDialect, attributes(kirin, wraps, wildcard))]
-pub fn derive_rewrite_dialect(input: TokenStream) -> TokenStream {
-    let input = syn::parse_macro_input!(input as syn::DeriveInput);
-    match rewrite_dialect::expand(&input) {
-        Ok(tokens) => tokens.into(),
-        Err(e) => e.write_errors().into(),
     }
 }
