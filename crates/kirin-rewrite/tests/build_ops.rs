@@ -121,6 +121,20 @@ fn a_built_operand_read_before_its_op_is_built_rejects_the_rule() {
 }
 
 #[test]
+fn a_built_operand_no_matched_op_reads_rejects_the_rule() {
+    // A built op reading a hole no matched op reads, which the match never
+    // binds. `#[rewrite_rule]` rejects this; a rule built by hand can have it.
+    let kind = rejection(|stage| {
+        neg_rewritten_by(stage, |stage, _, r| {
+            let unmatched = Hole::<ArithType>::new(stage).result;
+            let (neg, s) = built_neg(stage, unmatched.into());
+            vec![neg, Replace::<ArithType>::new(stage, r, s).id]
+        })
+    });
+    assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
+}
+
+#[test]
 fn a_built_op_with_a_body_rejects_the_rule() {
     let kind = rejection(|stage| {
         neg_rewritten_by(stage, |stage, x, r| {

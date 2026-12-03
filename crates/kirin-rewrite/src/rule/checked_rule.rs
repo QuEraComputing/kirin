@@ -112,11 +112,17 @@ impl<L: Dialect> CheckedRule<L> {
         if !body.contains(&root) {
             return Err(error(RuleErrorKind::RootNotInBody));
         }
-        let matched = Self::matched_ops(stage, root, &body).map_err(error)?;
+        let (matched, bound_holes) = Self::matched_ops(stage, root, &body).map_err(error)?;
         let checks = Self::pattern_checks(stage, &natives, &body, &matched).map_err(error)?;
-        let (actions, erases_root) =
-            Self::rewrite_actions(stage, &natives, rewrite.body(), root, &matched)
-                .map_err(error)?;
+        let (actions, erases_root) = Self::rewrite_actions(
+            stage,
+            &natives,
+            rewrite.body(),
+            root,
+            &matched,
+            &bound_holes,
+        )
+        .map_err(error)?;
         let walk_result =
             Self::checked_walk_result(stage, rewrite.body(), &actions).map_err(error)?;
 
@@ -131,16 +137,18 @@ impl<L: Dialect> CheckedRule<L> {
     }
 
     /// Collect the matched ops: the root and, through their operands, the ops
-    /// producing them, stopping at holes. Rejects a matched statement that is
-    /// not an op, owns bodies or successors, or reads an operand that is
-    /// neither a hole nor the result of an op.
+    /// producing them, stopping at holes. Also returns those holes, which
+    /// matching binds. Rejects a matched statement that is not an op, owns
+    /// bodies or successors, or reads an operand that is neither a hole nor
+    /// the result of an op.
     fn matched_ops(
         stage: &StageInfo<PatternLanguage<L>>,
         root: Statement,
         body: &[Statement],
-    ) -> Result<HashSet<Statement>, RuleErrorKind> {
+    ) -> Result<(HashSet<Statement>, HashSet<Statement>), RuleErrorKind> {
         let position = |stmt: Statement| body.iter().position(|&s| s == stmt).unwrap_or_default();
         let mut matched = HashSet::new();
+        let mut holes = HashSet::new();
         let mut pending = vec![root];
         while let Some(stmt) = pending.pop() {
             if !matched.insert(stmt) {
@@ -156,7 +164,9 @@ impl<L: Dialect> CheckedRule<L> {
             }
             for &operand in op.arguments() {
                 match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
-                    Some((_, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {}
+                    Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
+                        holes.insert(hole);
+                    }
                     Some((producer, PatternLanguage::Op(_))) => pending.push(producer),
                     _ => {
                         return Err(RuleErrorKind::UnsupportedOperand {
@@ -166,7 +176,7 @@ impl<L: Dialect> CheckedRule<L> {
                 }
             }
         }
-        Ok(matched)
+        Ok((matched, holes))
     }
 
     /// Check the pattern body and return its `native_call`s and
@@ -220,13 +230,15 @@ impl<L: Dialect> CheckedRule<L> {
     /// `native_call` with its one action function, and whether it erases the
     /// root. Rejects a `replace` that does not redirect a matched result, an
     /// `erase` that does not name a matched op, and an op it builds that owns
-    /// bodies or successors or reads a value no earlier statement provides.
+    /// bodies or successors or reads a value that neither the match binds nor
+    /// an earlier statement of the body provides.
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
         rewrite_body: Block,
         root: Statement,
         matched: &HashSet<Statement>,
+        bound_holes: &HashSet<Statement>,
     ) -> Result<(Actions<L>, bool), RuleErrorKind> {
         let mut actions = Vec::new();
         let mut erases_root = false;
@@ -240,16 +252,12 @@ impl<L: Dialect> CheckedRule<L> {
                         return Err(RuleErrorKind::BuiltOpWithBodies { position });
                     }
                     for &operand in op.arguments() {
-                        // The operand must exist when the op is built: the
-                        // statement producing it is a matched op, an op or
-                        // native call earlier in the rewrite body, or a hole.
+                        // The operand must be bound when the op is built: the
+                        // statement producing it is a matched op, a hole a
+                        // matched op reads, or an op or native call earlier
+                        // in the rewrite body.
                         let bound = producer(stage, operand).is_some_and(|p| {
-                            matched.contains(&p)
-                                || earlier.contains(&p)
-                                || matches!(
-                                    p.expect_info(stage).definition(),
-                                    PatternLanguage::Wildcard(PatternStatement::Hole(_))
-                                )
+                            matched.contains(&p) || bound_holes.contains(&p) || earlier.contains(&p)
                         });
                         if !bound {
                             return Err(RuleErrorKind::UnboundOperand { position });

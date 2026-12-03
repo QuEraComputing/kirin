@@ -44,8 +44,9 @@ pub enum RuleErrorKind {
     /// graphs, or successors, which the driver cannot build yet.
     BuiltOpWithBodies { position: usize },
     /// An operand of the op built at this position of the rewrite body is
-    /// neither a hole, a result of a matched op, nor a result of an earlier
-    /// op or `native_call` of the rewrite body.
+    /// neither a hole a matched op reads, a result of a matched op, nor a
+    /// result of an earlier op or `native_call` of the rewrite body. A hole
+    /// no matched op reads is never bound.
     UnboundOperand { position: usize },
     /// A rewrite-body statement that cannot appear there.
     UnsupportedAction { position: usize },
@@ -132,7 +133,7 @@ impl fmt::Display for RuleError {
             ),
             RuleErrorKind::UnboundOperand { position } => write!(
                 f,
-                "an operand of the op built at position {position} of the rewrite body is neither a hole, a matched result, nor a result of an earlier statement of the rewrite body"
+                "an operand of the op built at position {position} of the rewrite body is not bound by the match or an earlier statement"
             ),
             RuleErrorKind::UnsupportedAction { position } => write!(
                 f,
