@@ -26,7 +26,7 @@ language!(WithoutScf);
 language!(WithScf, Scf);
 
 const SOURCE: &str = "stage @test fn @main(i64, i64) -> i64;
-specialize @test fn @main(i64, i64) -> i64 cfg {
+specialize @test fn @main(i64, i64) -> i64 {
   ^entry(%a: i64, %b: i64) {
     %r = graph_eval %a, %b digraph ^g0(%x: i64, %y: i64) {
       %s = add %x, %y -> i64;
@@ -127,7 +127,7 @@ fn case_c() {
 fn nested_digraph_and_scf_yields_roundtrip() {
     let source = r#"
 stage @test fn @main(i64, i64) -> i64;
-specialize @test fn @main(i64, i64) -> i64 cfg {
+specialize @test fn @main(i64, i64) -> i64 {
   ^entry(%a: i64, %b: i64) {
     %r = graph_eval %a, %b digraph ^outer(%x: i64, %y: i64) {
       %selected = if %x then block ^then {
