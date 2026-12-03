@@ -608,11 +608,11 @@ impl<L: Dialect> ::kirin::ir::TryProjectTo<HoleOp<L::Type>> for PatternOps<L> {
 #[automatically_derived]
 enum PatternOpsKind<L: Dialect>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
-    Op(<L as ::kirin::ir::RewriteDialect>::Kind),
-    Hole(<HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::Kind),
+    Op(<L as ::kirin::ir::OpEquivalence>::Kind),
+    Hole(<HoleOp<L::Type> as ::kirin::ir::OpEquivalence>::Kind),
     #[doc(hidden)]
     __Phantom(
         ::core::convert::Infallible,
@@ -622,8 +622,8 @@ where
 #[automatically_derived]
 impl<L: Dialect> ::core::clone::Clone for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -632,15 +632,15 @@ where
 #[automatically_derived]
 impl<L: Dialect> ::core::marker::Copy for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl<L: Dialect> ::core::cmp::PartialEq for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -653,15 +653,15 @@ where
 #[automatically_derived]
 impl<L: Dialect> ::core::cmp::Eq for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl<L: Dialect> ::core::hash::Hash for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -675,8 +675,8 @@ where
 #[automatically_derived]
 impl<L: Dialect> ::core::fmt::Debug for PatternOpsKind<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -687,20 +687,20 @@ where
     }
 }
 #[automatically_derived]
-impl<L: Dialect> ::kirin::ir::RewriteDialect for PatternOps<L>
+impl<L: Dialect> ::kirin::ir::OpEquivalence for PatternOps<L>
 where
-    L: ::kirin::ir::RewriteDialect,
-    HoleOp<L::Type>: ::kirin::ir::RewriteDialect,
+    L: ::kirin::ir::OpEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::OpEquivalence,
     PatternOps<L>: ::kirin::ir::Dialect,
 {
     type Kind = PatternOpsKind<L>;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Op { 0: __self_0, .. } => {
-                PatternOpsKind::Op(<L as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                PatternOpsKind::Op(<L as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Hole { 0: __self_0, .. } => PatternOpsKind::Hole(
-                <HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::kind(__self_0),
+                <HoleOp<L::Type> as ::kirin::ir::OpEquivalence>::kind(__self_0),
             ),
         }
     }
@@ -712,10 +712,10 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Op { 0: __self_0, .. }, Self::Op { 0: __other_0, .. }) => {
-                (<L as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<L as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             (Self::Hole { 0: __self_0, .. }, Self::Hole { 0: __other_0, .. }) => {
-                (<HoleOp<L::Type> as ::kirin::ir::RewriteDialect>::same_op(
+                (<HoleOp<L::Type> as ::kirin::ir::OpEquivalence>::same_op(
                     __self_0,
                     __other_0,
                     same_symbol,

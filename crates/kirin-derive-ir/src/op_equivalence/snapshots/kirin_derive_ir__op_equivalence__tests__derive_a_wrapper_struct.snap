@@ -1,17 +1,17 @@
 ---
-source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
 expression: generate(input)
 ---
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for Wrapped
+impl ::kirin::ir::OpEquivalence for Wrapped
 where
-    Ops: ::kirin::ir::RewriteDialect,
+    Ops: ::kirin::ir::OpEquivalence,
     Wrapped: ::kirin::ir::Dialect,
 {
-    type Kind = <Ops as ::kirin::ir::RewriteDialect>::Kind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    type Kind = <Ops as ::kirin::ir::OpEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         let Self { 0: __self_0, .. } = self;
-        <Ops as ::kirin::ir::RewriteDialect>::kind(__self_0)
+        <Ops as ::kirin::ir::OpEquivalence>::kind(__self_0)
     }
     #[allow(unused_variables)]
     fn same_op(
@@ -21,7 +21,7 @@ where
     ) -> bool {
         match (self, other) {
             (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
-                (<Ops as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<Ops as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
         }
     }

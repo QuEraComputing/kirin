@@ -155,7 +155,7 @@ fn constant(value: i64) -> Constant {
 }
 
 /// `same_op` with symbols compared by `==`.
-fn same<L: RewriteDialect>(a: &L, b: &L) -> bool {
+fn same<L: OpEquivalence>(a: &L, b: &L) -> bool {
     a.same_op(b, &mut |a, b| a == b)
 }
 

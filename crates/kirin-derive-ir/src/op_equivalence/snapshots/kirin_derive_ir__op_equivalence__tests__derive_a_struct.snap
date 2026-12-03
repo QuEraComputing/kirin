@@ -1,5 +1,5 @@
 ---
-source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
 expression: generate(input)
 ---
 #[doc = "Which [`Constant`] operation a statement is."]
@@ -7,12 +7,12 @@ expression: generate(input)
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ConstantKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for Constant
+impl ::kirin::ir::OpEquivalence for Constant
 where
     Constant: ::kirin::ir::Dialect,
 {
     type Kind = ConstantKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ConstantKind
     }
     #[allow(unused_variables)]

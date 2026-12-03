@@ -741,20 +741,20 @@ impl ::kirin::ir::TryProjectTo<GammaOp> for CompositeOps {
 #[automatically_derived]
 enum CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
-    Alpha(<AlphaOp as ::kirin::ir::RewriteDialect>::Kind),
-    Beta(<BetaOp as ::kirin::ir::RewriteDialect>::Kind),
-    Gamma(<GammaOp as ::kirin::ir::RewriteDialect>::Kind),
+    Alpha(<AlphaOp as ::kirin::ir::OpEquivalence>::Kind),
+    Beta(<BetaOp as ::kirin::ir::OpEquivalence>::Kind),
+    Gamma(<GammaOp as ::kirin::ir::OpEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -763,17 +763,17 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -787,17 +787,17 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -811,9 +811,9 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -824,24 +824,24 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for CompositeOps
+impl ::kirin::ir::OpEquivalence for CompositeOps
 where
-    AlphaOp: ::kirin::ir::RewriteDialect,
-    BetaOp: ::kirin::ir::RewriteDialect,
-    GammaOp: ::kirin::ir::RewriteDialect,
+    AlphaOp: ::kirin::ir::OpEquivalence,
+    BetaOp: ::kirin::ir::OpEquivalence,
+    GammaOp: ::kirin::ir::OpEquivalence,
     CompositeOps: ::kirin::ir::Dialect,
 {
     type Kind = CompositeOpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Alpha { 0: __self_0, .. } => {
-                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Beta { 0: __self_0, .. } => {
-                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Gamma { 0: __self_0, .. } => {
-                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
         }
     }
@@ -853,21 +853,13 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Alpha { 0: __self_0, .. }, Self::Alpha { 0: __other_0, .. }) => {
-                (<AlphaOp as ::kirin::ir::RewriteDialect>::same_op(
-                    __self_0,
-                    __other_0,
-                    same_symbol,
-                ))
+                (<AlphaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             (Self::Beta { 0: __self_0, .. }, Self::Beta { 0: __other_0, .. }) => {
-                (<BetaOp as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<BetaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             (Self::Gamma { 0: __self_0, .. }, Self::Gamma { 0: __other_0, .. }) => {
-                (<GammaOp as ::kirin::ir::RewriteDialect>::same_op(
-                    __self_0,
-                    __other_0,
-                    same_symbol,
-                ))
+                (<GammaOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             _ => false,
         }

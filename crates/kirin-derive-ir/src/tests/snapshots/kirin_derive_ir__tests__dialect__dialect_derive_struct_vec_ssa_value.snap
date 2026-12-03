@@ -421,12 +421,12 @@ impl ::kirin::ir::BranchOp for CallOp {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct CallOpKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for CallOp
+impl ::kirin::ir::OpEquivalence for CallOp
 where
     CallOp: ::kirin::ir::Dialect,
 {
     type Kind = CallOpKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         CallOpKind
     }
     #[allow(unused_variables)]

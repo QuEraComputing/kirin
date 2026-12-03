@@ -344,7 +344,7 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
 | **`WildcardOp`** | The pattern-arena producer ops realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
-| **`RewriteDialect`** | The generated per-dialect rewrite-facing contract: `kind()` for root-op indexing and field-wise matching/remapping over the ordinary typed operation fields. |
+| **`OpEquivalence`** | The generated IR trait that exposes operation kinds for rule indexing and compares operation attributes across stages. |
 | **`Kind`** | A fieldless mirror of an operation's variant; equality is id-independent, so it keys the root-op index (`HashMap<Kind, _>`). |
 | **`NativeRule`** | An executable Rust rule (metadata + restricted in-place mutation through `Rewriter`) for transformations not expressible as declarative data; a permanent escape hatch, not scaffolding. |
 | **`RuleSet`** | An explicitly assembled, deterministically ordered collection of declarative and native rules available to one driver run. |
@@ -2380,8 +2380,8 @@ Recommended components:
 
 ```text
 kirin-ir
-  rewrite_dialect
-    RewriteDialect
+  op_equivalence
+    OpEquivalence
   rewrite
     Rewriter
     MutationEvent
@@ -2917,7 +2917,7 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 
 - `UnGraph`s are not cleaned, by design: their nodes consume wires but are not
   consumed, so there is no "unused" to test.
-- Op matching does not use `RewriteDialect` yet: it clones the pattern op,
+- Op matching does not use `OpEquivalence` yet: it clones the pattern op,
   compares stage-local symbol attributes by name through the two symbol
   tables, then overwrites its symbols, operands and results with the
   candidate's and compares with `==`. `HasSymbols` and `HasSymbolsMut` are
@@ -3082,14 +3082,14 @@ implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`, the
 root-op index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a readable
 op identity.
 
-**Decision:** define `RewriteDialect` in `kirin-ir` and have
+**Decision:** define `OpEquivalence` in `kirin-ir` and have
 `#[derive(Dialect)]` generate its implementation alongside the other IR
 traits. Derived dialects get the associated `Kind` type, `kind()`, and
 field-wise `same_op()` through the same derive and crate path. The kind enum
 nests through composite `#[wraps]` languages. Use
-`#[kirin(no_rewrite_dialect)]` on a derived dialect to skip matching
+`#[kirin(no_op_equivalence)]` on a derived dialect to skip matching
 generation when its fields or wrapped types cannot support it. A dialect
-can also implement `RewriteDialect` by hand.
+can also implement `OpEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The rule set owns the rules and can use `kind()` to
@@ -3174,7 +3174,7 @@ prior art for one input to matching.
   of a sum type: a variant's name/kind is the **operation kind**, and its
   ordered typed fields support generated field-wise comparison and
   construction remapping. This is the Julia analogue of the proposed generated
-  `RewriteDialect` contract (companion §1).
+  `OpEquivalence` contract (companion §1).
 - Moshi keeps this descriptor separate from the generated concrete type and its
   `@match` support. That mirrors this note's argument that `Debug` / `PartialEq`
   / text are not a stable matching ABI: the rewrite-facing comparison and

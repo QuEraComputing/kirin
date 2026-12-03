@@ -584,14 +584,14 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchOp for Consta
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ConstantKind;
 #[automatically_derived]
-impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::RewriteDialect for Constant<T, Ty>
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::OpEquivalence for Constant<T, Ty>
 where
     Constant<T, Ty>: ::kirin::ir::Dialect,
     T: ::core::cmp::PartialEq,
     std::marker::PhantomData<Ty>: ::core::cmp::PartialEq,
 {
     type Kind = ConstantKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ConstantKind
     }
     #[allow(unused_variables)]

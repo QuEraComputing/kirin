@@ -7,11 +7,11 @@ mod intern;
 mod language;
 mod lattice;
 mod node;
+mod op_equivalence;
 mod product;
 mod program;
 mod project;
 mod rewrite;
-mod rewrite_dialect;
 mod signature;
 mod stage;
 #[cfg(test)]
@@ -52,13 +52,13 @@ pub use node::{
     StagedNamePolicy, Statement, StatementInfo, StatementParent, Successor, Symbol, TestSSAValue,
     UnGraph, UnGraphExtra, UnGraphInfo, UniqueLiveSpecializationError, Use,
 };
+pub use op_equivalence::OpEquivalence;
 pub use product::{HasProduct, Product};
 pub use program::Program;
 pub use project::{Project, ProjectError, TryProject, TryProjectTo};
 pub use rewrite::{
     IRMap, InsertionPoint, MutationEvent, QuarantineCause, Quarantined, RewriteError, Rewriter,
 };
-pub use rewrite_dialect::RewriteDialect;
 pub use signature::{
     ExactSemantics, HasSignature, LatticeSemantics, Signature, SignatureCmp, SignatureSemantics,
 };

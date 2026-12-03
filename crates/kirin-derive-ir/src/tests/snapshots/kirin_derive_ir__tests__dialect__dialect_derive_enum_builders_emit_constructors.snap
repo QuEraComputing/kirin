@@ -816,13 +816,13 @@ enum ArithKind {
     CondBr,
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::RewriteDialect for Arith<T>
+impl<T: CompileTimeValue> ::kirin::ir::OpEquivalence for Arith<T>
 where
     Arith<T>: ::kirin::ir::Dialect,
     std::marker::PhantomData<T>: ::core::cmp::PartialEq,
 {
     type Kind = ArithKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Add { .. } => ArithKind::Add,
             Self::CondBr { .. } => ArithKind::CondBr,

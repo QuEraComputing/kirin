@@ -9,7 +9,7 @@ pub(crate) fn generate(
     vis: &syn::Visibility,
     crate_path: &syn::Path,
 ) -> TokenStream {
-    RewriteDialectCodegen::new(input, vis, crate_path).generate()
+    OpEquivalenceCodegen::new(input, vis, crate_path).generate()
 }
 
 /// One operation of the derive input: the struct, or one enum variant.
@@ -30,7 +30,7 @@ impl Op<'_> {
 }
 
 /// The generator for the matching portion of one `#[derive(Dialect)]`.
-pub(super) struct RewriteDialectCodegen<'a> {
+pub(super) struct OpEquivalenceCodegen<'a> {
     pub(super) input: &'a Input<StandardLayout>,
     /// The visibility of the input, given to the generated kind type.
     pub(super) vis: &'a syn::Visibility,
@@ -41,7 +41,7 @@ pub(super) struct RewriteDialectCodegen<'a> {
     pub(super) has_hidden_variants: bool,
 }
 
-impl<'a> RewriteDialectCodegen<'a> {
+impl<'a> OpEquivalenceCodegen<'a> {
     fn new(
         input: &'a Input<StandardLayout>,
         vis: &'a syn::Visibility,
@@ -100,10 +100,10 @@ impl<'a> RewriteDialectCodegen<'a> {
             #kind_definition
 
             #[automatically_derived]
-            impl #impl_generics #krate::RewriteDialect for #name #ty_generics #where_clause {
+            impl #impl_generics #krate::OpEquivalence for #name #ty_generics #where_clause {
                 type Kind = #kind_ty;
 
-                fn kind(&self) -> <Self as #krate::RewriteDialect>::Kind {
+                fn kind(&self) -> <Self as #krate::OpEquivalence>::Kind {
                     #kind_body
                 }
 
@@ -122,7 +122,7 @@ impl<'a> RewriteDialectCodegen<'a> {
         }
     }
 
-    /// `Wrapped: RewriteDialect` for each type a `#[wraps]` delegates to.
+    /// `Wrapped: OpEquivalence` for each type a `#[wraps]` delegates to.
     pub(super) fn wrapper_predicates(&self) -> Vec<TokenStream> {
         let krate = &self.krate;
         self.ops
@@ -130,7 +130,7 @@ impl<'a> RewriteDialectCodegen<'a> {
             .filter_map(|op| op.stmt.wraps.as_ref())
             .map(|wrapper| {
                 let ty = &wrapper.ty;
-                quote! { #ty: #krate::RewriteDialect }
+                quote! { #ty: #krate::OpEquivalence }
             })
             .collect()
     }

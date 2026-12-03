@@ -423,12 +423,12 @@ impl ::kirin::ir::BranchOp for Return {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ReturnKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for Return
+impl ::kirin::ir::OpEquivalence for Return
 where
     Return: ::kirin::ir::Dialect,
 {
     type Kind = ReturnKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ReturnKind
     }
     #[allow(unused_variables)]

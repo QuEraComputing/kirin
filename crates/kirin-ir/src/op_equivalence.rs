@@ -3,16 +3,14 @@ use std::hash::Hash;
 
 use crate::{Dialect, Symbol};
 
-/// What the rewrite engine needs to know about a dialect's operations,
-/// beyond [`Dialect`]: which operation a statement is, and whether two
-/// statements are the same operation with the same attributes.
+/// Operation kinds and cross-stage attribute comparison.
 ///
 /// `#[derive(Dialect)]` generates this implementation by default. Use
-/// `#[kirin(no_rewrite_dialect)]` to skip the implementation and its kind type,
+/// `#[kirin(no_op_equivalence)]` to skip the implementation and its kind type,
 /// for example when a wrapped type lacks this trait or an attribute lacks
 /// `PartialEq`. The generated implementation for `#[wraps]` delegates to
-/// each wrapped type's `RewriteDialect` implementation.
-pub trait RewriteDialect: Dialect {
+/// each wrapped type's `OpEquivalence` implementation.
+pub trait OpEquivalence: Dialect {
     /// Which operation a statement is, ignoring every field.
     ///
     /// The derive generates a `<Name>Kind` type with one variant per

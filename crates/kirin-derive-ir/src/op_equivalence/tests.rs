@@ -105,7 +105,7 @@ fn derive_uses_the_given_crate_path() {
     };
     let code = generate(input);
     assert!(
-        code.contains("impl my_ir::RewriteDialect for Constant"),
+        code.contains("impl my_ir::OpEquivalence for Constant"),
         "{code}"
     );
     assert!(!code.contains("::kirin::ir"), "{code}");

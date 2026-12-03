@@ -407,12 +407,12 @@ impl kirin_ir::BranchOp for Nop {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct NopKind;
 #[automatically_derived]
-impl kirin_ir::RewriteDialect for Nop
+impl kirin_ir::OpEquivalence for Nop
 where
     Nop: kirin_ir::Dialect,
 {
     type Kind = NopKind;
-    fn kind(&self) -> <Self as kirin_ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as kirin_ir::OpEquivalence>::Kind {
         NopKind
     }
     #[allow(unused_variables)]

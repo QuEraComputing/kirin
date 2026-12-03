@@ -617,17 +617,17 @@ impl ::kirin::ir::BranchOp for MixedWraps {
 #[automatically_derived]
 enum MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
-    Simple(<SimpleOp as ::kirin::ir::RewriteDialect>::Kind),
-    Wrapped(<InnerOp as ::kirin::ir::RewriteDialect>::Kind),
+    Simple(<SimpleOp as ::kirin::ir::OpEquivalence>::Kind),
+    Wrapped(<InnerOp as ::kirin::ir::OpEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -636,15 +636,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -657,15 +657,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -678,8 +678,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -689,24 +689,24 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for MixedWraps
+impl ::kirin::ir::OpEquivalence for MixedWraps
 where
-    SimpleOp: ::kirin::ir::RewriteDialect,
-    InnerOp: ::kirin::ir::RewriteDialect,
+    SimpleOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::OpEquivalence,
     MixedWraps: ::kirin::ir::Dialect,
 {
     type Kind = MixedWrapsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Simple { 0: __self_0, .. } => {
-                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Wrapped {
                 inner: __self_inner,
                 ..
-            } => MixedWrapsKind::Wrapped(<InnerOp as ::kirin::ir::RewriteDialect>::kind(
-                __self_inner,
-            )),
+            } => {
+                MixedWrapsKind::Wrapped(<InnerOp as ::kirin::ir::OpEquivalence>::kind(__self_inner))
+            }
         }
     }
     #[allow(unused_variables)]
@@ -717,7 +717,7 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Simple { 0: __self_0, .. }, Self::Simple { 0: __other_0, .. }) => {
-                (<SimpleOp as ::kirin::ir::RewriteDialect>::same_op(
+                (<SimpleOp as ::kirin::ir::OpEquivalence>::same_op(
                     __self_0,
                     __other_0,
                     same_symbol,
@@ -735,7 +735,7 @@ where
                     ..
                 },
             ) => {
-                (<InnerOp as ::kirin::ir::RewriteDialect>::same_op(
+                (<InnerOp as ::kirin::ir::OpEquivalence>::same_op(
                     __self_inner,
                     __other_inner,
                     same_symbol,

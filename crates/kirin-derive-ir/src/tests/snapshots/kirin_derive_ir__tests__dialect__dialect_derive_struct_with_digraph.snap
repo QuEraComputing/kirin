@@ -509,12 +509,12 @@ impl ::kirin::ir::BranchOp for QuantumEval {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct QuantumEvalKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for QuantumEval
+impl ::kirin::ir::OpEquivalence for QuantumEval
 where
     QuantumEval: ::kirin::ir::Dialect,
 {
     type Kind = QuantumEvalKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         QuantumEvalKind
     }
     #[allow(unused_variables)]

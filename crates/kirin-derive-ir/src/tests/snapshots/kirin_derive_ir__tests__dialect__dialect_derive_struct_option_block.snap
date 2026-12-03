@@ -493,12 +493,12 @@ impl ::kirin::ir::BranchOp for ConditionalOp {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ConditionalOpKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for ConditionalOp
+impl ::kirin::ir::OpEquivalence for ConditionalOp
 where
     ConditionalOp: ::kirin::ir::Dialect,
 {
     type Kind = ConditionalOpKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ConditionalOpKind
     }
     #[allow(unused_variables)]

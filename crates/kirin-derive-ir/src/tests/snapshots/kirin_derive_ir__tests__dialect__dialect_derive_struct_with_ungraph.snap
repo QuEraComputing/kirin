@@ -493,12 +493,12 @@ impl ::kirin::ir::BranchOp for ZxEval {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ZxEvalKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for ZxEval
+impl ::kirin::ir::OpEquivalence for ZxEval
 where
     ZxEval: ::kirin::ir::Dialect,
 {
     type Kind = ZxEvalKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ZxEvalKind
     }
     #[allow(unused_variables)]

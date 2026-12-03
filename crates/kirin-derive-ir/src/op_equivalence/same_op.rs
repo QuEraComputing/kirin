@@ -2,10 +2,10 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use super::generate::{FieldNames, Op, RewriteDialectCodegen};
+use super::generate::{FieldNames, Op, OpEquivalenceCodegen};
 
-impl RewriteDialectCodegen<'_> {
-    /// The body of `RewriteDialect::same_op`: one match arm per operation,
+impl OpEquivalenceCodegen<'_> {
+    /// The body of `OpEquivalence::same_op`: one match arm per operation,
     /// taken when both statements are that operation.
     pub(super) fn same_op_body(&self) -> TokenStream {
         let arms = self.ops.iter().map(|op| self.same_op_arm(op));
@@ -42,7 +42,7 @@ impl RewriteDialectCodegen<'_> {
             let names = FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
             let (ours, theirs) = (&names.ours, &names.theirs);
             let check =
-                quote! { <#ty as #krate::RewriteDialect>::same_op(#ours, #theirs, same_symbol) };
+                quote! { <#ty as #krate::OpEquivalence>::same_op(#ours, #theirs, same_symbol) };
             bind(&names, check);
         }
         for field in op.stmt.iter_all_fields() {

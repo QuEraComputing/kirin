@@ -471,15 +471,15 @@ impl ::kirin::ir::TryProjectTo<OtherLeafOp> for WrapperOp {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for WrapperOp
+impl ::kirin::ir::OpEquivalence for WrapperOp
 where
-    InnerOp: ::kirin::ir::RewriteDialect,
+    InnerOp: ::kirin::ir::OpEquivalence,
     WrapperOp: ::kirin::ir::Dialect,
 {
-    type Kind = <InnerOp as ::kirin::ir::RewriteDialect>::Kind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    type Kind = <InnerOp as ::kirin::ir::OpEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         let Self { 0: __self_0, .. } = self;
-        <InnerOp as ::kirin::ir::RewriteDialect>::kind(__self_0)
+        <InnerOp as ::kirin::ir::OpEquivalence>::kind(__self_0)
     }
     #[allow(unused_variables)]
     fn same_op(
@@ -489,11 +489,7 @@ where
     ) -> bool {
         match (self, other) {
             (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
-                (<InnerOp as ::kirin::ir::RewriteDialect>::same_op(
-                    __self_0,
-                    __other_0,
-                    same_symbol,
-                ))
+                (<InnerOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
         }
     }

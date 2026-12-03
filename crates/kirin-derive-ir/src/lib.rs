@@ -7,8 +7,8 @@ mod branch_op;
 mod generate;
 mod has_callable_body;
 mod has_signature;
+mod op_equivalence;
 mod project;
-mod rewrite_dialect;
 
 #[cfg(test)]
 mod tests;

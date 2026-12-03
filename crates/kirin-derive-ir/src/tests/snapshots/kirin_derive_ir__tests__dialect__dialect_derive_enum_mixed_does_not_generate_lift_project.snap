@@ -584,26 +584,26 @@ impl ::kirin::ir::BranchOp for MixedOps {
 #[automatically_derived]
 enum MixedOpsKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
 {
-    Add(<AddOp as ::kirin::ir::RewriteDialect>::Kind),
+    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
     Literal,
 }
 #[automatically_derived]
 impl ::core::clone::Clone for MixedOpsKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 #[automatically_derived]
-impl ::core::marker::Copy for MixedOpsKind where AddOp: ::kirin::ir::RewriteDialect {}
+impl ::core::marker::Copy for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
 #[automatically_derived]
 impl ::core::cmp::PartialEq for MixedOpsKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -614,11 +614,11 @@ where
     }
 }
 #[automatically_derived]
-impl ::core::cmp::Eq for MixedOpsKind where AddOp: ::kirin::ir::RewriteDialect {}
+impl ::core::cmp::Eq for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
 #[automatically_derived]
 impl ::core::hash::Hash for MixedOpsKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -631,7 +631,7 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for MixedOpsKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -641,16 +641,16 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for MixedOps
+impl ::kirin::ir::OpEquivalence for MixedOps
 where
-    AddOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
     MixedOps: ::kirin::ir::Dialect,
 {
     type Kind = MixedOpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Add { 0: __self_0, .. } => {
-                MixedOpsKind::Add(<AddOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                MixedOpsKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Literal { .. } => MixedOpsKind::Literal,
         }
@@ -663,7 +663,7 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
-                (<AddOp as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             (
                 Self::Literal {

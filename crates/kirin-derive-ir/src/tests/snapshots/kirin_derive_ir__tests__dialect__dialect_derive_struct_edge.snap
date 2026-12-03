@@ -423,12 +423,12 @@ impl ::kirin::ir::BranchOp for ZxWire {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ZxWireKind;
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for ZxWire
+impl ::kirin::ir::OpEquivalence for ZxWire
 where
     ZxWire: ::kirin::ir::Dialect,
 {
     type Kind = ZxWireKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         ZxWireKind
     }
     #[allow(unused_variables)]

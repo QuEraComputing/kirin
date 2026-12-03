@@ -1,5 +1,5 @@
 ---
-source: crates/kirin-derive-ir/src/rewrite_dialect/tests.rs
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
 expression: generate(input)
 ---
 #[doc = "Which [`Ops`] operation a statement is."]
@@ -14,12 +14,12 @@ pub enum OpsKind {
     Names,
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for Ops
+impl ::kirin::ir::OpEquivalence for Ops
 where
     Ops: ::kirin::ir::Dialect,
 {
     type Kind = OpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Neg { .. } => OpsKind::Neg,
             Self::Scale { .. } => OpsKind::Scale,

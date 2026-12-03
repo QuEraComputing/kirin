@@ -1,20 +1,20 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-use super::generate::{FieldNames, Op, RewriteDialectCodegen};
+use super::generate::{FieldNames, Op, OpEquivalenceCodegen};
 
 /// The generated `Kind` of one input.
 pub(super) struct Kind {
     /// The kind type's definition and impls; empty for a `#[wraps]` struct,
     /// which uses the wrapped type's kind.
     pub(super) definition: TokenStream,
-    /// The type `RewriteDialect::Kind` is set to.
+    /// The type `OpEquivalence::Kind` is set to.
     pub(super) ty: TokenStream,
-    /// The body of `RewriteDialect::kind`.
+    /// The body of `OpEquivalence::kind`.
     pub(super) body: TokenStream,
 }
 
-impl RewriteDialectCodegen<'_> {
+impl OpEquivalenceCodegen<'_> {
     pub(super) fn kind(&self) -> Kind {
         let name = &self.input.name;
         let kind_name = format_ident!("{}Kind", name);
@@ -34,10 +34,10 @@ impl RewriteDialectCodegen<'_> {
                         FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
                     Kind {
                         definition: TokenStream::new(),
-                        ty: quote! { <#ty as #krate::RewriteDialect>::Kind },
+                        ty: quote! { <#ty as #krate::OpEquivalence>::Kind },
                         body: quote! {
                             let Self { #member: #ours, .. } = self;
-                            <#ty as #krate::RewriteDialect>::kind(#ours)
+                            <#ty as #krate::OpEquivalence>::kind(#ours)
                         },
                     }
                 }
@@ -103,7 +103,7 @@ impl RewriteDialectCodegen<'_> {
                     FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
                 quote! {
                     #path { #member: #ours, .. } => #kind_name::#variant(
-                        <#ty as #krate::RewriteDialect>::kind(#ours)
+                        <#ty as #krate::OpEquivalence>::kind(#ours)
                     )
                 }
             }
@@ -131,7 +131,7 @@ impl RewriteDialectCodegen<'_> {
             match &op.stmt.wraps {
                 Some(wrapper) => {
                     let ty = &wrapper.ty;
-                    quote! { #variant(<#ty as #krate::RewriteDialect>::Kind) }
+                    quote! { #variant(<#ty as #krate::OpEquivalence>::Kind) }
                 }
                 None => quote! { #variant },
             }

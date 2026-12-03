@@ -615,17 +615,17 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
 #[automatically_derived]
 enum ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
-    Add(<AddOp as ::kirin::ir::RewriteDialect>::Kind),
-    Sub(<SubOp as ::kirin::ir::RewriteDialect>::Kind),
+    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
+    Sub(<SubOp as ::kirin::ir::OpEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -634,15 +634,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -655,15 +655,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -676,8 +676,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -687,20 +687,20 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::RewriteDialect for ArithLanguage
+impl ::kirin::ir::OpEquivalence for ArithLanguage
 where
-    AddOp: ::kirin::ir::RewriteDialect,
-    SubOp: ::kirin::ir::RewriteDialect,
+    AddOp: ::kirin::ir::OpEquivalence,
+    SubOp: ::kirin::ir::OpEquivalence,
     ArithLanguage: ::kirin::ir::Dialect,
 {
     type Kind = ArithLanguageKind;
-    fn kind(&self) -> <Self as ::kirin::ir::RewriteDialect>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
         match self {
             Self::Add { 0: __self_0, .. } => {
-                ArithLanguageKind::Add(<AddOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                ArithLanguageKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
             Self::Sub { 0: __self_0, .. } => {
-                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::RewriteDialect>::kind(__self_0))
+                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
             }
         }
     }
@@ -712,10 +712,10 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
-                (<AddOp as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             (Self::Sub { 0: __self_0, .. }, Self::Sub { 0: __other_0, .. }) => {
-                (<SubOp as ::kirin::ir::RewriteDialect>::same_op(__self_0, __other_0, same_symbol))
+                (<SubOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
             }
             _ => false,
         }
