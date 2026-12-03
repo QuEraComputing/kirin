@@ -82,8 +82,7 @@ where
     I: TokenInput<'t>,
     S: Clone,
 {
-    let statements = just(Token::Identifier("yield"))
-        .not()
+    let statements = not_yield()
         .ignore_then(language)
         .map_with(|stmt, e| Spanned {
             value: stmt,
@@ -160,6 +159,33 @@ where
             span: e.span(),
         })
         .labelled("graph header")
+}
+
+/// Succeeds without consuming input unless the next token is `yield`.
+///
+/// Same outcome as `just(yield).not()`, but builds an error only when it fails.
+fn not_yield<'t, I>() -> impl Parser<'t, I, (), ParserError<'t>> + Clone
+where
+    I: TokenInput<'t>,
+{
+    custom(|inp| {
+        let before = inp.save();
+        match inp.next() {
+            Some(found @ Token::Identifier("yield")) => {
+                let span = inp.span_since(before.cursor());
+                inp.rewind(before);
+                Err(chumsky::error::LabelError::<I, _>::expected_found(
+                    [chumsky::DefaultExpected::SomethingElse],
+                    Some(found.into()),
+                    span,
+                ))
+            }
+            _ => {
+                inp.rewind(before);
+                Ok(())
+            }
+        }
+    })
 }
 
 /// Parses a `yield %v0, %v1;` clause.

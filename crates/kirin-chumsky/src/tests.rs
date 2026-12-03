@@ -1441,6 +1441,32 @@ fn digraph_yield_takes_precedence_over_language_yield() {
 }
 
 #[test]
+fn digraph_yield_without_semicolon_reports_closing_brace() {
+    let input = "digraph ^dg0 ( %p0 : 1 ) { yield }";
+    let errors = digraph::<_, i32, _>(graph_lang!())
+        .parse(kirin_test_utils::parser::token_stream(input))
+        .into_errors();
+    let [error] = errors.as_slice() else {
+        panic!("expected one error, got {errors:?}");
+    };
+    assert_eq!(error.found(), Some(&kirin_lexer::Token::RBrace));
+    assert_eq!(error.span().start, input.rfind('}').unwrap());
+}
+
+#[test]
+fn digraph_yield_with_non_ssa_operand_reports_operand() {
+    let input = "digraph ^dg0 ( %p0 : 1 ) { yield 3 ; }";
+    let errors = digraph::<_, i32, _>(graph_lang!())
+        .parse(kirin_test_utils::parser::token_stream(input))
+        .into_errors();
+    let [error] = errors.as_slice() else {
+        panic!("expected one error, got {errors:?}");
+    };
+    assert_eq!(error.found(), Some(&kirin_lexer::Token::Int("3")));
+    assert_eq!(error.span().start, input.find("3 ;").unwrap());
+}
+
+#[test]
 fn test_ungraph_with_edge_prefix() {
     let language = graph_lang!();
     let result = test_parse!(
