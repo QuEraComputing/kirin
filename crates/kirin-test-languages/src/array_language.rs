@@ -1,0 +1,30 @@
+use kirin_array::Array;
+use kirin_constant::Constant;
+use kirin_function::Lexical;
+use kirin_interpreter::Interpretable;
+use kirin_ir::Dialect;
+use kirin_test_types::ArrayTestType;
+
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    kirin_chumsky::HasParser,
+    kirin_derive_chumsky::PrettyPrint,
+    Interpretable,
+)]
+#[kirin(builders, type = ArrayTestType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+#[pretty(crate = kirin_prettyless)]
+pub enum ArrayLanguage {
+    #[wraps]
+    Function(Lexical<ArrayTestType>),
+    #[wraps]
+    Constant(Constant<i64, ArrayTestType>),
+    #[wraps]
+    #[chumsky(format = "array")]
+    Array(Array<ArrayTestType>),
+}

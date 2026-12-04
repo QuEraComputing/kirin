@@ -1,0 +1,18 @@
+[package]
+rust-version.workspace = true
+name = "kirin-array"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kirin.workspace = true
+kirin-interpreter = { workspace = true, features = ["derive"] }
+serde = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+kirin-test-languages = { workspace = true, features = ["array-language"] }
+kirin-test-types = { workspace = true, features = ["array-language"] }
+
+[features]
+serde = ["dep:serde", "kirin/serde"]

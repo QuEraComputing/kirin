@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+kirin-array = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
 kirin-test-types = { workspace = true, features = ["parser", "pretty"] }
@@ -21,6 +22,7 @@ kirin-interpreter = { workspace = true, optional = true }
 kirin-derive-chumsky = { workspace = true, optional = true }
 
 [features]
+array-language = ["kirin-array", "kirin-constant", "kirin-function", "kirin-ir/derive", "kirin-test-types/array-language", "parser", "pretty", "interpreter"]
 default = []
 simple-language = ["kirin-ir/derive"]
 arith-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
