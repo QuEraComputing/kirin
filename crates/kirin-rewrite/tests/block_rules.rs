@@ -525,11 +525,11 @@ fn a_block_moved_out_of_its_statement_by_an_earlier_copy_is_skipped() {
 
             let mut rules = no_rules();
             let recording = Rc::clone(&seen);
-            rules.add_block_rule("splice_away", move || SpliceAway {
+            rules.add_block_rule(NativeRule::new("splice_away", move |_| SpliceAway {
                 source,
                 anchor,
                 seen: Rc::clone(&recording),
-            });
+            }));
             RewriteDriver::new(&rules).run_at(rewriter, f)
         })
         .expect("the pass succeeds");

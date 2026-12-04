@@ -439,9 +439,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_stops_visiting_a_statement_its_rule_moves_out_of_the_root() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("hoist_self", || HoistSelf);
+        rules.add_statement_rule(NativeRule::new("hoist_self", |_| HoistSelf));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -624,9 +626,13 @@ specialize @arith fn @g(i64, i64) -> i64 cfg {
                 body = PreOrder::schedule(rewriter.stage(), f)[1..].to_vec();
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_away", move || SpliceAway { anchor });
+                rules.add_statement_rule(NativeRule::new("splice_away", move |_| SpliceAway {
+                    anchor,
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
@@ -740,10 +746,12 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_stops_visiting_a_statement_moved_out_with_a_loop_moved_in() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("nest_in_next_loop", || NestInNextLoop);
-        rules.add_statement_rule("unnest_owner", || UnnestOwner);
+        rules.add_statement_rule(NativeRule::new("nest_in_next_loop", |_| NestInNextLoop));
+        rules.add_statement_rule(NativeRule::new("unnest_owner", |_| UnnestOwner));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -895,13 +903,16 @@ specialize @arith fn @h(i64) -> i64 cfg {
                 p = Some(stmt);
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_in_then_nest", move || SpliceInThenNest {
-                    source,
-                    x,
-                });
-                rules.add_statement_rule("move_loop_away", move || MoveLoopAway { x, anchor });
+                rules.add_statement_rule(NativeRule::new("splice_in_then_nest", move |_| {
+                    SpliceInThenNest { source, x }
+                }));
+                rules.add_statement_rule(NativeRule::new("move_loop_away", move |_| {
+                    MoveLoopAway { x, anchor }
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
@@ -1035,21 +1046,26 @@ specialize @arith fn @h(i64) -> i64 cfg {
                 q = Some(moved);
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_in_then_nest_another", move || {
-                    SpliceInThenNestAnother {
+                rules.add_statement_rule(NativeRule::new(
+                    "splice_in_then_nest_another",
+                    move |_| SpliceInThenNestAnother {
                         trigger: r,
                         source,
                         x,
                         moved,
+                    },
+                ));
+                rules.add_statement_rule(NativeRule::new("move_loop_away_at", move |_| {
+                    MoveLoopAwayAt {
+                        trigger: t,
+                        x,
+                        anchor,
                     }
-                });
-                rules.add_statement_rule("move_loop_away_at", move || MoveLoopAwayAt {
-                    trigger: t,
-                    x,
-                    anchor,
-                });
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
