@@ -47,8 +47,8 @@ impl std::ops::AddAssign for RewriteSummary {
 /// [`BlockRule`], which may read anything around a statement, also its owner,
 /// unless that is the root, and the producers of its operands; a pattern rule
 /// cannot gain a match there.
-/// Only statements under the root are added, so a run never leaves the
-/// root's tree. If an edit moves a queued statement out of that tree, the
+/// A run never hands a rule a statement outside the root's tree. If an edit
+/// moves a queued statement out of that tree, the
 /// statement is not visited. If a rule moves the statement it is visiting
 /// out of the tree, the rules after it are not tried there. A statement
 /// still in the queue keeps its place, so it is visited once, after the

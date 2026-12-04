@@ -9,10 +9,12 @@ use crate::rule::producer;
 
 /// The statements a driver sweep still has to visit, in order.
 ///
-/// Only statements under the sweep's root are ever added: those of the walk
-/// it starts from, and those created or placed under one of them. A
-/// statement is in the queue at most once: pushing one already in it does
-/// nothing, so it keeps its place. Once popped, it can be pushed again.
+/// Only statements counted as under the sweep's root are ever added: those
+/// of the walk it starts from, and those created or placed under one of
+/// them. One moved out of the root since can still be added; the sweep
+/// skips it when it comes up. A statement is in the queue at most once:
+/// pushing one already in it does nothing, so it keeps its place. Once
+/// popped, it can be pushed again.
 ///
 /// One worklist serves every sweep of a run, and every root of
 /// [`RewriteDriver::run`](super::RewriteDriver::run): each statement's
@@ -45,15 +47,16 @@ pub(super) struct Worklist {
 /// Where a statement stands in the worklist.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Status {
-    /// Not seen under the root: not in the walk the sweep started from, and
-    /// not adopted since. A statement a `CFG` splice moves under the root
-    /// keeps this status.
+    /// Not counted as under the root: not in the walk the sweep started
+    /// from, and not adopted since. A statement a `CFG` splice moves under
+    /// the root keeps this status.
     #[default]
     OutsideRoot,
     /// In the queue, to be visited.
     InQueue,
-    /// Under the root but not in the queue: visited already, or adopted
-    /// and not added yet.
+    /// Counted as under the root but not in the queue: visited already, or
+    /// adopted and not added yet. A statement moved out of the root since
+    /// keeps this status.
     VisitedOrAdopted,
 }
 
@@ -162,8 +165,8 @@ impl Worklist {
         Some(stmt)
     }
 
-    /// Add `stmt` at the back of the queue, unless it is already in it or is
-    /// not under the root.
+    /// Add `stmt` at the back of the queue, unless it is already in it or was
+    /// not counted as under the root.
     pub(super) fn push(&mut self, stmt: Statement) {
         if self.status.get(stmt) == Status::VisitedOrAdopted {
             self.status.set(stmt, Status::InQueue);
@@ -175,11 +178,12 @@ impl Worklist {
     /// statement an event names as changed, replaced, created or newly
     /// placed, the statement itself and the users of its results, and with
     /// native rules also its owner and the producers of its operands, those
-    /// of them under the root. A [`MutationEvent::PlacedStatement`] for a
-    /// statement whose status is [`Status::OutsideRoot`] (a detached
-    /// statement `insert` placed, one moved in from outside the root, or one
-    /// a `CFG` splice brought under it) counts as newly placed, as a created
-    /// one does; for any other it is a move. A move or splice adds nothing.
+    /// of them counted as under the root. A
+    /// [`MutationEvent::PlacedStatement`] for a statement whose status is
+    /// [`Status::OutsideRoot`] (a detached statement `insert` placed, one
+    /// moved in from outside the root, or one a `CFG` splice brought under
+    /// it) counts as newly placed, as a created one does; for any other it
+    /// is a move. A move or splice adds nothing.
     /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
     /// took statements out of the root's tree, and so is the placement of a
     /// newly placed statement with a body that lands outside the root: a
