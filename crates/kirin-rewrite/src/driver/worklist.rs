@@ -122,26 +122,31 @@ impl Worklist {
         if stmt.get_info(stage).is_none() {
             return true;
         }
-        let has_body = |placed: Statement| {
-            placed.get_info(stage).is_some_and(|info| {
-                let definition = info.definition();
-                definition.blocks().next().is_some()
-                    || definition.cfgs().next().is_some()
-                    || definition.digraphs().next().is_some()
-                    || definition.ungraphs().next().is_some()
-            })
-        };
         // Existing code moves only by placing statements or splicing a `CFG`;
         // a replacement adopts only bodies its `Rewriter` created.
         let may_have_left = events.iter().any(|event| match *event {
             // Of the statements placed, only `stmt` itself or one with a
             // body, which may hold `stmt`, can take `stmt` with it.
-            MutationEvent::PlacedStatement { stmt: placed } => placed == stmt || has_body(placed),
+            MutationEvent::PlacedStatement { stmt: placed } => {
+                placed == stmt || Self::has_body(stage, placed)
+            }
             MutationEvent::SplicedCfg { .. } => true,
             _ => false,
         });
         // Walk up from `stmt` only after an edit that may have moved it.
         may_have_left && self.root.is_some_and(|root| !stmt.is_within(stage, root))
+    }
+
+    /// Whether `stmt` is live and owns a body, so other statements may be
+    /// nested in it.
+    fn has_body<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> bool {
+        stmt.get_info(stage).is_some_and(|info| {
+            let definition = info.definition();
+            definition.blocks().next().is_some()
+                || definition.cfgs().next().is_some()
+                || definition.digraphs().next().is_some()
+                || definition.ungraphs().next().is_some()
+        })
     }
 
     /// The next statement to visit, or `None` once the worklist is empty.
@@ -174,10 +179,13 @@ impl Worklist {
     /// statement whose status is [`Status::OutsideRoot`] (a detached
     /// statement `insert` placed, one moved in from outside the root, or one
     /// a `CFG` splice brought under it) counts as newly placed, as a created
-    /// one does; for any other it is a move. A
-    /// move or splice adds nothing. It is recorded (see
-    /// [`move_occurred`](Self::move_occurred)) only if it took statements out
-    /// of the root's tree, checked once per destination: a splice, split or
+    /// one does; for any other it is a move. A move or splice adds nothing.
+    /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
+    /// took statements out of the root's tree, and so is the placement of a
+    /// newly placed statement with a body that lands outside the root: a
+    /// `CFG` splice leaves the statements it brings under the root with
+    /// status `OutsideRoot`, and one of them may since hold queued
+    /// statements. Each destination is checked once: a splice, split or
     /// merge costs one walk up from the block it moved statements into, not
     /// one per statement. Other events add nothing; the next sweep visits
     /// what they changed.
@@ -197,15 +205,21 @@ impl Worklist {
                     self.adopt(stage, stmt);
                     self.push_neighbors(stage, stmt);
                 }
-                MutationEvent::PlacedStatement { stmt }
-                    if self.status.get(stmt) == Status::OutsideRoot =>
-                {
-                    self.adopt(stage, stmt);
-                    self.push_neighbors(stage, stmt);
-                }
                 MutationEvent::ChangedOperands { stmt }
                 | MutationEvent::ReplacedStatement { stmt } => self.push_neighbors(stage, stmt),
                 MutationEvent::PlacedStatement { stmt } => {
+                    let newly_placed = self.status.get(stmt) == Status::OutsideRoot;
+                    if newly_placed {
+                        self.adopt(stage, stmt);
+                        self.push_neighbors(stage, stmt);
+                    }
+                    // A newly placed statement without a body holds nothing
+                    // queued. One with a body may: a `CFG` splice brings
+                    // statements under the root without adopting them, and a
+                    // queued statement may have been moved into one since.
+                    if newly_placed && !Self::has_body(stage, stmt) {
+                        continue;
+                    }
                     // Already set: the sweep checks each statement it takes off the
                     // worklist against the root.
                     if self.move_occurred {
