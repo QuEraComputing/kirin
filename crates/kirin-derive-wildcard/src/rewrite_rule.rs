@@ -99,7 +99,7 @@ mod tests {
         };
         assert_eq!(
             error(quote!(language = L), item),
-            "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results"
+            "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results"
         );
     }
 }

@@ -419,7 +419,7 @@ fn parse_action_rejects_malformed_actions() {
         ),
         (
             parse_quote!(erase!(1)),
-            "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results",
+            "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results",
         ),
     ];
     for (mac, message) in cases {

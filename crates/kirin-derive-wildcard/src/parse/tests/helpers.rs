@@ -11,7 +11,8 @@ pub(super) fn parser() -> RuleParser {
 }
 
 /// A parser whose match already binds `r`, the result of
-/// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched op to act on.
+/// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched op to act
+/// on.
 pub(super) fn matched_parser() -> RuleParser {
     let mut parser = parser();
     let ids = parser

@@ -100,10 +100,10 @@ impl RuleCodegen {
         }
     }
 
-    /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a `rewrite!`
-    /// body: an op of the language, as `PatternLanguage::Op(..)`, built by the
-    /// dialect's generated constructor `Arith::new_mul(x, c, r)` and converted
-    /// into the pattern's language via its `From` impl.
+    /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a
+    /// `rewrite!` body: an op of the language, as `PatternLanguage::Op(..)`,
+    /// built by the dialect's generated constructor `Arith::new_mul(x, c, r)`
+    /// and converted into the pattern's language via its `From` impl.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
     /// op declaring its fields in another order fails to compile.
