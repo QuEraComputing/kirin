@@ -1,13 +1,35 @@
 use kirin_ir::{BuilderStageInfo, Dialect, StageInfo};
 use kirin_wildcard::{PatternLanguage, PatternRule};
 
+use super::native::Recipe;
 use super::{BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, StatementRule};
+use crate::{AnalysisCache, Requirement};
 
 /// A rule of a [`RuleSet`]: a checked pattern or a native rule's recipe.
 pub(crate) enum Rule<L: Dialect> {
     Pattern(CheckedRule<L>),
-    Statement(NativeRule<dyn StatementRule<L>>),
-    Block(NativeRule<dyn BlockRule<L>>),
+    Statement(NativeRule<Recipe<dyn StatementRule<L>>>),
+    Block(NativeRule<Recipe<dyn BlockRule<L>>>),
+}
+
+impl<L: Dialect> Rule<L> {
+    /// The rule's name, used in errors.
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Rule::Pattern(rule) => rule.name(),
+            Rule::Statement(native) => native.name(),
+            Rule::Block(native) => native.name(),
+        }
+    }
+
+    /// The analysis results the rule reads. Pattern rules read none.
+    pub(crate) fn requirements(&self) -> &[Requirement] {
+        match self {
+            Rule::Pattern(_) => &[],
+            Rule::Statement(native) => native.requirements(),
+            Rule::Block(native) => native.requirements(),
+        }
+    }
 }
 
 /// The rules one driver run tries, in order, with the stage holding their
@@ -64,34 +86,45 @@ impl<L: Dialect> RuleSet<L> {
         Ok(self)
     }
 
-    /// Add a native statement rule as the last rule to try. `build` makes a
-    /// new copy of the rule, and the driver calls it at the start of every
-    /// sweep. `name` identifies the rule in errors.
-    pub fn add_statement_rule<R: StatementRule<L> + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        build: impl Fn() -> R + 'static,
-    ) -> &mut Self {
-        self.rules.push(Rule::Statement(NativeRule::new(
-            name.into(),
-            Box::new(move || Box::new(build())),
-        )));
+    /// Add a native statement rule as the last rule to try. The driver
+    /// builds a fresh copy of it with its recipe at the start of every sweep.
+    pub fn add_statement_rule<F, R>(&mut self, rule: NativeRule<F>) -> &mut Self
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: StatementRule<L> + 'static,
+    {
+        self.rules.push(Rule::Statement(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn StatementRule<L>> {
+                Box::new(build(cache))
+            })
+        })));
         self
     }
 
-    /// Add a native block rule as the last rule to try. `build` makes a new
-    /// copy of the rule, and the driver calls it for every block. `name`
-    /// identifies the rule in errors.
-    pub fn add_block_rule<R: BlockRule<L> + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        build: impl Fn() -> R + 'static,
-    ) -> &mut Self {
-        self.rules.push(Rule::Block(NativeRule::new(
-            name.into(),
-            Box::new(move || Box::new(build())),
-        )));
+    /// Add a native block rule as the last rule to try. The driver builds a
+    /// fresh copy of it with its recipe for every block.
+    pub fn add_block_rule<F, R>(&mut self, rule: NativeRule<F>) -> &mut Self
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: BlockRule<L> + 'static,
+    {
+        self.rules.push(Rule::Block(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn BlockRule<L>> {
+                Box::new(build(cache))
+            })
+        })));
         self
+    }
+
+    /// Every rule's [declared](NativeRule::requires) analysis results, in
+    /// rule order, for [`Database::run_pass`](crate::Database::run_pass),
+    /// read from the rules as the caller iterates. A result two rules read is
+    /// listed twice; computing it the second time is a cache hit.
+    pub fn required(&self) -> impl Iterator<Item = Requirement> + '_ {
+        self.rules
+            .iter()
+            .flat_map(|rule| rule.requirements())
+            .cloned()
     }
 
     /// The rules, in the order they are tried.
