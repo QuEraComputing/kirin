@@ -12,6 +12,7 @@ mod field_containers;
 mod function;
 mod module;
 mod namespace;
+mod record;
 mod scf;
 mod tuple;
 mod ungraph;

@@ -1,0 +1,14 @@
+[package]
+rust-version.workspace = true
+name = "kirin-struct"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chumsky = { workspace = true }
+kirin = { workspace = true }
+kirin-chumsky = { workspace = true }
+kirin-interpreter = { workspace = true }
+kirin-lexer = { workspace = true }
+kirin-prettyless = { workspace = true }
+thiserror = { workspace = true }
