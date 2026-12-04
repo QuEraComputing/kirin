@@ -596,7 +596,7 @@ fn generate_expands_a_rule_using_every_statement() {
             is_power_of_two(x);
             rewrite!(s, {
                 let k = math::log2(x);
-                let n = op![Arith::neg(k)];
+                let n = create![Arith::neg(k)];
                 replace!(r, n);
                 erase!(s);
             })
@@ -645,7 +645,7 @@ fn generate_expands_a_rule_generic_over_its_language() {
             let nb = op![Arith::neg(b)];
             let r = op![Cmp::eq(na, nb)];
             rewrite!(r, {
-                let eq = op![Cmp::eq(a, b)];
+                let eq = create![Cmp::eq(a, b)];
                 replace!(r, eq);
             })
         }

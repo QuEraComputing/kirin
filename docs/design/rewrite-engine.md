@@ -1014,7 +1014,21 @@ There is no intermediate plan between the match and the IR: each step is one
 - `erase ?op`, which calls `erase_statement` on a matched op;
 - `native_call`, a registered Rust function given `&mut Rewriter` and the
   step's arguments; the values it returns are bound to the step's results, so
-  later steps can read them.
+  later steps can read them;
+- `create![..]` in the rewrite body, which builds a new op, e.g.
+  `let s = create![Arith::add(x, y)];`. The driver clones the pattern op,
+  then sets its operands to the values the match bound, its results to fresh
+  values of the placeholder type (`new_result`), as the dialect's builder gives
+  a result without `#[kirin(type = ..)]`, and its symbols to the stage's
+  symbols of the same name. `create` inserts it just before the
+  root, or as a new member of the root's graph if the root is in one. Later
+  steps can read its results. Ops with bodies or successors, and terminators,
+  which neither insertion point can hold, are rejected when the rule is built.
+  A built op may read a result of the root only if the root is in a graph,
+  where order does not matter; elsewhere the op would come before the value
+  it reads, and the driver fails the match before any edit
+  (`DriverError::BuiltReadsRoot`). In a graph, `replace!`-ing the root's
+  result by such an op closes a cycle, as in a feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -2912,8 +2926,9 @@ policy.
   result slot is either bound or a real tombstone. Replacement-arena result SSA
   records already carry the types to copy. `Rewriter` allocates fresh ids and
   checks mechanical arity but makes no generic type-compatibility judgment; that
-  belongs to rule authoring or later verification. Generated field-wise
-  remapping in M4 must solve result allocation anyway.
+  belongs to rule authoring or later verification. The pattern driver (M4) is
+  a client: each op a `rewrite!` body builds with `create![..]` gets its
+  results from `new_result`, with the placeholder type.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine
@@ -2966,8 +2981,9 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   (macro-built patterns use placeholder types). At each statement the driver
   skips the pattern rules whose root op has another `kind()`, comparing
   kinds rule by rule in rule order; there is no hashed root-op index.
-- Rewrite bodies support `replace`, `erase`, and native actions; building new
-  ops in a rewrite body is not yet supported.
+- Rewrite bodies support `replace`, `erase`, native actions, and building ops
+  without bodies or successors that are not terminators (`create![..]`);
+  building ops with bodies, such as `scf.if`, is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty
   table of the expressions seen so far. It therefore cannot reuse a value
@@ -3131,8 +3147,9 @@ can also implement `OpEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The driver uses `kind()` to skip incompatible pattern
-rules, and the matcher calls `same_op()` before binding SSA values. Remapping
-operands and results for construction is follow-up work.
+rules, and the matcher calls `same_op()` before binding SSA values. The driver
+builds an op by cloning the pattern op and overwriting its operand, result and
+symbol slots through the `Dialect` `_mut` iterators.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 

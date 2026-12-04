@@ -1,5 +1,8 @@
 use kirin_ir::walk::WalkResult;
-use kirin_ir::{Dialect, GetInfo, RewriteError, Rewriter, SSAValue, Statement};
+use kirin_ir::{
+    Dialect, GetInfo, InsertionPoint, RewriteError, Rewriter, SSAValue, StageInfo, Statement,
+    StatementParent,
+};
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
 use super::{DriverError, Match};
@@ -9,6 +12,11 @@ use crate::{CheckedRule, RuleSet};
 impl Match {
     /// Run `rule`'s rewrite body, in order, for this match rooted at `root`,
     /// and return how its walk result says the driver goes on walking.
+    ///
+    /// A rule building an op that reads a result of `root` fails with
+    /// [`DriverError::BuiltReadsRoot`] before any edit unless `root` is in a
+    /// graph: elsewhere the op would go before `root`, ahead of the value it
+    /// reads.
     pub(crate) fn apply<L: Dialect>(
         mut self,
         rules: &RuleSet<L>,
@@ -22,6 +30,17 @@ impl Match {
             stmt: root,
             error,
         };
+        // Check whether the root is in a graph.
+        let in_block = matches!(
+            insertion_point(rewriter.stage(), root),
+            InsertionPoint::Before(_)
+        );
+        if rule.builds_from_root() && in_block {
+            return Err(DriverError::BuiltReadsRoot {
+                rule: rule.name().to_string(),
+                stmt: root,
+            });
+        }
         for step in rule.actions() {
             match step {
                 Step::Native { stmt, function } => {
@@ -50,6 +69,11 @@ impl Match {
                             .expect("CheckedRule::new checked `erase` names a matched op");
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
+                    PatternLanguage::Op(op) => {
+                        let definition = self.built(rule, patterns, rewriter, op)?;
+                        let at = insertion_point(rewriter.stage(), root);
+                        rewriter.create(at, definition).map_err(failed)?;
+                    }
                     _ => unreachable!("CheckedRule::new rejects other rewrite-body statements"),
                 },
             }
@@ -72,6 +96,48 @@ impl Match {
         }
     }
 
+    /// Build the IR op for the rewrite-body op `op`, without inserting it.
+    ///
+    /// Each operand is replaced by the value the match bound it to. Each
+    /// result is replaced by a fresh value of the pattern result's type, and
+    /// bound so later steps can read it. For a `#[rewrite_rule]`, that type
+    /// is the placeholder. Each symbol is replaced by the
+    /// stage's symbol of the same name; a name the stage does not have fails
+    /// with [`DriverError::UnknownSymbol`].
+    fn built<L: Dialect>(
+        &mut self,
+        rule: &CheckedRule<L>,
+        patterns: &StageInfo<PatternLanguage<L>>,
+        rewriter: &mut Rewriter<'_, L>,
+        op: &L,
+    ) -> Result<L, DriverError> {
+        let mut definition = op.clone();
+        for operand in definition.arguments_mut() {
+            *operand = self.ssa(rule, *operand)?;
+        }
+        for result in definition.results_mut() {
+            let pattern = SSAValue::from(*result);
+            let fresh = rewriter.new_result(pattern.expect_info(patterns).ty().clone());
+            self.bind(pattern, fresh.into());
+            *result = fresh;
+        }
+        for symbol in definition.symbols_mut() {
+            let name = patterns
+                .symbol_table()
+                .resolve(*symbol)
+                .expect("a pattern's symbols are in its stage's symbol table");
+            *symbol = rewriter
+                .stage()
+                .symbol_table()
+                .lookup(name.as_str())
+                .ok_or_else(|| DriverError::UnknownSymbol {
+                    rule: rule.name().to_string(),
+                    name: name.clone(),
+                })?;
+        }
+        Ok(definition)
+    }
+
     /// The SSA value pattern value `value` is bound to.
     fn ssa<L: Dialect>(
         &self,
@@ -83,5 +149,17 @@ impl Match {
             .ok_or_else(|| DriverError::NotAnSsaValue {
                 rule: rule.name().to_string(),
             })
+    }
+}
+
+/// Where an op the rewrite body builds goes: a new member of the graph
+/// `root` is in, or else just before `root`, which `create` rejects unless
+/// `root` is in a block.
+fn insertion_point<L: Dialect>(stage: &StageInfo<L>, root: Statement) -> InsertionPoint {
+    let parent = root.get_info(stage).and_then(|_| *root.parent(stage));
+    match parent {
+        Some(StatementParent::DiGraph(graph)) => InsertionPoint::DiGraph(graph),
+        Some(StatementParent::UnGraph(graph)) => InsertionPoint::UnGraph(graph),
+        _ => InsertionPoint::Before(root),
     }
 }

@@ -90,8 +90,8 @@ fn parse_lowers_a_whole_rule() {
             let shift = shift_amount(val);
             rewrite!(r, {
                 let log_val = log2(shift);
-                let new_c = op![Constant::constant(log_val)];
-                let new_r = op![Bitwise::shl(x, new_c)];
+                let new_c = create![Constant::constant(log_val)];
+                let new_r = create![Bitwise::shl(x, new_c)];
                 replace!(r, new_r);
                 erase!(r);
             })
@@ -151,8 +151,8 @@ fn parse_accepts_ops_in_the_rewrite_body() {
             is_power_of_two(val);
             rewrite!(r, {
                 let k = log2(val);
-                let new_c = op![Constant::constant(k)];
-                let new_r = op![Bitwise::shl(x, new_c)];
+                let new_c = create![Constant::constant(k)];
+                let new_r = create![Bitwise::shl(x, new_c)];
                 replace!(r, new_r);
                 erase!(r);
             })
@@ -317,7 +317,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(_)];
+                        let n = create![Arith::neg(_)];
                         replace!(r, n);
                     })
                 }
@@ -359,7 +359,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         "the root of the rewrite must be an `op![..]` matched before it, or one of its results";
     let erase = "`erase!` can only act on an `op![..]` before the rewrite, or one of its results";
     let replace = "`replace!` can only act on the result of an `op![..]` before the rewrite";
-    let native = "cannot `replace!` with the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build a replacement";
+    let native = "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body";
     let no_action =
         "the body of `rewrite!` must contain an `erase!`, a `replace!` or a native call";
     let cases: [(syn::ItemFn, &str); 9] = [
@@ -412,7 +412,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(x)];
+                        let n = create![Arith::neg(x)];
                         erase!(n);
                     })
                 }
@@ -446,7 +446,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
                 fn rule() {
                     let r = op![Arith::neg(x)];
                     rewrite!(r, {
-                        let n = op![Arith::neg(x)];
+                        let n = create![Arith::neg(x)];
                     })
                 }
             ),
@@ -493,7 +493,7 @@ fn parse_accepts_replacing_with_a_hole_a_matched_value_or_a_built_value() {
             fn rule() {
                 let r = op![Arith::neg(x)];
                 rewrite!(r, {
-                    let n = op![Arith::neg(x)];
+                    let n = create![Arith::neg(x)];
                     replace!(r, n);
                 })
             }

@@ -58,12 +58,20 @@ pub enum DriverError {
     Unbound { rule: String },
     /// A `constraint` tested a value that is not a `bool`.
     ConstraintNotBool { rule: String },
-    /// A `replace` redirected to or from a value that is not an SSA value.
+    /// A `replace` or an op the rewrite body builds named a value that is not
+    /// an SSA value.
     NotAnSsaValue { rule: String },
+    /// An op the rewrite body builds names the symbol `name`, which the
+    /// stage being rewritten does not have.
+    UnknownSymbol { rule: String, name: String },
     /// A `walk_result` read a value that is not a
     /// [`WalkResult`](kirin_ir::walk::WalkResult). `#[rewrite_rule]` rejects
     /// this at compile time, so only a rule built by hand can fail with it.
     NotAWalkResult { rule: String },
+    /// `rule`, matched at `stmt`, builds an op reading a result of `stmt`,
+    /// which is not in a graph. The op would go just before `stmt`, ahead of
+    /// the value it reads.
+    BuiltReadsRoot { rule: String, stmt: Statement },
     /// The tree under `root` was still changing after `sweeps` sweeps, the
     /// driver's limit: the rules most likely keep undoing each other.
     BudgetExhausted { root: Statement, sweeps: usize },
@@ -177,7 +185,13 @@ impl fmt::Display for DriverError {
             DriverError::NotAnSsaValue { rule } => {
                 write!(
                     f,
-                    "rule `{rule}`: a replace names a value that is not an SSA value"
+                    "rule `{rule}`: a replace or a built op names a value that is not an SSA value"
+                )
+            }
+            DriverError::UnknownSymbol { rule, name } => {
+                write!(
+                    f,
+                    "rule `{rule}`: a built op names `@{name}`, which the stage does not have"
                 )
             }
             DriverError::NotAWalkResult { rule } => {
@@ -186,6 +200,10 @@ impl fmt::Display for DriverError {
                     "rule `{rule}`: a walk result reads a value that is not a walk result"
                 )
             }
+            DriverError::BuiltReadsRoot { rule, stmt } => write!(
+                f,
+                "rule `{rule}` matched at {stmt:?} builds an op reading the root's results outside a graph"
+            ),
             DriverError::BudgetExhausted { root, sweeps } => write!(
                 f,
                 "the IR under {root:?} was still changing after {sweeps} sweeps; \

@@ -176,7 +176,7 @@ impl Match {
     }
 
     /// Bind pattern value `pattern` to `value`, or check it already is.
-    fn bind(&mut self, pattern: SSAValue, value: SSAValue) -> bool {
+    pub(super) fn bind(&mut self, pattern: SSAValue, value: SSAValue) -> bool {
         self.values
             .entry(pattern)
             .or_insert_with(|| value.into())
