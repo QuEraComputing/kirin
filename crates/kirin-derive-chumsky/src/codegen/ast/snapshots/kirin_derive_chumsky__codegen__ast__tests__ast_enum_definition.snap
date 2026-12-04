@@ -14,15 +14,15 @@ where
             't,
             <SimpleType as ::kirin::parsers::HasParser<'t>>::Output,
         >,
-        lhs: <Value as ::kirin::parsers::HasParser<'t>>::Output,
-        rhs: <Value as ::kirin::parsers::HasParser<'t>>::Output,
+        lhs: <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
+        rhs: <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
     },
     Neg {
         result: ::kirin::parsers::ResultValue<
             't,
             <SimpleType as ::kirin::parsers::HasParser<'t>>::Output,
         >,
-        operand: <Value as ::kirin::parsers::HasParser<'t>>::Output,
+        operand: <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
     },
     #[doc(hidden)]
     __Marker(

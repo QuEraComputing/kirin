@@ -141,6 +141,7 @@ kirin-test-languages = { workspace = true, features = [
   "interpreter",
   "bitwise-function-language",
   "callable-language",
+  "field-container-language",
   "namespaced-language",
   "optional-spacing-language",
   "parser",

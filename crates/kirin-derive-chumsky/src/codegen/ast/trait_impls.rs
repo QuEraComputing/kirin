@@ -2,6 +2,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::ChumskyLayout;
+use crate::attribute::AttributeBound;
 use crate::codegen::{collect_wrapper_types, filter_ast_fields, get_fields_in_format};
 
 use super::GenerateAST;
@@ -22,10 +23,9 @@ impl GenerateAST {
         let crate_path = &self.config.crate_path;
         let ir_type = &self.config.ir_type;
 
-        let value_types_needing_bounds = self.collect_value_types_needing_bounds(ir_input);
-        let value_debug_bounds: Vec<_> = value_types_needing_bounds
+        let value_debug_bounds: Vec<_> = AttributeBound::collect(ir_input)
             .iter()
-            .map(|ty| quote! { <#ty as #crate_path::HasParser<'t>>::Output: ::core::fmt::Debug })
+            .filter_map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
             .collect();
 
         let where_clause = quote! {
@@ -186,10 +186,9 @@ impl GenerateAST {
             .map(|ty| quote! { #ty: #crate_path::HasDialectParser<'t> })
             .collect();
 
-        let value_types_needing_bounds = self.collect_value_types_needing_bounds(ir_input);
-        let value_debug_bounds: Vec<_> = value_types_needing_bounds
+        let value_debug_bounds: Vec<_> = AttributeBound::collect(ir_input)
             .iter()
-            .map(|ty| quote! { <#ty as #crate_path::HasParser<'t>>::Output: ::core::fmt::Debug })
+            .filter_map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
             .collect();
 
         let where_clause = quote! {

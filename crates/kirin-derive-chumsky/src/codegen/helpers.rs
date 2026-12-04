@@ -7,7 +7,7 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 use crate::ChumskyStatementAttrs;
-use crate::field_kind::{collect_value_types_needing_bounds, fields_in_format};
+use crate::field_kind::fields_in_format;
 use crate::format::Format;
 
 /// Builds AST generics shared by AST and EmitIR generators.
@@ -121,13 +121,6 @@ pub(crate) fn get_fields_in_format(
         Ok(format) => fields_in_format(&format, stmt),
         Err(_) => stmt.collect_fields().iter().map(|f| f.index).collect(),
     }
-}
-
-/// Collects all Value field types that contain type parameters from all statements.
-pub(crate) fn collect_all_value_types_needing_bounds(
-    ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-) -> Vec<syn::Type> {
-    collect_value_types_needing_bounds(ir_input, &ir_input.generics)
 }
 
 /// Collects all wrapper types from structs and enum variants.

@@ -33,7 +33,8 @@ pub struct ChumskyStatementAttrs {
 #[derive(Debug, Clone, Default, FromField)]
 #[darling(attributes(chumsky))]
 pub struct ChumskyFieldAttrs {
-    // Currently no field-level chumsky attributes
+    /// A type implementing the field parser and printer.
+    pub with: Option<syn::Path>,
 }
 
 /// Global attributes for the `PrettyPrint` derive macro.
