@@ -97,7 +97,17 @@ where
     fn emit(&self, ctx: &mut EmitContext<'_, IR>) -> Result<Self::Output, EmitError> {
         // Convert the parsed type to Dialect::Type via EmitIR, or None if no type annotation
         let ty: Option<IR::Type> = self.ty.as_ref().map(|t| t.emit(ctx)).transpose()?;
+        self.emit_with_type(ctx, ty)
+    }
+}
 
+impl<TypeOutput> ResultValue<'_, TypeOutput> {
+    /// Bind this result with a type already resolved by the operation.
+    pub fn emit_with_type<IR: Dialect>(
+        &self,
+        ctx: &mut EmitContext<'_, IR>,
+        ty: Option<IR::Type>,
+    ) -> Result<kirin_ir::ResultValue, EmitError> {
         let result_index = self.result_index;
 
         // Check if a forward-reference placeholder exists for this name

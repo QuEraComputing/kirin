@@ -2,9 +2,15 @@ use kirin_ir::{HasBottom, HasTop, Lattice, TypeLattice, Typeof};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "array-language",
+    derive(kirin_array::interpreter::ArrayElementType),
+    array(value = crate::ArrayTestValue)
+)]
 pub enum SimpleType {
     Any,
     I32,
+    #[cfg_attr(feature = "array-language", array(native = i64))]
     I64,
     F32,
     F64,

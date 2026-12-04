@@ -56,6 +56,14 @@ pub trait TypeResolution {
 
 pub trait Typeof<Ty> {
     fn type_of(&self) -> Ty;
+
+    /// Whether this value can be used with an explicit type annotation.
+    fn is_type_compatible(&self, annotation: &Ty) -> bool
+    where
+        Ty: PartialEq,
+    {
+        &self.type_of() == annotation
+    }
 }
 
 impl<T> CompileTimeValue for T where

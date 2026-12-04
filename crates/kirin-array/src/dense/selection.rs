@@ -9,7 +9,7 @@ impl<V: Clone> DenseArray<V> {
         step: i64,
     ) -> Result<Self, ArrayError> {
         let axis = self.axis(axis)?;
-        let extent = self.shape[axis];
+        let extent = self.shape()[axis];
         let positions = Self::slice_positions(extent, start, stop, step)?;
         self.select_axis(axis, positions.len(), positions)
     }
@@ -49,7 +49,7 @@ impl<V: Clone> DenseArray<V> {
 
     pub fn window(&self, axis: i64, start: i64, size: usize) -> Result<Self, ArrayError> {
         let axis = self.axis(axis)?;
-        let extent = self.shape[axis];
+        let extent = self.shape()[axis];
         let position = Self::signed_position(start, extent);
         if position < 0 || position + size as i128 > extent as i128 {
             return Err(ArrayError::Window {
@@ -64,7 +64,7 @@ impl<V: Clone> DenseArray<V> {
 
     pub fn take(&self, axis: i64, indices: &[i64]) -> Result<Self, ArrayError> {
         let axis = self.axis(axis)?;
-        let extent = self.shape[axis];
+        let extent = self.shape()[axis];
         let positions = indices
             .iter()
             .map(|&index| Self::checked_index(index, extent))
@@ -78,13 +78,13 @@ impl<V: Clone> DenseArray<V> {
         extent: usize,
         positions: impl Iterator<Item = usize> + Clone,
     ) -> Result<Self, ArrayError> {
-        let mut shape = self.shape.clone();
+        let mut shape = self.shape().to_vec();
         shape[axis] = extent;
         let count = Self::element_count(&shape)?;
         let mut elements = Self::reserve(count)?;
         if count != 0 {
             let stride = Self::element_count(&shape[axis + 1..])?;
-            for block in self.elements.chunks_exact(self.shape[axis] * stride) {
+            for block in self.elements().chunks_exact(self.shape()[axis] * stride) {
                 for position in positions.clone() {
                     let start = position * stride;
                     elements.extend_from_slice(&block[start..start + stride]);

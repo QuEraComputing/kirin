@@ -1,4 +1,4 @@
-use kirin_array::Array;
+use kirin_array::{Array, DenseArray};
 use kirin_constant::Constant;
 use kirin_function::Lexical;
 use kirin_interpreter::Interpretable;
@@ -24,6 +24,8 @@ pub enum ArrayLanguage {
     Function(Lexical<ArrayTestType>),
     #[wraps]
     Constant(Constant<i64, ArrayTestType>),
+    #[wraps]
+    ArrayConstant(Constant<DenseArray<i64>, ArrayTestType>),
     #[wraps]
     #[chumsky(format = "array")]
     Array(Array<ArrayTestType>),
