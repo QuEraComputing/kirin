@@ -311,11 +311,11 @@ fn parse_pat_rejects_other_patterns() {
     );
 }
 
-/// Only the whole pattern of an `match_stmt![..]` can name something with `@`: a
+/// Only the whole pattern of a `match_stmt![..]` can name something with `@`: a
 /// native call's results, or a result inside a tuple, cannot.
 #[test]
 fn parse_pat_rejects_at_outside_an_op() {
-    let message = "`@` can only name the statement of an `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`";
+    let message = "`@` can only name the statement of a `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`";
     assert_eq!(error(RuleParser::parse_pat(&parse_quote!(x @ _))), message);
     assert_eq!(
         error(RuleParser::parse_op_pat(&parse_quote!(s @ (q @ _, r)))),

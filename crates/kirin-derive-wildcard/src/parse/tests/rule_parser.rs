@@ -355,11 +355,10 @@ fn parse_accepts_anonymous_holes_in_matched_ops() {
 
 #[test]
 fn parse_rejects_rewrites_that_act_on_unmatched_values() {
-    let root = "the root of the rewrite must be an `match_stmt![..]` matched before it, or one of its results";
+    let root = "the root of the rewrite must be a `match_stmt![..]` matched before it, or one of its results";
     let erase =
-        "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results";
-    let replace =
-        "`replace!` can only act on the result of an `match_stmt![..]` before the rewrite";
+        "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results";
+    let replace = "`replace!` can only act on the result of a `match_stmt![..]` before the rewrite";
     let native = "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body";
     let no_action =
         "the body of `rewrite!` must contain an `erase!`, a `replace!` or a native call";

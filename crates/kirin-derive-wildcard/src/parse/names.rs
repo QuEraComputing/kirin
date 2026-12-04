@@ -36,10 +36,10 @@ impl RuleParser {
         }
     }
 
-    /// The match_stmt! statement that `target` refers to. Called when parsing the args
-    /// of `rewrite!` and `erase!`. `target` may be the statement bound with `@`
-    /// or a statement's result. In the latter case, the statement producing
-    /// the result is returned.
+    /// The `match_stmt!` statement that `target` refers to. Called when
+    /// parsing the args of `rewrite!` and `erase!`. `target` may be the
+    /// statement bound with `@` or a statement's result. In the latter case,
+    /// the statement producing the result is returned.
     ///
     /// Fails with message `misuse` if `target` is not such a name, e.g. a hole.
     pub(super) fn resolve_op(&self, target: &syn::Expr, misuse: &str) -> syn::Result<StmtId> {

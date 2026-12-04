@@ -14,8 +14,8 @@ pub(super) enum OpMacro {
 }
 
 impl OpMacro {
-    /// Which op macro a macro call is, `match_stmt![..]` or `create![..]`, or `None`
-    /// for any other macro.
+    /// Which op macro a macro call is, `match_stmt![..]` or `create![..]`, or
+    /// `None` for any other macro.
     fn of(call: &syn::Macro) -> Option<Self> {
         if call.path.is_ident("match_stmt") {
             Some(Self::Op)
@@ -109,8 +109,8 @@ impl RuleParser {
 
     /// Parse `let pattern = init;`, where `init` is one of:
     /// - a native call, `let v = f(x);`, or with `?`, `let v = f(x)?;`;
-    /// - an op named with the `allowed` macro: `let r = match_stmt![Arith::add(x, y)];`
-    ///   before `rewrite!`, or
+    /// - an op named with the `allowed` macro:
+    ///   `let r = match_stmt![Arith::add(x, y)];` before `rewrite!`, or
     ///   `let s = create![Arith::add(x, y)];` in its body.
     pub(super) fn parse_local(
         &mut self,
@@ -153,9 +153,9 @@ impl RuleParser {
         self.add_named_statement(local.span(), kind, op_name, values)
     }
 
-    /// The `let` pattern of an `match_stmt![..]` or `create![..]`: `s @ (q, r)` names
-    /// the op `s` and binds its results with `(q, r)` (`s @ ()` for an op
-    /// without results); any other pattern only binds the results.
+    /// The `let` pattern of a `match_stmt![..]` or `create![..]`: `s @ (q, r)`
+    /// names the op `s` and binds its results with `(q, r)` (`s @ ()` for an
+    /// op without results); any other pattern only binds the results.
     pub(super) fn parse_op_pat(pat: &syn::Pat) -> syn::Result<(Option<syn::Ident>, Vec<Binding>)> {
         if let syn::Pat::Ident(ident) = pat
             && let Some((_, results)) = &ident.subpat
@@ -174,7 +174,7 @@ impl RuleParser {
                 if let Some((at, _)) = &ident.subpat {
                     return Err(syn::Error::new_spanned(
                         at,
-                        "`@` can only name the statement of an `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`",
+                        "`@` can only name the statement of a `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`",
                     ));
                 }
                 let ident = Self::parse_ident(ident)?;
@@ -328,7 +328,8 @@ impl RuleParser {
     /// Resolve an operand of `match_stmt![..]` or `create![..]` like
     /// [`Self::parse_use`], except that `_` is a fresh anonymous hole.
     /// Matching binds a hole by reading the operand slot it sits in, so only
-    /// `match_stmt![..]` gives `_` a value; in `create![..]`, verification rejects it.
+    /// `match_stmt![..]` gives `_` a value; in `create![..]`, verification
+    /// rejects it.
     pub(super) fn parse_operand(&mut self, arg: &syn::Expr) -> syn::Result<Use> {
         let syn::Expr::Infer(infer) = arg else {
             return self.parse_use(arg);
@@ -465,7 +466,7 @@ impl RuleParser {
         // body builds.
         let root = self.resolve_op(
             root_expr,
-            "the root of the rewrite must be an `match_stmt![..]` matched before it, or one of its results",
+            "the root of the rewrite must be a `match_stmt![..]` matched before it, or one of its results",
         )?;
 
         let syn::Expr::Block(body) = body else {
@@ -659,7 +660,7 @@ impl RuleParser {
             };
             let op = self.resolve_op(
                 matched_expr,
-                "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results",
+                "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results",
             )?;
             (StmtKind::Erase { stmt: op }, op)
         } else if mac.path.is_ident("replace") {
@@ -674,7 +675,7 @@ impl RuleParser {
             if !self.model().is_matched_op_result(matched.value) {
                 return Err(syn::Error::new_spanned(
                     matched_expr,
-                    "`replace!` can only act on the result of an `match_stmt![..]` before the rewrite",
+                    "`replace!` can only act on the result of a `match_stmt![..]` before the rewrite",
                 ));
             }
             let replacement = self.parse_use(replacement_expr)?;
