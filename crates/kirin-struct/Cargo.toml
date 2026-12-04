@@ -7,8 +7,12 @@ edition = "2024"
 [dependencies]
 chumsky = { workspace = true }
 kirin = { workspace = true }
+kirin-array = { workspace = true, optional = true }
 kirin-chumsky = { workspace = true }
 kirin-interpreter = { workspace = true }
 kirin-lexer = { workspace = true }
 kirin-prettyless = { workspace = true }
 thiserror = { workspace = true }
+
+[features]
+array = ["dep:kirin-array"]

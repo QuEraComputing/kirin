@@ -139,6 +139,7 @@ kirin-constant = { workspace = true }
 kirin-constprop = { workspace = true }
 kirin-function = { workspace = true }
 kirin-scf = { workspace = true }
+kirin-array = { workspace = true }
 kirin-struct = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
@@ -153,6 +154,7 @@ kirin-test-languages = { workspace = true, features = [
   "pretty",
   "simple-language",
   "struct-language",
+  "point-array-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
 kirin-bool = { workspace = true }

@@ -63,3 +63,10 @@ pub use ungraph_language::{
 mod array_language;
 #[cfg(feature = "array-language")]
 pub use array_language::ArrayLanguage;
+
+#[cfg(feature = "point-array-language")]
+mod point_array_language;
+#[cfg(feature = "point-array-language")]
+pub use kirin_test_types::{PointArrayElement, PointArrayValue};
+#[cfg(feature = "point-array-language")]
+pub use point_array_language::PointArrayLanguage;

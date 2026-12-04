@@ -1,0 +1,18 @@
+stage @test fn @points(i64, i64, i64, i64) -> array<2xstruct<Point, [x: i64, y: i64]>>;
+stage @test fn @extract(array<2xstruct<Point, [x: i64, y: i64]>>, i64) -> struct<Point, [x: i64, y: i64]>;
+
+specialize @test fn @points(i64, i64, i64, i64) -> array<2xstruct<Point, [x: i64, y: i64]>> {
+  ^entry(%x0: i64, %y0: i64, %x1: i64, %y1: i64) {
+    %p0 = struct.new [%x0, %y0] -> struct<Point, [x: i64, y: i64]>;
+    %p1 = struct.new [%x1, %y1] -> struct<Point, [x: i64, y: i64]>;
+    %points = array.from_elements [%p0, %p1] -> array<2xstruct<Point, [x: i64, y: i64]>>;
+    ret %points;
+  }
+}
+
+specialize @test fn @extract(array<2xstruct<Point, [x: i64, y: i64]>>, i64) -> struct<Point, [x: i64, y: i64]> {
+  ^entry(%points: array<2xstruct<Point, [x: i64, y: i64]>>, %index: i64) {
+    %point = array.extract %points[%index] -> struct<Point, [x: i64, y: i64]>;
+    ret %point;
+  }
+}
