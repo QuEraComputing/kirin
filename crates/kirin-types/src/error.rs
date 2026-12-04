@@ -1,8 +1,23 @@
-//! Errors from checking terms.
+//! Errors from checking terms and building statement signatures.
 
+use kirin_ir::{Function, Symbol};
 use thiserror::Error;
 
 use crate::{BaseSort, Sort, StaticTermId};
+
+/// A statement whose signature cannot be built yet, from
+/// [`HasTypeSig::type_sig`](crate::HasTypeSig::type_sig). Only calls fail:
+/// a call's signature is its callee's, which must be known.
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+pub enum SigError {
+    /// The callee's signature has not been inferred yet. Inference infers
+    /// it and builds the caller's signature again.
+    #[error("the signature of function {0:?} is not known")]
+    MissingCallee(Function),
+    /// The callee's name does not resolve to a function.
+    #[error("symbol {0:?} does not name a function")]
+    UnresolvedSymbol(Symbol),
+}
 
 /// A static term that has no sort. `term` is where the error was found;
 /// `shown` renders it for the message.

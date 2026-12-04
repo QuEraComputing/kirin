@@ -1,4 +1,9 @@
-use super::{IndexSort, Sort, StaticTermId, Statics};
+use std::collections::HashMap;
+
+use kirin_ir::{Function, Symbol};
+
+use super::{BaseSort, IndexSort, Sort, StaticTerm, StaticTermId, Statics};
+use crate::SigError;
 
 /// A type signature in prenex form, for a statement, a block or a callable
 /// (a statement's blocks are attached to it through [`StatementSig`]):
@@ -74,7 +79,205 @@ pub struct StatementSig<S> {
 /// include its own, e.g. `impl<S, C> HasTypeSig<S, C> for Add where C:
 /// From<IntStaticCon>`.
 pub trait HasTypeSig<S: IndexSort, C> {
-    /// The signature of `self`, with its terms allocated in `statics`. It may
-    /// depend on the statement's attributes, e.g. `constant 5 : [] ⇒ [int(5)]`.
-    fn type_sig(&self, statics: &mut Statics<S, C>) -> StatementSig<S>;
+    /// The signature of `self`, with its terms allocated in
+    /// [`cx.statics()`](SigContext::statics). It may depend on the
+    /// statement's attributes, e.g. `constant 5 : [] ⇒ [int(5)]`.
+    ///
+    /// A call's signature is its callee's, from
+    /// [`cx.call_sig`](SigContext::call_sig), which fails while the callee
+    /// is unknown. Other statements always succeed.
+    fn type_sig(&self, cx: &mut SigContext<'_, S, C>) -> Result<StatementSig<S>, SigError>;
+
+    /// Whether the statement `self` runs, is a
+    /// [local unknown](StaticRole::LocalUnknown), or a
+    /// [static-only](StaticRole::StaticOnly) statement. Realization replaces
+    /// local unknowns with code computing the value that inference chose, and
+    /// deletes static-only statements.
+    fn role(&self) -> StaticRole {
+        StaticRole::Runtime
+    }
+}
+
+/// What a call statement calls: a function, or a stage-local name for one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Callee {
+    Function(Function),
+    Named(Symbol),
+}
+
+/// A function's signature, as inference infers it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FunctionSig<S> {
+    /// One argument entry per parameter that callers write, and one result
+    /// entry per returned value, each of sort `type`.
+    pub sig: TypeSig<S>,
+    /// The *implicit* quantifiers: those whose runtime value the function
+    /// needs, though callers never write it. Inference makes a quantifier
+    /// implicit for each local unknown that the function leaves to its
+    /// callers.
+    ///
+    /// `sig` has no argument entries for implicit quantifiers. Instead,
+    /// realization adds the arguments that carry their values:
+    /// - the function gets one extra parameter per implicit quantifier,
+    ///   appended after its ordinary parameters (those in `sig.args`), in
+    ///   the order of this list, with the type [`Implicit::ty`];
+    /// - each call gets the matching extra operands, appended after its
+    ///   ordinary operands, holding the values its caller chose.
+    ///
+    /// So `sig` stays the same before and after realization: it always lists
+    /// only the arguments that callers write. The arguments of the realized
+    /// function are [`realized_args`](Self::realized_args).
+    ///
+    /// For example, nothing in `pick` determines the index of its local
+    /// unknown `%u`, but its result mentions it, so `pick`'s callers choose
+    /// it:
+    ///
+    /// ```text
+    /// fn pick() {        // pick : ∀n:int. [] ⇒ [int(n)],
+    ///   %u = unknown     //   implicit = [Implicit { quantifier: 0, ty: int(n) }]
+    ///   ret %u
+    /// }
+    /// ```
+    ///
+    /// A caller writes `%r = call @pick()`, whose signature from
+    /// [`SigContext::call_sig`] is `∀n:int. [[]] ⇒ [[int(n)]]`. If when the
+    /// caller is solved, it fixes `n = 5`, realization makes `%u` a parameter
+    /// of `pick`: `fn pick(%u)`, with `%u : int(n)`. The caller's value for
+    /// `n` is realized and is passed as the new argument:
+    /// `%n = constant 5; %r = call @pick(%n)`.
+    pub implicit: Vec<Implicit>,
+}
+
+/// An implicit quantifier of a [`FunctionSig`], and the type of the parameter
+/// that realization adds for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Implicit {
+    /// The quantifier, by position in the signature's `quantifiers`.
+    pub quantifier: usize,
+    /// The type of the added parameter, an argument entry of sort `type`
+    /// under the signature's quantifiers, like the entries of `sig.args`.
+    /// It is the type of the local unknown's result, e.g. `int(Bound(0))`
+    /// for `pick`'s `int(n)`.
+    pub ty: StaticTermId,
+}
+
+impl<S> FunctionSig<S> {
+    /// The argument entries of the realized function: `sig.args`, followed
+    /// by the type of each implicit parameter in order. Checking a realized
+    /// body, or a realized call, uses these instead of `sig.args`.
+    pub fn realized_args(&self) -> Vec<StaticTermId> {
+        let implicit = self.implicit.iter().map(|implicit| implicit.ty);
+        self.sig.args.iter().copied().chain(implicit).collect()
+    }
+}
+
+/// Whether a statement runs, from [`HasTypeSig::role`](crate::HasTypeSig::role).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StaticRole {
+    /// The statement runs, and its signature describes what it does.
+    #[default]
+    Runtime,
+    /// The statement introduces a local unknown, e.g. `Int X;`: its result
+    /// is a value that inference must choose. Its signature is
+    /// `∀n:ι. [] ⇒ [κ(n)]`, and realization replaces it with code that
+    /// computes the chosen value.
+    ///
+    /// `ι` is a sort whose values exist at runtime: an index sort such as
+    /// `int`, or `bool`. `κ` is its *carrier*, the type constructor whose
+    /// values are exactly its indices, e.g. `int(n)` for sort `int`, so a
+    /// value of type `κ(n)` is `n` at runtime. `type` and list sorts have
+    /// no carrier, so no local unknown can stand for them.
+    LocalUnknown,
+    /// The statement only constrains inference, e.g. `require` or
+    /// `minimize`, and has no runtime effect. Realization deletes it.
+    StaticOnly,
+}
+
+/// What [`HasTypeSig::type_sig`](crate::HasTypeSig::type_sig) can see: the
+/// [`Statics`] to allocate terms in and, inside a program, the signatures of
+/// the functions inferred so far.
+pub struct SigContext<'a, S: IndexSort, C> {
+    statics: &'a mut Statics<S, C>,
+    callees: Option<Callees<'a, S>>,
+}
+
+/// The functions a call can see.
+struct Callees<'a, S> {
+    signatures: &'a HashMap<Function, FunctionSig<S>>,
+    resolve: &'a dyn Fn(Symbol) -> Option<Function>,
+}
+
+impl<'a, S: IndexSort, C> SigContext<'a, S, C> {
+    /// A context inside a program: `signatures` are the functions inferred
+    /// so far, and `resolve` turns a stage-local name into a function, e.g.
+    /// with [`Program::resolve_function`](kirin_ir::Program::resolve_function).
+    pub fn new(
+        statics: &'a mut Statics<S, C>,
+        signatures: &'a HashMap<Function, FunctionSig<S>>,
+        resolve: &'a dyn Fn(Symbol) -> Option<Function>,
+    ) -> Self {
+        Self {
+            statics,
+            callees: Some(Callees {
+                signatures,
+                resolve,
+            }),
+        }
+    }
+
+    /// A context outside any program, where no function is known. Enough for
+    /// every statement but a call.
+    pub fn detached(statics: &'a mut Statics<S, C>) -> Self {
+        Self {
+            statics,
+            callees: None,
+        }
+    }
+
+    /// The statics to allocate the signature's terms in.
+    pub fn statics(&mut self) -> &mut Statics<S, C> {
+        self.statics
+    }
+
+    /// The signature of `callee`.
+    pub fn callee(&self, callee: Callee) -> Result<&'a FunctionSig<S>, SigError> {
+        let function = match (callee, &self.callees) {
+            (Callee::Function(function), _) => function,
+            (Callee::Named(symbol), Some(callees)) => {
+                (callees.resolve)(symbol).ok_or(SigError::UnresolvedSymbol(symbol))?
+            }
+            (Callee::Named(symbol), None) => return Err(SigError::UnresolvedSymbol(symbol)),
+        };
+        self.callees
+            .as_ref()
+            .and_then(|callees| callees.signatures.get(&function))
+            .ok_or(SigError::MissingCallee(function))
+    }
+
+    /// The signature of a call of `callee` (rule (Call)): the callee's
+    /// signature, with its arguments packed into one `[type]` entry and its
+    /// results into another, to match a call statement which has one list
+    /// operand field and one list result field. The call has no blocks.
+    pub fn call_sig(&mut self, callee: Callee) -> Result<StatementSig<S>, SigError> {
+        let sig = &self.callee(callee)?.sig;
+        // Packing an entry into a list keeps its binders, so the entries
+        // need no shifting.
+        let args = self
+            .statics
+            .alloc(StaticTerm::Seq(BaseSort::Type, sig.args.clone()));
+        let results = self
+            .statics
+            .alloc(StaticTerm::Seq(BaseSort::Type, sig.results.clone()));
+        Ok(StatementSig {
+            sig: TypeSig {
+                quantifiers: sig.quantifiers.clone(),
+                guards: sig.guards.clone(),
+                args: vec![args],
+                existentials: sig.existentials.clone(),
+                asserts: sig.asserts.clone(),
+                results: vec![results],
+            },
+            blocks: vec![],
+        })
+    }
 }

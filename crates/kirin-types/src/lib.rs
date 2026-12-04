@@ -3,9 +3,10 @@ mod error;
 mod sorts;
 mod statics;
 
-pub use error::SortError;
+pub use error::{SigError, SortError};
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{
-    BaseSort, HasTypeSig, IndexSort, Project, Sort, SortValue, StatementSig, StaticCon, StaticSig,
-    StaticTerm, StaticTermId, StaticVar, StaticVarId, Statics, TypeSig,
+    BaseSort, Callee, FunctionSig, HasTypeSig, Implicit, IndexSort, Project, SigContext, Sort,
+    SortValue, StatementSig, StaticCon, StaticRole, StaticSig, StaticTerm, StaticTermId, StaticVar,
+    StaticVarId, Statics, TypeSig,
 };
