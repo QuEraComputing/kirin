@@ -1,9 +1,15 @@
-use std::convert::Infallible;
+use std::{
+    convert::Infallible,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use kirin::prelude::*;
 use kirin_array::{
     Array, ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
-    interpreter::{ArrayRefValue, ArrayValue},
+    interpreter::{ArrayBuffer, ArrayRefValue, ArrayStorage, ArrayValue},
 };
 use kirin_constant::Constant;
 use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
@@ -126,6 +132,192 @@ fn dense_constants_roundtrip_and_execute_with_optional_annotations() {
 }
 
 #[test]
+fn typed_factories_and_constants_use_unboxed_storage() {
+    let source = r#"
+stage @test fn @constructed() -> array<2xi64>;
+specialize @test fn @constructed() -> array<2xi64> {
+  ^entry() {
+    %first = constant 7;
+    %second = constant 8;
+    %value = array.from_elements [%first, %second] -> array<2xi64>;
+    ret %value;
+  }
+}
+stage @test fn @literal() -> array<2xi64>;
+specialize @test fn @literal() -> array<2xi64> {
+  ^entry() {
+    %value = constant dense<[2], [7, 8]>;
+    ret %value;
+  }
+}
+stage @test fn @generic() -> array<2xany>;
+specialize @test fn @generic() -> array<2xany> {
+  ^entry() {
+    %first = constant 7;
+    %second = constant 8;
+    %value = array.from_elements [%first, %second] -> array<2xany>;
+    ret %value;
+  }
+}
+stage @test fn @empty() -> array<0xi64>;
+specialize @test fn @empty() -> array<0xi64> {
+  ^entry() {
+    %value = array.from_elements [] -> array<0xi64>;
+    ret %value;
+  }
+}
+"#;
+    let printed = parse(source).sprint();
+    let program = parse(&printed);
+    assert_eq!(program.sprint(), printed);
+    let stage = program
+        .stage(program.stage_by_name("test").unwrap())
+        .unwrap();
+    let payload = stage
+        .statement_arena()
+        .iter()
+        .find_map(|stmt| match stmt.definition() {
+            ArrayLanguage::ArrayConstant(constant) => Some(&constant.value),
+            _ => None,
+        })
+        .unwrap();
+    assert!(payload.is_unique());
+
+    let mut interpreter = ConcreteInterpreter::<_, Value, TestError>::new(&program);
+    for function in ["constructed", "literal"] {
+        let result = interpreter.call_by_name("test", function, []).unwrap();
+        let [Value::Array(storage)] = result.as_slice() else {
+            panic!("expected a single array result from {function}");
+        };
+        assert_eq!(storage.element_type(), Some(SimpleType::I64));
+        assert_eq!(storage.shape(), &[2]);
+        if function == "literal" {
+            assert!(!payload.is_unique(), "the result shares the IR buffer");
+        }
+        assert_eq!(
+            storage.as_values().unwrap().elements(),
+            &[7.into(), 8.into()]
+        );
+        drop(result);
+        if function == "literal" {
+            assert!(
+                payload.is_unique(),
+                "dropping the result releases its share"
+            );
+        }
+    }
+
+    let result = interpreter.call_by_name("test", "generic", []).unwrap();
+    let [Value::Array(storage)] = result.as_slice() else {
+        panic!("expected a single array result from generic");
+    };
+    assert_eq!(storage.element_type(), None);
+    assert_eq!(result.as_slice(), [array([2], &[7, 8])]);
+
+    let result = interpreter.call_by_name("test", "empty", []).unwrap();
+    let [Value::Array(storage)] = result.as_slice() else {
+        panic!("expected a single array result from empty");
+    };
+    assert_eq!(storage.element_type(), Some(SimpleType::I64));
+    assert_eq!(storage.shape(), &[0]);
+}
+
+#[test]
+fn typed_cpu_storage_accepts_borrowed_elements_and_values() {
+    #[derive(Debug)]
+    enum BorrowedValue<'a> {
+        Scalar(&'a str),
+        Array(ArrayStorage<'a, Self, bool>),
+    }
+
+    impl<'a> From<ArrayStorage<'a, Self, bool>> for BorrowedValue<'a> {
+        fn from(array: ArrayStorage<'a, Self, bool>) -> Self {
+            Self::Array(array)
+        }
+    }
+
+    impl<'a> TryFrom<BorrowedValue<'a>> for &'a str {
+        type Error = ();
+
+        fn try_from(value: BorrowedValue<'a>) -> Result<Self, Self::Error> {
+            match value {
+                BorrowedValue::Scalar(text) => Ok(text),
+                BorrowedValue::Array(_) => Err(()),
+            }
+        }
+    }
+
+    impl<'a> From<&'a str> for BorrowedValue<'a> {
+        fn from(text: &'a str) -> Self {
+            Self::Scalar(text)
+        }
+    }
+
+    let text = String::from("borrowed");
+    let factory = ArrayStorage::typed_factory::<&str>();
+    let BorrowedValue::Array(array) =
+        factory(&true, Box::new([1]), vec![BorrowedValue::Scalar(&text)]).unwrap()
+    else {
+        panic!("expected an array");
+    };
+    assert_eq!(array.element_type(), Some(true));
+    assert!(matches!(
+        array.as_values().unwrap().elements(),
+        [BorrowedValue::Scalar("borrowed")]
+    ));
+}
+
+#[test]
+fn composite_buffer_extract_reconstructs_only_the_requested_row() {
+    #[derive(Debug)]
+    struct Columns {
+        x: ArrayStorage<'static, Value, SimpleType>,
+        y: ArrayStorage<'static, Value, SimpleType>,
+        reads: Arc<AtomicUsize>,
+    }
+
+    impl ArrayBuffer<Value> for Columns {
+        fn shape(&self) -> &[usize] {
+            self.x.shape()
+        }
+
+        fn get_flat(&self, index: usize) -> Option<Value> {
+            let x = self.x.get_flat(index)?;
+            let y = self.y.get_flat(index)?;
+            self.reads.fetch_add(1, Ordering::Relaxed);
+            Some(Value::from_array(DenseArray::new([2], vec![x, y]).unwrap()))
+        }
+    }
+
+    let reads = Arc::new(AtomicUsize::new(0));
+    let column =
+        |elements| ArrayStorage::typed(SimpleType::I64, DenseArray::new([2], elements).unwrap());
+    let columns = Columns {
+        x: column(vec![1_i64, 3]),
+        y: column(vec![2_i64, 4]),
+        reads: reads.clone(),
+    };
+    let storage = ArrayStorage::from_buffer(SimpleType::Any, columns).unwrap();
+    let source = r#"
+stage @test fn @read(array<2xany>) -> any;
+specialize @test fn @read(array<2xany>) -> any {
+  ^entry(%pairs: array<2xany>) {
+    %axis = constant 0;
+    %last = constant -1;
+    %rank = array.rank %pairs -> i64;
+    %extent = array.dim %pairs, %axis -> i64;
+    %len = array.len %pairs -> i64;
+    %row = array.extract %pairs[%last] -> any;
+    ret %row;
+  }
+}
+"#;
+    let result = run_with_args(source, "read", [Value::from(storage)]).unwrap();
+    assert_eq!(result.as_slice(), [array([2], &[3, 4])]);
+    assert_eq!(reads.load(Ordering::Relaxed), 1);
+}
+
+#[test]
 fn dense_constants_reject_invalid_literals_and_incompatible_annotations() {
     for literal in ["dense<[2], [-1]>", "dense<[2], [-1, \"eight\"]>"] {
         let source = constants_program(literal, "", "array<2xi64>");
@@ -207,6 +399,14 @@ specialize @test fn @construct() -> RESULT_TYPE {
         let result = run(&source.replace("RESULT_TYPE", ty), "construct");
         assert!(matches!(result, Err(TestError::Array(actual)) if actual == expected));
     }
+
+    let non_scalar = source
+        .replace("RESULT_TYPE", "array<1xi64>")
+        .replace("constant 1 -> i64", "constant dense<[], [1]>");
+    assert!(matches!(
+        run(&non_scalar, "construct"),
+        Err(TestError::Array(ArrayError::ElementType { index: 0, expected })) if expected == "i64"
+    ));
 }
 
 #[test]

@@ -742,6 +742,7 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-constant",
+ "kirin-derive-array",
  "kirin-interpreter",
  "kirin-test-languages",
  "kirin-test-types",
@@ -841,6 +842,15 @@ dependencies = [
  "kirin-interpreter",
  "kirin-ir",
  "kirin-test-languages",
+]
+
+[[package]]
+name = "kirin-derive-array"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]

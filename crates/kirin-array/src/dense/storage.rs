@@ -37,6 +37,11 @@ impl<V> DenseArray<V> {
         self.data.as_slice().expect("dense arrays are row-major")
     }
 
+    /// Whether this handle uniquely owns the element buffer.
+    pub fn is_unique(&self) -> bool {
+        self.data.is_unique()
+    }
+
     pub fn rank(&self) -> usize {
         self.data.ndim()
     }
@@ -46,10 +51,10 @@ impl<V> DenseArray<V> {
     }
 
     pub fn extract(&self, indices: &[i64]) -> Result<&V, ArrayError> {
-        Ok(&self.elements()[self.offset(indices)?])
+        Ok(&self.elements()[Self::offset_in(self.shape(), indices)?])
     }
 
-    pub(super) fn element_count(shape: &[usize]) -> Result<usize, ArrayError> {
+    pub(crate) fn element_count(shape: &[usize]) -> Result<usize, ArrayError> {
         if shape.contains(&0) {
             return Ok(0);
         }
@@ -58,7 +63,7 @@ impl<V> DenseArray<V> {
         })
     }
 
-    fn validate_element_count(shape: &[usize], actual: usize) -> Result<(), ArrayError> {
+    pub(crate) fn validate_element_count(shape: &[usize], actual: usize) -> Result<(), ArrayError> {
         let expected = Self::element_count(shape)?;
         if expected != actual {
             return Err(ArrayError::ElementCount { expected, actual });
@@ -66,7 +71,7 @@ impl<V> DenseArray<V> {
         Ok(())
     }
 
-    pub(super) fn reserve(count: usize) -> Result<Vec<V>, ArrayError> {
+    pub(crate) fn reserve(count: usize) -> Result<Vec<V>, ArrayError> {
         let mut elements = Vec::new();
         elements
             .try_reserve_exact(count)
@@ -101,22 +106,28 @@ impl<V> DenseArray<V> {
     }
 
     pub(super) fn axis(&self, axis: i64) -> Result<usize, ArrayError> {
-        Self::checked_index(axis, self.rank()).map_err(|_| ArrayError::Axis {
-            axis,
-            rank: self.rank(),
-        })
+        Self::axis_in(self.rank(), axis)
     }
 
-    fn offset(&self, indices: &[i64]) -> Result<usize, ArrayError> {
-        self.require_rank(indices.len())?;
+    pub(crate) fn axis_in(rank: usize, axis: i64) -> Result<usize, ArrayError> {
+        Self::checked_index(axis, rank).map_err(|_| ArrayError::Axis { axis, rank })
+    }
+
+    pub(crate) fn offset_in(shape: &[usize], indices: &[i64]) -> Result<usize, ArrayError> {
+        if shape.len() != indices.len() {
+            return Err(ArrayError::Rank {
+                expected: indices.len(),
+                actual: shape.len(),
+            });
+        }
         // Validate every coordinate before doing stride arithmetic. An empty
         // axis makes every coordinate invalid even if other axes are huge.
-        for (&index, &extent) in indices.iter().zip(self.shape()) {
+        for (&index, &extent) in indices.iter().zip(shape) {
             Self::checked_index(index, extent)?;
         }
         Ok(indices
             .iter()
-            .zip(self.shape())
+            .zip(shape)
             .fold(0, |offset, (&index, &extent)| {
                 offset * extent + Self::signed_position(index, extent) as usize
             }))
@@ -125,7 +136,7 @@ impl<V> DenseArray<V> {
 
 impl<V: Clone> DenseArray<V> {
     pub fn set(mut self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
-        let offset = self.offset(indices)?;
+        let offset = Self::offset_in(self.shape(), indices)?;
         self.data
             .as_slice_mut()
             .expect("dense arrays are row-major")[offset] = value;

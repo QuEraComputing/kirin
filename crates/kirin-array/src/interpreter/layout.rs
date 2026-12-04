@@ -25,20 +25,12 @@ impl<T: fmt::Display> ArrayType<T> {
         })
     }
 
-    pub(crate) fn array_from_elements<V>(
-        &self,
-        elements: Vec<V>,
-        matches_element: impl Fn(&V, &T) -> bool,
-    ) -> Result<DenseArray<V>, ArrayError> {
-        let shape = self
-            .shape()
+    pub(crate) fn static_shape(&self) -> Result<Box<[usize]>, ArrayError> {
+        self.shape()
             .iter()
             .copied()
-            .collect::<Option<Vec<_>>>()
-            .ok_or(ArrayError::ExpectedStaticShape)?;
-        let array = DenseArray::new(shape, elements)?;
-        self.validate_elements(array.elements(), matches_element)?;
-        Ok(array)
+            .collect::<Option<Box<[_]>>>()
+            .ok_or(ArrayError::ExpectedStaticShape)
     }
 
     pub(crate) fn reshape_array<V>(
@@ -61,7 +53,7 @@ impl<T: fmt::Display> ArrayType<T> {
         self.validate_elements(array.elements(), matches_element)
     }
 
-    fn validate_elements<V>(
+    pub(crate) fn validate_elements<V>(
         &self,
         elements: &[V],
         matches_element: impl Fn(&V, &T) -> bool,

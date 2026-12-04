@@ -22,6 +22,28 @@ snapshot own a share of the buffer independently.
 `ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
 feature disabled. A runtime supplies forward execution through `ArrayEval`.
 
+When executing `array.from_elements`, the CPU interpreter asks the declared
+result element type for an optional typed factory. The language can select
+`ArrayStorage::typed_factory::<T>()` using `TryFrom<Value>` for `T` and
+`From<T>` for `Value`. The `derive` feature exposes `ArrayElementType` for
+generating this mapping from `#[array(value = Value)]` on an enum and
+`#[array(native = T)]` on its typed variants. The factory gets the declared
+element type directly, including for empty arrays. The CPU runtime packs the
+elements into the same `DenseArray<T>` used for constants. `ArrayStorage<'a, V, E>` gives the
+interpreter one handle for a concrete buffer whose Rust element type may be
+erased. It exposes the shape and declared element type and can carry borrows
+valid for `'a`. Dense constants can obtain the element type from `Typeof` and
+pass the existing `DenseArray` to `ArrayStorage::typed` to share its elements.
+
+An element type can also select a custom factory that returns an `ArrayStorage`
+created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
+reconstructs one value at a flat index. For example, a future record buffer can
+hold one child `ArrayStorage` per field and read those children with `get_flat`
+to reconstruct a single record. `ArrayValue` exposes shape and flat element
+reads to the evaluator so rank, dimension, length, and extraction can use
+specialized storage directly. Other operations and references still use the
+`DenseArray<Value>` compatibility path, which materializes values on demand.
+
 ## Constants in Kirin text
 
 A language can register `Constant<DenseArray<V>, LangType>` alongside its scalar

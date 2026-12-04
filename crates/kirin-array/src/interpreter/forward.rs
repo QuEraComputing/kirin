@@ -1,8 +1,8 @@
 use kirin::prelude::{CompileTimeValue, PrettyPrint, SSAValue};
 use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
-use super::{ArrayEval, ArrayRefValue, ArrayValue};
-use crate::{Array, ArrayError, ArrayRef};
+use super::{ArrayElementType, ArrayEval, ArrayRefValue, ArrayValue};
+use crate::{Array, ArrayError, ArrayRef, DenseArray};
 
 impl<I, T, V> ArrayEval<I, T> for V
 where
@@ -79,9 +79,17 @@ where
                 ty,
             } => {
                 let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
-                let elements = interp.read_many(elements)?.into_iter().collect();
-                let value = ty.array_from_elements(elements, V::matches_element_type)?;
-                (result, V::from_array(value))
+                let elements: Vec<_> = interp.read_many(elements)?.into_iter().collect();
+                let shape = ty.static_shape()?;
+                let value = if let Some(factory) = ty.element().typed_factory() {
+                    DenseArray::<V>::validate_element_count(&shape, elements.len())?;
+                    factory(ty.element(), shape, elements)?
+                } else {
+                    let array = DenseArray::new(shape, elements)?;
+                    ty.validate_elements(array.elements(), V::matches_element_type)?;
+                    V::from_array(array)
+                };
+                (result, value)
             }
             Array::Reshape {
                 source,
@@ -101,21 +109,31 @@ where
             }
             Array::Rank { source, result, .. } => (
                 result,
-                size_value(interp.read(*source)?.as_array()?.rank())?,
+                size_value(interp.read(*source)?.array_shape()?.len())?,
             ),
             Array::Dim {
                 source,
                 axis,
                 result,
                 ..
-            } => (
-                result,
-                size_value(interp.read(*source)?.as_array()?.dim(index(*axis)?)?)?,
-            ),
-            Array::Len { source, result, .. } => (
-                result,
-                size_value(interp.read(*source)?.as_array()?.len()?)?,
-            ),
+            } => {
+                let source = interp.read(*source)?;
+                let shape = source.array_shape()?;
+                let axis = DenseArray::<V>::axis_in(shape.len(), index(*axis)?)?;
+                (result, size_value(shape[axis])?)
+            }
+            Array::Len { source, result, .. } => {
+                let source = interp.read(*source)?;
+                let shape = source.array_shape()?;
+                let [len] = shape else {
+                    return Err(ArrayError::Rank {
+                        expected: 1,
+                        actual: shape.len(),
+                    }
+                    .into());
+                };
+                (result, size_value(*len)?)
+            }
             Array::Extract {
                 source,
                 indices: coordinates,
@@ -123,10 +141,9 @@ where
                 ..
             } => {
                 let source = interp.read(*source)?;
-                (
-                    result,
-                    source.as_array()?.extract(&indices(coordinates)?)?.clone(),
-                )
+                let shape = source.array_shape()?;
+                let offset = DenseArray::<V>::offset_in(shape, &indices(coordinates)?)?;
+                (result, source.array_get_flat(offset)?)
             }
             Array::Set {
                 source,
