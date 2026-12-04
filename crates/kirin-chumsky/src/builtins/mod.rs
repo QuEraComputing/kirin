@@ -18,3 +18,5 @@ mod signature;
 
 #[cfg(test)]
 mod tests;
+
+mod module_symbol_ref;

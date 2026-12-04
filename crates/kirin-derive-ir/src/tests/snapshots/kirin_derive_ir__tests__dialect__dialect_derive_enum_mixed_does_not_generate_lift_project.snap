@@ -532,6 +532,23 @@ impl ::kirin::ir::Dialect for MixedOps {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for MixedOps {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        match self {
+            Self::Add(field_0) => <AddOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0),
+            Self::Literal { value } => None,
+        }
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(field_0, visit);
+            }
+            Self::Literal { value } => {}
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for MixedOps {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {

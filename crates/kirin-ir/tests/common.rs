@@ -447,3 +447,5 @@ pub fn erased(stmt: Statement, parent: StatementParent) -> MutationEvent {
 pub fn erased_in(stmt: Statement, block: Block) -> MutationEvent {
     erased(stmt, StatementParent::Block(block))
 }
+
+impl kirin_ir::HasModuleSymbols for BuilderDialect {}

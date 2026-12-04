@@ -373,6 +373,16 @@ impl kirin_ir::Dialect for Nop {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl kirin_ir::HasModuleSymbols for Nop {
+    fn module_symbol(&self) -> Option<kirin_ir::Symbol> {
+        let Self = self;
+        None
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&kirin_ir::ModuleSymbolRef)) {
+        let Self = self;
+    }
+}
+#[automatically_derived]
 impl kirin_ir::HasSignature<Self> for Nop {
     fn signature(&self) -> Option<kirin_ir::Signature<<Self as kirin_ir::Dialect>::Type>> {
         None

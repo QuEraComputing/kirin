@@ -540,6 +540,33 @@ impl ::kirin::ir::Dialect for CfOps {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for CfOps {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
+            }
+        }
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(
+                    field_0, visit,
+                );
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(
+                    field_0, visit,
+                );
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for CfOps {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {

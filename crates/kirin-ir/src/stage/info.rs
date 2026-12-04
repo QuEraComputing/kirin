@@ -67,13 +67,10 @@ use super::arenas::Arenas;
 /// // stage is back to StageInfo with the new function added
 /// ```
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(
     feature = "serde",
-    serde(bound(
-        serialize = "L: serde::Serialize, L::Type: serde::Serialize",
-        deserialize = "L: serde::Deserialize<'de>, L::Type: serde::Deserialize<'de>"
-    ))
+    serde(bound(serialize = "L: serde::Serialize, L::Type: serde::Serialize"))
 )]
 pub struct StageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,

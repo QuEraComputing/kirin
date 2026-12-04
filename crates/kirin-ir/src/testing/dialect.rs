@@ -230,3 +230,5 @@ impl Dialect for TestLang {
 pub(crate) fn new_stage() -> BuilderStageInfo<TestLang> {
     BuilderStageInfo::default()
 }
+
+impl crate::HasModuleSymbols for TestLang {}

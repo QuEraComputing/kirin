@@ -54,9 +54,35 @@ impl ModuleInfo {
 pub(crate) struct Modules {
     arena: Arena<Module, ModuleInfo>,
     by_name: FxHashMap<Symbol, Module>,
+    /// Named members, keyed by their module and declared name.
+    symbols: FxHashMap<(Module, Symbol), Statement>,
 }
 
 impl Modules {
+    pub(crate) fn member_by_symbol(&self, module: Module, name: Symbol) -> Option<Statement> {
+        self.symbols.get(&(module, name)).copied()
+    }
+
+    pub(crate) fn insert_symbol(
+        &mut self,
+        module: Module,
+        name: Symbol,
+        member: Statement,
+    ) -> Result<(), String> {
+        if self.arena.get(module).is_none() {
+            return Err(format!("unknown module {module:?}"));
+        }
+        match self.symbols.entry((module, name)) {
+            std::collections::hash_map::Entry::Occupied(_) => {
+                Err(format!("duplicate module symbol {name:?} in {module:?}"))
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(member);
+                Ok(())
+            }
+        }
+    }
+
     pub(crate) fn arena(&self) -> &Arena<Module, ModuleInfo> {
         &self.arena
     }
@@ -108,7 +134,11 @@ impl<'de> serde::Deserialize<'de> for Modules {
                 return Err(serde::de::Error::custom("duplicate module name"));
             }
         }
-        Ok(Self { arena, by_name })
+        Ok(Self {
+            arena,
+            by_name,
+            symbols: FxHashMap::default(),
+        })
     }
 }
 

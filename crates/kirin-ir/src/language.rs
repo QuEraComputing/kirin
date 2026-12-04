@@ -154,7 +154,8 @@ pub trait BranchOp {
     note = "use `#[derive(Dialect)]` to generate the required IR accessor trait implementations"
 )]
 pub trait Dialect:
-    for<'a> HasArguments<'a>
+    crate::HasModuleSymbols
+    + for<'a> HasArguments<'a>
     + for<'a> HasResults<'a>
     + for<'a> HasArgumentsMut<'a>
     + for<'a> HasResultsMut<'a>

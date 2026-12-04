@@ -632,6 +632,7 @@ mod tests {
             },
             fields,
             callable_body: None,
+            module_symbol: None,
             wraps: None,
             extra: (),
             extra_attrs: ChumskyStatementAttrs { format: None },
