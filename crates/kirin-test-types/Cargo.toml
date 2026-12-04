@@ -11,10 +11,12 @@ kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
 kirin-chumsky = { workspace = true, optional = true }
 kirin-lexer = { workspace = true, optional = true }
 kirin-prettyless = { workspace = true, optional = true }
+kirin-struct = { workspace = true, optional = true }
 
 [features]
 array-language = ["dep:kirin-array", "parser", "pretty"]
 default = []
 parser = ["kirin-chumsky", "kirin-lexer"]
 pretty = ["kirin-prettyless"]
+struct-test = ["dep:kirin-struct", "parser", "pretty"]
 serde = ["dep:serde", "kirin-ir/serde"]
