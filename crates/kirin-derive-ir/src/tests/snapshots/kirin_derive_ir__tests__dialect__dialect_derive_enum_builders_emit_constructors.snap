@@ -39,6 +39,12 @@ impl<'a> Iterator for ArithArgumentsIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasArgumentsMut<'a> for Arith<T> {
@@ -77,6 +83,12 @@ impl<'a> Iterator for ArithArgumentsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasResults<'a> for Arith<T> {
@@ -108,6 +120,12 @@ impl<'a> Iterator for ArithResultsIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -143,6 +161,12 @@ impl<'a> Iterator for ArithResultsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasBlocks<'a> for Arith<T> {
@@ -174,6 +198,12 @@ impl<'a> Iterator for ArithBlocksIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -209,6 +239,12 @@ impl<'a> Iterator for ArithBlocksMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasSuccessors<'a> for Arith<T> {
@@ -240,6 +276,12 @@ impl<'a> Iterator for ArithSuccessorsIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -275,6 +317,12 @@ impl<'a> Iterator for ArithSuccessorsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasCFG<'a> for Arith<T> {
@@ -306,6 +354,12 @@ impl<'a> Iterator for ArithCFGIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -341,6 +395,12 @@ impl<'a> Iterator for ArithCFGMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasDigraphs<'a> for Arith<T> {
@@ -372,6 +432,12 @@ impl<'a> Iterator for ArithDigraphsIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -407,6 +473,12 @@ impl<'a> Iterator for ArithDigraphsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasUngraphs<'a> for Arith<T> {
@@ -438,6 +510,12 @@ impl<'a> Iterator for ArithUngraphsIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }
@@ -473,6 +551,12 @@ impl<'a> Iterator for ArithUngraphsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasSymbols<'a> for Arith<T> {
@@ -506,6 +590,12 @@ impl<'a> Iterator for ArithSymbolsIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasSymbolsMut<'a> for Arith<T> {
@@ -537,6 +627,12 @@ impl<'a> Iterator for ArithSymbolsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
         }
     }
 }

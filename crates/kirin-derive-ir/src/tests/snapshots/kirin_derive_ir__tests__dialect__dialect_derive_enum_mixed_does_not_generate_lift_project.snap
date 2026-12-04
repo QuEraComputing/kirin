@@ -31,6 +31,12 @@ impl<'a> Iterator for MixedOpsArgumentsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for MixedOps {
@@ -59,6 +65,12 @@ impl<'a> Iterator for MixedOpsArgumentsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -91,6 +103,12 @@ impl<'a> Iterator for MixedOpsResultsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for MixedOps {
@@ -119,6 +137,12 @@ impl<'a> Iterator for MixedOpsResultsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -151,6 +175,12 @@ impl<'a> Iterator for MixedOpsBlocksIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for MixedOps {
@@ -179,6 +209,12 @@ impl<'a> Iterator for MixedOpsBlocksMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -211,6 +247,12 @@ impl<'a> Iterator for MixedOpsSuccessorsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for MixedOps {
@@ -239,6 +281,12 @@ impl<'a> Iterator for MixedOpsSuccessorsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -271,6 +319,12 @@ impl<'a> Iterator for MixedOpsCFGIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for MixedOps {
@@ -299,6 +353,12 @@ impl<'a> Iterator for MixedOpsCFGMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -331,6 +391,12 @@ impl<'a> Iterator for MixedOpsDigraphsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for MixedOps {
@@ -359,6 +425,12 @@ impl<'a> Iterator for MixedOpsDigraphsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -391,6 +463,12 @@ impl<'a> Iterator for MixedOpsUngraphsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for MixedOps {
@@ -419,6 +497,12 @@ impl<'a> Iterator for MixedOpsUngraphsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }
@@ -451,6 +535,12 @@ impl<'a> Iterator for MixedOpsSymbolsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for MixedOps {
@@ -479,6 +569,12 @@ impl<'a> Iterator for MixedOpsSymbolsMutIter<'a> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Literal(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Literal(inner) => inner.nth(n),
         }
     }
 }

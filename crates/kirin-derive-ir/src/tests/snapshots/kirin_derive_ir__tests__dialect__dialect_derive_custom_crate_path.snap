@@ -22,6 +22,9 @@ impl<'a> Iterator for NopArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasArgumentsMut<'a> for Nop {
@@ -42,6 +45,9 @@ impl<'a> Iterator for NopArgumentsMutIter<'a> {
     type Item = &'a mut kirin_ir::SSAValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -64,6 +70,9 @@ impl<'a> Iterator for NopResultsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasResultsMut<'a> for Nop {
@@ -84,6 +93,9 @@ impl<'a> Iterator for NopResultsMutIter<'a> {
     type Item = &'a mut kirin_ir::ResultValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -106,6 +118,9 @@ impl<'a> Iterator for NopBlocksIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasBlocksMut<'a> for Nop {
@@ -126,6 +141,9 @@ impl<'a> Iterator for NopBlocksMutIter<'a> {
     type Item = &'a mut kirin_ir::Block;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -148,6 +166,9 @@ impl<'a> Iterator for NopSuccessorsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasSuccessorsMut<'a> for Nop {
@@ -168,6 +189,9 @@ impl<'a> Iterator for NopSuccessorsMutIter<'a> {
     type Item = &'a mut kirin_ir::Successor;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -190,6 +214,9 @@ impl<'a> Iterator for NopCFGIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasCFGMut<'a> for Nop {
@@ -210,6 +237,9 @@ impl<'a> Iterator for NopCFGMutIter<'a> {
     type Item = &'a mut kirin_ir::CFG;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -232,6 +262,9 @@ impl<'a> Iterator for NopDigraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasDigraphsMut<'a> for Nop {
@@ -252,6 +285,9 @@ impl<'a> Iterator for NopDigraphsMutIter<'a> {
     type Item = &'a mut kirin_ir::DiGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -274,6 +310,9 @@ impl<'a> Iterator for NopUngraphsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasUngraphsMut<'a> for Nop {
@@ -294,6 +333,9 @@ impl<'a> Iterator for NopUngraphsMutIter<'a> {
     type Item = &'a mut kirin_ir::UnGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -316,6 +358,9 @@ impl<'a> Iterator for NopSymbolsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> kirin_ir::HasSymbolsMut<'a> for Nop {
@@ -336,6 +381,9 @@ impl<'a> Iterator for NopSymbolsMutIter<'a> {
     type Item = &'a mut kirin_ir::Symbol;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]

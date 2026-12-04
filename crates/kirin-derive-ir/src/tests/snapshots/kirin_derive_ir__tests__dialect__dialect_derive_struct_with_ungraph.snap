@@ -30,6 +30,9 @@ impl<'a> Iterator for ZxEvalArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for ZxEval {
@@ -59,6 +62,9 @@ impl<'a> Iterator for ZxEvalArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ZxEval {
@@ -84,6 +90,9 @@ impl<'a> Iterator for ZxEvalResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -111,6 +120,9 @@ impl<'a> Iterator for ZxEvalResultsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ZxEval {
@@ -136,6 +148,9 @@ impl<'a> Iterator for ZxEvalBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -163,6 +178,9 @@ impl<'a> Iterator for ZxEvalBlocksMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ZxEval {
@@ -188,6 +206,9 @@ impl<'a> Iterator for ZxEvalSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -215,6 +236,9 @@ impl<'a> Iterator for ZxEvalSuccessorsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ZxEval {
@@ -240,6 +264,9 @@ impl<'a> Iterator for ZxEvalCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -267,6 +294,9 @@ impl<'a> Iterator for ZxEvalCFGMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ZxEval {
@@ -292,6 +322,9 @@ impl<'a> Iterator for ZxEvalDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -319,6 +352,9 @@ impl<'a> Iterator for ZxEvalDigraphsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ZxEval {
@@ -344,6 +380,9 @@ impl<'a> Iterator for ZxEvalUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -371,6 +410,9 @@ impl<'a> Iterator for ZxEvalUngraphsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ZxEval {
@@ -397,6 +439,9 @@ impl<'a> Iterator for ZxEvalSymbolsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ZxEval {
@@ -422,6 +467,9 @@ impl<'a> Iterator for ZxEvalSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]

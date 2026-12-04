@@ -31,6 +31,9 @@ impl<'a> Iterator for QuantumEvalArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for QuantumEval {
@@ -61,6 +64,9 @@ impl<'a> Iterator for QuantumEvalArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for QuantumEval {
@@ -87,6 +93,9 @@ impl<'a> Iterator for QuantumEvalResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -115,6 +124,9 @@ impl<'a> Iterator for QuantumEvalResultsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for QuantumEval {
@@ -141,6 +153,9 @@ impl<'a> Iterator for QuantumEvalBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -169,6 +184,9 @@ impl<'a> Iterator for QuantumEvalBlocksMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for QuantumEval {
@@ -195,6 +213,9 @@ impl<'a> Iterator for QuantumEvalSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -223,6 +244,9 @@ impl<'a> Iterator for QuantumEvalSuccessorsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for QuantumEval {
@@ -249,6 +273,9 @@ impl<'a> Iterator for QuantumEvalCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -277,6 +304,9 @@ impl<'a> Iterator for QuantumEvalCFGMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for QuantumEval {
@@ -303,6 +333,9 @@ impl<'a> Iterator for QuantumEvalDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -331,6 +364,9 @@ impl<'a> Iterator for QuantumEvalDigraphsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for QuantumEval {
@@ -357,6 +393,9 @@ impl<'a> Iterator for QuantumEvalUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
@@ -385,6 +424,9 @@ impl<'a> Iterator for QuantumEvalUngraphsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for QuantumEval {
@@ -412,6 +454,9 @@ impl<'a> Iterator for QuantumEvalSymbolsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for QuantumEval {
@@ -438,6 +483,9 @@ impl<'a> Iterator for QuantumEvalSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]

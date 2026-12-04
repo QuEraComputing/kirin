@@ -31,6 +31,12 @@ impl<'a> Iterator for MixedWrapsArgumentsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for MixedWraps {
@@ -59,6 +65,12 @@ impl<'a> Iterator for MixedWrapsArgumentsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -91,6 +103,12 @@ impl<'a> Iterator for MixedWrapsResultsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for MixedWraps {
@@ -119,6 +137,12 @@ impl<'a> Iterator for MixedWrapsResultsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -151,6 +175,12 @@ impl<'a> Iterator for MixedWrapsBlocksIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for MixedWraps {
@@ -179,6 +209,12 @@ impl<'a> Iterator for MixedWrapsBlocksMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -211,6 +247,12 @@ impl<'a> Iterator for MixedWrapsSuccessorsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for MixedWraps {
@@ -239,6 +281,12 @@ impl<'a> Iterator for MixedWrapsSuccessorsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -271,6 +319,12 @@ impl<'a> Iterator for MixedWrapsCFGIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for MixedWraps {
@@ -299,6 +353,12 @@ impl<'a> Iterator for MixedWrapsCFGMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -331,6 +391,12 @@ impl<'a> Iterator for MixedWrapsDigraphsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for MixedWraps {
@@ -359,6 +425,12 @@ impl<'a> Iterator for MixedWrapsDigraphsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -391,6 +463,12 @@ impl<'a> Iterator for MixedWrapsUngraphsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for MixedWraps {
@@ -419,6 +497,12 @@ impl<'a> Iterator for MixedWrapsUngraphsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
@@ -451,6 +535,12 @@ impl<'a> Iterator for MixedWrapsSymbolsIter<'a> {
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for MixedWraps {
@@ -479,6 +569,12 @@ impl<'a> Iterator for MixedWrapsSymbolsMutIter<'a> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
         }
     }
 }
