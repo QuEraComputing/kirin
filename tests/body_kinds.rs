@@ -458,7 +458,7 @@ specialize @test fn @sum_below(i64) -> i64 cfg {
   ^entry(%n: i64) {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
-    %sum = for %zero in %zero..%n step %one iter_args(%zero) do block ^body(%i: i64, %acc: i64) {
+    %sum = for %zero..%n step %one iter_args(%zero) do block ^body(%i: i64, %acc: i64) {
       %next = add %acc, %i -> i64;
       yield %next;
     } -> i64;
