@@ -633,11 +633,11 @@ specialize @arith fn @g(i64, i64) -> i64 cfg {
     const LOOP_THEN_B: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
 specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       %p = add %lo, %hi -> i64;
       yield %i;
     } -> i64;
-    %t = for %lo in %lo..%hi step %s iter_args() do block ^b_body(%j: i64) {
+    %t = for %lo..%hi step %s iter_args() do block ^b_body(%j: i64) {
       yield %j;
     } -> i64;
     ret %r;
@@ -778,7 +778,7 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
 }
 specialize @arith fn @g(i64, i64, i64) -> i64 cfg {
   ^g_entry(%lo: i64, %hi: i64, %s: i64) {
-    %x = for %lo in %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
+    %x = for %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
       yield %i;
     } -> i64;
     ret %x;
@@ -917,7 +917,7 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
 }
 specialize @arith fn @g(i64, i64, i64) -> i64 cfg {
   ^g_entry(%lo: i64, %hi: i64, %s: i64) {
-    %x = for %lo in %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
+    %x = for %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
       yield %i;
     } -> i64;
     ret %x;
