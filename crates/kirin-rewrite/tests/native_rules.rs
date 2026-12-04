@@ -276,9 +276,9 @@ fn a_pattern_rule_matches_an_op_replaced_earlier_in_the_visit() {
     let rule = add_then_sub(&mut stage);
     let stage = stage.finalize().expect("the patterns finalize");
     let mut rules = RuleSet::new(stage);
-    rules.add_statement_rule("add_of_neg_to_sub", || AddOfNegToSub);
+    rules.add_statement_rule(NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub));
     rules.add_pattern_rule(rule).unwrap();
-    rules.add_statement_rule("erase_used_sub", || EraseUsedSub);
+    rules.add_statement_rule(NativeRule::new("erase_used_sub", |_| EraseUsedSub));
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
     assert_eq!(output, {
         let mut program: Program<StageInfo<L>> = Program::new();
