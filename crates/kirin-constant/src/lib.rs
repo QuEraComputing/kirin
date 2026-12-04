@@ -1,11 +1,12 @@
 pub mod interpreter;
+mod text;
 
 use kirin::prelude::*;
 
 #[cfg(test)]
 mod tests;
 
-#[derive(HasParser, PrettyPrint)]
+#[derive(PrettyPrint)]
 #[chumsky(format = "$constant {value} -> {result:type}")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(constant, pure, builders = new, type = Ty)]

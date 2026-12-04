@@ -25,11 +25,10 @@ specialize @test fn @list_example() -> array<?xi64> {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
     %two = constant 2 -> i64;
-    %three = constant 3 -> i64;
     %last = constant -1 -> i64;
     %seven = constant 7 -> i64;
-    %seed = array.from_elements [%one, %two, %three] -> array<3xi64>;
-    %empty = array.from_elements [] -> array<0xi64>;
+    %seed = constant dense<[3], [1, 2, 3]> -> array<3xi64>;
+    %empty = constant dense<[0], []> -> array<0xi64>;
     %list = array.new_ref %seed -> array_ref<?xi64>;
     %copy = array.new_ref %seed -> array_ref<?xi64>;
     %before = array.snapshot %list -> array<3xi64>;

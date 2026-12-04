@@ -11,9 +11,9 @@ impl<V: Clone> DenseArray<V> {
             .checked_add(replacement_extent)
             .ok_or(ArrayError::Size)?;
         let mut elements = Self::reserve(count)?;
-        elements.extend_from_slice(&self.elements[..start]);
+        elements.extend_from_slice(&self.elements()[..start]);
         elements.extend_from_slice(replacement.elements());
-        elements.extend_from_slice(&self.elements[stop..]);
+        elements.extend_from_slice(&self.elements()[stop..]);
         Self::new([count], elements)
     }
 
@@ -52,7 +52,7 @@ impl<V: Clone> DenseArray<V> {
         step: i64,
     ) -> Result<Self, ArrayError> {
         let positions = Self::slice_positions(self.len()?, start, stop, step)?;
-        let count = self.elements.len() - positions.len();
+        let count = self.elements().len() - positions.len();
         let mut elements = Self::reserve(count)?;
         let mut positions = positions;
         let mut next_removed = if step > 0 {
@@ -105,7 +105,7 @@ impl<V> DenseArray<V> {
     /// Length of a rank-one sequence.
     pub fn len(&self) -> Result<usize, ArrayError> {
         self.require_rank(1)?;
-        Ok(self.shape[0])
+        Ok(self.shape()[0])
     }
 
     pub fn is_empty(&self) -> Result<bool, ArrayError> {

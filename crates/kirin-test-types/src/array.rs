@@ -52,6 +52,26 @@ impl Typeof<ArrayTestType> for i64 {
     }
 }
 
+impl Typeof<ArrayTestType> for DenseArray<i64> {
+    fn type_of(&self) -> ArrayTestType {
+        let shape: Vec<_> = self.shape().iter().copied().map(Some).collect();
+        ArrayTestType::Array(ArrayType::new(SimpleType::I64, shape))
+    }
+
+    fn is_type_compatible(&self, annotation: &ArrayTestType) -> bool {
+        let ArrayTestType::Array(array) = annotation else {
+            return false;
+        };
+        array.element() == &SimpleType::I64
+            && array.rank() == self.rank()
+            && array
+                .shape()
+                .iter()
+                .zip(self.shape())
+                .all(|(expected, &actual)| expected.is_none_or(|extent| extent == actual))
+    }
+}
+
 impl DirectlyParsable for ArrayTestType {}
 
 impl<'t> HasParser<'t> for ArrayTestType {
@@ -77,6 +97,20 @@ pub enum ArrayTestValue {
 impl From<i64> for ArrayTestValue {
     fn from(value: i64) -> Self {
         Self::Integer(value)
+    }
+}
+
+impl TryFrom<DenseArray<i64>> for ArrayTestValue {
+    type Error = ArrayError;
+
+    fn try_from(value: DenseArray<i64>) -> Result<Self, Self::Error> {
+        let elements = value
+            .elements()
+            .iter()
+            .copied()
+            .map(Self::Integer)
+            .collect();
+        Ok(Self::Array(DenseArray::new(value.shape(), elements)?))
     }
 }
 

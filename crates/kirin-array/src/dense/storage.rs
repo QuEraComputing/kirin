@@ -1,51 +1,52 @@
-use std::sync::Arc;
+use ndarray::{ArcArray, ArrayD, IxDyn};
 
 use crate::ArrayError;
 
-/// A reference implementation of array values with row-major storage.
+/// An immutable CPU array with contiguous, row-major storage.
 /// Clones share the backing elements, and updates preserve earlier snapshots.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DenseArray<V> {
-    pub(super) shape: Box<[usize]>,
-    pub(super) elements: Arc<Vec<V>>,
+    data: ArcArray<V, IxDyn>,
 }
 
 impl<V> DenseArray<V> {
     pub fn new(shape: impl Into<Box<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, elements.len())?;
-        Ok(Self {
-            shape,
-            elements: Arc::new(elements),
-        })
+        let data = ArrayD::from_shape_vec(IxDyn(&shape), elements).map_err(|_| ArrayError::Size)?;
+        Ok(Self { data: data.into() })
     }
 
     /// Change the shape while retaining the same shared element buffer.
-    pub fn reshape(mut self, shape: impl Into<Box<[usize]>>) -> Result<Self, ArrayError> {
+    pub fn reshape(self, shape: impl Into<Box<[usize]>>) -> Result<Self, ArrayError> {
         let shape = shape.into();
-        Self::validate_element_count(&shape, self.elements.len())?;
-        self.shape = shape;
-        Ok(self)
+        Self::validate_element_count(&shape, self.data.len())?;
+        let data = self
+            .data
+            .into_shape_with_order(IxDyn(&shape))
+            .map_err(|_| ArrayError::Size)?;
+        Ok(Self { data })
     }
 
     pub fn shape(&self) -> &[usize] {
-        &self.shape
+        self.data.shape()
     }
 
     pub fn elements(&self) -> &[V] {
-        &self.elements
+        self.data.as_slice().expect("dense arrays are row-major")
     }
 
     pub fn rank(&self) -> usize {
-        self.shape.len()
+        self.data.ndim()
     }
 
     pub fn dim(&self, axis: i64) -> Result<usize, ArrayError> {
-        Ok(self.shape[self.axis(axis)?])
+        Ok(self.shape()[self.axis(axis)?])
     }
 
     pub fn extract(&self, indices: &[i64]) -> Result<&V, ArrayError> {
-        Ok(&self.elements[self.offset(indices)?])
+        Ok(&self.elements()[self.offset(indices)?])
     }
 
     pub(super) fn element_count(shape: &[usize]) -> Result<usize, ArrayError> {
@@ -110,12 +111,12 @@ impl<V> DenseArray<V> {
         self.require_rank(indices.len())?;
         // Validate every coordinate before doing stride arithmetic. An empty
         // axis makes every coordinate invalid even if other axes are huge.
-        for (&index, &extent) in indices.iter().zip(self.shape.iter()) {
+        for (&index, &extent) in indices.iter().zip(self.shape()) {
             Self::checked_index(index, extent)?;
         }
         Ok(indices
             .iter()
-            .zip(self.shape.iter())
+            .zip(self.shape())
             .fold(0, |offset, (&index, &extent)| {
                 offset * extent + Self::signed_position(index, extent) as usize
             }))
@@ -125,7 +126,9 @@ impl<V> DenseArray<V> {
 impl<V: Clone> DenseArray<V> {
     pub fn set(mut self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
         let offset = self.offset(indices)?;
-        Arc::make_mut(&mut self.elements)[offset] = value;
+        self.data
+            .as_slice_mut()
+            .expect("dense arrays are row-major")[offset] = value;
         Ok(self)
     }
 }

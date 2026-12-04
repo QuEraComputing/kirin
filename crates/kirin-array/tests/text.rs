@@ -5,6 +5,7 @@ use kirin_array::{
     Array, ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
     interpreter::{ArrayRefValue, ArrayValue},
 };
+use kirin_constant::Constant;
 use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
 use kirin_test_languages::ArrayLanguage;
 use kirin_test_types::{ArrayTestType, ArrayTestValue as Value, SimpleType};
@@ -56,6 +57,107 @@ fn array(shape: impl Into<Box<[usize]>>, elements: &[i64]) -> Value {
 
 const LIST: &str = include_str!("programs/list.kirin");
 const MATRIX: &str = include_str!("programs/matrix.kirin");
+
+#[test]
+fn dense_constant_records_its_shape_in_ssa() {
+    let mut stage = BuilderStageInfo::<ArrayLanguage>::default();
+    let value = parse_ast::<DenseArray<i64>>("dense<[2, 1], [7, 8]>").unwrap();
+    let constant = Constant::<DenseArray<i64>, ArrayTestType>::new(&mut stage, value);
+    let ty = ArrayTestType::Array(ArrayType::new(SimpleType::I64, [Some(2), Some(1)]));
+    assert_eq!(
+        stage
+            .ssa_arena()
+            .get(constant.result)
+            .and_then(|info| info.ty()),
+        Some(&ty)
+    );
+}
+
+fn constants_program(literal: &str, annotation: &str, result_type: &str) -> String {
+    format!(
+        r#"
+stage @test fn @constants() -> {result_type};
+specialize @test fn @constants() -> {result_type} {{
+  ^entry() {{
+    %scalar = constant 7;
+    %dense = constant {literal}{annotation};
+    ret %dense;
+  }}
+}}
+"#
+    )
+}
+
+#[test]
+fn dense_constants_roundtrip_and_execute_with_optional_annotations() {
+    for (literal, annotation, ty, expected) in [
+        (
+            "dense<[2, 2], [-1, 2, 3, 4]>",
+            "",
+            "array<2x2xi64>",
+            array([2, 2], &[-1, 2, 3, 4]),
+        ),
+        (
+            "dense<[2, 2], [-1, 2, 3, 4]>",
+            " -> array<2x2xi64>",
+            "array<2x2xi64>",
+            array([2, 2], &[-1, 2, 3, 4]),
+        ),
+        (
+            "dense<[2, 2], [1, 2, 3, 4]>",
+            " -> array<?x2xi64>",
+            "array<?x2xi64>",
+            array([2, 2], &[1, 2, 3, 4]),
+        ),
+        ("dense<[], [7]>", "", "array<i64>", array([], &[7])),
+        (
+            "dense<[0, 2], []>",
+            "",
+            "array<0x2xi64>",
+            array([0, 2], &[]),
+        ),
+    ] {
+        let source = constants_program(literal, annotation, ty);
+        let printed = parse(&source).sprint();
+        assert!(printed.contains("constant 7 -> i64"));
+        assert!(printed.contains(&format!("constant {literal} -> {ty}")));
+        assert_eq!(run(&source, "constants").unwrap().as_slice(), [expected]);
+    }
+}
+
+#[test]
+fn dense_constants_reject_invalid_literals_and_incompatible_annotations() {
+    for literal in ["dense<[2], [-1]>", "dense<[2], [-1, \"eight\"]>"] {
+        let source = constants_program(literal, "", "array<2xi64>");
+        assert!(
+            ArrayProgram::new().parse(&source).is_err(),
+            "parsed {literal}"
+        );
+    }
+    for annotation in ["array<3x2xi64>", "array<4xi64>", "array<2x2xf64>", "i64"] {
+        let source = constants_program(
+            "dense<[2, 2], [1, 2, 3, 4]>",
+            &format!(" -> {annotation}"),
+            "array<2x2xi64>",
+        );
+        let error = ArrayProgram::new().parse(&source).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!(
+                "constant %dense has type array<2x2xi64>, incompatible with annotation {annotation}"
+            )),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn dense_payload_roundtrips_elements_that_need_quoting() {
+    let stage = StageInfo::<ArrayLanguage>::default();
+    let value = DenseArray::new([1], vec!["two words".to_string()]).unwrap();
+    let printed = value.sprint(&stage);
+    assert_eq!(printed.trim_end(), r#"dense<[1], ["two words"]>"#);
+    assert_eq!(parse_ast::<DenseArray<String>>(&printed).unwrap(), value);
+}
 
 #[test]
 fn from_elements_prints_only_elements_and_result_type() {

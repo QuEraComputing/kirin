@@ -9,12 +9,9 @@ specialize @test fn @matrix() -> i64 {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
     %two = constant 2 -> i64;
-    %three = constant 3 -> i64;
-    %four = constant 4 -> i64;
-    %five = constant 5 -> i64;
     %six = constant 6 -> i64;
     %last = constant -1 -> i64;
-    %matrix = array.from_elements [%one, %two, %three, %four, %five, %six] -> array<2x3xi64>;
+    %matrix = constant dense<[2, 3], [1, 2, 3, 4, 5, 6]> -> array<2x3xi64>;
     %rank = array.rank %matrix -> i64;
     %columns = array.dim %matrix, %last -> i64;
     %bottom_right = array.extract %matrix[%last, %last] -> i64;

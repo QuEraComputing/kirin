@@ -1,19 +1,17 @@
 use kirin::prelude::{CompileTimeValue, PrettyPrint, SSAValue};
-use kirin_interpreter::dialect::{
-    ForwardEval, Interpretable, SparseForwardEffect, SparseForwardInterp,
-};
+use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
-use super::{ArrayRefValue, ArrayValue};
+use super::{ArrayEval, ArrayRefValue, ArrayValue};
 use crate::{Array, ArrayError, ArrayRef};
 
-impl<I, T> Interpretable<I, ForwardEval> for Array<T>
+impl<I, T, V> ArrayEval<I, T> for V
 where
-    I: SparseForwardInterp,
-    I::Value: ArrayRefValue<T>,
+    I: SparseForwardInterp<Value = V>,
+    V: ArrayRefValue<T>,
     I::Error: From<ArrayError>,
     T: CompileTimeValue + PrettyPrint,
 {
-    fn interpret(&self, interp: &mut I) -> Result<I::Effect, I::Error> {
+    fn eval_array(op: &Array<T>, interp: &mut I) -> Result<I::Effect, I::Error> {
         let index = |value| Ok::<_, I::Error>(interp.read(value)?.as_index()?);
         let indices = |values: &[SSAValue]| {
             values
@@ -33,26 +31,26 @@ where
         };
         let size_value = |value| {
             i64::try_from(value)
-                .map(I::Value::from_index)
+                .map(V::from_index)
                 .map_err(|_| ArrayError::Size)
         };
-        let (result, value) = match self {
-            Self::NewRef {
+        let (result, value) = match op {
+            Array::NewRef {
                 initial,
                 ty,
                 result,
             } => {
-                let ty = I::Value::array_ref_type(ty).ok_or(ArrayError::ExpectedArrayRefType)?;
+                let ty = V::array_ref_type(ty).ok_or(ArrayError::ExpectedArrayRefType)?;
                 let initial = interp.read(*initial)?.into_array()?;
-                let reference = ArrayRef::new(ty.clone(), initial, I::Value::matches_element_type)?;
-                (result, I::Value::from_array_ref(reference))
+                let reference = ArrayRef::new(ty.clone(), initial, V::matches_element_type)?;
+                (result, V::from_array_ref(reference))
             }
-            Self::Snapshot {
+            Array::Snapshot {
                 reference,
                 ty,
                 result,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
                 let reference = interp.read(*reference)?;
                 let reference = reference.as_array_ref()?;
                 let expected = reference.ty().contents().element();
@@ -65,9 +63,9 @@ where
                 }
                 let value = reference.snapshot()?;
                 ty.validate_shape(value.shape())?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Replace {
+            Array::Replace {
                 reference,
                 contents,
             } => {
@@ -75,37 +73,37 @@ where
                 interp.read(*reference)?.as_array_ref()?.replace(contents)?;
                 return Ok(SparseForwardEffect::Next);
             }
-            Self::FromElements {
+            Array::FromElements {
                 elements,
                 result,
                 ty,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
                 let elements = interp.read_many(elements)?.into_iter().collect();
-                let value = ty.array_from_elements(elements, I::Value::matches_element_type)?;
-                (result, I::Value::from_array(value))
+                let value = ty.array_from_elements(elements, V::matches_element_type)?;
+                (result, V::from_array(value))
             }
-            Self::Reshape {
+            Array::Reshape {
                 source,
                 dynamic_extents,
                 result,
                 ty,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
                 let source = interp.read(*source)?.into_array()?;
                 let extents = dynamic_extents
                     .iter()
                     .copied()
                     .map(extent)
                     .collect::<Result<Vec<_>, _>>()?;
-                let value = ty.reshape_array(source, &extents, I::Value::matches_element_type)?;
-                (result, I::Value::from_array(value))
+                let value = ty.reshape_array(source, &extents, V::matches_element_type)?;
+                (result, V::from_array(value))
             }
-            Self::Rank { source, result, .. } => (
+            Array::Rank { source, result, .. } => (
                 result,
                 size_value(interp.read(*source)?.as_array()?.rank())?,
             ),
-            Self::Dim {
+            Array::Dim {
                 source,
                 axis,
                 result,
@@ -114,11 +112,11 @@ where
                 result,
                 size_value(interp.read(*source)?.as_array()?.dim(index(*axis)?)?)?,
             ),
-            Self::Len { source, result, .. } => (
+            Array::Len { source, result, .. } => (
                 result,
                 size_value(interp.read(*source)?.as_array()?.len()?)?,
             ),
-            Self::Extract {
+            Array::Extract {
                 source,
                 indices: coordinates,
                 result,
@@ -130,7 +128,7 @@ where
                     source.as_array()?.extract(&indices(coordinates)?)?.clone(),
                 )
             }
-            Self::Set {
+            Array::Set {
                 source,
                 indices: coordinates,
                 value,
@@ -141,9 +139,9 @@ where
                     .read(*source)?
                     .into_array()?
                     .set(&indices(coordinates)?, interp.read(*value)?)?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Slice {
+            Array::Slice {
                 source,
                 axis,
                 start,
@@ -158,9 +156,9 @@ where
                     bound(stop)?,
                     index(*step)?,
                 )?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Window {
+            Array::Window {
                 source,
                 axis,
                 start,
@@ -173,9 +171,9 @@ where
                     index(*start)?,
                     extent(*size)?,
                 )?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Take {
+            Array::Take {
                 source,
                 axis,
                 indices,
@@ -194,9 +192,9 @@ where
                     .read(*source)?
                     .as_array()?
                     .take(index(*axis)?, &indices)?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Splice {
+            Array::Splice {
                 source,
                 start,
                 stop,
@@ -210,9 +208,9 @@ where
                     index(*stop)?,
                     replacement.as_array()?,
                 )?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::SetSlice {
+            Array::SetSlice {
                 source,
                 start,
                 stop,
@@ -228,9 +226,9 @@ where
                     index(*step)?,
                     replacement.as_array()?,
                 )?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::DeleteSlice {
+            Array::DeleteSlice {
                 source,
                 start,
                 stop,
@@ -243,23 +241,23 @@ where
                     bound(stop)?,
                     index(*step)?,
                 )?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Concat {
+            Array::Concat {
                 lhs, rhs, result, ..
             } => {
                 let rhs = interp.read(*rhs)?;
                 let value = interp.read(*lhs)?.as_array()?.concat(rhs.as_array()?)?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
-            Self::Repeat {
+            Array::Repeat {
                 source,
                 count,
                 result,
                 ..
             } => {
                 let value = interp.read(*source)?.as_array()?.repeat(index(*count)?)?;
-                (result, I::Value::from_array(value))
+                (result, V::from_array(value))
             }
         };
         interp.write(*result, value)?;
