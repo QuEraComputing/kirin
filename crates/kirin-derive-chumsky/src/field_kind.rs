@@ -102,6 +102,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     _ast_name: &syn::Ident,
     ir_type: &syn::Path,
     _type_params: &[TokenStream],
+    in_optional: bool,
 ) -> TokenStream {
     if matches!(opt, FormatOption::Callable) {
         let legacy = parser_expr(
@@ -111,6 +112,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             _ast_name,
             ir_type,
             _type_params,
+            in_optional,
         );
         let canonical = if field.category() == FieldCategory::CFG {
             quote! { #crate_path::callable_cfg::<_, #ir_type, _>(language.clone()) }
@@ -181,7 +183,11 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             let attribute = Attribute::of(field).expect("attribute field");
             let ty = attribute.ty;
             let adapter = attribute.adapter();
-            quote! { <#adapter as #crate_path::ParseField<'t, #ty>>::parse_field() }
+            if in_optional || attribute.with.is_some() {
+                quote! { <#adapter as #crate_path::ParseField<'t, #ty>>::parse_field() }
+            } else {
+                quote! { <#adapter as #crate_path::RequiredField<'t, #ty>>::parse_required_field() }
+            }
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => {

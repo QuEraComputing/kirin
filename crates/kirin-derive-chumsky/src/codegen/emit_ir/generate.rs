@@ -55,20 +55,8 @@ impl GenerateEmitIR {
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> TokenStream {
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
-
-        if type_params.is_empty() {
-            quote! { <'t, TypeOutput, LanguageOutput> }
-        } else {
-            quote! { <'t, #(#type_params,)* TypeOutput, LanguageOutput> }
-        }
+        let args = crate::codegen::ast_arguments(&ir_input.generics);
+        quote! { <'t, #(#args,)* TypeOutput, LanguageOutput> }
     }
 
     pub(in crate::codegen) fn ast_needs_language_output_emit_bound(

@@ -29,6 +29,11 @@ where
             __Language,
             Output = <__Language as ::kirin::ir::Dialect>::Type,
         >,
+        Value: ::kirin::parsers::EmitDefaultField<
+            't,
+            <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
+            __Language,
+        >,
     {
         match self {
             ArithOpsAST::Add {
@@ -37,8 +42,14 @@ where
                 rhs: f_rhs,
             } => {
                 let f_result_ir = ::kirin::parsers::EmitIR::emit(f_result, ctx)?;
-                let f_lhs_ir = f_lhs.clone();
-                let f_rhs_ir = f_rhs.clone();
+                let f_lhs_ir =
+                    <Value as ::kirin::parsers::EmitDefaultField<'t, _, _>>::emit_default_field(
+                        f_lhs, ctx,
+                    )?;
+                let f_rhs_ir =
+                    <Value as ::kirin::parsers::EmitDefaultField<'t, _, _>>::emit_default_field(
+                        f_rhs, ctx,
+                    )?;
                 let dialect_variant: ArithOps = ArithOps::Add {
                     result: f_result_ir.into(),
                     lhs: f_lhs_ir,
@@ -51,7 +62,10 @@ where
                 operand: f_operand,
             } => {
                 let f_result_ir = ::kirin::parsers::EmitIR::emit(f_result, ctx)?;
-                let f_operand_ir = f_operand.clone();
+                let f_operand_ir =
+                    <Value as ::kirin::parsers::EmitDefaultField<'t, _, _>>::emit_default_field(
+                        f_operand, ctx,
+                    )?;
                 let dialect_variant: ArithOps = ArithOps::Neg {
                     result: f_result_ir.into(),
                     operand: f_operand_ir,
@@ -72,6 +86,11 @@ where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
         ::kirin::parsers::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
+    Value: ::kirin::parsers::EmitDefaultField<
+        't,
+        <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
+        Language,
+    >,
 {
     type Output = ::kirin::ir::Statement;
     fn emit(
@@ -91,6 +110,11 @@ where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
         ::kirin::parsers::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
+    Value: ::kirin::parsers::EmitDefaultField<
+        't,
+        <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
+        Language,
+    >,
 {
     type Output = ::kirin::ir::Statement;
     fn emit(

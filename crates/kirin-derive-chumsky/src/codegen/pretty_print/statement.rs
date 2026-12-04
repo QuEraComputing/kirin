@@ -350,6 +350,12 @@ impl GeneratePrettyPrint {
 
             match elem {
                 FormatElement::Token(tokens) => {
+                    if matches!(previous, Some(FormatElement::Token(previous))
+                        if previous.last() == Some(&Token::Comma))
+                        && matches!(tokens.first(), Some(Token::EscapedLBracket))
+                    {
+                        parts.push(quote! { doc.text(" ") });
+                    }
                     let text = tokens_to_string_with_spacing(
                         tokens,
                         prev_is_field_like,
@@ -394,7 +400,15 @@ impl GeneratePrettyPrint {
                             parts.push(quote! { doc.text(" ") });
                         }
 
-                        parts.push(print_expr);
+                        let after_open = matches!(previous, Some(FormatElement::Token(tokens))
+                            if matches!(tokens.last(), Some(Token::LBracket | Token::EscapedLBracket)));
+                        let before_close = matches!(elements.get(i + 1), Some(FormatElement::Token(tokens))
+                            if matches!(tokens.first(), Some(Token::RBracket | Token::EscapedRBracket)));
+                        if after_open || before_close {
+                            parts.push(quote! { doc.separate_brackets(#print_expr, #after_open, #before_close) });
+                        } else {
+                            parts.push(print_expr);
+                        }
                     }
                 }
                 FormatElement::Context(proj) => {

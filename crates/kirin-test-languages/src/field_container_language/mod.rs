@@ -1,4 +1,4 @@
 mod adapters;
 mod language;
 
-pub use language::FieldContainerLanguage;
+pub use language::{FieldContainerLanguage, SizedSamples};

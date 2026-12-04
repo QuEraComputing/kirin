@@ -36,12 +36,8 @@ impl<'a> Attribute<'a> {
         quote! { <#adapter as #path::ParseField<#lt, #ty>>::Parsed }
     }
 
-    pub fn needs_emission(&self, generics: &syn::Generics) -> bool {
-        self.with.is_some()
-            || matches!(self.ty, syn::Type::Array(_))
-            || self.has_type_name("Vec")
-            || self.has_type_name("Option")
-            || self.uses_generics(generics)
+    pub fn uses_emit_ir(&self, generics: &syn::Generics) -> bool {
+        self.with.is_some() || self.uses_generics(generics)
     }
 
     fn uses_generics(&self, generics: &syn::Generics) -> bool {
@@ -113,17 +109,15 @@ impl AttributeBound {
                 else {
                     continue;
                 };
-                if attribute.needs_emission(&input.generics) {
-                    let ty = attribute.ty.clone();
-                    let with = attribute.with.cloned();
-                    if seen.insert((quote!(#ty #with).to_string(), optional)) {
-                        bounds.push(Self {
-                            ty,
-                            with,
-                            optional,
-                            uses_generics: attribute.uses_generics(&input.generics),
-                        });
-                    }
+                let ty = attribute.ty.clone();
+                let with = attribute.with.cloned();
+                if seen.insert((quote!(#ty #with).to_string(), optional)) {
+                    bounds.push(Self {
+                        ty,
+                        with,
+                        optional,
+                        uses_generics: attribute.uses_generics(&input.generics),
+                    });
                 }
             }
         }
@@ -147,8 +141,10 @@ impl AttributeBound {
         let ty = &self.ty;
         Some(if self.optional {
             syn::parse_quote! { #adapter: #path::OptionalField<#lt, #ty> + #lt }
-        } else {
+        } else if self.with.is_some() {
             syn::parse_quote! { #adapter: #path::ParseField<#lt, #ty> + #lt }
+        } else {
+            syn::parse_quote! { #adapter: #path::RequiredField<#lt, #ty> + #lt }
         })
     }
 
@@ -160,7 +156,11 @@ impl AttributeBound {
     ) -> syn::WherePredicate {
         let ty = &self.ty;
         let parsed = self.attribute().parsed(path, lt);
-        syn::parse_quote! { #parsed: #path::EmitIR<#lang, Output = #ty> }
+        if self.uses_generics || self.with.is_some() {
+            syn::parse_quote! { #parsed: #path::EmitIR<#lang, Output = #ty> }
+        } else {
+            syn::parse_quote! { #ty: #path::EmitDefaultField<#lt, #parsed, #lang> }
+        }
     }
 
     pub fn debug(&self, path: &syn::Path, lt: &syn::Lifetime) -> Option<TokenStream> {

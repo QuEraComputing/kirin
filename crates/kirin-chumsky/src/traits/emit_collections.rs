@@ -3,7 +3,7 @@ use std::hash::{BuildHasher, Hash};
 
 use kirin_ir::Dialect;
 
-use super::{EmitContext, EmitError, EmitIR};
+use super::{EmitContext, EmitDefaultField, EmitError, EmitIR, ParseField};
 
 impl<T, L> EmitIR<L> for Vec<T>
 where
@@ -86,5 +86,68 @@ where
             }
         }
         Ok(entries)
+    }
+}
+
+impl<'t, T, L> EmitDefaultField<'t, <Self as ParseField<'t, Self>>::Parsed, L> for Vec<T>
+where
+    Self: ParseField<'t, Self>,
+    <Self as ParseField<'t, Self>>::Parsed: EmitIR<L, Output = Self>,
+    L: Dialect,
+{
+    fn emit_default_field(
+        parsed: &<Self as ParseField<'t, Self>>::Parsed,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Self, EmitError> {
+        parsed.emit(ctx)
+    }
+}
+
+impl<'t, T, L> EmitDefaultField<'t, <Self as ParseField<'t, Self>>::Parsed, L> for Option<T>
+where
+    Self: ParseField<'t, Self>,
+    <Self as ParseField<'t, Self>>::Parsed: EmitIR<L, Output = Self>,
+    L: Dialect,
+{
+    fn emit_default_field(
+        parsed: &<Self as ParseField<'t, Self>>::Parsed,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Self, EmitError> {
+        parsed.emit(ctx)
+    }
+}
+
+impl<'t, T, L, const N: usize> EmitDefaultField<'t, <Self as ParseField<'t, Self>>::Parsed, L>
+    for [T; N]
+where
+    Self: ParseField<'t, Self>,
+    <Self as ParseField<'t, Self>>::Parsed: EmitIR<L, Output = Self>,
+    L: Dialect,
+{
+    fn emit_default_field(
+        parsed: &<Self as ParseField<'t, Self>>::Parsed,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Self, EmitError> {
+        parsed.emit(ctx)
+    }
+}
+
+impl<'t, K, V, L> EmitDefaultField<'t, Self, L> for BTreeMap<K, V>
+where
+    Self: Clone,
+    L: Dialect,
+{
+    fn emit_default_field(parsed: &Self, _: &mut EmitContext<'_, L>) -> Result<Self, EmitError> {
+        Ok(parsed.clone())
+    }
+}
+
+impl<'t, K, V, S, L> EmitDefaultField<'t, Self, L> for HashMap<K, V, S>
+where
+    Self: Clone,
+    L: Dialect,
+{
+    fn emit_default_field(parsed: &Self, _: &mut EmitContext<'_, L>) -> Result<Self, EmitError> {
+        Ok(parsed.clone())
     }
 }

@@ -142,17 +142,18 @@ impl GenerateHasDialectParser {
             })
             .collect();
 
-        let parser_expr = self.build_parser_chain(
+        let chain::ParserChain {
+            parser: parser_expr,
+            pattern,
+            optional_bindings,
+        } = self.build_parser_chain(
             &format,
             &occurrences,
             crate_path,
             ast_name,
             ir_type,
             &type_params,
-        )?;
-
-        let var_names: Vec<_> = occurrences.iter().map(|o| o.var_name.clone()).collect();
-        let pattern = chain::build_pattern(&var_names);
+        );
 
         let type_output = quote! { __TypeOutput };
         let language_output = quote! { __LanguageOutput };
@@ -165,7 +166,8 @@ impl GenerateHasDialectParser {
             .filter(|f| f.category() == FieldCategory::Result)
             .count();
 
-        let rebindings = optional_rebindings(&occurrences, crate_path);
+        let optional_fields = optional_rebindings(&occurrences, crate_path);
+        let rebindings = quote! { #optional_bindings #optional_fields };
 
         if result_field_count > 0 {
             // Parse result names generically, then the format body
