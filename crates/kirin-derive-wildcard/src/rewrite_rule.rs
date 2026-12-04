@@ -36,7 +36,7 @@ mod tests {
     fn expand_rule(attr: TokenStream) -> syn::Result<String> {
         let item = quote! {
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 replace!(r, x)
             }
         };
@@ -93,13 +93,13 @@ mod tests {
     fn expand_reports_an_invalid_rule() {
         let item = quote! {
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 erase!(x)
             }
         };
         assert_eq!(
             error(quote!(language = L), item),
-            "`erase!` can only act on an `op![..]` before the rewrite, or one of its results"
+            "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results"
         );
     }
 }

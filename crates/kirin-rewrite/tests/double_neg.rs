@@ -18,8 +18,8 @@ use kirin_wildcard::{
 /// driver's dead-code cleanup.
 #[rewrite_rule(language = L)]
 fn double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
     })
@@ -34,8 +34,8 @@ fn is_block_argument(stage: &StageInfo<L>, x: SSAValue) -> bool {
 /// argument.
 #[rewrite_rule(language = L)]
 fn double_neg_of_argument() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     is_block_argument(x);
     rewrite!(r, {
         replace!(r, x);
@@ -59,8 +59,8 @@ fn is_zero(_stage: &StageInfo<L>, index: i64) -> bool {
 /// failing the match if there is none, and another reads it.
 #[rewrite_rule(language = L)]
 fn double_neg_of_first_argument() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let index = argument_index(x)?;
     is_zero(index);
     rewrite!(r, {
@@ -82,8 +82,8 @@ fn operand_count(stage: &StageInfo<L>, x: SSAValue) -> Result<i64, std::convert:
 /// a `Result` binds its `Ok` value for another check.
 #[rewrite_rule(language = L)]
 fn double_neg_of_leaf() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let count = operand_count(x)?;
     is_zero(count);
     rewrite!(r, {
@@ -113,8 +113,8 @@ fn argument_position(stage: &StageInfo<L>, x: SSAValue) -> Result<i64, NotAnArgu
 /// rather than the match for anything else.
 #[rewrite_rule(language = L)]
 fn double_neg_requiring_argument() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let index = argument_position(x)?;
     is_zero(index);
     rewrite!(r, {
@@ -132,8 +132,8 @@ fn is_first_argument(stage: &StageInfo<L>, x: SSAValue) -> Result<bool, NotAnArg
 /// `?` whose `Err` fails the run.
 #[rewrite_rule(language = L)]
 fn double_neg_constrained_to_first_argument() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     is_first_argument(x)?;
     rewrite!(r, {
         replace!(r, x);
@@ -150,8 +150,8 @@ fn is_index(_stage: &StageInfo<L>, maybe: Option<i64>, index: i64) -> bool {
 /// `?`, which passes on the whole `Option`.
 #[rewrite_rule(language = L)]
 fn double_neg_with_and_without_try() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let index = argument_index(x)?;
     let maybe = argument_index(x);
     is_index(maybe, index);
@@ -174,8 +174,8 @@ fn either(_stage: &StageInfo<L>, a: bool, b: bool) -> bool {
 /// them to hold.
 #[rewrite_rule(language = L)]
 fn double_neg_of_first_two_arguments() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let index = argument_index(x)?;
     let zero = is_zero(index);
     let one = is_one(index);
@@ -193,8 +193,8 @@ fn argument_index_in_tuple(stage: &StageInfo<L>, x: SSAValue) -> Option<(i64,)> 
 /// `double_neg_of_first_argument`, taking the index out of a 1-tuple.
 #[rewrite_rule(language = L)]
 fn double_neg_of_first_argument_in_tuple() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let (index,) = argument_index_in_tuple(x)?;
     is_zero(index);
     rewrite!(r, {
@@ -216,8 +216,8 @@ fn holds(_stage: &StageInfo<L>, condition: bool) -> bool {
 /// `double_neg_of_first_argument`, taking the index out of a nested tuple.
 #[rewrite_rule(language = L)]
 fn double_neg_of_first_argument_in_nested_tuple() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     let ((index, _), found) = argument_indices(x);
     holds(found);
     is_zero(index);
@@ -236,8 +236,8 @@ fn is_first_argument_if_any(stage: &StageInfo<L>, x: SSAValue) -> Option<bool> {
 /// `?` on an `Option<bool>`: `None` and `Some(false)` both fail the match.
 #[rewrite_rule(language = L)]
 fn double_neg_if_first_argument() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     is_first_argument_if_any(x)?;
     rewrite!(r, {
         replace!(r, x);
@@ -259,8 +259,8 @@ fn in_nested_tuple(_rewriter: &mut Rewriter<'_, L>, x: SSAValue) -> ((SSAValue, 
 /// `double_neg`, taking the replacement out of a 1-tuple.
 #[rewrite_rule(language = L)]
 fn double_neg_via_tuple() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let (y,) = in_tuple(x);
         replace!(r, y);
@@ -270,8 +270,8 @@ fn double_neg_via_tuple() {
 /// `double_neg`, taking the replacement out of a 1-tuple in an `Option`.
 #[rewrite_rule(language = L)]
 fn double_neg_via_tuple_if_any() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let (y,) = in_tuple_if_any(x)?;
         replace!(r, y);
@@ -281,8 +281,8 @@ fn double_neg_via_tuple_if_any() {
 /// `double_neg`, taking the replacement out of a nested tuple.
 #[rewrite_rule(language = L)]
 fn double_neg_via_nested_tuple() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let ((y, _), _) = in_nested_tuple(x);
         replace!(r, y);
@@ -312,8 +312,8 @@ fn erase_producer(rewriter: &mut Rewriter<'_, L>, value: SSAValue) -> Result<(),
 /// `double_neg` replacing the root with what `same_value(x)?` returns.
 #[rewrite_rule(language = L)]
 fn double_neg_via_some() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let y = same_value(x)?;
         replace!(r, y);
@@ -323,8 +323,8 @@ fn double_neg_via_some() {
 /// `double_neg` replacing the root with what `no_value(x)?` returns.
 #[rewrite_rule(language = L)]
 fn double_neg_via_none() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let y = no_value(x)?;
         replace!(r, y);
@@ -334,8 +334,8 @@ fn double_neg_via_none() {
 /// `double_neg` replacing the root with what `refused(x)?` returns.
 #[rewrite_rule(language = L)]
 fn double_neg_via_err() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         let y = refused(x)?;
         replace!(r, y);
@@ -345,8 +345,8 @@ fn double_neg_via_err() {
 /// `double_neg` first erasing the inner `neg`, which the root still uses.
 #[rewrite_rule(language = L)]
 fn double_neg_erasing_used_producer() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         erase_producer(a)?;
         replace!(r, x);
@@ -371,8 +371,8 @@ fn run_error(rules: &RuleSet<L>, input: &str) -> Option<DriverError> {
 /// `i64`.
 #[rewrite_rule(language = L)]
 fn double_neg_of_zero() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     is_zero(x);
     rewrite!(r, {
         replace!(r, x);
@@ -382,8 +382,8 @@ fn double_neg_of_zero() {
 /// `double_neg` erasing its root, which the driver is visiting.
 #[rewrite_rule(language = L)]
 fn double_neg_erasing_root() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         erase!(r);
@@ -394,8 +394,8 @@ fn double_neg_erasing_root() {
 /// anything else still uses it.
 #[rewrite_rule(language = L)]
 fn double_neg_erasing_producer() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         erase!(a);
@@ -406,7 +406,7 @@ fn double_neg_erasing_producer() {
 /// is not a valid rewrite.
 #[rewrite_rule(language = L)]
 fn add_self() {
-    let r = op![Arith::add(x, x)];
+    let r = match_stmt![Arith::add(x, x)];
     rewrite!(r, {
         replace!(r, x);
     })
@@ -416,7 +416,7 @@ fn add_self() {
 /// replacing it with `x` is not a valid rewrite.
 #[rewrite_rule(language = L)]
 fn add_any() {
-    let r = op![Arith::add(x, y)];
+    let r = match_stmt![Arith::add(x, y)];
     rewrite!(r, {
         replace!(r, x);
     })
@@ -426,9 +426,9 @@ fn add_any() {
 /// statement; replacing it with `x` is not a valid rewrite.
 #[rewrite_rule(language = L)]
 fn add_of_negs() {
-    let a = op![Arith::neg(x)];
-    let b = op![Arith::neg(y)];
-    let r = op![Arith::add(a, b)];
+    let a = match_stmt![Arith::neg(x)];
+    let b = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::add(a, b)];
     rewrite!(r, {
         replace!(r, x);
     })

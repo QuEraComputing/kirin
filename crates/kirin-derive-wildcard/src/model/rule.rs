@@ -127,13 +127,13 @@ impl RuleModel {
         ValueId(self.values.len() - 1)
     }
 
-    /// Whether `id` corresponds to the result of an `op![..]` in the match,
+    /// Whether `id` corresponds to the result of an `match_stmt![..]` in the match,
     /// rather than a hole, a native result, or an op a `rewrite!` body builds.
     pub fn is_matched_op_result(&self, id: ValueId) -> bool {
         self.is_matched_op(self.value(id).stmt)
     }
 
-    /// Whether `stmt` corresponds to an `op![..]` in the match, rather than a
+    /// Whether `stmt` corresponds to an `match_stmt![..]` in the match, rather than a
     /// hole, a native call, or an op a `rewrite!` body builds.
     pub fn is_matched_op(&self, stmt: StmtId) -> bool {
         self.body.contains(&stmt) && matches!(self.statement(stmt).kind, StmtKind::Op { .. })

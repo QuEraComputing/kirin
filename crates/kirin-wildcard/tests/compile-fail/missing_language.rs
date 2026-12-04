@@ -8,7 +8,7 @@ use kirin_wildcard::rewrite_rule;
 
 #[rewrite_rule]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     replace!(r, x)
 }
 

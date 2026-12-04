@@ -11,7 +11,7 @@ use super::helpers::{error, ids, kind_name, matched_parser, name, names, parser,
 fn parse_op_reads_the_op_name_and_arguments() {
     let mut parser = parser();
     let kind = parser
-        .parse_op(&parse_quote!(op![Arith::add(x, y)]), OpMacro::Op)
+        .parse_op(&parse_quote!(match_stmt![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
     let StmtKind::Op { op, args } = kind else {
         panic!("expected an op");
@@ -24,8 +24,8 @@ fn parse_op_reads_the_op_name_and_arguments() {
 #[test]
 fn parse_op_accepts_a_longer_dialect_path_and_a_raw_op() {
     for mac in [
-        parse_quote!(op![kirin_arith::Arith::add(x, y)]),
-        parse_quote!(op![Scf::r#if(c)]),
+        parse_quote!(match_stmt![kirin_arith::Arith::add(x, y)]),
+        parse_quote!(match_stmt![Scf::r#if(c)]),
     ] {
         assert!(
             parser().parse_op(&mac, OpMacro::Op).is_ok(),
@@ -39,7 +39,7 @@ fn parse_op_accepts_a_longer_dialect_path_and_a_raw_op() {
 fn parse_op_makes_each_underscore_its_own_anonymous_hole() {
     let mut parser = parser();
     let kind = parser
-        .parse_op(&parse_quote!(op![Arith::add(_, _)]), OpMacro::Op)
+        .parse_op(&parse_quote!(match_stmt![Arith::add(_, _)]), OpMacro::Op)
         .unwrap();
     let StmtKind::Op { args, .. } = kind else {
         panic!("expected an op");
@@ -77,14 +77,14 @@ fn parse_op_names_create_in_its_path_errors() {
     }
 }
 
-/// `op![..]` and `create![..]` take only `Dialect::op(args..)`: result
+/// `match_stmt![..]` and `create![..]` take only `Dialect::op(args..)`: result
 /// types are not compared when matching, and a built op's results get the
 /// placeholder type, so writing one is a syntax error.
 #[test]
 fn parse_op_rejects_result_types() {
     for (mac, allowed) in [
         (
-            parse_quote!(op![Arith::add(x, y) -> ArithType::I64]),
+            parse_quote!(match_stmt![Arith::add(x, y) -> ArithType::I64]),
             OpMacro::Op,
         ),
         (
@@ -96,16 +96,16 @@ fn parse_op_rejects_result_types() {
     }
 }
 
-/// Only `op![..]` initializes a `let` before `rewrite!`, and only
+/// Only `match_stmt![..]` initializes a `let` before `rewrite!`, and only
 /// `create![..]` one in its body.
 #[test]
 fn parse_op_accepts_only_the_allowed_macro() {
     assert_eq!(
         error(parser().parse_op(&parse_quote!(create![Arith::neg(x)]), OpMacro::Op)),
-        "only `op!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = op![Arith::add(x, y)];`"
+        "only `match_stmt!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = match_stmt![Arith::add(x, y)];`"
     );
     assert_eq!(
-        error(parser().parse_op(&parse_quote!(op![Arith::neg(x)]), OpMacro::Create)),
+        error(parser().parse_op(&parse_quote!(match_stmt![Arith::neg(x)]), OpMacro::Create)),
         "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y)];`"
     );
 }
@@ -115,29 +115,32 @@ fn parse_op_rejects_malformed_invocations() {
     let cases: [(syn::Macro, &str); 7] = [
         (
             parse_quote!(other![add(x)]),
-            "only `op!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = op![Arith::add(x, y)];`",
+            "only `match_stmt!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = match_stmt![Arith::add(x, y)];`",
         ),
         (
-            parse_quote!(op!(add(x))),
-            "expected square brackets in `op![..]`",
+            parse_quote!(match_stmt!(add(x))),
+            "expected square brackets in `match_stmt![..]`",
         ),
         (
-            parse_quote!(op![add(x)]),
-            "ops in `op![..]` must name their dialect, e.g. `op![Arith::add(x, y)]`",
+            parse_quote!(match_stmt![add(x)]),
+            "ops in `match_stmt![..]` must name their dialect, e.g. `match_stmt![Arith::add(x, y)]`",
         ),
         (
-            parse_quote!(op![<Arith as Ops>::add(x)]),
-            "ops in `op![..]` must name their dialect, e.g. `op![Arith::add(x, y)]`",
+            parse_quote!(match_stmt![<Arith as Ops>::add(x)]),
+            "ops in `match_stmt![..]` must name their dialect, e.g. `match_stmt![Arith::add(x, y)]`",
         ),
         (
-            parse_quote!(op![Arith::CondBr(x)]),
-            "ops in `op![..]` are written in snake case: use `cond_br` instead of `CondBr`",
+            parse_quote!(match_stmt![Arith::CondBr(x)]),
+            "ops in `match_stmt![..]` are written in snake case: use `cond_br` instead of `CondBr`",
         ),
         (
-            parse_quote!(op![Arith::add::<T>(x)]),
-            "the op in `op![..]` cannot have generic arguments",
+            parse_quote!(match_stmt![Arith::add::<T>(x)]),
+            "the op in `match_stmt![..]` cannot have generic arguments",
         ),
-        (parse_quote!(op![(f)(x)]), "function call must be a path"),
+        (
+            parse_quote!(match_stmt![(f)(x)]),
+            "function call must be a path",
+        ),
     ];
     for (mac, message) in cases {
         assert_eq!(error(parser().parse_op(&mac, OpMacro::Op)), message);
@@ -148,7 +151,7 @@ fn parse_op_rejects_malformed_invocations() {
 fn parse_op_requires_a_call() {
     assert!(
         parser()
-            .parse_op(&parse_quote!(op![add]), OpMacro::Op)
+            .parse_op(&parse_quote!(match_stmt![add]), OpMacro::Op)
             .is_err()
     );
 }
@@ -213,7 +216,7 @@ fn parse_rewrite_statement_accepts_a_final_action_without_a_semicolon() {
 fn parse_rewrite_statement_accepts_a_lone_erase_of_an_op_without_results() {
     let mut parser = parser();
     for id in parser
-        .parse_statement(&parse_quote!(let k @ () = op![Sink::sink(x)];))
+        .parse_statement(&parse_quote!(let k @ () = match_stmt![Sink::sink(x)];))
         .unwrap()
     {
         parser.push_body(id);
@@ -416,7 +419,7 @@ fn parse_action_rejects_malformed_actions() {
         ),
         (
             parse_quote!(erase!(1)),
-            "`erase!` can only act on an `op![..]` before the rewrite, or one of its results",
+            "`erase!` can only act on an `match_stmt![..]` before the rewrite, or one of its results",
         ),
     ];
     for (mac, message) in cases {

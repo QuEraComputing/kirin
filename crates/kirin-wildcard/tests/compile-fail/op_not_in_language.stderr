@@ -4,7 +4,7 @@ error[E0277]: the trait bound `OnlyConstants: From<Arith<_>>` is not satisfied
 15 | #[rewrite_rule(language = OnlyConstants)]
    | ----------------------------------------- in this attribute macro expansion
 16 | fn rule() {
-17 |     let r = op![Arith::neg(x)];
+17 |     let r = match_stmt![Arith::neg(x)];
    |                 -----  ^^^ unsatisfied trait bound
    |                 |
    |                 required by a bound introduced by this call

@@ -52,7 +52,7 @@ fn signature_takes_the_stage_and_returns_the_pattern() {
     let item: syn::ItemFn = parse_quote!(
         #[inline]
         pub fn add_zero() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
@@ -75,7 +75,7 @@ fn signature_keeps_generics_and_bounds_the_language() {
         where
             L: From<Arith<L::Type>>,
         {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
@@ -99,7 +99,7 @@ fn signature_keeps_generics_and_bounds_the_language() {
 fn signature_adds_the_bounds_without_a_where_clause() {
     let item: syn::ItemFn = parse_quote!(
         fn add_zero<V: Clone>() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
@@ -123,7 +123,7 @@ fn signature_adds_the_bounds_without_a_where_clause() {
 fn value_ident_prefixes_the_value_name() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::add(x, y)];
+            let s = match_stmt![Arith::add(x, y)];
             let (q, _) = divmod(x, y);
             replace!(s, x)
         }
@@ -141,7 +141,7 @@ fn value_ident_prefixes_the_value_name() {
 fn value_ident_numbers_an_anonymous_value() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::add(x, y)];
+            let s = match_stmt![Arith::add(x, y)];
             let (q, _) = divmod(x, y);
             replace!(s, x)
         }
@@ -161,7 +161,7 @@ fn value_ident_numbers_an_anonymous_value() {
 fn value_ident_is_the_same_for_every_use() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::add(x, y)];
+            let s = match_stmt![Arith::add(x, y)];
             let (q, _) = divmod(x, y);
             replace!(s, x)
         }
@@ -180,7 +180,7 @@ fn value_ident_is_the_same_for_every_use() {
 fn value_ident_strips_a_raw_prefix() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::neg(x)];
+            let s = match_stmt![Arith::neg(x)];
             let r#type = f(x);
             replace!(s, x)
         }
@@ -198,7 +198,7 @@ fn value_ident_strips_a_raw_prefix() {
 fn hole_builds_an_operand_in_the_stage() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::neg(x)];
+            let s = match_stmt![Arith::neg(x)];
             let q = f(x);
             replace!(s, x)
         }
@@ -230,7 +230,7 @@ fn hole_builds_an_operand_in_the_stage() {
 fn results_leaves_an_anonymous_value_unnamed() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::add(x, y)];
+            let s = match_stmt![Arith::add(x, y)];
             let (q, _) = divmod(x, y);
             replace!(s, x)
         }
@@ -269,7 +269,7 @@ fn first_op(item: &syn::ItemFn) -> (String, String) {
 fn op_builds_the_statement_with_the_dialect_constructor() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
@@ -293,7 +293,7 @@ fn op_builds_the_statement_with_the_dialect_constructor() {
 fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let r = op![scf::Scf::r#if(c)];
+            let r = match_stmt![scf::Scf::r#if(c)];
             replace!(r, c)
         }
     );
@@ -321,7 +321,7 @@ fn native_name_spells_out_the_whole_path() {
 fn native_compute_builds_a_named_native_call() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let s = op![Arith::add(x, y)];
+            let s = match_stmt![Arith::add(x, y)];
             let (q, r) = math::divmod(x, y);
             replace!(s, x)
         }
@@ -365,7 +365,7 @@ fn native_compute_builds_a_named_native_call() {
 fn constraint_replace_and_erase_use_their_builders() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             is_power_of_two(x);
             rewrite!(r, {
                 replace!(r, x);
@@ -436,7 +436,7 @@ fn constraint_replace_and_erase_use_their_builders() {
 fn rewrite_builds_its_body_block_then_the_rewrite() {
     let item: syn::ItemFn = parse_quote!(
         fn add_zero() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             rewrite!(r, {
                 replace!(r, x);
                 erase!(r);
@@ -472,7 +472,7 @@ fn rewrite_builds_its_body_block_then_the_rewrite() {
 fn rewrite_ends_its_body_block_in_the_walk_result() {
     let item: syn::ItemFn = parse_quote!(
         fn neg_skip() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 replace!(r, x);
                 skip!()
@@ -518,7 +518,7 @@ fn rewrite_ends_its_body_block_in_the_walk_result() {
 fn walk_result_builds_the_walk_result_terminator() {
     let item: syn::ItemFn = parse_quote!(
         fn neg_decide() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 replace!(r, x);
                 decide(x)
@@ -549,7 +549,7 @@ fn walk_result_builds_the_walk_result_terminator() {
 fn pattern_builds_its_body_with_the_rewrite_as_terminator() {
     let item: syn::ItemFn = parse_quote!(
         fn add_zero() {
-            let r = op![Arith::add(x, y)];
+            let r = match_stmt![Arith::add(x, y)];
             rewrite!(r, {
                 replace!(r, x);
                 erase!(r);
@@ -591,8 +591,8 @@ fn generate_expands_a_rule_using_every_statement() {
     let item: syn::ItemFn = parse_quote!(
         /// Rewrites `-x + _` into `-log2(x)` when `x` is a power of two.
         pub fn rule() {
-            let a = op![Arith::neg(x)];
-            let s @ r = op![Arith::add(a, _)];
+            let a = match_stmt![Arith::neg(x)];
+            let s @ r = match_stmt![Arith::add(a, _)];
             is_power_of_two(x);
             rewrite!(s, {
                 let k = math::log2(x);
@@ -614,7 +614,7 @@ fn generate_expands_a_rule_using_every_statement() {
 fn generate_expands_native_calls_with_try() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             let v = constant_value(x)?;
             is_small(v);
             rewrite!(r, {
@@ -641,9 +641,9 @@ fn generate_expands_a_rule_generic_over_its_language() {
         where
             L: From<Arith<L::Type>> + From<Cmp<L::Type>>,
         {
-            let na = op![Arith::neg(a)];
-            let nb = op![Arith::neg(b)];
-            let r = op![Cmp::eq(na, nb)];
+            let na = match_stmt![Arith::neg(a)];
+            let nb = match_stmt![Arith::neg(b)];
+            let r = match_stmt![Cmp::eq(na, nb)];
             rewrite!(r, {
                 let eq = create![Cmp::eq(a, b)];
                 replace!(r, eq);

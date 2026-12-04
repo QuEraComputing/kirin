@@ -4,7 +4,7 @@ error[E0061]: this function takes 2 arguments but 3 arguments were supplied
 7 | #[rewrite_rule(language = L)]
   | ----------------------------- in this attribute macro expansion
 8 | fn rule() {
-9 |     let r = op![Arith::neg(x, y)];
+9 |     let r = match_stmt![Arith::neg(x, y)];
   |                        ^^^    - unexpected argument #2 of type `kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue`
   |
 note: associated function defined here

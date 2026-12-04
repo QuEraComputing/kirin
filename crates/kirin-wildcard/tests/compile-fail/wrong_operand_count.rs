@@ -6,7 +6,7 @@ use kirin_wildcard::rewrite_rule;
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::neg(x, y)];
+    let r = match_stmt![Arith::neg(x, y)];
     replace!(r, x)
 }
 
