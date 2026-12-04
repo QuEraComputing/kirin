@@ -1,0 +1,83 @@
+stage @test fn @matrix() -> i64;
+stage @test fn @scalar_and_empty() -> i64;
+stage @test fn @replace_matrix(array_ref<?x2xi64>, array_ref<?x2xi64>, array<?x?xi64>) -> array<?x2xi64>;
+stage @test fn @matrix_ref() -> array<?x2xi64>;
+stage @test fn @reshape_matrix(i64) -> array<?x2xi64>;
+
+specialize @test fn @matrix() -> i64 {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %six = constant 6 -> i64;
+    %last = constant -1 -> i64;
+    %matrix = constant dense<[2, 3], [1, 2, 3, 4, 5, 6]> -> array<2x3xi64>;
+    %rank = array.rank %matrix -> i64;
+    %columns = array.dim %matrix, %last -> i64;
+    %bottom_right = array.extract %matrix[%last, %last] -> i64;
+    %updated = array.set %matrix[%one, %zero], %six -> array<2x3xi64>;
+    %index = array.from_elements [%last, %zero] -> array<2xi64>;
+    %taken = array.take %matrix, %one, %index -> array<2x2xi64>;
+    %window = array.window %matrix, %one, %one, %one -> array<2x1xi64>;
+    %stride = array.slice %matrix, %one, (), (), %two -> array<2x2xi64>;
+    ret %rank, %columns, %bottom_right, %updated, %taken, %window, %stride;
+  }
+}
+
+specialize @test fn @scalar_and_empty() -> i64 {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %scalar = array.from_elements [%two] -> array<i64>;
+    %rank = array.rank %scalar -> i64;
+    %value = array.extract %scalar[] -> i64;
+    %matrix = array.from_elements [] -> array<0x2xi64>;
+    %reverse = array.slice %matrix, %one, (), (), %one -> array<0x2xi64>;
+    %reshaped = array.reshape %matrix -> array<2x0xi64>;
+    ret %rank, %value, %reverse, %reshaped;
+  }
+}
+
+specialize @test fn @replace_matrix(array_ref<?x2xi64>, array_ref<?x2xi64>, array<?x?xi64>) -> array<?x2xi64> {
+  ^entry(%owner: array_ref<?x2xi64>, %alias: array_ref<?x2xi64>, %next: array<?x?xi64>) {
+    array.replace %owner, %next;
+    %seen = array.snapshot %alias -> array<?x2xi64>;
+    ret %seen;
+  }
+}
+
+specialize @test fn @matrix_ref() -> array<?x2xi64> {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %three = constant 3 -> i64;
+    %four = constant 4 -> i64;
+    %matrix = array.from_elements [%one, %two] -> array<1x2xi64>;
+    %reference = array.new_ref %matrix -> array_ref<?x2xi64>;
+    %before = array.snapshot %reference -> array<1x2xi64>;
+    %updated = array.set %before[%zero, %one], %three -> array<1x2xi64>;
+    %after_update = call.named @replace_matrix(%reference, %reference, %updated) -> array<?x2xi64>;
+    %larger = array.from_elements [%one, %three, %two, %four] -> array<2x2xi64>;
+    %after_resize = call.named @replace_matrix(%reference, %reference, %larger) -> array<?x2xi64>;
+    ret %before, %after_update, %after_resize;
+  }
+}
+
+specialize @test fn @reshape_matrix(i64) -> array<?x2xi64> {
+  ^entry(%rows: i64) {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %three = constant 3 -> i64;
+    %four = constant 4 -> i64;
+    %five = constant 5 -> i64;
+    %six = constant 6 -> i64;
+    %matrix = array.from_elements [%one, %two, %three, %four, %five, %six] -> array<2x3xi64>;
+    %reshaped = array.reshape %matrix shape(%rows) -> array<?x2xi64>;
+    %both_dynamic = array.reshape %reshaped shape(%two, %rows) -> array<?x?xi64>;
+    %row_count = array.dim %reshaped, %zero -> i64;
+    %element = array.extract %reshaped[%one, %one] -> i64;
+    ret %matrix, %reshaped, %both_dynamic, %row_count, %element;
+  }
+}

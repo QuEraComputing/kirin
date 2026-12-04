@@ -8,6 +8,7 @@ edition = "2024"
 resolver = "2"
 members = [
   "crates/kirin-arith",
+  "crates/kirin-array",
   "crates/kirin-bitwise",
   "crates/kirin-cf",
   "crates/kirin-chumsky",
@@ -15,6 +16,7 @@ members = [
   "crates/kirin-constant",
   "crates/kirin-constprop",
   "crates/kirin-demand",
+  "crates/kirin-derive-array",
   "crates/kirin-derive-chumsky",
   "crates/kirin-derive-interpreter",
   "crates/kirin-derive-ir",
@@ -72,6 +74,7 @@ assert_cmd = "2"
 clap = { version = "4", features = ["derive"] }
 kirin = { path = ".", version = "0.1.0" }
 kirin-arith = { path = "crates/kirin-arith", version = "0.1.0" }
+kirin-array = { path = "crates/kirin-array", version = "0.1.0" }
 kirin-bitwise = { path = "crates/kirin-bitwise", version = "0.1.0" }
 kirin-cf = { path = "crates/kirin-cf", version = "0.1.0" }
 kirin-chumsky = { path = "crates/kirin-chumsky", version = "0.1.0" }
@@ -79,6 +82,7 @@ kirin-cmp = { path = "crates/kirin-cmp", version = "0.1.0" }
 kirin-constant = { path = "crates/kirin-constant", version = "0.1.0" }
 kirin-constprop = { path = "crates/kirin-constprop", version = "0.1.0" }
 kirin-demand = { path = "crates/kirin-demand", version = "0.1.0" }
+kirin-derive-array = { path = "crates/kirin-derive-array", version = "0.1.0" }
 kirin-derive-chumsky = { path = "crates/kirin-derive-chumsky", version = "0.1.0" }
 kirin-derive-interpreter = { path = "crates/kirin-derive-interpreter", version = "0.1.0" }
 kirin-derive-ir = { path = "crates/kirin-derive-ir", version = "0.1.0" }

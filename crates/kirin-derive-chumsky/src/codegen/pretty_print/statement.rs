@@ -37,7 +37,11 @@ fn tokens_to_string_with_spacing(
     if add_leading_space && !tokens.is_empty() {
         let needs_leading_space = !matches!(
             tokens.first(),
-            Some(Token::Comma) | Some(Token::RBrace) | Some(Token::RParen) | Some(Token::RBracket)
+            Some(Token::Comma)
+                | Some(Token::RBrace)
+                | Some(Token::RParen)
+                | Some(Token::RBracket)
+                | Some(Token::EscapedRBracket)
         );
         if needs_leading_space {
             result.push(' ');
@@ -65,9 +69,12 @@ fn tokens_to_string_with_spacing(
 }
 
 fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
-    tokens
-        .last()
-        .is_some_and(|token| !matches!(token, Token::LBrace | Token::LParen | Token::LBracket))
+    tokens.last().is_some_and(|token| {
+        !matches!(
+            token,
+            Token::LBrace | Token::LParen | Token::LBracket | Token::EscapedLBracket
+        )
+    })
 }
 
 impl GeneratePrettyPrint {
@@ -331,9 +338,12 @@ impl GeneratePrettyPrint {
 
             match elem {
                 FormatElement::Token(tokens) => {
+                    let arrow_after_bracket = matches!(tokens.first(), Some(Token::Arrow))
+                        && matches!(previous, Some(FormatElement::Token(tokens))
+                            if matches!(tokens.last(), Some(Token::EscapedRBracket)));
                     let text = tokens_to_string_with_spacing(
                         tokens,
-                        prev_is_field_like,
+                        prev_is_field_like || arrow_after_bracket,
                         next_is_field_like,
                     );
                     parts.push(quote! { doc.text(#text) });

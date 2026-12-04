@@ -1,0 +1,133 @@
+stage @test fn @mutate(array_ref<?xi64>, array_ref<?xi64>) -> array<?xi64>;
+stage @test fn @list_example() -> array<?xi64>;
+stage @test fn @slice_bounds() -> array<?xi64>;
+stage @test fn @bad_index() -> i64;
+stage @test fn @bad_step() -> array<?xi64>;
+stage @test fn @extended_slice() -> array<?xi64>;
+stage @test fn @bad_slice_assignment() -> array<?xi64>;
+stage @test fn @shallow_copy() -> i64;
+
+specialize @test fn @mutate(array_ref<?xi64>, array_ref<?xi64>) -> array<?xi64> {
+  ^entry(%lhs: array_ref<?xi64>, %alias: array_ref<?xi64>) {
+    %four = constant 4 -> i64;
+    %old = array.snapshot %lhs -> array<?xi64>;
+    %end = array.len %old -> i64;
+    %tail = array.from_elements [%four] -> array<1xi64>;
+    %new = array.splice %old, %end, %end, %tail -> array<?xi64>;
+    array.replace %lhs, %new;
+    %seen = array.snapshot %alias -> array<?xi64>;
+    ret %seen;
+  }
+}
+
+specialize @test fn @list_example() -> array<?xi64> {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %last = constant -1 -> i64;
+    %seven = constant 7 -> i64;
+    %seed = constant dense<[3], [1, 2, 3]> -> array<3xi64>;
+    %empty = constant dense<[0], []> -> array<0xi64>;
+    %list = array.new_ref %seed -> array_ref<?xi64>;
+    %copy = array.new_ref %seed -> array_ref<?xi64>;
+    %before = array.snapshot %list -> array<3xi64>;
+    %appended = call.named @mutate(%list, %list) -> array<?xi64>;
+    %popped = array.extract %appended[%last] -> i64;
+    %pop_result = array.splice %appended, %last, %seven, %empty -> array<3xi64>;
+    array.replace %list, %pop_result;
+    %updated = array.set %pop_result[%last], %seven -> array<3xi64>;
+    %inserted = array.splice %updated, %one, %zero, %updated -> array<6xi64>;
+    array.replace %list, %inserted;
+    %final = array.snapshot %list -> array<6xi64>;
+    %old = array.snapshot %copy -> array<?xi64>;
+    %reversed = array.slice %old, %zero, (), (), %last -> array<?xi64>;
+    %concatenated = array.concat %reversed, %old -> array<?xi64>;
+    %repeated = array.repeat %concatenated, %two -> array<?xi64>;
+    ret %old, %appended, %popped, %final, %repeated, %before;
+  }
+}
+
+specialize @test fn @slice_bounds() -> array<?xi64> {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %three = constant 3 -> i64;
+    %neg = constant -99 -> i64;
+    %far = constant 99 -> i64;
+    %minus_one = constant -1 -> i64;
+    %seed = array.from_elements [%one, %two, %three] -> array<3xi64>;
+    %clipped = array.slice %seed, %zero, (%neg), (%far), %two -> array<?xi64>;
+    %explicit = array.slice %seed, %zero, (), (%minus_one), %minus_one -> array<?xi64>;
+    %repeat = array.repeat %seed, %minus_one -> array<0xi64>;
+    ret %clipped, %explicit, %repeat;
+  }
+}
+
+specialize @test fn @bad_index() -> i64 {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %empty = array.from_elements [] -> array<0xi64>;
+    %value = array.extract %empty[%zero] -> i64;
+    ret %value;
+  }
+}
+
+specialize @test fn @bad_step() -> array<?xi64> {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %empty = array.from_elements [] -> array<0xi64>;
+    %result = array.slice %empty, %zero, (), (), %zero -> array<?xi64>;
+    ret %result;
+  }
+}
+
+specialize @test fn @extended_slice() -> array<?xi64> {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %three = constant 3 -> i64;
+    %four = constant 4 -> i64;
+    %seven = constant 7 -> i64;
+    %eight = constant 8 -> i64;
+    %backwards = constant -2 -> i64;
+    %values = array.from_elements [%one, %two, %three, %four] -> array<4xi64>;
+    %replacement = array.from_elements [%seven, %eight] -> array<2xi64>;
+    %assigned = array.set_slice %values, (), (), %backwards, %replacement -> array<4xi64>;
+    %deleted = array.delete_slice %assigned, (), (), %backwards -> array<2xi64>;
+    %grown = array.set_slice %deleted, (%one), (%two), %one, %replacement -> array<3xi64>;
+    ret %assigned, %deleted, %grown;
+  }
+}
+
+specialize @test fn @bad_slice_assignment() -> array<?xi64> {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %two = constant 2 -> i64;
+    %values = array.from_elements [%zero, %two] -> array<2xi64>;
+    %empty = array.from_elements [] -> array<0xi64>;
+    %assigned = array.set_slice %values, (), (), %two, %empty -> array<2xi64>;
+    ret %assigned;
+  }
+}
+
+specialize @test fn @shallow_copy() -> i64 {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %nine = constant 9 -> i64;
+    %empty = array.from_elements [] -> array<0xi64>;
+    %inner = array.new_ref %empty -> array_ref<?xi64>;
+    %slots = array.from_elements [%inner] -> array<1xany>;
+    %original = array.new_ref %slots -> array_ref<?xany>;
+    %snapshot = array.snapshot %original -> array<?xany>;
+    %copy = array.new_ref %snapshot -> array_ref<?xany>;
+    %values = array.from_elements [%nine] -> array<1xi64>;
+    array.replace %inner, %values;
+    %copied = array.snapshot %copy -> array<?xany>;
+    %aliased_inner = array.extract %copied[%zero] -> array_ref<?xi64>;
+    %updated = array.snapshot %aliased_inner -> array<?xi64>;
+    %seen = array.extract %updated[%zero] -> i64;
+    ret %seen;
+  }
+}
