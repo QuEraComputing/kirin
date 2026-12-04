@@ -14,8 +14,8 @@ type Stage = BuilderStageInfo<PatternLanguage<L>>;
 /// `x - (-y)` is `x + y`.
 #[rewrite_rule(language = L)]
 fn sub_of_neg() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let s = create![Arith::add(x, y)];
         replace!(r, s);
@@ -30,8 +30,8 @@ fn same(_rewriter: &mut Rewriter<'_, L>, y: SSAValue) -> SSAValue {
 /// `x - (-y)` is `x + y`, with `y` passed through the native `same`.
 #[rewrite_rule(language = L)]
 fn sub_of_neg_through_a_native() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let z = same(y);
         let s = create![Arith::add(x, z)];
@@ -215,8 +215,8 @@ specialize @s fn @f (i64, i64) -> i64 {
 /// `x - (-y)` is `x + (-(-y))`: each built op reads the one built before it.
 #[rewrite_rule(language = L)]
 fn sub_of_neg_through_two_negs() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let m = create![Arith::neg(y)];
         let p = create![Arith::neg(m)];
@@ -260,8 +260,8 @@ specialize @s fn @f (i64, i64) -> i64 {
 /// `x - (-y)` is `x + y`, in a language with graph bodies.
 #[rewrite_rule(language = G)]
 fn graph_sub_of_neg() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let s = create![Arith::add(x, y)];
         replace!(r, s);
@@ -304,8 +304,8 @@ specialize @s fn @f (i64, i64) -> i64 {
 /// result, and replacing it closes a cycle.
 #[rewrite_rule(language = L)]
 fn sub_of_neg_reading_the_root() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let d = create![Arith::neg(r)];
         let s = create![Arith::add(x, d)];
@@ -326,8 +326,8 @@ fn a_built_op_reading_the_root_in_a_block_fails_the_run() {
 /// [`sub_of_neg_reading_the_root`], in a language with graph bodies.
 #[rewrite_rule(language = G)]
 fn graph_sub_of_neg_reading_the_root() {
-    let n = op![Arith::neg(y)];
-    let r = op![Arith::sub(x, n)];
+    let n = match_stmt![Arith::neg(y)];
+    let r = match_stmt![Arith::sub(x, n)];
     rewrite!(r, {
         let d = create![Arith::neg(r)];
         let s = create![Arith::add(x, d)];

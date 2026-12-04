@@ -4,7 +4,7 @@ error[E0599]: no variant, associated function, or constant named `new_ad` found 
 6 | #[rewrite_rule(language = L)]
   | ----------------------------- in this attribute macro expansion
 7 | fn rule() {
-8 |     let r = op![Arith::ad(x, y)];
+8 |     let r = match_stmt![Arith::ad(x, y)];
   |                        ^^ variant, associated function, or constant not found in `kirin_arith::Arith<_>`
   |
 note: if you're trying to build a new `kirin_arith::Arith<_>` consider using one of the following associated functions:

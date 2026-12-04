@@ -100,7 +100,7 @@ impl RuleCodegen {
         }
     }
 
-    /// `let r = op![Arith::mul(x, c)];`, or `create![..]` in a `rewrite!`
+    /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a `rewrite!`
     /// body: an op of the language, as `PatternLanguage::Op(..)`, built by the
     /// dialect's generated constructor `Arith::new_mul(x, c, r)` and converted
     /// into the pattern's language via its `From` impl.

@@ -4,7 +4,7 @@ error[E0277]: the trait bound `L: From<Arith<_>>` is not satisfied
 7 | #[rewrite_rule(language = L)]
   | ----------------------------- in this attribute macro expansion
 8 | fn double_neg<L>() {
-9 |     let a = op![Arith::neg(x)];
+9 |     let a = match_stmt![Arith::neg(x)];
   |                 -----  ^^^ the trait `From<Arith<_>>` is not implemented for `L`
   |                 |
   |                 required by a bound introduced by this call
@@ -29,7 +29,7 @@ error[E0277]: the trait bound `L: From<Arith<_>>` is not satisfied
  7 | #[rewrite_rule(language = L)]
    | ----------------------------- in this attribute macro expansion
 ...
-10 |     let r = op![Arith::neg(a)];
+10 |     let r = match_stmt![Arith::neg(a)];
    |                 -----  ^^^ the trait `From<Arith<_>>` is not implemented for `L`
    |                 |
    |                 required by a bound introduced by this call

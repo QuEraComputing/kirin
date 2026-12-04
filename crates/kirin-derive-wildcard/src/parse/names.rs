@@ -13,7 +13,7 @@ use crate::model::{Binding, StmtId, StmtKind, ValueId};
 pub(crate) enum Name {
     /// A value: a hole, a result of an op, or a result of a native call.
     Value(ValueId),
-    /// An op itself, named by `let s @ (..) = op![..]`.
+    /// An op itself, named by `let s @ (..) = match_stmt![..]`.
     Op(StmtId),
 }
 
@@ -36,7 +36,7 @@ impl RuleParser {
         }
     }
 
-    /// The op! statement that `target` refers to. Called when parsing the args
+    /// The match_stmt! statement that `target` refers to. Called when parsing the args
     /// of `rewrite!` and `erase!`. `target` may be the statement bound with `@`
     /// or a statement's result. In the latter case, the statement producing
     /// the result is returned.
@@ -68,7 +68,7 @@ impl RuleParser {
 
     /// Add a hole statement to the body and return its value: named for a
     /// name used without a `let`, or anonymous (`None`) for `_` as an
-    /// argument of `op![..]`.
+    /// argument of `match_stmt![..]`.
     pub(super) fn add_hole(&mut self, name: Option<syn::Ident>, span: Span) -> ValueId {
         let hole = self.model.add_hole(name, span);
         self.model.push_body(hole);
@@ -88,7 +88,7 @@ impl RuleParser {
     }
 
     /// [`Self::add_statement`], but also giving the statement itself `op_name`
-    /// as `let s @ (q, r) = op![..]` allows.
+    /// as `let s @ (q, r) = match_stmt![..]` allows.
     pub(super) fn add_named_statement(
         &mut self,
         span: Span,

@@ -10,8 +10,8 @@ use kirin_wildcard::rewrite_rule;
 /// `-(-x)` is `x`; the `neg`s are left to the cleanup.
 #[rewrite_rule(language = L)]
 fn double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
     })

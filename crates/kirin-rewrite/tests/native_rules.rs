@@ -14,8 +14,8 @@ use kirin_wildcard::{PatternLanguage, rewrite_rule};
 /// `-(-x)` is `x`.
 #[rewrite_rule(language = L)]
 fn double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
     })
@@ -24,8 +24,8 @@ fn double_neg() {
 /// `(x + y) - y` is `x`.
 #[rewrite_rule(language = L)]
 fn add_then_sub() {
-    let a = op![Arith::add(x, y)];
-    let r = op![Arith::sub(a, y)];
+    let a = match_stmt![Arith::add(x, y)];
+    let r = match_stmt![Arith::sub(a, y)];
     rewrite!(r, {
         replace!(r, x);
     })
