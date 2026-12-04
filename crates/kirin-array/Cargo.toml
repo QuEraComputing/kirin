@@ -1,0 +1,15 @@
+[package]
+rust-version.workspace = true
+name = "kirin-array"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kirin.workspace = true
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+kirin-test-types = { workspace = true, features = ["parser"] }
+
+[features]
+serde = ["dep:serde", "kirin/serde"]
