@@ -45,3 +45,20 @@ fn explicit_name_and_reference_fields_delegate_without_confusing_symbols() {
         [local.clone(), qualified.clone(), local, qualified]
     );
 }
+
+#[test]
+fn field_named_visit_does_not_shadow_the_generated_callback() {
+    #[derive(HasModuleSymbols)]
+    #[kirin(type = TestType, crate = kirin_ir)]
+    struct Consumer {
+        visit: ModuleSymbolRef,
+    }
+
+    let reference = ModuleSymbolRef::local("gate");
+    let consumer = Consumer {
+        visit: reference.clone(),
+    };
+    let mut references = Vec::new();
+    consumer.visit_module_symbol_refs(&mut |visited| references.push(visited.clone()));
+    assert_eq!(references, [reference]);
+}

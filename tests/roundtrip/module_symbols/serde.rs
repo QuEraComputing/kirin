@@ -33,6 +33,25 @@ fn serde_rebuilds_module_symbol_index_and_rejects_duplicate_names() {
 }
 
 #[test]
+fn serde_rejects_a_named_statement_missing_from_its_module_member_list() {
+    let mut stage = StageInfo::<Lang>::default();
+    ParseModuleText::parse_module(&mut stage, (), "mod @uarch { zone @gate; }").unwrap();
+
+    let mut serialized = serde_json::to_value(&stage).unwrap();
+    let members = &mut serialized["nodes"]["modules"]["items"][0]["data"]["members"];
+    assert_eq!(members["len"], 1);
+    // The statement's parent still names this module, but the list is empty.
+    *members = serde_json::json!({ "head": null, "tail": null, "len": 0 });
+
+    let error = serde_json::from_value::<StageInfo<Lang>>(serialized).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("named statement is not in its module's member list")
+    );
+}
+
+#[test]
 fn serde_restored_consumer_resolves_its_cross_stage_reference() {
     let mut program = Program::<StageInfo<Lang>>::new();
     program

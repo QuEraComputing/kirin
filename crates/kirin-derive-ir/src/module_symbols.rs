@@ -3,12 +3,13 @@ use kirin_derive_toolkit::ir::{StandardLayout, fields::Collection};
 use kirin_derive_toolkit::misc::from_str;
 use kirin_derive_toolkit::template::TraitImplTemplate;
 use kirin_derive_toolkit::template::method_pattern::{Custom, MethodSpec};
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 
 type Body = fn(&StatementContext<'_, StandardLayout>, &syn::Path) -> TokenStream;
 
 pub(crate) fn template(ir: &syn::Path) -> TraitImplTemplate<StandardLayout> {
+    let visit = visitor_ident();
     TraitImplTemplate::new(from_str("HasModuleSymbols"), from_str("::kirin::ir"))
         .method(method(
             "module_symbol",
@@ -19,11 +20,15 @@ pub(crate) fn template(ir: &syn::Path) -> TraitImplTemplate<StandardLayout> {
         ))
         .method(method(
             "visit_module_symbol_refs",
-            vec![quote! { visit: &mut dyn FnMut(&#ir::ModuleSymbolRef) }],
+            vec![quote! { #visit: &mut dyn FnMut(&#ir::ModuleSymbolRef) }],
             None,
             visit_module_symbol_refs,
             ir,
         ))
+}
+
+fn visitor_ident() -> Ident {
+    Ident::new("visit", Span::mixed_site())
 }
 
 fn method(
@@ -71,10 +76,11 @@ fn visit_module_symbol_refs(
     stmt: &StatementContext<'_, StandardLayout>,
     ir: &syn::Path,
 ) -> TokenStream {
+    let visit = visitor_ident();
     let mut out = TokenStream::new();
     if let (Some(ty), Some(binding)) = (stmt.wrapper_type, &stmt.wrapper_binding) {
         out.extend(
-            quote! { <#ty as #ir::HasModuleSymbols>::visit_module_symbol_refs(#binding, visit); },
+            quote! { <#ty as #ir::HasModuleSymbols>::visit_module_symbol_refs(#binding, #visit); },
         );
     }
     for field in &stmt.stmt.fields {
@@ -86,8 +92,8 @@ fn visit_module_symbol_refs(
         };
         let name = field.name_ident(proc_macro2::Span::call_site());
         out.extend(match collection {
-            Collection::Single => quote! { visit(#name); },
-            _ => quote! { for reference in #name { visit(reference); } },
+            Collection::Single => quote! { #visit(#name); },
+            _ => quote! { for reference in #name { #visit(reference); } },
         });
     }
     out
