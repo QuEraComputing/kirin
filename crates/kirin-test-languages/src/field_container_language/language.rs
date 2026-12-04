@@ -72,6 +72,9 @@ pub enum FieldContainerLanguage {
 #[kirin(type = ArithType, crate = kirin_ir)]
 #[chumsky(crate = kirin_chumsky, format = "$sized [[{values}]]")]
 #[pretty(crate = kirin_prettyless)]
-pub struct SizedSamples<const N: usize> {
-    pub values: [u32; N],
+pub struct SizedSamples<
+    T: Clone + std::fmt::Debug + PartialEq + kirin_prettyless::PrettyPrint = u32,
+    const N: usize = 2,
+> {
+    pub values: [T; N],
 }
