@@ -227,6 +227,7 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
     builder = builder
         .add(BuilderTemplate::new())
         .add(TraitImplTemplate::marker(&trait_path, &ir.attrs.ir_type))
+        .add(crate::module_symbols::template(crate_path))
         .add(crate::has_signature::has_signature_template(crate_path))
         .add(crate::has_callable_body::has_callable_body_template(
             crate_path,
@@ -292,6 +293,16 @@ pub(crate) fn generate_field_iter(
             DEFAULT_IR_CRATE,
             TRAIT_LIFETIME,
         ))
+        .build()
+}
+
+/// Generate a standalone `HasModuleSymbols` derive.
+pub(crate) fn generate_has_module_symbols(ast: &syn::DeriveInput) -> darling::Result<TokenStream> {
+    let ir = Input::<StandardLayout>::from_derive_input(ast)?;
+    let default_crate: syn::Path = syn::parse_quote!(::kirin::ir);
+    let crate_path = ir.attrs.crate_path.as_ref().unwrap_or(&default_crate);
+    ir.compose()
+        .add(crate::module_symbols::template(crate_path))
         .build()
 }
 

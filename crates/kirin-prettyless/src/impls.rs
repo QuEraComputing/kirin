@@ -276,3 +276,5 @@ impl PrettyPrint for String {
         doc.text(kirin_lexer::escape_string_literal(self))
     }
 }
+
+impl PrettyPrintViaDisplay for kirin_ir::ModuleSymbolRef {}

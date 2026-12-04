@@ -437,6 +437,22 @@ impl ::kirin::ir::Dialect for FuncOp {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for FuncOp {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        let Self {
+            auxiliary,
+            implementation,
+        } = self;
+        None
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        let Self {
+            auxiliary,
+            implementation,
+        } = self;
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for FuncOp {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         None

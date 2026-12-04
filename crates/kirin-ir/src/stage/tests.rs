@@ -985,3 +985,7 @@ fn a_panic_inside_with_builder_keeps_what_was_built() {
         "a panic must not empty the stage"
     );
 }
+
+impl crate::HasModuleSymbols for LangA {}
+
+impl crate::HasModuleSymbols for LangB {}

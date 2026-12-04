@@ -7,14 +7,22 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ///
     /// # Panics
     ///
-    /// If the stage already has a module named `name`.
+    /// If the module name is already used, a member is invalid, or two
+    /// initial members declare the same name.
     #[builder(finish_fn = new)]
     pub fn module(&mut self, name: Option<Symbol>, members: Option<Vec<Statement>>) -> Module {
+        let members = members.unwrap_or_default();
+        self.check_module_members(&members)
+            .unwrap_or_else(|(_, message)| panic!("{message}"));
+        assert!(
+            name.is_none_or(|symbol| self.symbol_table().resolve(symbol).is_some()),
+            "unknown module name symbol"
+        );
         let id = self
             .modules
             .alloc(name)
             .unwrap_or_else(|name| panic!("Stage already has a module named `{name:?}`"));
-        for member in members.unwrap_or_default() {
+        for member in members {
             self.add_module_member(id, member);
         }
         id
@@ -39,6 +47,9 @@ impl<L: Dialect> BuilderStageInfo<L> {
         member: Statement,
     ) -> Result<(), String> {
         self.check_module_member(member)?;
+        if let Some(name) = self.nodes.statements[member].definition.module_symbol() {
+            self.modules.insert_symbol(module, name, member)?;
+        }
         let members = self
             .modules
             .members_mut(module)
@@ -68,11 +79,41 @@ impl<L: Dialect> BuilderStageInfo<L> {
         if info.parent.is_some() || info.node.prev.is_some() || info.node.next.is_some() {
             return Err(format!("statement {member:?} is already attached"));
         }
+        if let Some(symbol) = info.definition.module_symbol()
+            && self.symbol_table().resolve(symbol).is_none()
+        {
+            return Err(format!("unknown module member symbol {symbol:?}"));
+        }
         if info.definition.is_terminator() {
             return Err("a terminator cannot be a module member".into());
         }
         if info.definition.successors().next().is_some() {
             return Err("a statement with successors cannot be a module member".into());
+        }
+        Ok(())
+    }
+
+    /// Check every initial member of a new module, including that no two of
+    /// them declare the same name. On failure, returns the index of the first
+    /// offending member and the reason.
+    pub fn check_module_members(&self, members: &[Statement]) -> Result<(), (usize, String)> {
+        let mut names = std::collections::HashSet::new();
+        let mut statements = std::collections::HashSet::new();
+        for (index, &member) in members.iter().enumerate() {
+            if !statements.insert(member) {
+                return Err((index, format!("repeated module member {member:?}")));
+            }
+            self.check_module_member(member)
+                .map_err(|message| (index, message))?;
+            if let Some(name) = self.nodes.statements[member].definition.module_symbol()
+                && !names.insert(name)
+            {
+                let name = self
+                    .symbol_table()
+                    .resolve(name)
+                    .expect("checked module member name");
+                return Err((index, format!("duplicate module symbol @{name}")));
+            }
         }
         Ok(())
     }
