@@ -6,10 +6,13 @@ edition = "2024"
 
 [dependencies]
 kirin.workspace = true
+kirin-interpreter = { workspace = true, features = ["derive"] }
 serde = { workspace = true, optional = true }
+thiserror.workspace = true
 
 [dev-dependencies]
-kirin-test-types = { workspace = true, features = ["parser"] }
+kirin-test-languages = { workspace = true, features = ["array-language"] }
+kirin-test-types = { workspace = true, features = ["array-language"] }
 
 [features]
 serde = ["dep:serde", "kirin/serde"]

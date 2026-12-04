@@ -52,3 +52,8 @@ pub use typed_operand_language::TypedOperandLanguage;
 pub use ungraph_language::{
     UngraphCompound, UngraphEdge, UngraphLanguage, UngraphNodeA, UngraphNodeB,
 };
+
+#[cfg(feature = "array-language")]
+mod array_language;
+#[cfg(feature = "array-language")]
+pub use array_language::ArrayLanguage;

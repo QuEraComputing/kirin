@@ -741,8 +741,11 @@ name = "kirin-array"
 version = "0.1.0"
 dependencies = [
  "kirin",
+ "kirin-interpreter",
+ "kirin-test-languages",
  "kirin-test-types",
  "serde",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -1040,6 +1043,7 @@ name = "kirin-test-languages"
 version = "0.1.0"
 dependencies = [
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-cf",
  "kirin-chumsky",
@@ -1059,6 +1063,7 @@ dependencies = [
 name = "kirin-test-types"
 version = "0.1.0"
 dependencies = [
+ "kirin-array",
  "kirin-chumsky",
  "kirin-ir",
  "kirin-lexer",
