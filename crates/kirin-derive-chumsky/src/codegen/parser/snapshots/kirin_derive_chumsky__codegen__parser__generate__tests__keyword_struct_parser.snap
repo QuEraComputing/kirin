@@ -52,7 +52,7 @@ where
                 };
                 __keyword_parser
             }
-            .ignore_then(<Value as kirin_chumsky::HasParser<'t>>::parser())
+            .ignore_then(<Value as kirin_chumsky::RequiredField<'t, Value>>::parse_required_field())
             .map(|value| -> ReturnAST<'t, __TypeOutput, __LanguageOutput> {
                 ReturnAST {
                     value: value,
@@ -94,6 +94,11 @@ where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
         kirin_chumsky::EmitIR<Return, Output = <Return as ::kirin::ir::Dialect>::Type>,
+    Value: kirin_chumsky::EmitDefaultField<
+        't,
+        <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+        Return,
+    >,
 {
     fn emit_parsed(
         output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
@@ -128,6 +133,11 @@ where
     SimpleType: kirin_chumsky::HasParser<'tokens, Output = SimpleType> + 'tokens,
     <SimpleType as kirin_chumsky::HasParser<'tokens>>::Output:
         kirin_chumsky::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
+    Value: kirin_chumsky::EmitDefaultField<
+        'tokens,
+        <Value as kirin_chumsky::ParseField<'tokens, Value>>::Parsed,
+        Language,
+    >,
 {
     #[inline]
     fn emit_output<__TypeOutput, __EmitLanguageOutput>(

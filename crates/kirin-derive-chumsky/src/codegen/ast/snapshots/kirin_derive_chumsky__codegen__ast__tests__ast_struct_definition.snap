@@ -11,8 +11,8 @@ where
 {
     pub result:
         kirin_chumsky::ResultValue<'t, <SimpleType as kirin_chumsky::HasParser<'t>>::Output>,
-    pub lhs: <Value as kirin_chumsky::HasParser<'t>>::Output,
-    pub rhs: <Value as kirin_chumsky::HasParser<'t>>::Output,
+    pub lhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+    pub rhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
     #[doc(hidden)]
     _marker: ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)>,
 }

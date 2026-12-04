@@ -8,6 +8,7 @@ mod composite;
 mod constant;
 mod digraph;
 mod digraph_scf_yield;
+mod field_containers;
 mod function;
 mod module;
 mod namespace;

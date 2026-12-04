@@ -27,9 +27,9 @@ impl ::kirin::pretty::PrettyPrint for ArithOps {
                     __s.push_str("add");
                     doc.text(__s)
                 }) + doc.text(" ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_lhs, doc)
+                    + <Value as ::kirin::pretty::PrintField<Value>>::print(f_lhs, doc)
                     + doc.text(", ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_rhs, doc)
+                    + <Value as ::kirin::pretty::PrintField<Value>>::print(f_rhs, doc)
                     + doc.text(" -> ")
                     + ::kirin::pretty::PrettyPrint::pretty_print_type(f_result, doc)
             }
@@ -46,9 +46,9 @@ impl ::kirin::pretty::PrettyPrint for ArithOps {
                     __s.push_str("sub");
                     doc.text(__s)
                 }) + doc.text(" ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_lhs, doc)
+                    + <Value as ::kirin::pretty::PrintField<Value>>::print(f_lhs, doc)
                     + doc.text(", ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_rhs, doc)
+                    + <Value as ::kirin::pretty::PrintField<Value>>::print(f_rhs, doc)
                     + doc.text(" -> ")
                     + ::kirin::pretty::PrettyPrint::pretty_print_type(f_result, doc)
             }

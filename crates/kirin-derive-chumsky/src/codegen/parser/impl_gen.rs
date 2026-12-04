@@ -171,25 +171,9 @@ impl GenerateHasDialectParser {
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         ast_name: &syn::Ident,
     ) -> TokenStream {
-        let type_params: Vec<_> = ir_input
-            .generics
-            .params
-            .iter()
-            .filter_map(|p| {
-                if let syn::GenericParam::Type(tp) = p {
-                    let ident = &tp.ident;
-                    Some(quote! { #ident })
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let args = crate::codegen::ast_arguments(&ir_input.generics);
 
-        if type_params.is_empty() {
-            quote! { #ast_name<'t, __TypeOutput, __LanguageOutput> }
-        } else {
-            quote! { #ast_name<'t, #(#type_params,)* __TypeOutput, __LanguageOutput> }
-        }
+        quote! { #ast_name<'t, #(#args,)* __TypeOutput, __LanguageOutput> }
     }
 
     pub(super) fn build_ast_self_type_reference(
@@ -200,27 +184,11 @@ impl GenerateHasDialectParser {
     ) -> TokenStream {
         let crate_path = &self.config.crate_path;
 
-        let type_params: Vec<_> = ir_input
-            .generics
-            .params
-            .iter()
-            .filter_map(|p| {
-                if let syn::GenericParam::Type(tp) = p {
-                    let ident = &tp.ident;
-                    Some(quote! { #ident })
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let args = crate::codegen::ast_arguments(&ir_input.generics);
 
         let type_output = quote! { <#ir_type as #crate_path::HasParser<'t>>::Output };
 
-        if type_params.is_empty() {
-            quote! { #ast_self_name<'t, #type_output> }
-        } else {
-            quote! { #ast_self_name<'t, #(#type_params,)* #type_output> }
-        }
+        quote! { #ast_self_name<'t, #(#args,)* #type_output> }
     }
 
     pub(super) fn build_ast_type_reference(
@@ -230,25 +198,9 @@ impl GenerateHasDialectParser {
         type_output: &TokenStream,
         language_output: &TokenStream,
     ) -> TokenStream {
-        let type_params: Vec<_> = ir_input
-            .generics
-            .params
-            .iter()
-            .filter_map(|p| {
-                if let syn::GenericParam::Type(tp) = p {
-                    let ident = &tp.ident;
-                    Some(quote! { #ident })
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let args = crate::codegen::ast_arguments(&ir_input.generics);
 
-        if type_params.is_empty() {
-            quote! { #ast_name<'t, #type_output, #language_output> }
-        } else {
-            quote! { #ast_name<'t, #(#type_params,)* #type_output, #language_output> }
-        }
+        quote! { #ast_name<'t, #(#args,)* #type_output, #language_output> }
     }
 
     fn generate_wrapper_struct_dialect_parser_impl(

@@ -3,6 +3,7 @@
 
 extern crate proc_macro;
 
+mod attribute;
 mod attrs;
 mod codegen;
 mod field_kind;

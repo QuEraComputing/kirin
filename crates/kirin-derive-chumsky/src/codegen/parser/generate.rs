@@ -4,6 +4,7 @@ use quote::quote;
 use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 
 use crate::ChumskyLayout;
+use crate::attribute::Attribute;
 use crate::format::Format;
 use crate::validation::{FieldOccurrence, validate_format};
 
@@ -141,17 +142,18 @@ impl GenerateHasDialectParser {
             })
             .collect();
 
-        let parser_expr = self.build_parser_chain(
+        let chain::ParserChain {
+            parser: parser_expr,
+            pattern,
+            optional_bindings,
+        } = self.build_parser_chain(
             &format,
             &occurrences,
             crate_path,
             ast_name,
             ir_type,
             &type_params,
-        )?;
-
-        let var_names: Vec<_> = occurrences.iter().map(|o| o.var_name.clone()).collect();
-        let pattern = chain::build_pattern(&var_names);
+        );
 
         let type_output = quote! { __TypeOutput };
         let language_output = quote! { __LanguageOutput };
@@ -164,9 +166,8 @@ impl GenerateHasDialectParser {
             .filter(|f| f.category() == FieldCategory::Result)
             .count();
 
-        // Generate rebindings for Vec fields inside optional sections.
-        // These convert `Option<Vec<T>>` (from `.or_not()`) back to `Vec<T>`.
-        let rebindings = optional_vec_rebindings(&occurrences);
+        let optional_fields = optional_rebindings(&occurrences, crate_path);
+        let rebindings = quote! { #optional_bindings #optional_fields };
 
         if result_field_count > 0 {
             // Parse result names generically, then the format body
@@ -266,22 +267,22 @@ impl GenerateHasDialectParser {
     }
 }
 
-/// Generates `let var = var.unwrap_or_default();` rebindings for `Vec` fields
-/// that are inside optional sections `[...]`.
-///
-/// When a `Vec<T>` field appears inside `[...]`, the parser wraps the section
-/// in `.or_not()`, producing `Option<Vec<T>>`. This function generates
-/// rebindings to convert `Option<Vec<T>>` back to `Vec<T>`.
-fn optional_vec_rebindings(occurrences: &[FieldOccurrence<'_>]) -> TokenStream {
-    let rebindings: Vec<_> = occurrences
-        .iter()
-        .filter(|occ| occ.in_optional && occ.field.collection == Collection::Vec)
-        .map(|occ| {
-            let var = &occ.var_name;
-            quote! { let #var = #var.unwrap_or_default(); }
-        })
-        .collect();
-
+/// Converts the optional parse of a whole section into the AST field values.
+fn optional_rebindings(occurrences: &[FieldOccurrence<'_>], path: &syn::Path) -> TokenStream {
+    let rebindings = occurrences.iter().filter(|occ| occ.in_optional).filter_map(|occ| {
+        let var = &occ.var_name;
+        if let Some(attribute) = Attribute::of(occ.field) {
+            let adapter = attribute.adapter();
+            let ty = attribute.ty;
+            Some(quote! {
+                let #var = #var.unwrap_or_else(<#adapter as #path::OptionalField<'t, #ty>>::absent);
+            })
+        } else if occ.field.collection == Collection::Vec {
+            Some(quote! { let #var = #var.unwrap_or_default(); })
+        } else {
+            None
+        }
+    });
     quote! { #(#rebindings)* }
 }
 

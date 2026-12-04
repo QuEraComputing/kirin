@@ -7,6 +7,7 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory, FieldInfo};
 use kirin_lexer::Token;
 
 use crate::ChumskyLayout;
+use crate::attribute::Attribute;
 use crate::field_kind::FieldCategoryExt;
 use crate::format::{Format, FormatOption};
 use crate::visitor::FormatVisitor;
@@ -103,12 +104,12 @@ fn validate_optional_sections(
 
     let mut errors = Vec::new();
 
-    // Rule 1: Fields inside [...] must be Option<T> or Vec<T>
+    // Structural fields use Option or Vec. Attribute adapters supply their own absence rule.
     for field_idx in &fields_in_optional {
         if let Some(field) = collected
             .iter()
             .find(|f| f.index == *field_idx)
-            .filter(|f| matches!(f.collection, Collection::Single))
+            .filter(|f| f.category() != FieldCategory::Value && f.collection == Collection::Single)
         {
             errors.push(syn::Error::new(
                 span,
@@ -126,7 +127,12 @@ fn validate_optional_sections(
         if let Some(field) = collected
             .iter()
             .find(|f| f.index == *field_idx)
-            .filter(|f| matches!(f.collection, Collection::Option))
+            .filter(|f| {
+                f.collection == Collection::Option
+                    || Attribute::of(f).is_some_and(|attribute| {
+                        attribute.with.is_none() && attribute.has_type_name("Option")
+                    })
+            })
         {
             errors.push(syn::Error::new(
                 span,
@@ -671,7 +677,7 @@ mod tests {
                 ty: syn::parse_quote!(i64),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }
@@ -938,12 +944,12 @@ mod tests {
         FieldInfo {
             index,
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
-            collection: Collection::Option,
+            collection: Collection::Single,
             data: FieldData::Value {
-                ty: syn::parse_quote!(i64),
+                ty: syn::parse_quote!(::std::option::Option<i64>),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }
@@ -957,7 +963,7 @@ mod tests {
                 ty: syn::parse_quote!(i64),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }

@@ -9,6 +9,10 @@ mod bitwise_function_language;
 mod callable_language;
 #[cfg(feature = "effect-language")]
 mod effect_language;
+#[cfg(feature = "field-container-language")]
+mod field_container_language;
+#[cfg(feature = "field-container-language")]
+pub use field_container_language::{FieldContainerLanguage, SizedSamples};
 #[cfg(feature = "graph-function-language")]
 mod graph_function_language;
 #[cfg(feature = "namespaced-language")]

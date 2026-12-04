@@ -33,12 +33,8 @@ impl GenerateAST {
             quote! { ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)> }
         };
 
-        let value_types_needing_bounds = self.collect_value_types_needing_bounds(ir_input);
         let crate_path = &self.config.crate_path;
-        let has_parser_bounds: Vec<_> = value_types_needing_bounds
-            .iter()
-            .map(|ty| quote! { #ty: #crate_path::HasParser<'t> + 't })
-            .collect();
+        let has_parser_bounds = self.attribute_bounds(ir_input);
 
         let wrapper_types = collect_wrapper_types(ir_input);
         let has_dialect_parser_bounds: Vec<_> = wrapper_types
@@ -52,7 +48,8 @@ impl GenerateAST {
             LanguageOutput: Clone + PartialEq + 't,
         };
 
-        let needs_manual_impls = has_original_type_params || has_wrapper_variants;
+        let needs_manual_impls =
+            has_original_type_params || has_wrapper_variants || !has_parser_bounds.is_empty();
 
         match &ir_input.data {
             kirin_derive_toolkit::ir::Data::Struct(data) => {

@@ -26,54 +26,13 @@ impl GenerateAST {
             })
             .collect();
 
-        let inner_ast_type = if type_params.is_empty() {
-            quote! { #ast_name<'t, TypeOutput, #ast_self_name<'t, TypeOutput>> }
-        } else {
-            quote! { #ast_name<'t, #(#type_params,)* TypeOutput, #ast_self_name<'t, #(#type_params,)* TypeOutput>> }
-        };
-
-        let ast_self_def_generics = if type_params.is_empty() {
-            quote! { <'t, TypeOutput> }
-        } else {
-            let type_param_bounds: Vec<_> = ir_input
-                .generics
-                .type_params()
-                .map(|p| {
-                    let ident = &p.ident;
-                    let bounds = &p.bounds;
-                    if bounds.is_empty() {
-                        quote! { #ident }
-                    } else {
-                        quote! { #ident: #bounds }
-                    }
-                })
-                .collect();
-            quote! { <'t, #(#type_param_bounds,)* TypeOutput> }
-        };
-
-        let ast_self_impl_generics = if type_params.is_empty() {
-            quote! { <'t, TypeOutput> }
-        } else {
-            let type_param_bounds: Vec<_> = ir_input
-                .generics
-                .type_params()
-                .map(|p| {
-                    let ident = &p.ident;
-                    let bounds = &p.bounds;
-                    if bounds.is_empty() {
-                        quote! { #ident }
-                    } else {
-                        quote! { #ident: #bounds }
-                    }
-                })
-                .collect();
-            quote! { <'t, #(#type_param_bounds,)* TypeOutput> }
-        };
-
-        let ast_self_ty_generics = if type_params.is_empty() {
-            quote! { <'t, TypeOutput> }
-        } else {
-            quote! { <'t, #(#type_params,)* TypeOutput> }
+        let args = crate::codegen::ast_arguments(&ir_input.generics);
+        let generics = crate::codegen::build_ast_self_generics(&ir_input.generics);
+        // The synthetic parameters follow the original ones, so the AST
+        // declaration uses the same default-free parameters as its impls.
+        let (ast_self_impl_generics, ast_self_ty_generics, _) = generics.split_for_impl();
+        let inner_ast_type = quote! {
+            #ast_name<'t, #(#args,)* TypeOutput, #ast_self_name #ast_self_ty_generics>
         };
 
         let phantom = if type_params.is_empty() {
@@ -82,11 +41,7 @@ impl GenerateAST {
             quote! { ::core::marker::PhantomData<fn() -> (&'t (), #(#type_params,)* TypeOutput)> }
         };
 
-        let value_types_needing_bounds = self.collect_value_types_needing_bounds(ir_input);
-        let has_parser_bounds: Vec<_> = value_types_needing_bounds
-            .iter()
-            .map(|ty| quote! { #ty: #crate_path::HasParser<'t> + 't })
-            .collect();
+        let has_parser_bounds = self.attribute_bounds(ir_input);
 
         let wrapper_types = collect_wrapper_types(ir_input);
         let has_dialect_parser_bounds: Vec<_> = wrapper_types
@@ -106,14 +61,15 @@ impl GenerateAST {
 
         let has_wrapper_variants = !wrapper_types.is_empty();
         let has_original_type_params = !type_params.is_empty();
-        let needs_manual_impls = has_wrapper_variants || has_original_type_params;
+        let needs_manual_impls =
+            has_wrapper_variants || has_original_type_params || !all_bounds.is_empty();
 
         if needs_manual_impls {
             let ast_self_name_str = ast_self_name.to_string();
 
             quote! {
                 #[doc(hidden)]
-                pub struct #ast_self_name #ast_self_def_generics (
+                pub struct #ast_self_name #ast_self_impl_generics (
                     pub #inner_ast_type,
                     #phantom,
                 ) #where_clause;
@@ -157,7 +113,7 @@ impl GenerateAST {
             quote! {
                 #[derive(Clone, Debug, PartialEq)]
                 #[doc(hidden)]
-                pub struct #ast_self_name #ast_self_def_generics (
+                pub struct #ast_self_name #ast_self_impl_generics (
                     pub #inner_ast_type,
                     #phantom,
                 ) #where_clause;

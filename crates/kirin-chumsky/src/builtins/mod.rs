@@ -10,6 +10,7 @@
 //! Note: `PrettyPrint` implementations for these types are in `kirin-prettyless`
 //! due to the orphan rule.
 
+mod collections;
 mod float;
 mod function_handles;
 mod integer;
