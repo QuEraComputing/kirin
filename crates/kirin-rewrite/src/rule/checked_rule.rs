@@ -24,6 +24,8 @@ pub struct CheckedRule<L: Dialect> {
     actions: Actions<L>,
     /// Whether the rewrite body erases the root.
     erases_root: bool,
+    /// Whether an op the rewrite body builds reads a result of the root.
+    builds_from_root: bool,
     /// The rewrite body's terminator, saying how the driver goes on walking.
     /// `None` advances.
     walk_result: Option<Statement>,
@@ -72,6 +74,13 @@ impl<L: Dialect> CheckedRule<L> {
         self.erases_root
     }
 
+    /// Whether an op the rewrite body builds reads a result of the root.
+    /// A built op goes just before the root when the root is in a block, so
+    /// the driver rejects such a match; in a graph, order does not matter.
+    pub fn builds_from_root(&self) -> bool {
+        self.builds_from_root
+    }
+
     /// Check `rule`'s pattern and record its parts.
     ///
     /// The matched ops are the root and, through their operands, the ops
@@ -114,7 +123,7 @@ impl<L: Dialect> CheckedRule<L> {
         }
         let (matched, bound_holes) = Self::matched_ops(stage, root, &body).map_err(error)?;
         let checks = Self::pattern_checks(stage, &natives, &body, &matched).map_err(error)?;
-        let (actions, erases_root) = Self::rewrite_actions(
+        let (actions, erases_root, builds_from_root) = Self::rewrite_actions(
             stage,
             &natives,
             rewrite.body(),
@@ -132,6 +141,7 @@ impl<L: Dialect> CheckedRule<L> {
             checks,
             actions,
             erases_root,
+            builds_from_root,
             walk_result,
         })
     }
@@ -227,11 +237,12 @@ impl<L: Dialect> CheckedRule<L> {
     }
 
     /// Check the rewrite body and return its steps in order, each
-    /// `native_call` with its one action function, and whether it erases the
-    /// root. Rejects a `replace` that does not redirect a matched result, an
-    /// `erase` that does not name a matched op, and an op it builds that owns
-    /// bodies or successors, is a terminator, or reads a value that neither
-    /// the match binds nor an earlier statement of the body provides.
+    /// `native_call` with its one action function, whether it erases the
+    /// root, and whether an op it builds reads a result of the root. Rejects
+    /// a `replace` that does not redirect a matched result, an `erase` that
+    /// does not name a matched op, and an op it builds that owns bodies or
+    /// successors, is a terminator, or reads a value that neither the match
+    /// binds nor an earlier statement of the body provides.
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -239,9 +250,10 @@ impl<L: Dialect> CheckedRule<L> {
         root: Statement,
         matched: &HashSet<Statement>,
         bound_holes: &HashSet<Statement>,
-    ) -> Result<(Actions<L>, bool), RuleErrorKind> {
+    ) -> Result<(Actions<L>, bool, bool), RuleErrorKind> {
         let mut actions = Vec::new();
         let mut erases_root = false;
+        let mut builds_from_root = false;
         // The ops and native calls of the body so far, whose results a later
         // op may read.
         let mut earlier = HashSet::new();
@@ -259,12 +271,14 @@ impl<L: Dialect> CheckedRule<L> {
                         // statement producing it is a matched op, a hole a
                         // matched op reads, or an op or native call earlier
                         // in the rewrite body.
-                        let bound = producer(stage, operand).is_some_and(|p| {
+                        let producer = producer(stage, operand);
+                        let bound = producer.is_some_and(|p| {
                             matched.contains(&p) || bound_holes.contains(&p) || earlier.contains(&p)
                         });
                         if !bound {
                             return Err(RuleErrorKind::UnboundOperand { position });
                         }
+                        builds_from_root |= producer == Some(root);
                     }
                     earlier.insert(stmt);
                     actions.push(Step::Other(stmt));
@@ -300,7 +314,7 @@ impl<L: Dialect> CheckedRule<L> {
                 _ => return Err(RuleErrorKind::UnexpectedAction { position }),
             }
         }
-        Ok((actions, erases_root))
+        Ok((actions, erases_root, builds_from_root))
     }
 
     /// Check the rewrite body's terminator, if it has one, and return it.

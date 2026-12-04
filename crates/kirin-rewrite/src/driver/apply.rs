@@ -12,6 +12,11 @@ use crate::{CheckedRule, RuleSet};
 impl Match {
     /// Run `rule`'s rewrite body, in order, for this match rooted at `root`,
     /// and return how its walk result says the driver goes on walking.
+    ///
+    /// A rule building an op that reads a result of `root` fails with
+    /// [`DriverError::BuiltReadsRoot`] before any edit unless `root` is in a
+    /// graph: elsewhere the op would go before `root`, ahead of the value it
+    /// reads.
     pub(crate) fn apply<L: Dialect>(
         mut self,
         rules: &RuleSet<L>,
@@ -25,6 +30,17 @@ impl Match {
             stmt: root,
             error,
         };
+        // Check whether the root is in a graph.
+        let in_block = matches!(
+            insertion_point(rewriter.stage(), root),
+            InsertionPoint::Before(_)
+        );
+        if rule.builds_from_root() && in_block {
+            return Err(DriverError::BuiltReadsRoot {
+                rule: rule.name().to_string(),
+                stmt: root,
+            });
+        }
         for step in rule.actions() {
             match step {
                 Step::Native { stmt, function } => {

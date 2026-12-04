@@ -1024,6 +1024,11 @@ There is no intermediate plan between the match and the IR: each step is one
   root, or as a new member of the root's graph if the root is in one. Later
   steps can read its results. Ops with bodies or successors, and terminators,
   which neither insertion point can hold, are rejected when the rule is built.
+  A built op may read a result of the root only if the root is in a graph,
+  where order does not matter; elsewhere the op would come before the value
+  it reads, and the driver fails the match before any edit
+  (`DriverError::BuiltReadsRoot`). In a graph, `replace!`-ing the root's
+  result by such an op closes a cycle, as in a feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.

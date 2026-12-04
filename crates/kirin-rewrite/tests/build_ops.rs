@@ -300,6 +300,74 @@ specialize @s fn @f (i64, i64) -> i64 {
     );
 }
 
+/// `x - (-y)` is `x + d` where `d = -(x + d)`: a built op reads the root's
+/// result, and replacing it closes a cycle.
+#[rewrite_rule(language = L)]
+fn sub_of_neg_reading_the_root() {
+    let n = op![Arith::neg(y)];
+    let r = op![Arith::sub(x, n)];
+    rewrite!(r, {
+        let d = create![Arith::neg(r)];
+        let s = create![Arith::add(x, d)];
+        replace!(r, s);
+    })
+}
+
+#[test]
+fn a_built_op_reading_the_root_in_a_block_fails_the_run() {
+    let rules = RuleSet::build(|stage| vec![sub_of_neg_reading_the_root(stage)]).unwrap();
+    let error = run(&rules, SUB_OF_NEG).unwrap_err();
+    assert!(
+        matches!(&error, DriverError::BuiltReadsRoot { rule, .. } if rule == "sub_of_neg_reading_the_root"),
+        "{error:?}"
+    );
+}
+
+/// [`sub_of_neg_reading_the_root`], in a language with graph bodies.
+#[rewrite_rule(language = G)]
+fn graph_sub_of_neg_reading_the_root() {
+    let n = op![Arith::neg(y)];
+    let r = op![Arith::sub(x, n)];
+    rewrite!(r, {
+        let d = create![Arith::neg(r)];
+        let s = create![Arith::add(x, d)];
+        replace!(r, s);
+    })
+}
+
+#[test]
+fn a_built_op_reading_the_root_in_a_graph_closes_a_cycle() {
+    let rules = RuleSet::build(|stage| vec![graph_sub_of_neg_reading_the_root(stage)]).unwrap();
+    let mut program: Program<StageInfo<G>> = Program::new();
+    program
+        .parse(
+            "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f(i64, i64) -> i64 digraph ^graph(%x: i64, %y: i64) {
+  %n = neg %y -> i64;
+  %r = sub %x, %n -> i64;
+  yield %r;
+}
+",
+        )
+        .expect("the program parses");
+    let stage = program.stage_by_name("s").expect("the stage exists");
+    let driver = RewriteDriver::new(&rules);
+    program
+        .run_pass(stage, |rewriter| driver.run(rewriter))
+        .expect("the pass succeeds");
+    assert_eq!(
+        program.sprint(),
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 {
+  digraph ^graph(%x: i64, %y: i64) {
+    %4 = neg %5 -> i64;
+    %5 = add %x, %4 -> i64;
+    yield %5;
+  }
+}"
+    );
+}
+
 /// The named call to `target`, with no arguments or results.
 fn named_call(target: Symbol) -> G {
     let mut stage = BuilderStageInfo::<G>::default();
