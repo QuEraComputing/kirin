@@ -45,7 +45,9 @@ pub(super) struct Worklist {
 /// Where a statement stands in the worklist.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Status {
-    /// Not under the root.
+    /// Not seen under the root: not in the walk the sweep started from, and
+    /// not adopted since. A statement a `CFG` splice moves under the root
+    /// keeps this status.
     #[default]
     OutsideRoot,
     /// In the queue, to be visited.
@@ -109,14 +111,37 @@ impl Worklist {
         self.move_occurred
     }
 
-    /// Whether `events` include a move of existing statements: a statement
-    /// that was already under the root placed somewhere, or a `CFG` splice.
-    pub(super) fn moves_existing_statements(&self, events: &[MutationEvent]) -> bool {
-        events.iter().any(|event| match *event {
-            MutationEvent::PlacedStatement { stmt } => self.status.get(stmt) != Status::OutsideRoot,
+    /// Whether `stmt` was erased, or is no longer under the root, after an
+    /// edit that recorded `events`.
+    pub(super) fn left_root<L: Dialect>(
+        &self,
+        stage: &StageInfo<L>,
+        stmt: Statement,
+        events: &[MutationEvent],
+    ) -> bool {
+        if stmt.get_info(stage).is_none() {
+            return true;
+        }
+        let has_body = |placed: Statement| {
+            placed.get_info(stage).is_some_and(|info| {
+                let definition = info.definition();
+                definition.blocks().next().is_some()
+                    || definition.cfgs().next().is_some()
+                    || definition.digraphs().next().is_some()
+                    || definition.ungraphs().next().is_some()
+            })
+        };
+        // Existing code moves only by placing statements or splicing a `CFG`;
+        // a replacement adopts only bodies its `Rewriter` created.
+        let may_have_left = events.iter().any(|event| match *event {
+            // Of the statements placed, only `stmt` itself or one with a
+            // body, which may hold `stmt`, can take `stmt` with it.
+            MutationEvent::PlacedStatement { stmt: placed } => placed == stmt || has_body(placed),
             MutationEvent::SplicedCfg { .. } => true,
             _ => false,
-        })
+        });
+        // Walk up from `stmt` only after an edit that may have moved it.
+        may_have_left && self.root.is_some_and(|root| !stmt.is_within(stage, root))
     }
 
     /// The next statement to visit, or `None` once the worklist is empty.
@@ -146,9 +171,10 @@ impl Worklist {
     /// placed, the statement itself and the users of its results, and with
     /// native rules also its owner and the producers of its operands, those
     /// of them under the root. A [`MutationEvent::PlacedStatement`] for a
-    /// statement not under the root yet (a detached statement `insert`
-    /// placed, or one moved in from outside the root) counts as newly placed,
-    /// as a created one does; for one already under the root it is a move. A
+    /// statement whose status is [`Status::OutsideRoot`] (a detached
+    /// statement `insert` placed, one moved in from outside the root, or one
+    /// a `CFG` splice brought under it) counts as newly placed, as a created
+    /// one does; for any other it is a move. A
     /// move or splice adds nothing. It is recorded (see
     /// [`move_occurred`](Self::move_occurred)) only if it took statements out
     /// of the root's tree, checked once per destination: a splice, split or

@@ -249,14 +249,8 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
                 continue;
             }
             let num_prior_events = rewriter.events().len();
-            let walk_result = self.visit(
-                &mut sweep_rules,
-                rewriter,
-                root,
-                worklist,
-                stmt,
-                &mut applied,
-            )?;
+            let walk_result =
+                self.visit(&mut sweep_rules, rewriter, worklist, stmt, &mut applied)?;
             if applied > self.max_rewrites_per_sweep {
                 return Err(DriverError::RewritesExhausted {
                     root,
@@ -278,13 +272,12 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// skipped, as it cannot match. After a `skip`, the remaining rules
     /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
     /// trying rules at once. A rule erasing `stmt`, or moving it or an
-    /// ancestor out of `root`'s tree, ends the visit, since the later rules
+    /// ancestor out of the root's tree, ends the visit, since the later rules
     /// must not see it.
     fn visit(
         &self,
         sweep_rules: &mut [SweepRule<'r, L>],
         rewriter: &mut Rewriter<'_, L>,
-        root: Statement,
         worklist: &Worklist,
         stmt: Statement,
         applied: &mut usize,
@@ -308,14 +301,12 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
                 WalkResult::Interrupt => return Ok(WalkResult::Interrupt),
             }
             // Stop if the rule erased `stmt`, or moved `stmt` or one of its
-            // ancestors out of the root's tree. Checking whether `stmt` is
-            // still under the root walks up its ancestors, so do it only
-            // after a rule that moved something.
-            let stage = rewriter.stage();
-            if stmt.get_info(stage).is_none()
-                || (worklist.moves_existing_statements(&rewriter.events()[num_prior_events..])
-                    && !stmt.is_within(stage, root))
-            {
+            // ancestors out of the root's tree.
+            if worklist.left_root(
+                rewriter.stage(),
+                stmt,
+                &rewriter.events()[num_prior_events..],
+            ) {
                 break;
             }
             // A rule may have replaced `stmt`'s op with another.
