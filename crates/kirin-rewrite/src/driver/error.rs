@@ -79,7 +79,9 @@ pub enum DriverError {
     /// than the driver's limit: the rules most likely keep undoing each
     /// other.
     RewritesExhausted { root: Statement, rewrites: usize },
-    /// The dead-code cleanup could not erase `stmt`.
+    /// The dead-code cleanup could not erase `stmt`, or, for the dead
+    /// members of a `DiGraph`, which are erased together, the members of the
+    /// graph `stmt` owns.
     DeadCode {
         stmt: Statement,
         error: RewriteError,
@@ -215,7 +217,10 @@ impl fmt::Display for DriverError {
                  the rules may never reach a fixpoint"
             ),
             DriverError::DeadCode { stmt, error } => {
-                write!(f, "dead-code elimination could not erase {stmt:?}: {error}")
+                write!(
+                    f,
+                    "dead-code elimination could not erase {stmt:?} or dead code under it: {error}"
+                )
             }
         }
     }

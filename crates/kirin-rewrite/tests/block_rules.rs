@@ -1,7 +1,7 @@
 //! Native block rules in the driver's sweeps: a fresh copy for each block a
 //! visited statement owns, tried in list order with the other rules.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -444,4 +444,93 @@ fn a_block_erased_by_an_earlier_copy_is_skipped() {
     // merge does not add the function, its owner, back to the worklist,
     // since it is the root.
     assert_eq!(built.get(), 2);
+}
+
+/// [`TWO_BLOCKS`] with a second function `@g`, which returns its argument.
+const TWO_BLOCKS_AND_G: &str = "stage @arith fn @f(i64) -> i64;
+stage @arith fn @g(i64) -> i64;
+specialize @arith fn @f(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %a = neg %x -> i64;
+    br ^next(%a);
+  }
+  ^next(%y: i64) {
+    ret %y;
+  }
+}
+specialize @arith fn @g(i64) -> i64 cfg {
+  ^g_entry(%c: i64) {
+    ret %c;
+  }
+}
+";
+
+/// Records each block it is handed in `seen`. At a block of `source`, moves
+/// all of `source`'s blocks after `anchor`, a block of another function.
+struct SpliceAway {
+    source: CFG,
+    anchor: Block,
+    seen: Rc<RefCell<Vec<Block>>>,
+}
+
+impl BlockRule<L> for SpliceAway {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        block: Block,
+    ) -> Result<WalkResult, RewriteError> {
+        self.seen.borrow_mut().push(block);
+        let parent = block.expect_info(rewriter.stage()).parent();
+        if parent == Some(BlockParent::CFG(self.source)) {
+            rewriter.splice_cfg_after(self.source, self.anchor)?;
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// At `^entry`, the first copy moves both of `@f`'s blocks into `@g`, out
+/// of the root's tree: `^next` is still live, but `@f` no longer owns it,
+/// so no copy is handed it.
+#[test]
+fn a_block_moved_out_of_its_statement_by_an_earlier_copy_is_skipped() {
+    let seen: Rc<RefCell<Vec<Block>>> = Rc::default();
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(TWO_BLOCKS_AND_G).expect("the program parses");
+    let stage = program.stage_by_name("arith").expect("the stage exists");
+    let mut entry = None;
+    program
+        .run_pass(stage, |rewriter| {
+            let [f, g] = rewriter
+                .stage()
+                .staged_function_arena()
+                .iter()
+                .flat_map(|function| function.specializations())
+                .map(|specialization| *specialization.definition())
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("the program has two functions");
+            };
+            let stage = rewriter.stage();
+            let L::Function { body: source, .. } = *f.expect_info(stage).definition() else {
+                panic!("`@f` is a function");
+            };
+            let L::Function { body: g_body, .. } = *g.expect_info(stage).definition() else {
+                panic!("`@g` is a function");
+            };
+            entry = source.blocks(stage).next();
+            let anchor = g_body.blocks(stage).next().expect("`@g` has a block");
+
+            let mut rules = no_rules();
+            let recording = Rc::clone(&seen);
+            rules.add_block_rule("splice_away", move || SpliceAway {
+                source,
+                anchor,
+                seen: Rc::clone(&recording),
+            });
+            RewriteDriver::new(&rules).run_at(rewriter, f)
+        })
+        .expect("the pass succeeds");
+
+    let entry = entry.expect("`@f` has a block");
+    assert_eq!(*seen.borrow(), [entry]);
 }

@@ -262,6 +262,105 @@ fn erase_statement_removes_digraph_member_and_its_edges() {
 }
 
 #[test]
+fn erase_digraph_members_erases_a_chain_at_once() {
+    let mut stage = new_stage();
+
+    let (split, x, _) = make_split(&mut stage);
+    let _outer = stage.block().stmt(split).new();
+    // p → q → u, p → w; y is used only by the graph's yield.
+    let (p, rp) = make_compute(&mut stage, x);
+    let (q, rq) = make_compute(&mut stage, rp);
+    let u = stage.statement().definition(BuilderDialect::Use(rq)).new();
+    let w = stage.statement().definition(BuilderDialect::Use(rp)).new();
+    let (y, ry) = make_compute(&mut stage, x);
+    let dg = stage
+        .digraph()
+        .node(p)
+        .node(q)
+        .node(u)
+        .node(w)
+        .node(y)
+        .yield_value(ry)
+        .new();
+
+    let mut stage = stage.finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+
+    // `q` is listed before `u`, its only user, and twice.
+    rw.erase_digraph_members(dg, &[q, u, q]).unwrap();
+    let events = rw.events().to_vec();
+    drop(rw);
+
+    assert_eq!(
+        events,
+        vec![
+            erased(q, StatementParent::DiGraph(dg)),
+            erased(u, StatementParent::DiGraph(dg)),
+            MutationEvent::ChangedDiGraphTopology { graph: dg },
+        ]
+    );
+    let members: Vec<Statement> = dg.expect_info(&stage).members().map(|(s, _)| s).collect();
+    assert_eq!(members, [p, w, y]);
+    assert_members(&stage, dg, &[p, w, y]);
+    assert_eq!(edges(&stage, dg), HashMap::from([((p, w, rp), 1)]));
+    assert!(q.get_info(&stage).is_none());
+    assert!(rq.get_info(&stage).is_none());
+    assert_eq!(uses_set(&stage, rp), HashSet::from([so(w, 0)]));
+    verify_derived(&stage).unwrap();
+}
+
+#[test]
+fn erase_digraph_members_rejects_without_mutating() {
+    let mut stage = new_stage();
+
+    let (split, x, _) = make_split(&mut stage);
+    let _outer = stage.block().stmt(split).new();
+    // p → q → u; y is used only by the graph's yield.
+    let (p, rp) = make_compute(&mut stage, x);
+    let (q, rq) = make_compute(&mut stage, rp);
+    let u = stage.statement().definition(BuilderDialect::Use(rq)).new();
+    let (y, ry) = make_compute(&mut stage, x);
+    let dg = stage
+        .digraph()
+        .node(p)
+        .node(q)
+        .node(u)
+        .node(y)
+        .yield_value(ry)
+        .new();
+
+    let mut stage = stage.finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+
+    // `q`'s result is used by `u`, which is not listed.
+    assert_eq!(
+        rw.erase_digraph_members(dg, &[q]),
+        Err(RewriteError::StatementResultsInUse(q))
+    );
+    // `y`'s result is yielded.
+    assert_eq!(
+        rw.erase_digraph_members(dg, &[u, y]),
+        Err(RewriteError::StatementResultsInUse(y))
+    );
+    // `split` is not in the graph.
+    assert_eq!(
+        rw.erase_digraph_members(dg, &[u, split]),
+        Err(RewriteError::NotDiGraphMember {
+            stmt: split,
+            graph: dg
+        })
+    );
+    // Nothing to erase.
+    rw.erase_digraph_members(dg, &[]).unwrap();
+    assert!(rw.events().is_empty());
+    drop(rw);
+
+    assert_members(&stage, dg, &[p, q, u, y]);
+    assert_eq!(uses_set(&stage, rq), HashSet::from([so(u, 0)]));
+    verify_derived(&stage).unwrap();
+}
+
+#[test]
 fn replace_yield_moves_the_yield_use() {
     let mut stage = new_stage();
 
