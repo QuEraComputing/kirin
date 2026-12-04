@@ -2,11 +2,21 @@ mod common;
 
 use common::{Fixture, TestCon, TestTerm, boolean, int, types, universal};
 use kirin_types::{
-    BoolStaticCon, HasTypeSig, IntSort, IntSortT, IntStaticCon, SortError, SortValue, StatementSig,
-    StaticTerm, StaticTermId, Statics, TypeSig,
+    BoolStaticCon, HasTypeSig, IntSort, IntSortT, IntStaticCon, SigContext, SigError, SortError,
+    SortValue, StatementSig, StaticRole, StaticTerm, StaticTermId, Statics, TypeSig,
 };
 
 type TestStatics = Statics<IntSort, TestCon>;
+type TestCx<'a> = SigContext<'a, IntSort, TestCon>;
+
+/// The signature of `op`, outside any program.
+fn sig_of(
+    op: &impl HasTypeSig<IntSort, TestCon>,
+    statics: &mut TestStatics,
+) -> StatementSig<IntSort> {
+    op.type_sig(&mut SigContext::detached(statics))
+        .expect("only calls need a program")
+}
 
 fn alloc(statics: &mut TestStatics, term: TestTerm) -> StaticTermId {
     statics.alloc(term)
@@ -36,7 +46,8 @@ impl HasTypeSig<IntSort, TestCon> for If {
     /// ∀τ̄:[type]. ∀b:bool. [bool(b)] ⇒ [τ̄]
     ///   { then: b ⊃ [] ⇒ [τ̄],  else: ¬b ⊃ [] ⇒ [τ̄] }
     /// ```
-    fn type_sig(&self, statics: &mut TestStatics) -> StatementSig<IntSort> {
+    fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntSort>, SigError> {
+        let statics = cx.statics();
         let (tau, b) = (
             alloc(statics, StaticTerm::Bound(1)),
             alloc(statics, StaticTerm::Bound(0)),
@@ -45,13 +56,13 @@ impl HasTypeSig<IntSort, TestCon> for If {
         let not_b = bool_con(statics, BoolStaticCon::Not, vec![b]);
         // the arms have no quantifiers of their own, so `τ̄` and `b` keep
         // their indices
-        StatementSig {
+        Ok(StatementSig {
             sig: universal(vec![types(), boolean()], vec![], vec![bool_b], vec![tau]),
             blocks: vec![
                 universal(vec![], vec![b], vec![], vec![tau]),
                 universal(vec![], vec![not_b], vec![], vec![tau]),
             ],
-        }
+        })
     }
 }
 
@@ -64,7 +75,8 @@ impl HasTypeSig<IntSort, TestCon> for For {
     /// ∀s e z: int. ∀τ̄: [type]. [z ≥ 1] ⊃ [int(s), int(e), int(z), τ̄] ⇒ [τ̄]
     ///   { body: ∀i: int. [i ≥ s, e ≥ i + 1] ⊃ [int(i), τ̄] ⇒ [τ̄] }
     /// ```
-    fn type_sig(&self, statics: &mut TestStatics) -> StatementSig<IntSort> {
+    fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntSort>, SigError> {
+        let statics = cx.statics();
         let [s, e, z, tau] = [3, 2, 1, 0].map(|i| alloc(statics, StaticTerm::Bound(i)));
         let one = int_lit(statics, 1);
         let positive = int_con(statics, IntStaticCon::Geq, vec![z, one]);
@@ -92,10 +104,10 @@ impl HasTypeSig<IntSort, TestCon> for For {
                 vec![tau],
             )
         };
-        StatementSig {
+        Ok(StatementSig {
             sig,
             blocks: vec![body],
-        }
+        })
     }
 }
 
@@ -106,20 +118,21 @@ struct Constant {
 
 impl HasTypeSig<IntSort, TestCon> for Constant {
     /// `[] ⇒ [int(value)]`
-    fn type_sig(&self, statics: &mut TestStatics) -> StatementSig<IntSort> {
+    fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntSort>, SigError> {
+        let statics = cx.statics();
         let value = int_lit(statics, self.value);
         let int_value = int_con(statics, IntStaticCon::IntOf, vec![value]);
-        StatementSig {
+        Ok(StatementSig {
             sig: universal(vec![], vec![], vec![], vec![int_value]),
             blocks: vec![],
-        }
+        })
     }
 }
 
 #[test]
 fn if_arms_assume_the_condition() {
     let mut f = Fixture::new();
-    let sig = If.type_sig(&mut f.statics);
+    let sig = sig_of(&If, &mut f.statics);
     assert_eq!(f.statics.check_statement_sig(&sig), Ok(()));
 
     // a use with `b = true`: the else arm may assume `¬true`, i.e. it is dead
@@ -140,7 +153,7 @@ fn if_arms_assume_the_condition() {
 #[test]
 fn for_body_quantifies_the_induction_variable() {
     let mut f = Fixture::new();
-    let sig = For.type_sig(&mut f.statics);
+    let sig = sig_of(&For, &mut f.statics);
     assert_eq!(f.statics.check_statement_sig(&sig), Ok(()));
 
     // open the body: the statement's static arguments, then a rigid `i`
@@ -208,7 +221,7 @@ fn block_entries_are_checked_like_statement_entries() {
 #[test]
 fn a_signature_may_depend_on_attributes() {
     let mut f = Fixture::new();
-    let [five, also_five, six] = [5, 5, 6].map(|value| Constant { value }.type_sig(&mut f.statics));
+    let [five, also_five, six] = [5, 5, 6].map(|value| sig_of(&Constant { value }, &mut f.statics));
     for sig in [&five, &also_five, &six] {
         assert_eq!(f.statics.check_statement_sig(sig), Ok(()));
     }
@@ -221,4 +234,10 @@ fn a_signature_may_depend_on_attributes() {
             .term_eq(five.sig.results[0], also_five.sig.results[0])
     );
     assert!(!f.statics.term_eq(five.sig.results[0], six.sig.results[0]));
+}
+
+#[test]
+fn statements_run_unless_they_say_otherwise() {
+    assert_eq!(If.role(), StaticRole::Runtime);
+    assert_eq!(Constant { value: 1 }.role(), StaticRole::Runtime);
 }
