@@ -1,7 +1,9 @@
 use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
-use kirin_ir::{Block, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement};
+use kirin_ir::{
+    Block, BlockParent, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement,
+};
 use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
@@ -93,7 +95,9 @@ impl std::ops::AddAssign for RewriteSummary {
 /// comes, so it sees the edits of the rules before it at that statement. A
 /// statement visited again, such as the owner of a block whose statements an
 /// edit changed, hands its blocks to the rule again. A listed block an
-/// earlier copy erased or merged away is skipped. For every block, the driver
+/// earlier copy erased or moved out of the statement is skipped, and a copy
+/// erasing the statement or moving it out of the root's tree leaves the
+/// remaining blocks unrun. For every block, the driver
 /// builds a fresh copy of the rule with the recipe given to
 /// [`RuleSet::add_block_rule`], and each block whose run edits the IR counts
 /// as one application. An `interrupt` ends the sweep at once, leaving the
@@ -295,7 +299,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
                 continue;
             }
             let num_prior_events = rewriter.events().len();
-            match rule.apply(self.rules, rewriter, stmt, applied)? {
+            match rule.apply(self.rules, rewriter, worklist, stmt, applied)? {
                 WalkResult::Advance => {}
                 WalkResult::Skip => walk_result = WalkResult::Skip,
                 WalkResult::Interrupt => return Ok(WalkResult::Interrupt),
@@ -361,13 +365,15 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
     /// edited the IR, and return how the walk goes on.
     ///
     /// A block rule runs on each block `stmt` owns, listed when its turn
-    /// comes, so after the rules before it ran. A `skip` from one block
-    /// still runs it on `stmt`'s remaining sibling blocks; an `interrupt`
-    /// stops at once.
+    /// comes, i.e. after the previous rules ran, and skips a block an earlier
+    /// copy erased or moved out of `stmt`. A `skip` from one block still runs
+    /// it on `stmt`'s remaining sibling blocks; an `interrupt` stops at once,
+    /// and so does a copy erasing `stmt` or moving it out of the root's tree.
     fn apply(
         &mut self,
         rules: &RuleSet<L>,
         rewriter: &mut Rewriter<'_, L>,
+        worklist: &Worklist,
         stmt: Statement,
         applied: &mut usize,
     ) -> Result<WalkResult, DriverError> {
@@ -390,8 +396,18 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
             SweepRule::Block(native) => {
                 let mut walk_result = WalkResult::Advance;
                 for block in owned_blocks(rewriter.stage(), stmt) {
-                    // An earlier copy erased or merged away this block.
-                    if block.get_info(rewriter.stage()).is_none() {
+                    // Skip a block an earlier copy erased or moved out of
+                    // `stmt`. `stmt` owns a block directly, or through one of
+                    // its `CFG`s.
+                    let stage = rewriter.stage();
+                    let owned_by_stmt = match block.get_info(stage).and_then(|info| info.parent()) {
+                        Some(BlockParent::Statement(owner)) => owner == stmt,
+                        Some(BlockParent::CFG(cfg)) => {
+                            cfg.get_info(stage).and_then(|info| info.parent()) == Some(stmt)
+                        }
+                        None => false,
+                    };
+                    if !owned_by_stmt {
                         continue;
                     }
                     let before = rewriter.events().len();
@@ -406,6 +422,11 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
                         WalkResult::Advance => {}
                         WalkResult::Skip => walk_result = WalkResult::Skip,
                         WalkResult::Interrupt => return Ok(WalkResult::Interrupt),
+                    }
+                    // The copy erased `stmt` or moved it out of the root's
+                    // tree, so the later blocks are out of reach too.
+                    if worklist.left_root(rewriter.stage(), stmt, &rewriter.events()[before..]) {
+                        break;
                     }
                 }
                 return Ok(walk_result);
