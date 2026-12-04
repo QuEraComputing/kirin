@@ -27,13 +27,14 @@ impl GenerateEmitIR {
                 match field.category() {
                     FieldCategory::Value => {
                         let attribute = Attribute::of(field).expect("attribute field");
-                        if attribute.needs_emission(generics) {
+                        if attribute.uses_emit_ir(generics) {
                             quote! {
                                 let #emitted_var = #crate_path::EmitIR::emit(#var, ctx)?;
                             }
                         } else {
+                            let ty = attribute.ty;
                             quote! {
-                                let #emitted_var = #var.clone();
+                                let #emitted_var = <#ty as #crate_path::EmitDefaultField<'t, _, _>>::emit_default_field(#var, ctx)?;
                             }
                         }
                     }

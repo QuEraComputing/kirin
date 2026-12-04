@@ -17,33 +17,7 @@ pub(crate) fn build_ast_generics(
 ) -> syn::Generics {
     use proc_macro2::Span;
 
-    let mut generics = base_generics.clone();
-
-    let t_lt = syn::Lifetime::new("'t", Span::call_site());
-    if !generics
-        .params
-        .iter()
-        .any(|p| matches!(p, syn::GenericParam::Lifetime(l) if l.lifetime.ident == "t"))
-    {
-        generics.params.insert(
-            0,
-            syn::GenericParam::Lifetime(syn::LifetimeParam::new(t_lt)),
-        );
-    }
-
-    let type_output_ident = syn::Ident::new("TypeOutput", Span::call_site());
-    if !generics
-        .params
-        .iter()
-        .any(|p| matches!(p, syn::GenericParam::Type(t) if t.ident == type_output_ident))
-    {
-        generics
-            .params
-            .push(syn::GenericParam::Type(syn::TypeParam::from(
-                type_output_ident,
-            )));
-    }
-
+    let mut generics = build_ast_self_generics(base_generics);
     let lang_output_ident = syn::Ident::new("LanguageOutput", Span::call_site());
     if !generics
         .params
@@ -73,6 +47,56 @@ pub(crate) fn build_ast_generics(
     }
 
     generics
+}
+
+/// Builds generics for the standalone AST wrapper.
+pub(crate) fn build_ast_self_generics(base_generics: &syn::Generics) -> syn::Generics {
+    use proc_macro2::Span;
+
+    let mut generics = base_generics.clone();
+
+    let t_lt = syn::Lifetime::new("'t", Span::call_site());
+    if !generics
+        .params
+        .iter()
+        .any(|p| matches!(p, syn::GenericParam::Lifetime(l) if l.lifetime.ident == "t"))
+    {
+        generics.params.insert(
+            0,
+            syn::GenericParam::Lifetime(syn::LifetimeParam::new(t_lt)),
+        );
+    }
+
+    let type_output_ident = syn::Ident::new("TypeOutput", Span::call_site());
+    if !generics
+        .params
+        .iter()
+        .any(|p| matches!(p, syn::GenericParam::Type(t) if t.ident == type_output_ident))
+    {
+        generics
+            .params
+            .push(syn::GenericParam::Type(syn::TypeParam::from(
+                type_output_ident,
+            )));
+    }
+
+    generics
+}
+
+/// Type and const arguments of the original dialect, in declaration order.
+pub(crate) fn ast_arguments(generics: &syn::Generics) -> Vec<TokenStream> {
+    generics
+        .params
+        .iter()
+        .filter_map(|param| {
+            let ident = match param {
+                syn::GenericParam::Type(param) => &param.ident,
+                syn::GenericParam::Const(param) => &param.ident,
+                syn::GenericParam::Lifetime(_) => return None,
+            };
+            Some(quote! { #ident })
+        })
+        .collect()
 }
 
 /// Trait for global attrs that may provide a fallback format string.

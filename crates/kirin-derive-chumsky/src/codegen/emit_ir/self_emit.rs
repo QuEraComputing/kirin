@@ -19,39 +19,11 @@ impl GenerateEmitIR {
         let ir_path = &self.config.ir_path;
         let (_, original_ty_generics, _) = ir_input.generics.split_for_impl();
 
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
-
-        let impl_generics = if type_params.is_empty() {
-            quote! { <'t, TypeOutput, Language> }
-        } else {
-            let type_param_bounds: Vec<_> = ir_input
-                .generics
-                .type_params()
-                .map(|p| {
-                    let ident = &p.ident;
-                    let bounds = &p.bounds;
-                    if bounds.is_empty() {
-                        quote! { #ident }
-                    } else {
-                        quote! { #ident: #bounds }
-                    }
-                })
-                .collect();
-            quote! { <'t, #(#type_param_bounds,)* TypeOutput, Language> }
-        };
-
-        let ast_self_ty_generics = if type_params.is_empty() {
-            quote! { <'t, TypeOutput> }
-        } else {
-            quote! { <'t, #(#type_params,)* TypeOutput> }
-        };
+        let ast_self_generics = crate::codegen::build_ast_self_generics(&ir_input.generics);
+        let (_, ast_self_ty_generics, _) = ast_self_generics.split_for_impl();
+        let mut emit_generics = ast_self_generics.clone();
+        emit_generics.params.push(syn::parse_quote!(Language));
+        let (impl_generics, _, _) = emit_generics.split_for_impl();
 
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
         let lang = quote! { Language };

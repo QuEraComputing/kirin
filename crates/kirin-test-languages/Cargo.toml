@@ -26,7 +26,7 @@ kirin-derive-chumsky = { workspace = true, optional = true }
 [features]
 default = []
 module-symbol-language = ["graph-function-language"]
-field-container-language = ["kirin-ir/derive", "kirin-arith", "parser", "pretty", "dep:heapless", "dep:indexmap", "dep:smallvec"]
+field-container-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser", "pretty", "dep:heapless", "dep:indexmap", "dep:smallvec"]
 simple-language = ["kirin-ir/derive"]
 arith-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
 graph-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-constant", "kirin-function", "parser", "pretty"]

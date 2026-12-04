@@ -4,7 +4,9 @@ use std::hash::{BuildHasher, Hash};
 use chumsky::prelude::*;
 use kirin_lexer::Token;
 
-use crate::{BoxedParser, FieldParser, HasParser, OptionalField, ParseField, TokenInput};
+use crate::{
+    BoxedParser, FieldParser, HasParser, OptionalField, ParseField, RequiredField, TokenInput,
+};
 
 impl<'t, T> ParseField<'t, Vec<T>> for Vec<T>
 where
@@ -123,3 +125,8 @@ where
         MapEntries::parser(Self::insert)
     }
 }
+
+impl<'t, T> RequiredField<'t, Self> for Vec<T> where Self: ParseField<'t, Self> {}
+impl<'t, T, const N: usize> RequiredField<'t, Self> for [T; N] where Self: ParseField<'t, Self> {}
+impl<'t, K, V> RequiredField<'t, Self> for BTreeMap<K, V> where Self: ParseField<'t, Self> {}
+impl<'t, K, V, S> RequiredField<'t, Self> for HashMap<K, V, S> where Self: ParseField<'t, Self> {}

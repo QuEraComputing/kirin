@@ -1,5 +1,5 @@
 use kirin::prelude::*;
-use kirin_test_languages::FieldContainerLanguage as Language;
+use kirin_test_languages::{FieldContainerLanguage as Language, SizedSamples};
 use kirin_test_utils::roundtrip;
 
 #[test]
@@ -9,6 +9,11 @@ fn default_lists_and_optional_clauses() {
         ("literal [1.0, 2.0,]", "literal [1.0, 2.0]"),
         ("retry 3", "retry 3"),
         ("retry 3, limit 10", "retry 3, limit 10"),
+        ("retry_window 3", "retry_window 3"),
+        (
+            "retry_window 3, limit 10, timeout 30",
+            "retry_window 3, limit 10, timeout 30",
+        ),
         ("samples [1, 2,]", "samples [1, 2]"),
         ("bindings @f<1, 2>[3, 4]", "bindings @f<1, 2>[3, 4]"),
         ("bindings @f<>[]", "bindings @f<>[]"),
@@ -16,17 +21,21 @@ fn default_lists_and_optional_clauses() {
         assert_rendered(input, expected);
     }
     assert!(parse("retry 3, limit").is_err());
+    assert!(parse("retry_window 3, limit 10").is_err());
     assert_error("samples [1]", "expected 2 items, found 1");
     assert_error("samples [1, 2, 3]", "expected 2 items, found 3");
 }
 
 #[test]
-fn default_containers_emit_distinct_item_asts_and_round_trip_adjacent_brackets() {
+fn aliased_containers_emit_distinct_item_asts_and_round_trip_adjacent_brackets() {
     for (input, expected) in [
-        ("nested [ [1] ], [ [2], [3] ]", "nested [[1]],[[2], [3]]"),
+        (
+            "nested [ [1] ], [ [2], [3] ]",
+            "nested [ [1] ], [ [2], [3] ]",
+        ),
         (
             "nested [ [1] ], [ [2], [3] ], [4]",
-            "nested [[1]],[[2], [3]], [4]",
+            "nested [ [1] ], [ [2], [3] ], [4]",
         ),
     ] {
         assert_rendered(input, expected);
@@ -83,6 +92,51 @@ fn foreign_vec_name_uses_the_bounded_adapter() {
         assert_rendered(input, input);
     }
     assert_error("bounded [1, 2, 3]", "bounded list accepts at most 2 items");
+}
+
+#[test]
+fn parses_a_complete_kirin_program_from_a_file() {
+    let source = include_str!("fixtures/field_containers.kirin");
+    let expected = include_str!("fixtures/field_containers.expected.kirin");
+    let mut program = Program::<StageInfo<Language>>::new();
+    assert_eq!(
+        program.parse(source).expect("fixture should parse").len(),
+        1
+    );
+    let printed = program.sprint();
+    assert_eq!(printed.trim_end(), expected.trim_end());
+    let mut reparsed = Program::<StageInfo<Language>>::new();
+    assert_eq!(
+        reparsed
+            .parse(&printed)
+            .expect("printed program should parse")
+            .len(),
+        1
+    );
+    assert_eq!(reparsed.sprint(), printed);
+}
+
+#[test]
+fn diagnoses_a_duplicate_map_key_in_a_kirin_program() {
+    let source = include_str!("fixtures/field_containers_duplicate_key.kirin");
+    let error = Program::<StageInfo<Language>>::new()
+        .parse(source)
+        .expect_err("duplicate map key should be rejected");
+    assert!(error.to_string().contains("duplicate map key"), "{error}");
+}
+
+#[test]
+fn const_generic_array_roundtrips() {
+    let ast = parse_ast::<SizedSamples<2>>("sized [1, 2]").expect("AST should parse");
+    assert!(format!("{:?}", ast.0).contains("[1, 2]"));
+    assert!(parse_ast::<SizedSamples<3>>("sized [1, 2]").is_err());
+    assert!(parse_ast::<SizedSamples<0>>("sized []").is_ok());
+    let (stage, statement) = roundtrip::emit_statement::<SizedSamples<2>>("sized [1, 2]", &[]);
+    assert_eq!(statement.expect_info(&stage).definition().values, [1, 2]);
+    assert_eq!(
+        roundtrip::render_statement(&stage, statement).trim(),
+        "sized [1, 2]"
+    );
 }
 
 fn assert_rendered(input: &str, expected: &str) {

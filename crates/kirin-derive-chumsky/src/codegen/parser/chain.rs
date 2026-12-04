@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 
 use crate::ChumskyLayout;
 use kirin_derive_toolkit::ir::fields::{Collection, FieldInfo};
@@ -17,13 +17,19 @@ use crate::validation::FieldOccurrence;
 use super::GenerateHasDialectParser;
 
 /// Represents a part of the parser chain.
-pub enum ParserPart {
+enum ParserPart {
     /// A token parser (literal tokens to match)
     Token(TokenStream),
     /// A field parser (parses a field value)
-    Field(TokenStream),
+    Field(TokenStream, syn::Ident),
     /// An optional section — inner parts wrapped in `.or_not()`
     OptionalSection(Vec<ParserPart>),
+}
+
+pub(super) struct ParserChain {
+    pub parser: TokenStream,
+    pub pattern: TokenStream,
+    pub optional_bindings: TokenStream,
 }
 
 impl GenerateHasDialectParser {
@@ -36,7 +42,7 @@ impl GenerateHasDialectParser {
         ast_name: &syn::Ident,
         ir_type: &syn::Path,
         type_params: &[TokenStream],
-    ) -> syn::Result<TokenStream> {
+    ) -> ParserChain {
         let mut occurrence_iter = occurrences.iter();
         let mut parser_parts: Vec<ParserPart> = Vec::new();
 
@@ -50,32 +56,61 @@ impl GenerateHasDialectParser {
             type_params,
         );
 
-        if parser_parts.is_empty() {
-            return Ok(quote! { #crate_path::chumsky::prelude::empty() });
+        let mut optional_bindings = TokenStream::new();
+        let parts =
+            Self::flatten_optional_sections(parser_parts, crate_path, &mut optional_bindings);
+        ParserChain {
+            parser: Self::build_chain_from_flat_parts(&parts, crate_path),
+            pattern: build_pattern(&Self::field_names(&parts)),
+            optional_bindings,
         }
-
-        let flat_parts = Self::flatten_optional_sections(parser_parts, crate_path);
-        Ok(Self::build_chain_from_flat_parts(&flat_parts, crate_path))
     }
 
-    /// Flattens `OptionalSection` parts into `Field` parts by compiling each
-    /// optional section into a sub-chain wrapped in `.or_not()`.
+    fn field_names(parts: &[ParserPart]) -> Vec<syn::Ident> {
+        parts
+            .iter()
+            .filter_map(|part| match part {
+                ParserPart::Field(_, name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An optional group yields one outer Option, regardless of its field count.
     fn flatten_optional_sections(
         parts: Vec<ParserPart>,
-        crate_path: &syn::Path,
+        path: &syn::Path,
+        bindings: &mut TokenStream,
     ) -> Vec<ParserPart> {
-        let mut flat = Vec::new();
-        for part in parts {
-            match part {
-                ParserPart::OptionalSection(inner) => {
-                    let inner_flat = Self::flatten_optional_sections(inner, crate_path);
-                    let inner_chain = Self::build_chain_from_flat_parts(&inner_flat, crate_path);
-                    flat.push(ParserPart::Field(quote! { (#inner_chain).or_not() }));
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, part)| {
+                let ParserPart::OptionalSection(inner) = part else {
+                    return part;
+                };
+                // Validation rejects nested optional sections.
+                let inner_parser = Self::build_chain_from_flat_parts(&inner, path);
+                let fields = Self::field_names(&inner);
+                let parser = quote! { (#inner_parser).or_not() };
+                match fields.as_slice() {
+                    [] => ParserPart::Token(quote! { #parser.ignored() }),
+                    [field] => ParserPart::Field(parser, field.clone()),
+                    fields => {
+                        let name = format_ident!("__optional_section_{index}");
+                        let pattern = build_pattern(fields);
+                        let absent = fields.iter().map(|_| quote! { None });
+                        bindings.extend(quote! {
+                            let (#(#fields),*) = match #name {
+                                Some(#pattern) => (#(Some(#fields)),*),
+                                None => (#(#absent),*),
+                            };
+                        });
+                        ParserPart::Field(parser, name)
+                    }
                 }
-                other => flat.push(other),
-            }
-        }
-        flat
+            })
+            .collect()
     }
 
     /// Builds a chained parser expression from a flat list of Token/Field parts.
@@ -89,7 +124,7 @@ impl GenerateHasDialectParser {
 
         let first_field_idx = parser_parts
             .iter()
-            .position(|p| matches!(p, ParserPart::Field(_)));
+            .position(|p| matches!(p, ParserPart::Field(..)));
 
         let mut parser_expr: Option<TokenStream> = None;
 
@@ -107,7 +142,7 @@ impl GenerateHasDialectParser {
                         }
                     }
                 },
-                ParserPart::Field(field_parser) => match &parser_expr {
+                ParserPart::Field(field_parser, _) => match &parser_expr {
                     Some(expr) => {
                         parser_expr = Some(quote! { #expr.then(#field_parser) });
                     }
@@ -165,14 +200,10 @@ impl GenerateHasDialectParser {
                     let occurrence = occurrence_iter
                         .next()
                         .expect("occurrence sequence mismatch");
-                    parser_parts.push(ParserPart::Field(self.field_parser(
-                        crate_path,
-                        occurrence.field,
-                        &occurrence.option,
-                        ast_name,
-                        ir_type,
-                        type_params,
-                    )));
+                    parser_parts.push(ParserPart::Field(
+                        self.field_parser(crate_path, occurrence, ast_name, ir_type, type_params),
+                        occurrence.var_name.clone(),
+                    ));
                 }
                 FormatElement::Context(proj) => match proj {
                     crate::format::ContextProjection::Name => {
@@ -199,13 +230,21 @@ impl GenerateHasDialectParser {
     fn field_parser(
         &self,
         crate_path: &syn::Path,
-        field: &FieldInfo<ChumskyLayout>,
-        opt: &FormatOption,
+        occurrence: &FieldOccurrence<'_>,
         ast_name: &syn::Ident,
         ir_type: &syn::Path,
         type_params: &[TokenStream],
     ) -> TokenStream {
-        let base = field_kind::parser_expr(field, crate_path, opt, ast_name, ir_type, type_params);
+        let field = occurrence.field;
+        let base = field_kind::parser_expr(
+            field,
+            crate_path,
+            &occurrence.option,
+            ast_name,
+            ir_type,
+            type_params,
+            occurrence.in_optional,
+        );
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
@@ -756,7 +795,7 @@ impl GenerateHasDialectParser {
 }
 
 /// Builds a nested tuple pattern for field variables.
-pub fn build_pattern(var_names: &[syn::Ident]) -> TokenStream {
+fn build_pattern(var_names: &[syn::Ident]) -> TokenStream {
     if var_names.is_empty() {
         return quote! { _ };
     }

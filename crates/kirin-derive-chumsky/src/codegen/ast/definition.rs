@@ -48,7 +48,8 @@ impl GenerateAST {
             LanguageOutput: Clone + PartialEq + 't,
         };
 
-        let needs_manual_impls = has_original_type_params || has_wrapper_variants;
+        let needs_manual_impls =
+            has_original_type_params || has_wrapper_variants || !has_parser_bounds.is_empty();
 
         match &ir_input.data {
             kirin_derive_toolkit::ir::Data::Struct(data) => {

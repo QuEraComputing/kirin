@@ -2,31 +2,45 @@ use std::collections::{BTreeMap, HashMap};
 
 use indexmap::IndexMap;
 use kirin_arith::ArithType;
+use kirin_function::{Function, Return};
 use kirin_ir::Dialect;
 use smallvec::SmallVec;
 
 use super::adapters::{BoundedFormat, Bracketed, InlineFormat, OrderedFormat};
 
 pub(super) type InlineValues = SmallVec<[u32; 2]>;
+type BracketedItems = Vec<Bracketed>;
+type BracketedPair = [Bracketed; 2];
+type MaybeBracketed = Option<Bracketed>;
 
 #[derive(
     Debug, Clone, PartialEq, Dialect, kirin_chumsky::HasParser, kirin_derive_chumsky::PrettyPrint,
 )]
-#[kirin(type = ArithType, crate = kirin_ir)]
+#[kirin(builders, type = ArithType, crate = kirin_ir)]
 #[chumsky(crate = kirin_chumsky)]
 #[pretty(crate = kirin_prettyless)]
 pub enum FieldContainerLanguage {
+    #[wraps]
+    Function(Function<ArithType>),
+    #[wraps]
+    Return(Return<ArithType>),
     #[chumsky(format = "$literal [[{values}]]")]
     Literal { values: Vec<f64> },
     #[chumsky(format = "$retry {count}[, limit {limit}]")]
     Retry { count: u32, limit: Option<u32> },
+    #[chumsky(format = "$retry_window {count}[, limit {limit}, timeout {timeout}]")]
+    RetryWindow {
+        count: u32,
+        limit: Option<u32>,
+        timeout: Option<u32>,
+    },
     #[chumsky(format = "$samples [[{values}]]")]
     Samples { values: [u32; 2] },
     #[chumsky(format = "$nested [[{items}]], [[{pair}]][, {optional}]")]
     Nested {
-        items: Vec<Bracketed>,
-        pair: [Bracketed; 2],
-        optional: Option<Bracketed>,
+        items: BracketedItems,
+        pair: BracketedPair,
+        optional: MaybeBracketed,
     },
     #[chumsky(format = "$sorted [[{entries}]]")]
     Sorted { entries: BTreeMap<String, u32> },
@@ -50,4 +64,14 @@ pub enum FieldContainerLanguage {
         #[chumsky(with = BoundedFormat)]
         values: heapless::Vec<u32, 2>,
     },
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Dialect, kirin_chumsky::HasParser, kirin_derive_chumsky::PrettyPrint,
+)]
+#[kirin(type = ArithType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky, format = "$sized [[{values}]]")]
+#[pretty(crate = kirin_prettyless)]
+pub struct SizedSamples<const N: usize> {
+    pub values: [u32; N],
 }

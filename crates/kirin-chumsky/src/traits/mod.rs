@@ -27,5 +27,5 @@ pub use has_dialect_emit_ir::*;
 pub use has_parser::*;
 pub use has_parser_emit_ir::*;
 pub use parse_emit::{ChumskyError, ParseEmit, SimpleParseEmit};
-pub use parse_field::{FieldParser, OptionalField, ParseField};
+pub use parse_field::{EmitDefaultField, FieldParser, OptionalField, ParseField, RequiredField};
 pub use parse_text::*;
