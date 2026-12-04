@@ -3,9 +3,8 @@ use super::{EmitContext, EmitError, HasDialectParser};
 #[doc(hidden)]
 /// Witness trait for emitting IR from a dialect's parsed AST output.
 ///
-/// **This trait is an implementation detail of derive-generated code.**
-/// Dialect authors should not implement or reference it directly. The
-/// `#[derive(HasParser)]` macro generates all required impls automatically.
+/// `#[derive(HasParser)]` generates this implementation automatically. A dialect
+/// with a handwritten parser implements it to compose inside `#[wraps]`.
 /// The public parsing API uses [`HasParserEmitIR`] (via `ParseStatementText`
 /// and `ParseProgramText`), which is the only emit-related trait that
 /// appears in user-facing where clauses.

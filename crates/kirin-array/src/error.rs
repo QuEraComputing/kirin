@@ -38,6 +38,8 @@ pub enum ArrayError {
     Index { index: i64, extent: usize },
     #[error("array shape expects {expected} elements, got {actual}")]
     ElementCount { expected: usize, actual: usize },
+    #[error("array buffer has no element at flat index {index}")]
+    MissingBufferElement { index: usize },
     #[error("array size does not fit in memory")]
     Size,
     #[error("slice step must be nonzero")]

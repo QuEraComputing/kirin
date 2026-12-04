@@ -6,13 +6,19 @@ edition = "2024"
 
 [dependencies]
 kirin.workspace = true
+kirin-derive-array = { workspace = true, optional = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
+ndarray = { version = "0.16.1", optional = true }
 serde = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [dev-dependencies]
+kirin-constant.workspace = true
 kirin-test-languages = { workspace = true, features = ["array-language"] }
 kirin-test-types = { workspace = true, features = ["array-language"] }
 
 [features]
-serde = ["dep:serde", "kirin/serde"]
+default = ["cpu"]
+cpu = ["dep:ndarray"]
+derive = ["cpu", "dep:kirin-derive-array"]
+serde = ["dep:serde", "kirin/serde", "ndarray?/serde"]

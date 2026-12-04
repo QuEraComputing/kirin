@@ -2,7 +2,7 @@ use std::fmt;
 
 use kirin_array::{
     ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
-    interpreter::{ArrayRefValue, ArrayValue},
+    interpreter::{ArrayRefValue, ArrayStorage, ArrayValue},
 };
 use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
@@ -52,6 +52,26 @@ impl Typeof<ArrayTestType> for i64 {
     }
 }
 
+impl Typeof<ArrayTestType> for DenseArray<i64> {
+    fn type_of(&self) -> ArrayTestType {
+        let shape: Vec<_> = self.shape().iter().copied().map(Some).collect();
+        ArrayTestType::Array(ArrayType::new(SimpleType::I64, shape))
+    }
+
+    fn is_type_compatible(&self, annotation: &ArrayTestType) -> bool {
+        let ArrayTestType::Array(array) = annotation else {
+            return false;
+        };
+        array.element() == &SimpleType::I64
+            && array.rank() == self.rank()
+            && array
+                .shape()
+                .iter()
+                .zip(self.shape())
+                .all(|(expected, &actual)| expected.is_none_or(|extent| extent == actual))
+    }
+}
+
 impl DirectlyParsable for ArrayTestType {}
 
 impl<'t> HasParser<'t> for ArrayTestType {
@@ -70,7 +90,7 @@ impl<'t> HasParser<'t> for ArrayTestType {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArrayTestValue {
     Integer(i64),
-    Array(DenseArray<Self>),
+    Array(ArrayStorage<'static, Self, SimpleType>),
     ArrayRef(ArrayRef<Self, SimpleType>),
 }
 
@@ -80,23 +100,69 @@ impl From<i64> for ArrayTestValue {
     }
 }
 
+impl TryFrom<ArrayTestValue> for i64 {
+    type Error = ArrayError;
+
+    fn try_from(value: ArrayTestValue) -> Result<Self, Self::Error> {
+        value.as_index()
+    }
+}
+
+impl From<ArrayStorage<'static, Self, SimpleType>> for ArrayTestValue {
+    fn from(array: ArrayStorage<'static, Self, SimpleType>) -> Self {
+        Self::Array(array)
+    }
+}
+
+impl<T> TryFrom<DenseArray<T>> for ArrayTestValue
+where
+    T: Clone + fmt::Debug + Send + Sync + 'static,
+    DenseArray<T>: Typeof<ArrayTestType>,
+    Self: From<T>,
+{
+    type Error = ArrayError;
+
+    fn try_from(value: DenseArray<T>) -> Result<Self, Self::Error> {
+        let ArrayTestType::Array(ty) = value.type_of() else {
+            return Err(ArrayError::ExpectedArrayType);
+        };
+        Ok(ArrayStorage::typed(ty.element().clone(), value).into())
+    }
+}
+
 impl ArrayValue for ArrayTestValue {
     fn as_array(&self) -> Result<&DenseArray<Self>, ArrayError> {
         match self {
-            Self::Array(array) => Ok(array),
+            Self::Array(array) => array.as_values(),
             _ => Err(ArrayError::ExpectedArray),
         }
     }
 
     fn into_array(self) -> Result<DenseArray<Self>, ArrayError> {
         match self {
-            Self::Array(array) => Ok(array),
+            Self::Array(array) => array.into_values(),
             _ => Err(ArrayError::ExpectedArray),
         }
     }
 
     fn from_array(array: DenseArray<Self>) -> Self {
-        Self::Array(array)
+        ArrayStorage::values(array).into()
+    }
+
+    fn array_shape(&self) -> Result<&[usize], ArrayError> {
+        match self {
+            Self::Array(array) => Ok(array.shape()),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
+    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError> {
+        match self {
+            Self::Array(array) => array
+                .get_flat(index)
+                .ok_or(ArrayError::MissingBufferElement { index }),
+            _ => Err(ArrayError::ExpectedArray),
+        }
     }
 
     fn as_index(&self) -> Result<i64, ArrayError> {
