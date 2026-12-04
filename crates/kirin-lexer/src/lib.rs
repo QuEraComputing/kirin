@@ -1,7 +1,9 @@
 pub use logos::Logos;
 
+mod array_dimension;
 mod string_literal;
 
+use array_dimension::ArrayDimension;
 pub use string_literal::{escape_string_literal, unescape_string_literal};
 
 #[derive(Logos, Debug, Clone, PartialEq)]
@@ -142,24 +144,35 @@ impl std::fmt::Display for Token<'_> {
 /// Tokenize source text with byte spans. Doubled delimiters are escapes in
 /// derive format strings, and ordinary adjacent delimiters in source files.
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
-    Token::lexer(input).spanned().flat_map(|(token, span)| {
+    let mut lexer = Token::lexer(input);
+    let mut after_array = false;
+    let mut in_dimensions = false;
+    std::iter::from_fn(move || {
+        if in_dimensions && let Some(tokens) = ArrayDimension::lex(&mut lexer) {
+            return Some(tokens.map(Some));
+        }
+        let token = lexer.next()?.unwrap_or(Token::Error);
+        let span = lexer.span();
+        in_dimensions = after_array && token == Token::LAngle;
+        after_array = matches!(token, Token::Identifier("array" | "array_ref"));
+
         let delimiter = match token {
-            Ok(Token::EscapedLBrace) => Some(Token::LBrace),
-            Ok(Token::EscapedRBrace) => Some(Token::RBrace),
-            Ok(Token::EscapedLBracket) => Some(Token::LBracket),
-            Ok(Token::EscapedRBracket) => Some(Token::RBracket),
+            Token::EscapedLBrace => Some(Token::LBrace),
+            Token::EscapedRBrace => Some(Token::RBrace),
+            Token::EscapedLBracket => Some(Token::LBracket),
+            Token::EscapedRBracket => Some(Token::RBracket),
             _ => None,
         };
-        match delimiter {
+        Some(match delimiter {
             Some(delimiter) => [
                 Some((delimiter.clone(), span.start..span.start + 1)),
                 Some((delimiter, span.start + 1..span.end)),
             ],
-            None => [Some((token.unwrap_or(Token::Error), span)), None],
-        }
-        .into_iter()
-        .flatten()
+            None => [Some((token, span)), None],
+        })
     })
+    .flatten()
+    .flatten()
 }
 
 pub fn lex<'src>(input: &'src str) -> impl Iterator<Item = Result<Token<'src>, String>> + 'src {

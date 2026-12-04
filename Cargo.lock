@@ -737,6 +737,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-array"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-test-types",
+ "serde",
+]
+
+[[package]]
 name = "kirin-bitwise"
 version = "0.1.0"
 dependencies = [
