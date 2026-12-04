@@ -14,3 +14,8 @@ pub use value::Value;
 mod array;
 #[cfg(feature = "array-language")]
 pub use array::{ArrayTestType, ArrayTestValue};
+
+#[cfg(feature = "point-array")]
+mod point_array;
+#[cfg(feature = "point-array")]
+pub use point_array::{PointArrayElement, PointArrayType, PointArrayValue};

@@ -23,7 +23,7 @@ kirin-derive-chumsky = { workspace = true, optional = true }
 kirin-struct = { workspace = true, optional = true }
 
 [features]
-array-language = ["kirin-array", "kirin-constant", "kirin-function", "kirin-ir/derive", "kirin-test-types/array-language", "parser", "pretty", "interpreter"]
+array-language = ["dep:kirin-array", "kirin-constant", "kirin-function", "kirin-ir/derive", "kirin-test-types/array-language", "parser", "pretty", "interpreter"]
 default = []
 simple-language = ["kirin-ir/derive"]
 arith-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
@@ -34,6 +34,7 @@ callable-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser
 namespaced-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
 optional-spacing-language = ["kirin-ir/derive", "kirin-arith", "parser", "pretty"]
 ungraph-language = ["kirin-ir/derive"]
+point-array-language = ["dep:kirin-array", "dep:kirin-struct", "kirin-test-types/point-array", "kirin-ir/derive", "kirin-function", "parser", "pretty", "interpreter"]
 struct-language = ["dep:kirin-struct", "kirin-test-types/struct-test", "kirin-ir/derive", "kirin-function", "parser", "pretty", "interpreter"]
 effect-language = ["kirin-ir/derive", "kirin-arith", "pretty"]
 parser = ["kirin-chumsky/derive", "kirin-lexer"]

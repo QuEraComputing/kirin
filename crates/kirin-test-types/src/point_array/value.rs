@@ -1,0 +1,146 @@
+use kirin_array::{
+    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
+    interpreter::{ArrayRefValue, ArrayStorage, ArrayValue},
+};
+use kirin_struct::{StructType, StructValue, interpreter::RecordValue};
+
+use super::{PointArrayElement, PointArrayType};
+use crate::SimpleType;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PointArrayValue {
+    Integer(i64),
+    Record(StructValue<Self, PointArrayElement>),
+    Array(ArrayStorage<'static, Self, PointArrayElement>),
+    Ref(ArrayRef<Self, PointArrayElement>),
+}
+
+impl From<i64> for PointArrayValue {
+    fn from(value: i64) -> Self {
+        Self::Integer(value)
+    }
+}
+
+impl TryFrom<PointArrayValue> for i64 {
+    type Error = ArrayError;
+
+    fn try_from(value: PointArrayValue) -> Result<Self, Self::Error> {
+        value.as_index()
+    }
+}
+
+impl From<ArrayStorage<'static, Self, PointArrayElement>> for PointArrayValue {
+    fn from(array: ArrayStorage<'static, Self, PointArrayElement>) -> Self {
+        Self::Array(array)
+    }
+}
+
+impl ArrayValue for PointArrayValue {
+    fn as_array(&self) -> Result<&DenseArray<Self>, ArrayError> {
+        match self {
+            Self::Array(array) => array.as_values(),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
+    fn into_array(self) -> Result<DenseArray<Self>, ArrayError> {
+        match self {
+            Self::Array(array) => array.into_values(),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
+    fn from_array(array: DenseArray<Self>) -> Self {
+        Self::Array(ArrayStorage::values(array))
+    }
+
+    fn array_shape(&self) -> Result<&[usize], ArrayError> {
+        match self {
+            Self::Array(array) => Ok(array.shape()),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
+    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError> {
+        match self {
+            Self::Array(array) => array
+                .get_flat(index)
+                .ok_or(ArrayError::MissingBufferElement { index }),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
+    fn as_index(&self) -> Result<i64, ArrayError> {
+        match self {
+            Self::Integer(index) => Ok(*index),
+            _ => Err(ArrayError::ExpectedIndex),
+        }
+    }
+
+    fn from_index(index: i64) -> Self {
+        Self::Integer(index)
+    }
+}
+
+impl ArrayRefValue<PointArrayType> for PointArrayValue {
+    type Element = PointArrayElement;
+
+    fn as_array_ref(&self) -> Result<&ArrayRef<Self, PointArrayElement>, ArrayError> {
+        match self {
+            Self::Ref(reference) => Ok(reference),
+            _ => Err(ArrayError::ExpectedArrayRef),
+        }
+    }
+
+    fn from_array_ref(reference: ArrayRef<Self, PointArrayElement>) -> Self {
+        Self::Ref(reference)
+    }
+
+    fn array_type(ty: &PointArrayType) -> Option<&ArrayType<PointArrayElement>> {
+        match ty {
+            PointArrayType::Array(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn array_ref_type(ty: &PointArrayType) -> Option<&ArrayRefType<PointArrayElement>> {
+        match ty {
+            PointArrayType::Ref(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn matches_element_type(&self, ty: &PointArrayElement) -> bool {
+        self.matches_field_type(ty)
+    }
+}
+
+impl RecordValue<PointArrayType> for PointArrayValue {
+    type FieldType = PointArrayElement;
+
+    fn struct_type(ty: &PointArrayType) -> Option<&StructType<PointArrayElement>> {
+        match ty {
+            PointArrayType::Element(PointArrayElement::Record(ty)) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn as_struct(&self) -> Option<&StructValue<Self, PointArrayElement>> {
+        match self {
+            Self::Record(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn from_struct(value: StructValue<Self, PointArrayElement>) -> Self {
+        Self::Record(value)
+    }
+
+    fn matches_field_type(&self, ty: &PointArrayElement) -> bool {
+        match (self, ty) {
+            (Self::Integer(_), PointArrayElement::Scalar(SimpleType::I64)) => true,
+            (Self::Record(value), PointArrayElement::Record(ty)) => value.ty() == ty,
+            _ => false,
+        }
+    }
+}

@@ -705,6 +705,7 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-bool",
  "kirin-cf",
@@ -1058,6 +1059,7 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin",
+ "kirin-array",
  "kirin-chumsky",
  "kirin-interpreter",
  "kirin-lexer",

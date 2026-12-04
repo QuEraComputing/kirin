@@ -5,6 +5,8 @@
 //! An embedding language chooses its field type domain and how to represent
 //! records in its interpreter value domain.
 
+#[cfg(feature = "array")]
+pub mod array;
 mod error;
 pub mod interpreter;
 mod record_type;

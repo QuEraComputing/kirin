@@ -11,6 +11,7 @@ mod digraph_scf_yield;
 mod function;
 mod module;
 mod namespace;
+mod point_array;
 mod record;
 mod scf;
 mod tuple;
