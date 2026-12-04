@@ -297,7 +297,7 @@ mod moved_out_of_the_root {
     const LOOP: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
 specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       %p = add %lo, %hi -> i64;
       yield %i;
     } -> i64;
@@ -402,7 +402,7 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
 specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
     %q = add %lo, %lo -> i64;
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       %p = add %lo, %hi -> i64;
       yield %i;
     } -> i64;
