@@ -357,3 +357,56 @@ fn program_resolve_function_uses_stage_local_symbol_table() {
     let stage = program.stage(stage_id).unwrap();
     assert_eq!(program.resolve_function(stage, target), Some(func));
 }
+
+#[test]
+fn program_unique_live_specialization_resolves_a_function_at_a_stage() {
+    let mut program: Program<StageInfo<BuilderDialect>> = Program::new();
+    let stage_id = program.add_stage().stage(StageInfo::default()).new();
+    let definition = program
+        .stage_mut(stage_id)
+        .unwrap()
+        .with_builder(|b| b.statement().definition(BuilderDialect::Return).new());
+    let (func, _, spec) = program
+        .define_function::<BuilderDialect>()
+        .stage(stage_id)
+        .definition(definition)
+        .new()
+        .unwrap();
+
+    assert_eq!(program.unique_live_specialization(func, stage_id), Ok(spec));
+
+    let other_stage = program.add_stage().stage(StageInfo::default()).new();
+    assert_eq!(
+        program.unique_live_specialization(func, other_stage),
+        Err(UniqueLiveSpecializationError::NoSpecialization)
+    );
+}
+
+#[test]
+fn program_unique_live_specialization_rejects_ambiguous_live_set() {
+    let mut program: Program<StageInfo<BuilderDialect>> = Program::new();
+    let stage_id = program.add_stage().stage(StageInfo::default()).new();
+    let func = program.function().name("f").new().unwrap();
+    let sf = program
+        .staged_function::<BuilderDialect>()
+        .func(func)
+        .stage(stage_id)
+        .new()
+        .unwrap();
+    program.stage_mut(stage_id).unwrap().with_builder(|b| {
+        for ty in [TestType::I32, TestType::I64] {
+            let definition = b.statement().definition(BuilderDialect::Return).new();
+            b.specialize()
+                .staged_func(sf)
+                .signature(Signature::new(vec![ty], TestType::Any, ()))
+                .definition(definition)
+                .new()
+                .unwrap();
+        }
+    });
+
+    assert_eq!(
+        program.unique_live_specialization(func, stage_id),
+        Err(UniqueLiveSpecializationError::Ambiguous { count: 2 })
+    );
+}
