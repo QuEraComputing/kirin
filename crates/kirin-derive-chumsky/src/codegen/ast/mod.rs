@@ -9,9 +9,8 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 
-use kirin_derive_toolkit::codegen::deduplicate_types;
-
-use crate::codegen::{GeneratorConfig, collect_all_value_types_needing_bounds};
+use crate::attribute::AttributeBound;
+use crate::codegen::GeneratorConfig;
 
 /// Generator for AST type definitions.
 pub struct GenerateAST {
@@ -49,37 +48,28 @@ impl GenerateAST {
         }
     }
 
-    /// Collects all types that contain type parameters and need HasParser bounds.
-    pub(in crate::codegen) fn collect_value_types_needing_bounds(
+    fn attribute_bounds(
         &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    ) -> Vec<syn::Type> {
-        let mut all_types = Vec::new();
-
-        // Collect type parameter names
-        let type_param_names: Vec<String> = ir_input
+        input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
+    ) -> Vec<TokenStream> {
+        let path = &self.config.crate_path;
+        let lt = syn::parse_quote!('t);
+        let mut bounds: Vec<_> = AttributeBound::collect(input)
+            .iter()
+            .map(|field| {
+                let predicate = field.parse(path, &lt);
+                quote!(#predicate)
+            })
+            .collect();
+        if input
             .generics
             .type_params()
-            .map(|p| p.ident.to_string())
-            .collect();
-
-        // Check if ir_type contains any type parameter
-        let ir_type = &self.config.ir_type;
-        let ir_type_ty: syn::Type = syn::parse_quote!(#ir_type);
-        for param_name in &type_param_names {
-            if kirin_derive_toolkit::misc::is_type(&ir_type_ty, param_name.as_str())
-                || kirin_derive_toolkit::misc::is_type_in_generic(&ir_type_ty, param_name.as_str())
-            {
-                all_types.push(ir_type_ty.clone());
-                break;
-            }
+            .any(|param| self.config.ir_type.is_ident(&param.ident))
+        {
+            let ir_type = &self.config.ir_type;
+            bounds.push(quote! { #ir_type: #path::HasParser<'t> + 't });
         }
-
-        // Collect value field types from all statements
-        all_types.extend(collect_all_value_types_needing_bounds(ir_input));
-        deduplicate_types(&mut all_types);
-
-        all_types
+        bounds
     }
 }
 

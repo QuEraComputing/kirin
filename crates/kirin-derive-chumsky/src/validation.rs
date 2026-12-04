@@ -103,12 +103,12 @@ fn validate_optional_sections(
 
     let mut errors = Vec::new();
 
-    // Rule 1: Fields inside [...] must be Option<T> or Vec<T>
+    // Structural fields use Option or Vec. Attribute adapters supply their own absence rule.
     for field_idx in &fields_in_optional {
         if let Some(field) = collected
             .iter()
             .find(|f| f.index == *field_idx)
-            .filter(|f| matches!(f.collection, Collection::Single))
+            .filter(|f| f.category() != FieldCategory::Value && f.collection == Collection::Single)
         {
             errors.push(syn::Error::new(
                 span,
@@ -650,7 +650,7 @@ mod tests {
                 ty: syn::parse_quote!(i64),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }
@@ -922,7 +922,7 @@ mod tests {
                 ty: syn::parse_quote!(i64),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }
@@ -936,7 +936,7 @@ mod tests {
                 ty: syn::parse_quote!(i64),
                 default: None,
                 into: false,
-                extra: ChumskyFieldAttrs {},
+                extra: ChumskyFieldAttrs::default(),
             },
         }
     }

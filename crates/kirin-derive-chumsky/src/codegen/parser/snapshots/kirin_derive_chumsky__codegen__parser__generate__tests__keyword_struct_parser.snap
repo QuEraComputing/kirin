@@ -52,7 +52,7 @@ where
                 };
                 __keyword_parser
             }
-            .ignore_then(<Value as kirin_chumsky::HasParser<'t>>::parser())
+            .ignore_then(<Value as kirin_chumsky::ParseField<'t, Value>>::parse_field())
             .map(|value| -> ReturnAST<'t, __TypeOutput, __LanguageOutput> {
                 ReturnAST {
                     value: value,

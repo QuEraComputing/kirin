@@ -7,6 +7,7 @@ mod composable_existing_dialects;
 mod composite;
 mod constant;
 mod digraph;
+mod field_containers;
 mod function;
 mod module;
 mod namespace;

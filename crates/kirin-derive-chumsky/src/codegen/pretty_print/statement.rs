@@ -6,6 +6,7 @@ use crate::PrettyPrintLayout;
 use kirin_derive_toolkit::ir::fields::FieldInfo;
 use kirin_lexer::Token;
 
+use crate::attribute::Attribute;
 use crate::field_kind;
 use crate::format::{Format, FormatElement};
 
@@ -37,7 +38,15 @@ fn tokens_to_string_with_spacing(
     if add_leading_space && !tokens.is_empty() {
         let needs_leading_space = !matches!(
             tokens.first(),
-            Some(Token::Comma) | Some(Token::RBrace) | Some(Token::RParen) | Some(Token::RBracket)
+            Some(
+                Token::Comma
+                    | Token::RBrace
+                    | Token::RParen
+                    | Token::RBracket
+                    | Token::EscapedRBracket
+                    | Token::LAngle
+                    | Token::RAngle
+            )
         );
         if needs_leading_space {
             result.push(' ');
@@ -45,7 +54,10 @@ fn tokens_to_string_with_spacing(
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        if i > 0 {
+        if i > 0
+            && !matches!(token, Token::LAngle | Token::RAngle)
+            && !matches!(tokens[i - 1], Token::LAngle)
+        {
             result.push(' ');
         }
         match token {
@@ -65,9 +77,16 @@ fn tokens_to_string_with_spacing(
 }
 
 fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
-    tokens
-        .last()
-        .is_some_and(|token| !matches!(token, Token::LBrace | Token::LParen | Token::LBracket))
+    tokens.last().is_some_and(|token| {
+        !matches!(
+            token,
+            Token::LBrace
+                | Token::LParen
+                | Token::LBracket
+                | Token::EscapedLBracket
+                | Token::LAngle
+        )
+    })
 }
 
 impl GeneratePrettyPrint {
@@ -417,6 +436,7 @@ impl GeneratePrettyPrint {
 
     /// An optional section is printed when its first field is present.
     fn optional_section_condition(
+        &self,
         inner_elements: &[FormatElement<'_>],
         field_map: &IndexMap<String, (usize, &FieldInfo<PrettyPrintLayout>)>,
         field_vars: &[syn::Ident],
@@ -437,7 +457,16 @@ impl GeneratePrettyPrint {
         let (cond_idx, cond_field) = condition_field?;
         let cond_var = &field_vars[cond_idx];
 
-        // Build the condition: Option fields check .is_some(), Vec fields check !.is_empty()
+        if let Some(attribute) = Attribute::of(cond_field) {
+            let ty = attribute.ty;
+            let adapter = attribute.adapter();
+            let path = &self.prettyless_path;
+            return Some(
+                quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#cond_var) },
+            );
+        }
+
+        // The IR supplies the presence of structural fields.
         Some(match cond_field.collection {
             Collection::Option => quote! { #cond_var.is_some() },
             Collection::Vec => quote! { !#cond_var.is_empty() },
@@ -454,7 +483,7 @@ impl GeneratePrettyPrint {
         previous: Option<&FormatElement<'_>>,
         following: &[FormatElement<'_>],
     ) -> Option<TokenStream> {
-        let condition = Self::optional_section_condition(inner_elements, field_map, field_vars)?;
+        let condition = self.optional_section_condition(inner_elements, field_map, field_vars)?;
         let space_before_section = match previous {
             Some(FormatElement::Token(tokens)) => tokens_need_trailing_space(tokens),
             _ => previous.is_some(),
@@ -500,7 +529,7 @@ impl GeneratePrettyPrint {
                 .iter()
                 .filter_map(|element| match element {
                     FormatElement::Optional(inner) => {
-                        Self::optional_section_condition(inner, field_map, field_vars)
+                        self.optional_section_condition(inner, field_map, field_vars)
                     }
                     _ => None,
                 })

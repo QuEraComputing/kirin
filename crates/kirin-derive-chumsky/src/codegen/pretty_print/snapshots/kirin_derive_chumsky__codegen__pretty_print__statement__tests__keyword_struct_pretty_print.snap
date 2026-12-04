@@ -22,7 +22,7 @@ impl ::kirin::pretty::PrettyPrint for Return {
             __s.push_str("ret");
             doc.text(__s)
         }) + doc.text(" ")
-            + ::kirin::pretty::PrettyPrint::pretty_print(f_value, doc)
+            + <Value as ::kirin::pretty::PrintField<Value>>::print(f_value, doc)
     }
     fn prints_result_names(&self) -> bool {
         false
