@@ -32,6 +32,7 @@ members = [
   "crates/kirin-prettyless",
   "crates/kirin-rewrite",
   "crates/kirin-scf",
+  "crates/kirin-struct",
   "crates/kirin-test-languages",
   "crates/kirin-test-types",
   "crates/kirin-test-utils",
@@ -99,6 +100,7 @@ kirin-liveness = { path = "crates/kirin-liveness", version = "0.1.0" }
 kirin-prettyless = { path = "crates/kirin-prettyless", version = "0.1.0" }
 kirin-rewrite = { path = "crates/kirin-rewrite", version = "0.1.0" }
 kirin-scf = { path = "crates/kirin-scf", version = "0.1.0" }
+kirin-struct = { path = "crates/kirin-struct", version = "0.1.0" }
 kirin-test-languages = { path = "crates/kirin-test-languages", version = "0.1.0" }
 kirin-test-types = { path = "crates/kirin-test-types", version = "0.1.0" }
 kirin-test-utils = { path = "crates/kirin-test-utils", version = "0.1.0" }
@@ -137,6 +139,7 @@ kirin-constant = { workspace = true }
 kirin-constprop = { workspace = true }
 kirin-function = { workspace = true }
 kirin-scf = { workspace = true }
+kirin-struct = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
   "arith-function-language",
@@ -149,10 +152,12 @@ kirin-test-languages = { workspace = true, features = [
   "parser",
   "pretty",
   "simple-language",
+  "struct-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
 kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }
+thiserror = { workspace = true }
 trybuild = { workspace = true }
 
 [features]

@@ -1,0 +1,128 @@
+use std::collections::HashSet;
+use std::fmt::{self, Display};
+
+use chumsky::prelude::*;
+use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
+use kirin_lexer::{Token, escape_string_literal, lex_source};
+use kirin_prettyless::PrettyPrintViaDisplay;
+
+use crate::StructError;
+
+/// A field in a record schema.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StructField<E> {
+    name: String,
+    ty: E,
+}
+
+impl<E> StructField<E> {
+    pub fn new(name: impl Into<String>, ty: E) -> Self {
+        Self {
+            name: name.into(),
+            ty,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn ty(&self) -> &E {
+        &self.ty
+    }
+}
+
+/// A named, ordered record schema. Field names are unique within each schema.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StructType<E> {
+    name: String,
+    fields: Vec<StructField<E>>,
+}
+
+impl<E> StructType<E> {
+    pub fn new(name: impl Into<String>, fields: Vec<StructField<E>>) -> Result<Self, StructError> {
+        let mut names = HashSet::new();
+        for field in &fields {
+            if !names.insert(field.name()) {
+                return Err(StructError::DuplicateField(field.name().to_owned()));
+            }
+        }
+        Ok(Self {
+            name: name.into(),
+            fields,
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn fields(&self) -> &[StructField<E>] {
+        &self.fields
+    }
+
+    /// Parses an inline schema using the embedding language's field parser.
+    pub fn parser_with<'t, I>(element: BoxedParser<'t, I, E>) -> BoxedParser<'t, I, Self>
+    where
+        I: TokenInput<'t>,
+        E: 't,
+    {
+        let name = select! { Token::Identifier(name) => name.to_owned() }.or(String::parser());
+        let fields = name
+            .clone()
+            .then_ignore(just(Token::Colon))
+            .then(element)
+            .map(|(name, ty)| StructField::new(name, ty))
+            .separated_by(just(Token::Comma))
+            .allow_trailing()
+            .collect::<Vec<_>>()
+            .delimited_by(just(Token::LBracket), just(Token::RBracket));
+        just(Token::Identifier("struct"))
+            .ignore_then(just(Token::LAngle))
+            .ignore_then(name)
+            .then_ignore(just(Token::Comma))
+            .then(fields)
+            .then_ignore(just(Token::RAngle))
+            .try_map(|(name, fields), span| {
+                Self::new(name, fields).map_err(|error| Rich::custom(span, error.to_string()))
+            })
+            .boxed()
+    }
+}
+
+impl<E: Display> Display for StructType<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "struct<{}, [", Self::text_name(&self.name))?;
+        for (index, field) in self.fields.iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+            write!(f, "{}: {}", Self::text_name(field.name()), field.ty())?;
+        }
+        f.write_str("]>")
+    }
+}
+
+impl<E> StructType<E> {
+    fn text_name(name: &str) -> std::borrow::Cow<'_, str> {
+        match lex_source(name).next() {
+            Some((Token::Identifier(identifier), _)) if identifier == name => name.into(),
+            _ => escape_string_literal(name).into(),
+        }
+    }
+}
+
+impl<E: Display> PrettyPrintViaDisplay for StructType<E> {}
+
+impl<E: Clone> DirectlyParsable for StructType<E> {}
+
+impl<'t, E> HasParser<'t> for StructType<E>
+where
+    E: HasParser<'t, Output = E> + Clone + PartialEq + 't,
+{
+    type Output = Self;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        Self::parser_with(E::parser())
+    }
+}

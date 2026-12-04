@@ -21,6 +21,8 @@ mod scalar_function_language;
 mod scf_function_language;
 #[cfg(feature = "simple-language")]
 mod simple_language;
+#[cfg(feature = "struct-language")]
+mod struct_language;
 #[cfg(feature = "simple-language")]
 mod typed_operand_language;
 #[cfg(feature = "ungraph-language")]
@@ -36,6 +38,8 @@ pub use callable_language::CallableLanguage;
 pub use effect_language::EffectLanguage;
 #[cfg(feature = "graph-function-language")]
 pub use graph_function_language::GraphFunctionLanguage;
+#[cfg(feature = "struct-language")]
+pub use kirin_test_types::StructTestValue;
 #[cfg(feature = "namespaced-language")]
 pub use namespaced_language::NamespacedLanguage;
 #[cfg(feature = "optional-spacing-language")]
@@ -46,6 +50,8 @@ pub use scalar_function_language::ScalarFunctionLanguage;
 pub use scf_function_language::ScfFunctionLanguage;
 #[cfg(feature = "simple-language")]
 pub use simple_language::SimpleLanguage;
+#[cfg(feature = "struct-language")]
+pub use struct_language::StructLanguage;
 #[cfg(feature = "simple-language")]
 pub use typed_operand_language::TypedOperandLanguage;
 #[cfg(feature = "ungraph-language")]
