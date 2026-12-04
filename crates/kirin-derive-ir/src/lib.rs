@@ -7,6 +7,7 @@ mod branch_op;
 mod generate;
 mod has_callable_body;
 mod has_signature;
+mod op_equivalence;
 mod project;
 
 #[cfg(test)]

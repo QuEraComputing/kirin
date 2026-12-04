@@ -11,7 +11,7 @@ use kirin_prettyless::{
     ArenaDoc, DocAllocator, Document, OptionalPrintField, PrettyPrint, PrintField,
 };
 
-use super::language::InlineValues;
+use super::language::{FieldContainerLanguage, InlineValues};
 
 pub struct InlineFormat;
 
@@ -116,7 +116,7 @@ pub struct BoundedFormat;
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoundedAst(BoundedValues);
 
-impl<L: Dialect> EmitIR<L> for BoundedAst {
+impl<L: Dialect + From<FieldContainerLanguage>> EmitIR<L> for BoundedAst {
     type Output = BoundedValues;
 
     fn emit(&self, _: &mut EmitContext<'_, L>) -> Result<Self::Output, EmitError> {
@@ -154,5 +154,43 @@ impl PrintField<BoundedValues> for BoundedFormat {
         L::Type: Display,
     {
         doc.list(values.iter(), ", ", |value| value.pretty_print(doc))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bracketed(pub u32);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BracketedAst(u32);
+
+impl<'t> HasParser<'t> for Bracketed {
+    type Output = BracketedAst;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
+        u32::parser()
+            .delimited_by(just(Token::LBracket), just(Token::RBracket))
+            .map(BracketedAst)
+            .boxed()
+    }
+}
+
+impl<L: Dialect> EmitIR<L> for BracketedAst {
+    type Output = Bracketed;
+
+    fn emit(&self, _: &mut EmitContext<'_, L>) -> Result<Self::Output, EmitError> {
+        Ok(Bracketed(self.0))
+    }
+}
+
+impl PrettyPrint for Bracketed {
+    fn namespaced_pretty_print<'a, L: Dialect + PrettyPrint>(
+        &self,
+        doc: &'a Document<'a, L>,
+        _: &[&str],
+    ) -> ArenaDoc<'a>
+    where
+        L::Type: Display,
+    {
+        doc.text("[") + self.0.pretty_print(doc) + doc.text("]")
     }
 }

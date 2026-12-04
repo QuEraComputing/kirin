@@ -27,10 +27,7 @@ impl GenerateEmitIR {
                 match field.category() {
                     FieldCategory::Value => {
                         let attribute = Attribute::of(field).expect("attribute field");
-                        let needs_emit_ir =
-                            attribute.with.is_some() || attribute.uses_generics(generics);
-
-                        if needs_emit_ir {
+                        if attribute.needs_emission(generics) {
                             quote! {
                                 let #emitted_var = #crate_path::EmitIR::emit(#var, ctx)?;
                             }

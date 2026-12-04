@@ -21,6 +21,19 @@ fn default_lists_and_optional_clauses() {
 }
 
 #[test]
+fn default_containers_emit_distinct_item_asts_and_round_trip_adjacent_brackets() {
+    for (input, expected) in [
+        ("nested [ [1] ], [ [2], [3] ]", "nested [[1]],[[2], [3]]"),
+        (
+            "nested [ [1] ], [ [2], [3] ], [4]",
+            "nested [[1]],[[2], [3]], [4]",
+        ),
+    ] {
+        assert_rendered(input, expected);
+    }
+}
+
+#[test]
 fn default_maps_emit_in_key_order() {
     for (input, expected) in [
         (r#"sorted ["z": 1, "a": 2]"#, r#"sorted ["a": 2, "z": 1]"#),

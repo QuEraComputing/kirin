@@ -12,7 +12,7 @@ use kirin_wildcard::rewrite_rule;
 fn rule() {
     let r = op![Arith::neg(x)];
     rewrite!(r, {
-        let n @ y = op![Arith::neg(x)];
+        let n @ y = create![Arith::neg(x)];
         replace!(r, y);
     })
 }

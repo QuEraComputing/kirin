@@ -1,0 +1,129 @@
+---
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Language`] operation a statement is."]
+#[automatically_derived]
+pub enum LanguageKind<T: CompileTimeValue>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+    Arith(<Arith<T> as ::kirin::ir::OpEquivalence>::Kind),
+    Constant(<Constant<T> as ::kirin::ir::OpEquivalence>::Kind),
+    #[doc(hidden)]
+    __Phantom(
+        ::core::convert::Infallible,
+        ::core::marker::PhantomData<fn() -> (T,)>,
+    ),
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::clone::Clone for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::marker::Copy for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::cmp::PartialEq for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Arith(a), Self::Arith(b)) => a == b,
+            (Self::Constant(a), Self::Constant(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::cmp::Eq for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::hash::Hash for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Arith(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Constant(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::__Phantom(never, _) => match *never {},
+        }
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::core::fmt::Debug for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Arith(kind) => f.debug_tuple("Arith").field(kind).finish(),
+            Self::Constant(kind) => f.debug_tuple("Constant").field(kind).finish(),
+            Self::__Phantom(never, _) => match *never {},
+        }
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::OpEquivalence for Language<T>
+where
+    Arith<T>: ::kirin::ir::OpEquivalence,
+    Constant<T>: ::kirin::ir::OpEquivalence,
+    Language<T>: ::kirin::ir::Dialect,
+{
+    type Kind = LanguageKind<T>;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Arith { 0: __self_0, .. } => {
+                LanguageKind::Arith(<Arith<T> as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Constant { 0: __self_0, .. } => {
+                LanguageKind::Constant(<Constant<T> as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Arith { 0: __self_0, .. }, Self::Arith { 0: __other_0, .. }) => {
+                (<Arith<T> as ::kirin::ir::OpEquivalence>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            (Self::Constant { 0: __self_0, .. }, Self::Constant { 0: __other_0, .. }) => {
+                (<Constant<T> as ::kirin::ir::OpEquivalence>::same_op(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+            _ => false,
+        }
+    }
+}

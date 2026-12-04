@@ -5,7 +5,7 @@ use kirin_arith::ArithType;
 use kirin_ir::Dialect;
 use smallvec::SmallVec;
 
-use super::adapters::{BoundedFormat, InlineFormat, OrderedFormat};
+use super::adapters::{BoundedFormat, Bracketed, InlineFormat, OrderedFormat};
 
 pub(super) type InlineValues = SmallVec<[u32; 2]>;
 
@@ -22,6 +22,12 @@ pub enum FieldContainerLanguage {
     Retry { count: u32, limit: Option<u32> },
     #[chumsky(format = "$samples [[{values}]]")]
     Samples { values: [u32; 2] },
+    #[chumsky(format = "$nested [[{items}]], [[{pair}]][, {optional}]")]
+    Nested {
+        items: Vec<Bracketed>,
+        pair: [Bracketed; 2],
+        optional: Option<Bracketed>,
+    },
     #[chumsky(format = "$sorted [[{entries}]]")]
     Sorted { entries: BTreeMap<String, u32> },
     #[chumsky(format = "$config [[{entries}]]")]

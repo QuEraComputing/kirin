@@ -580,3 +580,102 @@ impl ::kirin::ir::BranchOp for MixedOps {
         }
     }
 }
+#[doc = "Which [`MixedOps`] operation a statement is."]
+#[automatically_derived]
+enum MixedOpsKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+{
+    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
+    Literal,
+}
+#[automatically_derived]
+impl ::core::clone::Clone for MixedOpsKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+{
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+#[automatically_derived]
+impl ::core::marker::Copy for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
+#[automatically_derived]
+impl ::core::cmp::PartialEq for MixedOpsKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Add(a), Self::Add(b)) => a == b,
+            (Self::Literal, Self::Literal) => true,
+            _ => false,
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::cmp::Eq for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
+#[automatically_derived]
+impl ::core::hash::Hash for MixedOpsKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+{
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
+        ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
+        match self {
+            Self::Add(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Literal => {}
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::fmt::Debug for MixedOpsKind
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Add(kind) => f.debug_tuple("Add").field(kind).finish(),
+            Self::Literal => f.write_str("Literal"),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for MixedOps
+where
+    AddOp: ::kirin::ir::OpEquivalence,
+    MixedOps: ::kirin::ir::Dialect,
+{
+    type Kind = MixedOpsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        match self {
+            Self::Add { 0: __self_0, .. } => {
+                MixedOpsKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+            }
+            Self::Literal { .. } => MixedOpsKind::Literal,
+        }
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
+                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+            }
+            (
+                Self::Literal {
+                    value: __self_value,
+                    ..
+                },
+                Self::Literal {
+                    value: __other_value,
+                    ..
+                },
+            ) => (__self_value == __other_value),
+            _ => false,
+        }
+    }
+}

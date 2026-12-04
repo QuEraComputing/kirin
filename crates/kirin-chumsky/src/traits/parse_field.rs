@@ -6,8 +6,8 @@ use chumsky::prelude::*;
 /// By default the field's Rust type supplies the parser. A dialect can select
 /// a different implementation with `#[chumsky(with = Adapter)]`. Delimiters
 /// and other surrounding tokens belong to the statement format.
-/// The parsed value of an explicit adapter implements [`EmitIR`](super::EmitIR)
-/// to construct the stored attribute.
+/// Explicit adapters and built-in list, array, and optional field adapters use
+/// [`EmitIR`](super::EmitIR) to convert the parsed value into the stored attribute.
 pub trait ParseField<'t, T> {
     type Parsed: Clone + PartialEq;
 

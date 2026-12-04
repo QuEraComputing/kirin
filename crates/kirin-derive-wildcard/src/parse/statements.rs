@@ -5,7 +5,35 @@ use syn::{Stmt, Token, ext::IdentExt, punctuated::Punctuated, spanned::Spanned};
 use super::{RuleParser, rule_parser::MISSING_REWRITE};
 use crate::model::{Binding, StmtId, StmtKind, Unpack, Use, WalkResult};
 
-const OP_PATH: &str = "ops in `op![..]` must name their dialect, e.g. `op![Arith::add(x, y)]`";
+/// The macro naming an op in a rule: `op![..]` matches one before
+/// `rewrite!`, and `create![..]` builds one in the body of `rewrite!`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OpMacro {
+    Op,
+    Create,
+}
+
+impl OpMacro {
+    /// Which op macro a macro call is, `op![..]` or `create![..]`, or `None`
+    /// for any other macro.
+    fn of(call: &syn::Macro) -> Option<Self> {
+        if call.path.is_ident("op") {
+            Some(Self::Op)
+        } else if call.path.is_ident("create") {
+            Some(Self::Create)
+        } else {
+            None
+        }
+    }
+
+    /// The macro's name, for error messages.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Op => "op",
+            Self::Create => "create",
+        }
+    }
+}
 
 /// The macros naming a fixed walk result, the tail expression of a
 /// `rewrite!` body.
@@ -17,7 +45,7 @@ impl RuleParser {
     /// allowed as the last statement of the function.
     pub(super) fn parse_statement(&mut self, stmt: &Stmt) -> syn::Result<Vec<StmtId>> {
         match stmt {
-            Stmt::Local(local) => Ok(vec![self.parse_local(local)?]),
+            Stmt::Local(local) => Ok(vec![self.parse_local(local, OpMacro::Op)?]),
             // `syn` parses a macro call with a semicolon as `Stmt::Macro` and
             // one without as an expression.
             Stmt::Macro(syn::StmtMacro { mac, .. })
@@ -79,9 +107,16 @@ impl RuleParser {
         Ok([compute, constraint])
     }
 
-    /// Parse `let pattern = init;`, where `init` is a native call, optionally
-    /// followed by `?`, or `op![..]`.
-    pub(super) fn parse_local(&mut self, local: &syn::Local) -> syn::Result<StmtId> {
+    /// Parse `let pattern = init;`, where `init` is one of:
+    /// - a native call, `let v = f(x);`, or with `?`, `let v = f(x)?;`;
+    /// - an op named with the `allowed` macro: `let r = op![Arith::add(x, y)];`
+    ///   before `rewrite!`, or
+    ///   `let s = create![Arith::add(x, y)];` in its body.
+    pub(super) fn parse_local(
+        &mut self,
+        local: &syn::Local,
+        allowed: OpMacro,
+    ) -> syn::Result<StmtId> {
         let Some(init) = &local.init else {
             return Err(syn::Error::new_spanned(
                 &local.pat,
@@ -104,7 +139,7 @@ impl RuleParser {
                 (kind, None, values)
             }
             syn::Expr::Macro(syn::ExprMacro { mac, .. }) => {
-                let kind = self.parse_op(mac)?;
+                let kind = self.parse_op(mac, allowed)?;
                 let (op_name, values) = Self::parse_op_pat(&local.pat)?;
                 (kind, op_name, values)
             }
@@ -118,9 +153,9 @@ impl RuleParser {
         self.add_named_statement(local.span(), kind, op_name, values)
     }
 
-    /// The `let` pattern of an `op![..]`: `s @ (q, r)` names the op `s` and
-    /// binds its results with `(q, r)` (`s @ ()` for an op without results);
-    /// any other pattern only binds the results.
+    /// The `let` pattern of an `op![..]` or `create![..]`: `s @ (q, r)` names
+    /// the op `s` and binds its results with `(q, r)` (`s @ ()` for an op
+    /// without results); any other pattern only binds the results.
     pub(super) fn parse_op_pat(pat: &syn::Pat) -> syn::Result<(Option<syn::Ident>, Vec<Binding>)> {
         if let syn::Pat::Ident(ident) = pat
             && let Some((_, results)) = &ident.subpat
@@ -290,9 +325,10 @@ impl RuleParser {
         })
     }
 
-    /// Resolve an operand of `op![..]` like [`Self::parse_use`], except that
-    /// `_` is a fresh anonymous hole. Only an op's operands can be one:
-    /// matching binds a hole by reading the operand slot it sits in.
+    /// Resolve an operand of `op![..]` or `create![..]` like
+    /// [`Self::parse_use`], except that `_` is a fresh anonymous hole.
+    /// Matching binds a hole by reading the operand slot it sits in, so only
+    /// `op![..]` gives `_` a value; in `create![..]`, verification rejects it.
     pub(super) fn parse_operand(&mut self, arg: &syn::Expr) -> syn::Result<Use> {
         let syn::Expr::Infer(infer) = arg else {
             return self.parse_use(arg);
@@ -304,30 +340,38 @@ impl RuleParser {
         })
     }
 
-    /// Parse `op![Dialect::op(args..)]`, the initializer of a `let` binding an
-    /// op's results.
-    pub(super) fn parse_op(&mut self, mac: &syn::Macro) -> syn::Result<StmtKind> {
-        if !mac.path.is_ident("op") {
-            return Err(syn::Error::new_spanned(
-                mac,
-                "only `op!` macro invocations are allowed as initializers in `#[rewrite_rule]` functions",
-            ));
+    /// Parse the initializer of a `let` binding an op's results, named with
+    /// the `allowed` macro: `op![Dialect::op(args..)]` matching it, or
+    /// `create![Dialect::op(args..)]` building it.
+    pub(super) fn parse_op(&mut self, mac: &syn::Macro, allowed: OpMacro) -> syn::Result<StmtKind> {
+        if OpMacro::of(mac) != Some(allowed) {
+            let message = match allowed {
+                OpMacro::Op => {
+                    "only `op!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = op![Arith::add(x, y)];`"
+                }
+                OpMacro::Create => {
+                    "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y)];`"
+                }
+            };
+            return Err(syn::Error::new_spanned(mac, message));
         }
+        let name = allowed.name();
         if !matches!(mac.delimiter, syn::MacroDelimiter::Bracket(_)) {
             return Err(syn::Error::new_spanned(
                 mac,
-                "expected square brackets in `op![..]`",
+                format!("expected square brackets in `{name}![..]`"),
             ));
         }
 
         let call: syn::ExprCall = mac.parse_body()?;
+
         let syn::Expr::Path(path) = call.func.as_ref() else {
             return Err(syn::Error::new_spanned(
                 &call.func,
                 "function call must be a path",
             ));
         };
-        let op = Self::parse_op_path(path)?;
+        let op = Self::parse_op_path(path, allowed)?;
 
         let args = call
             .args
@@ -340,18 +384,30 @@ impl RuleParser {
     /// Check that `path` names an op as `Dialect::op`, with `op` the snake-case
     /// name of the dialect's variant or struct: the code generated for the
     /// rule calls the dialect's `new_op` constructor.
-    fn parse_op_path(path: &syn::ExprPath) -> syn::Result<syn::Path> {
+    fn parse_op_path(path: &syn::ExprPath, named_with: OpMacro) -> syn::Result<syn::Path> {
+        let macro_name = named_with.name();
+        let must_name_dialect = || {
+            let message = match named_with {
+                OpMacro::Op => {
+                    "ops in `op![..]` must name their dialect, e.g. `op![Arith::add(x, y)]`"
+                }
+                OpMacro::Create => {
+                    "ops in `create![..]` must name their dialect, e.g. `create![Arith::add(x, y)]`"
+                }
+            };
+            syn::Error::new_spanned(path, message)
+        };
         let segments = &path.path.segments;
         let (Some(op), None) = (segments.last(), &path.qself) else {
-            return Err(syn::Error::new_spanned(path, OP_PATH));
+            return Err(must_name_dialect());
         };
         if segments.len() < 2 {
-            return Err(syn::Error::new_spanned(path, OP_PATH));
+            return Err(must_name_dialect());
         }
         if !op.arguments.is_none() {
             return Err(syn::Error::new_spanned(
                 &op.arguments,
-                "the op in `op![..]` cannot have generic arguments",
+                format!("the op in `{macro_name}![..]` cannot have generic arguments"),
             ));
         }
         let name = op.ident.unraw().to_string();
@@ -360,7 +416,7 @@ impl RuleParser {
             return Err(syn::Error::new_spanned(
                 &op.ident,
                 format!(
-                    "ops in `op![..]` are written in snake case: use `{snake}` instead of `{name}`"
+                    "ops in `{macro_name}![..]` are written in snake case: use `{snake}` instead of `{name}`",
                 ),
             ));
         }
@@ -542,7 +598,7 @@ impl RuleParser {
     }
 
     /// Parse a statement of a `rewrite!` body: a `let` binding a native call
-    /// or an `op![..]`, a native call on its own, `erase!(..);` or
+    /// or a `create![..]`, a native call on its own, `erase!(..);` or
     /// `replace!(..);`.
     pub(super) fn parse_replacement(&mut self, stmt: &Stmt) -> syn::Result<StmtId> {
         match stmt {
@@ -557,10 +613,10 @@ impl RuleParser {
                 {
                     return Err(syn::Error::new_spanned(
                         at,
-                        "`@` cannot name an statement built in the body of `rewrite!`",
+                        "`@` cannot name a statement built in the body of `rewrite!`",
                     ));
                 }
-                let stmt = self.parse_local(local)?;
+                let stmt = self.parse_local(local, OpMacro::Create)?;
                 if let StmtKind::Op { args, .. } = &self.model().statement(stmt).kind
                     && args
                         .iter()
@@ -568,7 +624,7 @@ impl RuleParser {
                 {
                     return Err(syn::Error::new_spanned(
                         local,
-                        "an `op![..]` cannot take the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build IR",
+                        "a `create![..]` cannot take the result of a native function called before `rewrite!`: call it in the `rewrite!` body",
                     ));
                 }
                 Ok(stmt)
@@ -625,7 +681,7 @@ impl RuleParser {
             if self.model().is_matched_native_result(replacement.value) {
                 return Err(syn::Error::new_spanned(
                     replacement_expr,
-                    "cannot `replace!` with the result of a native function called before the rewrite: only native functions in the `rewrite!` body can build a replacement",
+                    "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body",
                 ));
             }
             if replacement.value == matched.value {
@@ -653,6 +709,11 @@ impl RuleParser {
                 format!(
                     "`{name}!()` can only be the last expression of the body of `rewrite!`, without a semicolon"
                 ),
+            ));
+        } else if OpMacro::of(mac) == Some(OpMacro::Create) {
+            return Err(syn::Error::new_spanned(
+                mac,
+                "a `create![..]` must be bound with `let`: write `let () = create![..];` for an op without results",
             ));
         } else {
             return Err(syn::Error::new_spanned(

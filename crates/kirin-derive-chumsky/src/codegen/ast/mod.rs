@@ -5,11 +5,11 @@ mod trait_impls;
 mod wrapper;
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 
-use crate::attribute::AttributeBound;
+use crate::attribute::{AttributeBound, uses_generics};
 use crate::codegen::GeneratorConfig;
 
 /// Generator for AST type definitions.
@@ -56,17 +56,11 @@ impl GenerateAST {
         let lt = syn::parse_quote!('t);
         let mut bounds: Vec<_> = AttributeBound::collect(input)
             .iter()
-            .map(|field| {
-                let predicate = field.parse(path, &lt);
-                quote!(#predicate)
-            })
+            .filter_map(|field| field.parse(path, &lt))
+            .map(|predicate| quote!(#predicate))
             .collect();
-        if input
-            .generics
-            .type_params()
-            .any(|param| self.config.ir_type.is_ident(&param.ident))
-        {
-            let ir_type = &self.config.ir_type;
+        let ir_type = &self.config.ir_type;
+        if uses_generics(ir_type.to_token_stream(), &input.generics) {
             bounds.push(quote! { #ir_type: #path::HasParser<'t> + 't });
         }
         bounds
@@ -98,6 +92,25 @@ mod tests {
             }
         };
         insta::assert_snapshot!(generate_ast_code(input));
+    }
+
+    #[test]
+    fn test_ast_bounds_for_composite_ir_type() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = MyType::<T>)]
+            #[chumsky(crate = kirin_chumsky, format = "$make {result:type}")]
+            struct Make<T> {
+                result: ResultValue,
+            }
+        };
+        let input = parse_derive_input(&input).unwrap();
+        let bounds = GenerateAST::new(&input).attribute_bounds(&input);
+        let expected = quote! { MyType::<T>: kirin_chumsky::HasParser<'t> + 't };
+        assert!(
+            bounds
+                .iter()
+                .any(|bound| bound.to_string() == expected.to_string())
+        );
     }
 
     #[test]

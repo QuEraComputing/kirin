@@ -81,6 +81,9 @@ pub(crate) enum StmtKind {
     /// `Dialect::op`, applied to `args`. `let s @ (q, rem) = ..`
     /// also names the statement itself `s`; that name only lives in the
     /// parser's name table and is mainly used to bind zero-result statements.
+    ///
+    /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
+    /// op instead.
     Op { op: syn::Path, args: Vec<Use> },
     /// `let log_val = log2(val);`: a native function computing values.
     /// `fallible` if the call ends in `?`: the function returns an `Option`

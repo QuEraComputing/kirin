@@ -103,6 +103,28 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     ir_type: &syn::Path,
     _type_params: &[TokenStream],
 ) -> TokenStream {
+    if matches!(opt, FormatOption::Callable) {
+        let legacy = parser_expr(
+            field,
+            crate_path,
+            &FormatOption::Default,
+            _ast_name,
+            ir_type,
+            _type_params,
+        );
+        let canonical = if field.category() == FieldCategory::CFG {
+            quote! { #crate_path::callable_cfg::<_, #ir_type, _>(language.clone()) }
+        } else {
+            quote! {
+                #legacy.delimited_by(
+                    #crate_path::chumsky::prelude::just(#crate_path::Token::LBrace),
+                    #crate_path::chumsky::prelude::just(#crate_path::Token::RBrace),
+                )
+            }
+        };
+        return quote! { #canonical.or(#legacy) };
+    }
+
     match field.category() {
         FieldCategory::Argument => match opt {
             FormatOption::Name => quote! { #crate_path::nameof_ssa() },
@@ -112,7 +134,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             FormatOption::Default => {
                 quote! { #crate_path::ssa_value::<_, #ir_type>() }
             }
-            FormatOption::Body(_) | FormatOption::Signature(_) => {
+            FormatOption::Callable | FormatOption::Body(_) | FormatOption::Signature(_) => {
                 unreachable!("body/signature projection options are not valid on Argument fields")
             }
         },
@@ -124,7 +146,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             FormatOption::Default => {
                 quote! { #crate_path::result_value::<_, #ir_type>() }
             }
-            FormatOption::Body(_) | FormatOption::Signature(_) => {
+            FormatOption::Callable | FormatOption::Body(_) | FormatOption::Signature(_) => {
                 unreachable!("body/signature projection options are not valid on Result fields")
             }
         },
@@ -238,6 +260,20 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     opt: &FormatOption,
     ir_path: Option<&syn::Path>,
 ) -> TokenStream {
+    if matches!(opt, FormatOption::Callable) {
+        if field.category() == FieldCategory::CFG {
+            return quote! { doc.print_callable_cfg(#field_ref) };
+        }
+        let body = print_expr(
+            field,
+            prettyless_path,
+            field_ref,
+            &FormatOption::Default,
+            ir_path,
+        );
+        return quote! { doc.print_callable_body(#body) };
+    }
+
     match field.category() {
         FieldCategory::Argument | FieldCategory::Result => match opt {
             FormatOption::Name => quote! {
@@ -251,7 +287,7 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             },
             // Projection options are only used with pseudo-fields (function/body),
             // never with real Argument/Result fields.
-            FormatOption::Body(_) | FormatOption::Signature(_) => {
+            FormatOption::Callable | FormatOption::Body(_) | FormatOption::Signature(_) => {
                 unreachable!(
                     "body/signature projection options are not valid on Argument/Result fields"
                 )
@@ -268,7 +304,10 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             FormatOption::Body(_) => {
                 unreachable!("Ports/Captures/Yields projections are not valid on Block fields")
             }
-            FormatOption::Name | FormatOption::Type | FormatOption::Signature(_) => {
+            FormatOption::Callable
+            | FormatOption::Name
+            | FormatOption::Type
+            | FormatOption::Signature(_) => {
                 unreachable!("Name/Type/Signature projections are not valid on Block fields")
             }
         },
@@ -283,7 +322,10 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             FormatOption::Body(_) => {
                 unreachable!("Ports/Captures/Yields/Args projections are not valid on CFG fields")
             }
-            FormatOption::Name | FormatOption::Type | FormatOption::Signature(_) => {
+            FormatOption::Callable
+            | FormatOption::Name
+            | FormatOption::Type
+            | FormatOption::Signature(_) => {
                 unreachable!("Name/Type/Signature projections are not valid on CFG fields")
             }
         },
@@ -325,7 +367,10 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                     }
                 }
             }
-            FormatOption::Name | FormatOption::Type | FormatOption::Signature(_) => {
+            FormatOption::Callable
+            | FormatOption::Name
+            | FormatOption::Type
+            | FormatOption::Signature(_) => {
                 unreachable!("Name/Type/Signature projections are not valid on DiGraph fields")
             }
         },
@@ -358,7 +403,10 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                     }
                 }
             }
-            FormatOption::Name | FormatOption::Type | FormatOption::Signature(_) => {
+            FormatOption::Callable
+            | FormatOption::Name
+            | FormatOption::Type
+            | FormatOption::Signature(_) => {
                 unreachable!("Name/Type/Signature projections are not valid on UnGraph fields")
             }
         },

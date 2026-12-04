@@ -1,8 +1,9 @@
 # Pattern Language
 
 Formal definition of the pattern matching language used in defining Kirin's rewrite rules. 
-Currently, operation types and attributes (e.g. constant's value) are not considered. 
-This is a planned extension.
+Currently, matching considers neither operation types nor attributes (e.g. constant's value).
+This is a planned extension. A built op's results get the placeholder type, as the dialect's
+builder gives a result without `#[kirin(type = ..)]`.
 
 ## 1. Grammar
 
@@ -93,7 +94,8 @@ The split carries meaning the syntax does not. A native computation has the same
 $r$, so it must be the judgment checking it that decides whether it may produce $\textsf{ir}$ (only
 under $\vdash_{\textsf{rw}}$). Likewise, the judgment decides whether an op is matched
 ($\text{M\footnotesize ATCH}$, added to $\Sigma$) or built ($\text{B\footnotesize UILD}$): the two
-differ only in that a matched op is named with $s\ @$, and the surface syntax writes both as `op![..]`.
+differ only in that a matched op is named with $s\ @$. The surface syntax writes a matched op as
+`op![..]` and a built one as `create![..]`.
 
 ## 4. Match rules
 
@@ -159,6 +161,7 @@ The table below describes the conversion from the the grammar syntax above to th
 | $\textsf{let}\ x = \square$ | Any name used as a value before any `let` binds it (declared at first use). Also anonymous `_` as an op argument |
 | $\textsf{let}\ s\ @\ (\vec y) = O(\vec x)$ | `let s @ (y1, .., yn) = op![Dialect::op(x1, .., xm)];`. Binding for 1-result: `s @ y`, and 0-results: `s @ ()` |
 | "" | Without binding the op to `s`: `let (y1, .., yn) = op![..];` or `let y = op![..];` |
+| $\textsf{let}\ (\vec y) = O(\vec x)$ | `let (y1, .., yn) = create![Dialect::op(x1, .., xm)];` in a `rewrite!` body. 1-result: `let y = create![..];`, 0-results: `let () = create![..];` |
 | $\textsf{let}\ (\vec y) = f(\vec x)$ | `let (y1, .., yn) = f(x1, ..);` or `let y = f(..);` |
 | $\textsf{let}\ y = f(\vec x);\ \textsf{constraint}\ y$ | `f(x1, ..);`, with `f` returning `bool`|
 | $\textsf{rewrite}\ s\ \{\ r\ \}$ | `rewrite!(s, { .. })` or `rewrite!(y, { .. })` with $y \in \Sigma(s)$
@@ -183,8 +186,11 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | Condition | Checked by |
 |---|---|
 | fresh names, no use before `let` | macro |
+| `op!` only before `rewrite!`, `create!` only in its body | macro |
 | built ops in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
 | op arguments are all $\textsf{ir}$ (no match-time native results) | macro |
+| a built op owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltOpWithBodies`, `BuiltTerminator`) |
+| a built op's operands are bound: a hole a matched op reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `op!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro
 | erasing an op whose results are still used | not checked statically: kirin-ir's [`Rewriter::erase_statement`](../crates/kirin-ir/src/rewrite/rewriter.rs#L451-L458) rejects it ([`StatementResultsInUse`](../crates/kirin-ir/src/rewrite/rewriter.rs#L109-L111)) and the pass quarantines the stage |

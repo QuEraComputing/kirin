@@ -23,7 +23,7 @@ pub enum GraphFunctionLanguage {
     /// Standard CFG-bodied function.
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     Function {
         #[kirin(callable_body)]
@@ -33,7 +33,7 @@ pub enum GraphFunctionLanguage {
     /// DiGraph-bodied callable (a computational graph as a function body).
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     GraphFunction {
         #[kirin(callable_body)]
@@ -43,7 +43,7 @@ pub enum GraphFunctionLanguage {
     /// Linear (single-`Block`) callable: a flat instruction list.
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     LinearFunction {
         #[kirin(callable_body)]
@@ -56,7 +56,7 @@ pub enum GraphFunctionLanguage {
     /// `NoDefaultWalker`.
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
-        chumsky(format = "fn {:name}{sig} {body}")
+        chumsky(format = "fn {:name}{sig} {body:callable}")
     )]
     UnGraphFunction {
         #[kirin(callable_body)]

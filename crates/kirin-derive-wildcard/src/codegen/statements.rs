@@ -54,7 +54,9 @@ impl RuleCodegen {
                     let #value: #ir::ResultValue = #stage
                         .ssa()
                         #name
-                        // The type is inferred as the language's IR type.
+                        // A matched op's result types are not compared, and
+                        // a built op's results keep this type, as the
+                        // builder gives a result without `#[kirin(type = ..)]`.
                         .ty(#ir::Placeholder::placeholder())
                         .kind(#ir::BuilderSSAKind::Result(#statement, #index))
                         .new()
@@ -98,10 +100,10 @@ impl RuleCodegen {
         }
     }
 
-    /// `let r = op![Arith::mul(x, c)];`: an op of the language, as
-    /// `PatternLanguage::Op(..)`, built by the dialect's generated constructor
-    /// `Arith::new_mul(x, c, r)` and converted into the pattern's language
-    /// via its `From` impl.
+    /// `let r = op![Arith::mul(x, c)];`, or `create![..]` in a `rewrite!`
+    /// body: an op of the language, as `PatternLanguage::Op(..)`, built by the
+    /// dialect's generated constructor `Arith::new_mul(x, c, r)` and converted
+    /// into the pattern's language via its `From` impl.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
     /// op declaring its fields in another order fails to compile.

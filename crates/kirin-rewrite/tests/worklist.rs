@@ -297,7 +297,7 @@ mod moved_out_of_the_root {
     const LOOP: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
 specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       %p = add %lo, %hi -> i64;
       yield %i;
     } -> i64;
@@ -397,12 +397,80 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
         assert_eq!(visits.borrow().get(&p), None);
     }
 
+    /// At an `add` in an `scf.for` body, moves the `add` in front of the
+    /// loop.
+    struct HoistSelf;
+
+    impl StatementRule<L> for HoistSelf {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if !matches!(
+                stmt.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) {
+                return Ok(WalkResult::Advance);
+            }
+            let Some(owner) = stmt.owner(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            if matches!(
+                owner.expect_info(stage).definition(),
+                L::Scf(StructuredControlFlow::For(_))
+            ) {
+                rewriter.move_before(stmt, owner)?;
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// `%p` hoists itself out of the root's tree during its own visit: the
+    /// rule after the hoist is not handed it.
+    #[test]
+    fn run_at_stops_visiting_a_statement_its_rule_moves_out_of_the_root() {
+        let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
+        let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+        rules.add_statement_rule("hoist_self", || HoistSelf);
+        let counting = Rc::clone(&visits);
+        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        let driver = RewriteDriver::new(&rules);
+
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program.parse(LOOP).expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let mut p = None;
+        program
+            .run_pass(stage, |rewriter| {
+                let function = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .next()
+                    .expect("the program has a function");
+                let [_, for_stmt, stmt, ..] = PreOrder::schedule(rewriter.stage(), function)[..]
+                else {
+                    panic!("the function has a loop");
+                };
+                p = Some(stmt);
+                driver.run_at(rewriter, for_stmt)
+            })
+            .expect("the pass succeeds");
+
+        let p = p.expect("the pass ran");
+        assert_eq!(visits.borrow().get(&p), None);
+    }
+
     /// [`LOOP`] with a statement `%q` in front of the loop.
     const LOOP_AFTER_Q: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
 specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
     %q = add %lo, %lo -> i64;
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       %p = add %lo, %hi -> i64;
       yield %i;
     } -> i64;
@@ -472,5 +540,513 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
 
         let p = p.expect("the pass ran");
         assert_eq!(visits.borrow().get(&p), None);
+    }
+
+    /// Two functions: `@f` computes a sum, and `@g` returns its first
+    /// argument.
+    const TWO_FUNCTIONS: &str = "stage @arith fn @f(i64, i64) -> i64;
+stage @arith fn @g(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %s = add %a, %b -> i64;
+    ret %s;
+  }
+}
+specialize @arith fn @g(i64, i64) -> i64 cfg {
+  ^entry(%c: i64, %d: i64) {
+    ret %c;
+  }
+}
+";
+
+    /// At a function whose body has blocks, moves them all after `anchor`,
+    /// a block of another function.
+    struct SpliceAway {
+        anchor: Block,
+    }
+
+    impl StatementRule<L> for SpliceAway {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let L::Function { body, .. } = *stmt.expect_info(stage).definition() else {
+                return Ok(WalkResult::Advance);
+            };
+            if body.blocks(stage).next().is_some() {
+                rewriter.splice_cfg_after(body, self.anchor)?;
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// `@f` is visited before its body, so the splice moves the body's
+    /// statements into `@g`, out of the root's tree, while they are still in
+    /// the queue: no rule is handed them.
+    #[test]
+    fn run_at_skips_statements_spliced_out_of_its_root() {
+        let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program.parse(TWO_FUNCTIONS).expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let mut body = Vec::new();
+        program
+            .run_pass(stage, |rewriter| {
+                let [f, g] = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .collect::<Vec<_>>()[..]
+                else {
+                    panic!("the program has two functions");
+                };
+                let L::Function { body: g_body, .. } =
+                    *g.expect_info(rewriter.stage()).definition()
+                else {
+                    panic!("`@g` is a function");
+                };
+                let anchor = g_body
+                    .blocks(rewriter.stage())
+                    .next()
+                    .expect("`@g` has a block");
+                body = PreOrder::schedule(rewriter.stage(), f)[1..].to_vec();
+
+                let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+                rules.add_statement_rule("splice_away", move || SpliceAway { anchor });
+                let counting = Rc::clone(&visits);
+                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                RewriteDriver::new(&rules).run_at(rewriter, f)
+            })
+            .expect("the pass succeeds");
+
+        assert_eq!(body.len(), 2, "`@f`'s body has an add and a ret");
+        for stmt in body {
+            assert_eq!(visits.borrow().get(&stmt), None);
+        }
+    }
+
+    /// [`LOOP`] with a second loop `B` after it.
+    const LOOP_THEN_B: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
+specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+      %p = add %lo, %hi -> i64;
+      yield %i;
+    } -> i64;
+    %t = for %lo..%hi step %s iter_args() do block ^b_body(%j: i64) {
+      yield %j;
+    } -> i64;
+    ret %r;
+  }
+}
+";
+
+    /// At an `add` whose loop is followed by a second loop: moves the
+    /// second loop into the first, just before the `add`, then moves the
+    /// `add` into the second loop, just before its `yield`.
+    ///
+    /// ```text
+    /// before:  for { %p; yield }   for { yield }
+    /// after:   for { for { %p; yield }; yield }
+    /// ```
+    struct NestInNextLoop;
+
+    impl StatementRule<L> for NestInNextLoop {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if !matches!(
+                stmt.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) {
+                return Ok(WalkResult::Advance);
+            }
+            let Some(owner) = stmt.owner(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            let Some(next) = *owner.next(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            let L::Scf(StructuredControlFlow::For(op)) = next.expect_info(stage).definition()
+            else {
+                return Ok(WalkResult::Advance);
+            };
+            let yield_stmt = op.body().terminator(stage).expect("`B` has a yield");
+            rewriter.move_before(next, stmt)?;
+            rewriter.move_before(stmt, yield_stmt)?;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// At an `add` in a loop that is itself in a loop: moves the inner loop
+    /// out, just after the outer one, taking the `add` with it.
+    ///
+    /// ```text
+    /// before:  for { for { %p; yield }; yield }
+    /// after:   for { yield }   for { %p; yield }
+    /// ```
+    struct UnnestOwner;
+
+    impl StatementRule<L> for UnnestOwner {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if !matches!(
+                stmt.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) {
+                return Ok(WalkResult::Advance);
+            }
+            let is_loop = |s: Statement| {
+                matches!(
+                    s.expect_info(stage).definition(),
+                    L::Scf(StructuredControlFlow::For(_))
+                )
+            };
+            let Some(inner) = stmt.owner(stage).filter(|&s| is_loop(s)) else {
+                return Ok(WalkResult::Advance);
+            };
+            let Some(outer) = inner.owner(stage).filter(|&s| is_loop(s)) else {
+                return Ok(WalkResult::Advance);
+            };
+            rewriter.move_after(inner, outer)?;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// While `%p` is visited, one rule moves `B` into the root `A` and `%p`
+    /// into `B`, and the next moves `B` back beside `A`, taking `%p` with
+    /// it. `B` was outside the root when the visit began, yet moving it took
+    /// `%p` out: the rule after it is not handed `%p`.
+    #[test]
+    fn run_at_stops_visiting_a_statement_moved_out_with_a_loop_moved_in() {
+        let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
+        let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+        rules.add_statement_rule("nest_in_next_loop", || NestInNextLoop);
+        rules.add_statement_rule("unnest_owner", || UnnestOwner);
+        let counting = Rc::clone(&visits);
+        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        let driver = RewriteDriver::new(&rules);
+
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program.parse(LOOP_THEN_B).expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let mut p = None;
+        program
+            .run_pass(stage, |rewriter| {
+                let function = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .next()
+                    .expect("the program has a function");
+                let [_, for_stmt, stmt, ..] = PreOrder::schedule(rewriter.stage(), function)[..]
+                else {
+                    panic!("the function has a loop");
+                };
+                p = Some(stmt);
+                driver.run_at(rewriter, for_stmt)
+            })
+            .expect("the pass succeeds");
+
+        let p = p.expect("the pass ran");
+        assert_eq!(visits.borrow().get(&p), None);
+    }
+
+    /// `@f` computes `%p`; `@g`'s body holds a loop `X`; `@h` returns its
+    /// argument.
+    const SPLICE_SOURCE_AND_TARGET: &str = "stage @arith fn @f(i64, i64) -> i64;
+stage @arith fn @g(i64, i64, i64) -> i64;
+stage @arith fn @h(i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %p = add %a, %b -> i64;
+    ret %a;
+  }
+}
+specialize @arith fn @g(i64, i64, i64) -> i64 cfg {
+  ^g_entry(%lo: i64, %hi: i64, %s: i64) {
+    %x = for %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
+      yield %i;
+    } -> i64;
+    ret %x;
+  }
+}
+specialize @arith fn @h(i64) -> i64 cfg {
+  ^h_entry(%c: i64) {
+    ret %c;
+  }
+}
+";
+
+    /// At an `add`, moves the blocks of `source` after the `add`'s block,
+    /// then the `add` to the end of `x`'s body, if `source` has blocks.
+    struct SpliceInThenNest {
+        source: CFG,
+        x: Statement,
+    }
+
+    impl StatementRule<L> for SpliceInThenNest {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if !matches!(
+                stmt.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) || self.source.blocks(stage).next().is_none()
+            {
+                return Ok(WalkResult::Advance);
+            }
+            let Some(StatementParent::Block(block)) = *stmt.parent(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            let L::Scf(StructuredControlFlow::For(op)) = self.x.expect_info(stage).definition()
+            else {
+                panic!("`x` is a loop");
+            };
+            let yield_stmt = op.body().terminator(stage).expect("`x` has a yield");
+            rewriter.splice_cfg_after(self.source, block)?;
+            rewriter.move_before(stmt, yield_stmt)?;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// At an `add` in `x`'s body, moves `x` in front of `anchor`.
+    struct MoveLoopAway {
+        x: Statement,
+        anchor: Statement,
+    }
+
+    impl StatementRule<L> for MoveLoopAway {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            if stmt.owner(rewriter.stage()) == Some(self.x) {
+                rewriter.move_before(self.x, self.anchor)?;
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// While `%p` is visited, one rule splices `@g`'s blocks into the root
+    /// `@f` and moves `%p` into the loop `X` they hold, and the next moves
+    /// `X` into `@h`, taking `%p` with it. The splice records no move for
+    /// `X` itself, yet moving `X` took `%p` out: the rule after it is not
+    /// handed `%p`.
+    #[test]
+    fn run_at_stops_visiting_a_statement_moved_out_with_a_spliced_in_loop() {
+        let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program
+            .parse(SPLICE_SOURCE_AND_TARGET)
+            .expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let mut p = None;
+        program
+            .run_pass(stage, |rewriter| {
+                let [f, g, h] = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .collect::<Vec<_>>()[..]
+                else {
+                    panic!("the program has three functions");
+                };
+                let stage = rewriter.stage();
+                let L::Function { body: source, .. } = *g.expect_info(stage).definition() else {
+                    panic!("`@g` is a function");
+                };
+                let [_, x, ..] = PreOrder::schedule(stage, g)[..] else {
+                    panic!("`@g` has a loop");
+                };
+                let [_, stmt, ..] = PreOrder::schedule(stage, f)[..] else {
+                    panic!("`@f` has an add");
+                };
+                let [_, anchor] = PreOrder::schedule(stage, h)[..] else {
+                    panic!("`@h` has a ret");
+                };
+                p = Some(stmt);
+
+                let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+                rules.add_statement_rule("splice_in_then_nest", move || SpliceInThenNest {
+                    source,
+                    x,
+                });
+                rules.add_statement_rule("move_loop_away", move || MoveLoopAway { x, anchor });
+                let counting = Rc::clone(&visits);
+                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                RewriteDriver::new(&rules).run_at(rewriter, f)
+            })
+            .expect("the pass succeeds");
+
+        let p = p.expect("the pass ran");
+        assert_eq!(visits.borrow().get(&p), None);
+    }
+
+    /// `@f` computes `%r`, `%t` and `%q` in that order; `@g`'s body holds a
+    /// loop `X`; `@h` returns its argument.
+    const THREE_STATEMENTS_AND_A_LOOP: &str = "stage @arith fn @f(i64, i64) -> i64;
+stage @arith fn @g(i64, i64, i64) -> i64;
+stage @arith fn @h(i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %r = add %a, %b -> i64;
+    %t = sub %a, %b -> i64;
+    %q = add %b, %a -> i64;
+    ret %a;
+  }
+}
+specialize @arith fn @g(i64, i64, i64) -> i64 cfg {
+  ^g_entry(%lo: i64, %hi: i64, %s: i64) {
+    %x = for %lo..%hi step %s iter_args() do block ^x_body(%i: i64) {
+      yield %i;
+    } -> i64;
+    ret %x;
+  }
+}
+specialize @arith fn @h(i64) -> i64 cfg {
+  ^h_entry(%c: i64) {
+    ret %c;
+  }
+}
+";
+
+    /// At `trigger`, moves the blocks of `source` after `trigger`'s block,
+    /// then `moved` to the end of `x`'s body, if `source` has blocks.
+    struct SpliceInThenNestAnother {
+        trigger: Statement,
+        source: CFG,
+        x: Statement,
+        moved: Statement,
+    }
+
+    impl StatementRule<L> for SpliceInThenNestAnother {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if stmt != self.trigger || self.source.blocks(stage).next().is_none() {
+                return Ok(WalkResult::Advance);
+            }
+            let Some(StatementParent::Block(block)) = *stmt.parent(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            let L::Scf(StructuredControlFlow::For(op)) = self.x.expect_info(stage).definition()
+            else {
+                panic!("`x` is a loop");
+            };
+            let yield_stmt = op.body().terminator(stage).expect("`x` has a yield");
+            rewriter.splice_cfg_after(self.source, block)?;
+            rewriter.move_before(self.moved, yield_stmt)?;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// At `trigger`, moves `x` in front of `anchor`, unless `x` is in
+    /// `anchor`'s block already.
+    struct MoveLoopAwayAt {
+        trigger: Statement,
+        x: Statement,
+        anchor: Statement,
+    }
+
+    impl StatementRule<L> for MoveLoopAwayAt {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if stmt == self.trigger && self.x.parent(stage) != self.anchor.parent(stage) {
+                rewriter.move_before(self.x, self.anchor)?;
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// Visiting `%r` splices `@g`'s blocks into the root `@f` and moves
+    /// `%q`, still queued, into the loop `X` they hold. Visiting `%t` then
+    /// moves `X` into `@h`, taking `%q` with it. The splice records no move
+    /// for `X` itself, yet moving `X` took `%q` out: when `%q`'s turn comes,
+    /// no rule is handed it.
+    #[test]
+    fn run_at_skips_a_queued_statement_moved_out_with_a_spliced_in_loop() {
+        let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program
+            .parse(THREE_STATEMENTS_AND_A_LOOP)
+            .expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let mut q = None;
+        program
+            .run_pass(stage, |rewriter| {
+                let [f, g, h] = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .collect::<Vec<_>>()[..]
+                else {
+                    panic!("the program has three functions");
+                };
+                let stage = rewriter.stage();
+                let L::Function { body: source, .. } = *g.expect_info(stage).definition() else {
+                    panic!("`@g` is a function");
+                };
+                let [_, x, ..] = PreOrder::schedule(stage, g)[..] else {
+                    panic!("`@g` has a loop");
+                };
+                let [_, r, t, moved, ..] = PreOrder::schedule(stage, f)[..] else {
+                    panic!("`@f` has three statements before its ret");
+                };
+                let [_, anchor] = PreOrder::schedule(stage, h)[..] else {
+                    panic!("`@h` has a ret");
+                };
+                q = Some(moved);
+
+                let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+                rules.add_statement_rule("splice_in_then_nest_another", move || {
+                    SpliceInThenNestAnother {
+                        trigger: r,
+                        source,
+                        x,
+                        moved,
+                    }
+                });
+                rules.add_statement_rule("move_loop_away_at", move || MoveLoopAwayAt {
+                    trigger: t,
+                    x,
+                    anchor,
+                });
+                let counting = Rc::clone(&visits);
+                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                RewriteDriver::new(&rules).run_at(rewriter, f)
+            })
+            .expect("the pass succeeds");
+
+        let q = q.expect("the pass ran");
+        assert_eq!(visits.borrow().get(&q), None);
     }
 }

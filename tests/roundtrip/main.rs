@@ -7,6 +7,7 @@ mod composable_existing_dialects;
 mod composite;
 mod constant;
 mod digraph;
+mod digraph_scf_yield;
 mod field_containers;
 mod function;
 mod module;

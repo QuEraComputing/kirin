@@ -33,6 +33,7 @@ members = [
   "crates/kirin-test-languages",
   "crates/kirin-test-types",
   "crates/kirin-test-utils",
+  "crates/kirin-bool",
   "crates/kirin-tuple",
   "crates/kirin-wildcard",
   "example/toy-lang",
@@ -97,6 +98,7 @@ kirin-scf = { path = "crates/kirin-scf", version = "0.1.0" }
 kirin-test-languages = { path = "crates/kirin-test-languages", version = "0.1.0" }
 kirin-test-types = { path = "crates/kirin-test-types", version = "0.1.0" }
 kirin-test-utils = { path = "crates/kirin-test-utils", version = "0.1.0" }
+kirin-bool = { path = "crates/kirin-bool", version = "0.1.0" }
 kirin-tuple = { path = "crates/kirin-tuple", version = "0.1.0" }
 kirin-wildcard = { path = "crates/kirin-wildcard", version = "0.1.0" }
 petgraph = "0.7"
@@ -146,6 +148,7 @@ kirin-test-languages = { workspace = true, features = [
   "simple-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
+kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }
 trybuild = { workspace = true }
 
@@ -153,7 +156,7 @@ trybuild = { workspace = true }
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]
-serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-tuple/serde"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-tuple/serde"]
 
 [[example]]
 name = "json_roundtrip"

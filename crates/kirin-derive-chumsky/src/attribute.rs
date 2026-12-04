@@ -36,33 +36,50 @@ impl<'a> Attribute<'a> {
         quote! { <#adapter as #path::ParseField<#lt, #ty>>::Parsed }
     }
 
-    pub fn uses_generics(&self, generics: &syn::Generics) -> bool {
-        fn contains(tokens: TokenStream, name: &syn::Ident) -> bool {
-            tokens.into_iter().any(|token| match token {
-                TokenTree::Ident(ident) => ident == *name,
-                TokenTree::Group(group) => contains(group.stream(), name),
-                _ => false,
-            })
-        }
+    pub fn needs_emission(&self, generics: &syn::Generics) -> bool {
+        self.with.is_some()
+            || matches!(self.ty, syn::Type::Array(_))
+            || self.has_type_name("Vec")
+            || self.has_type_name("Option")
+            || self.uses_generics(generics)
+    }
 
+    fn uses_generics(&self, generics: &syn::Generics) -> bool {
         let ty = self.ty;
         let adapter = self.with;
-        let tokens = quote!(#ty #adapter);
-        generics.params.iter().any(|param| {
-            let name = match param {
-                syn::GenericParam::Type(p) => &p.ident,
-                syn::GenericParam::Const(p) => &p.ident,
-                syn::GenericParam::Lifetime(p) => &p.lifetime.ident,
-            };
-            contains(tokens.clone(), name)
+        uses_generics(quote!(#ty #adapter), generics)
+    }
+
+    pub fn has_type_name(&self, name: &str) -> bool {
+        matches!(self.ty, syn::Type::Path(ty) if ty.qself.is_none()
+            && ty.path.segments.last().is_some_and(|segment| segment.ident == name))
+    }
+}
+
+pub(crate) fn uses_generics(tokens: TokenStream, generics: &syn::Generics) -> bool {
+    fn contains(tokens: TokenStream, name: &syn::Ident) -> bool {
+        tokens.into_iter().any(|token| match token {
+            TokenTree::Ident(ident) => ident == *name,
+            TokenTree::Group(group) => contains(group.stream(), name),
+            _ => false,
         })
     }
+
+    generics.params.iter().any(|param| {
+        let name = match param {
+            syn::GenericParam::Type(p) => &p.ident,
+            syn::GenericParam::Const(p) => &p.ident,
+            syn::GenericParam::Lifetime(p) => &p.lifetime.ident,
+        };
+        contains(tokens.clone(), name)
+    })
 }
 
 pub(crate) struct AttributeBound {
     ty: syn::Type,
     with: Option<syn::Path>,
     optional: bool,
+    uses_generics: bool,
 }
 
 impl AttributeBound {
@@ -96,11 +113,16 @@ impl AttributeBound {
                 else {
                     continue;
                 };
-                if attribute.uses_generics(&input.generics) {
+                if attribute.needs_emission(&input.generics) {
                     let ty = attribute.ty.clone();
                     let with = attribute.with.cloned();
                     if seen.insert((quote!(#ty #with).to_string(), optional)) {
-                        bounds.push(Self { ty, with, optional });
+                        bounds.push(Self {
+                            ty,
+                            with,
+                            optional,
+                            uses_generics: attribute.uses_generics(&input.generics),
+                        });
                     }
                 }
             }
@@ -115,14 +137,19 @@ impl AttributeBound {
         }
     }
 
-    pub fn parse(&self, path: &syn::Path, lt: &syn::Lifetime) -> syn::WherePredicate {
+    pub fn parse(&self, path: &syn::Path, lt: &syn::Lifetime) -> Option<syn::WherePredicate> {
+        // Concrete parser impls resolve directly. An explicit bound would keep
+        // rustc from resolving their concrete Parsed types in the AST.
+        if !self.uses_generics {
+            return None;
+        }
         let adapter = self.attribute().adapter();
         let ty = &self.ty;
-        if self.optional {
+        Some(if self.optional {
             syn::parse_quote! { #adapter: #path::OptionalField<#lt, #ty> + #lt }
         } else {
             syn::parse_quote! { #adapter: #path::ParseField<#lt, #ty> + #lt }
-        }
+        })
     }
 
     pub fn emit(
@@ -136,8 +163,10 @@ impl AttributeBound {
         syn::parse_quote! { #parsed: #path::EmitIR<#lang, Output = #ty> }
     }
 
-    pub fn debug(&self, path: &syn::Path, lt: &syn::Lifetime) -> TokenStream {
-        let parsed = self.attribute().parsed(path, lt);
-        quote! { #parsed: ::core::fmt::Debug }
+    pub fn debug(&self, path: &syn::Path, lt: &syn::Lifetime) -> Option<TokenStream> {
+        self.uses_generics.then(|| {
+            let parsed = self.attribute().parsed(path, lt);
+            quote! { #parsed: ::core::fmt::Debug }
+        })
     }
 }

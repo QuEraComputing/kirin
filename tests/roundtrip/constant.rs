@@ -10,7 +10,7 @@ use kirin_test_utils::roundtrip;
 #[chumsky(crate = kirin::parsers)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum ConstantLanguage {
-    #[chumsky(format = "fn {:name}{sig} {body}")]
+    #[chumsky(format = "fn {:name}{sig} {body:callable}")]
     Function {
         body: CFG,
         sig: Signature<ArithType>,

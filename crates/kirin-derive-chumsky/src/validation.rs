@@ -7,6 +7,7 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory, FieldInfo};
 use kirin_lexer::Token;
 
 use crate::ChumskyLayout;
+use crate::attribute::Attribute;
 use crate::field_kind::FieldCategoryExt;
 use crate::format::{Format, FormatOption};
 use crate::visitor::FormatVisitor;
@@ -126,7 +127,12 @@ fn validate_optional_sections(
         if let Some(field) = collected
             .iter()
             .find(|f| f.index == *field_idx)
-            .filter(|f| matches!(f.collection, Collection::Option))
+            .filter(|f| {
+                f.collection == Collection::Option
+                    || Attribute::of(f).is_some_and(|attribute| {
+                        attribute.with.is_none() && attribute.has_type_name("Option")
+                    })
+            })
         {
             errors.push(syn::Error::new(
                 span,
@@ -403,9 +409,11 @@ impl<'ir> ValidationVisitor<'ir> {
             FormatOption::Type => {
                 syn::Ident::new(&format!("{}_type", field), proc_macro2::Span::call_site())
             }
-            FormatOption::Default => field.ident.clone().unwrap_or_else(|| {
-                syn::Ident::new(&format!("{}", field), proc_macro2::Span::call_site())
-            }),
+            FormatOption::Default | FormatOption::Callable => {
+                field.ident.clone().unwrap_or_else(|| {
+                    syn::Ident::new(&format!("{}", field), proc_macro2::Span::call_site())
+                })
+            }
             FormatOption::Body(proj) => {
                 let suffix = match proj {
                     crate::format::BodyProjection::Ports => format!("{}_ports", field),
@@ -462,7 +470,10 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
             let option_name = match option {
                 FormatOption::Name => ":name",
                 FormatOption::Type => ":type",
-                FormatOption::Default | FormatOption::Body(_) | FormatOption::Signature(_) => {
+                FormatOption::Default
+                | FormatOption::Callable
+                | FormatOption::Body(_)
+                | FormatOption::Signature(_) => {
                     unreachable!()
                 }
             };
@@ -471,6 +482,22 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
                  The :name and :type options are only valid for SSAValue and ResultValue fields.",
                 option_name,
                 field.category().ast_kind_name(),
+                field
+            ));
+            return Ok(());
+        }
+
+        if matches!(option, FormatOption::Callable)
+            && (!matches!(
+                field.category(),
+                FieldCategory::Block
+                    | FieldCategory::CFG
+                    | FieldCategory::DiGraph
+                    | FieldCategory::UnGraph
+            ) || field.collection != Collection::Single)
+        {
+            self.add_error(format!(
+                "':callable' requires a single Block, CFG, DiGraph, or UnGraph field, but was used on '{}'",
                 field
             ));
             return Ok(());
@@ -530,7 +557,7 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
         }
 
         // Check for duplicate default occurrences
-        if matches!(option, FormatOption::Default) {
+        if matches!(option, FormatOption::Default | FormatOption::Callable) {
             if self.default_occurrences.contains(&field.index) {
                 self.add_error(format!(
                     "field '{}' appears multiple times with default format option. \
@@ -917,9 +944,9 @@ mod tests {
         FieldInfo {
             index,
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
-            collection: Collection::Option,
+            collection: Collection::Single,
             data: FieldData::Value {
-                ty: syn::parse_quote!(i64),
+                ty: syn::parse_quote!(::std::option::Option<i64>),
                 default: None,
                 into: false,
                 extra: ChumskyFieldAttrs::default(),

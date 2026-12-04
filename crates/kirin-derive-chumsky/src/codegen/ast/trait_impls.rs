@@ -25,7 +25,7 @@ impl GenerateAST {
 
         let value_debug_bounds: Vec<_> = AttributeBound::collect(ir_input)
             .iter()
-            .map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
+            .filter_map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
             .collect();
 
         let where_clause = quote! {
@@ -188,7 +188,7 @@ impl GenerateAST {
 
         let value_debug_bounds: Vec<_> = AttributeBound::collect(ir_input)
             .iter()
-            .map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
+            .filter_map(|field| field.debug(crate_path, &syn::parse_quote!('t)))
             .collect();
 
         let where_clause = quote! {

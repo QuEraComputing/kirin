@@ -27,6 +27,12 @@ use proc_macro::TokenStream;
 /// | `let (a, b) = f(x);` | a tuple, taken apart as in Rust: `(a,)` binds a 1-tuple's element, and patterns nest, e.g. `let ((a, _), b) = f(x);` |
 /// | `f(x);` in the `rewrite!` body | `()`, or an `Option` or `Result` with `?` |
 ///
+/// `let r = op![Arith::add(x, y)];` in the match matches an op.
+/// `let s = create![Arith::add(x, y)];` in the `rewrite!` body builds one;
+/// `let () = create![..];` builds an op without results. As with the
+/// dialect's builder, each result's type is the placeholder
+/// (`Placeholder::placeholder()`).
+///
 /// Each call is compiled on its own, so one function may be called in
 /// several of these ways, e.g. both `f(x)?` and `f(x)`, or as a constraint
 /// and for its `bool`.

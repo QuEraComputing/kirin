@@ -7,9 +7,10 @@
 //! before building nearly identical where-clause predicates.
 
 use proc_macro2::TokenStream;
+use quote::ToTokens;
 
 use crate::ChumskyLayout;
-use crate::attribute::AttributeBound;
+use crate::attribute::{AttributeBound, uses_generics};
 use crate::codegen::{GeneratorConfig, collect_wrapper_types};
 
 /// Pre-computed information about what where-clause predicates are needed for
@@ -25,7 +26,7 @@ pub(crate) struct ImplBounds {
     ir_type: syn::Path,
     value_types: Vec<AttributeBound>,
     wrapper_types: Vec<syn::Type>,
-    ir_type_is_param: bool,
+    ir_type_uses_generics: bool,
 }
 
 impl ImplBounds {
@@ -36,14 +37,8 @@ impl ImplBounds {
     ) -> Self {
         let value_types = AttributeBound::collect(ir_input);
         let wrapper_types = collect_wrapper_types(ir_input);
-        let ir_type_is_param = {
-            let ir_type = &config.ir_type;
-            ir_type.segments.len() == 1
-                && ir_input
-                    .generics
-                    .type_params()
-                    .any(|tp| tp.ident == ir_type.segments[0].ident)
-        };
+        let ir_type_uses_generics =
+            uses_generics(config.ir_type.to_token_stream(), &ir_input.generics);
 
         Self {
             crate_path: config.crate_path.clone(),
@@ -51,7 +46,7 @@ impl ImplBounds {
             ir_type: config.ir_type.clone(),
             value_types,
             wrapper_types,
-            ir_type_is_param,
+            ir_type_uses_generics,
         }
     }
 
@@ -108,16 +103,16 @@ impl ImplBounds {
 
     // --- Value type predicates ---
 
-    /// Field parser bounds for generic attribute types.
+    /// Field parser bounds for generic attribute types and adapters.
     pub fn value_types_has_parser(&self, lt: &syn::Lifetime) -> Vec<syn::WherePredicate> {
         let crate_path = &self.crate_path;
         self.value_types
             .iter()
-            .map(|field| field.parse(crate_path, lt))
+            .filter_map(|field| field.parse(crate_path, lt))
             .collect()
     }
 
-    /// Field parser and emission bounds for generic attribute types.
+    /// Field parser and emission bounds for attributes that require emission.
     pub fn value_types_all(
         &self,
         lt: &syn::Lifetime,
@@ -127,10 +122,10 @@ impl ImplBounds {
         self.value_types
             .iter()
             .flat_map(|field| {
-                [
-                    field.parse(crate_path, lt),
-                    field.emit(crate_path, lt, language),
-                ]
+                field
+                    .parse(crate_path, lt)
+                    .into_iter()
+                    .chain(std::iter::once(field.emit(crate_path, lt, language)))
             })
             .collect()
     }
@@ -166,9 +161,9 @@ impl ImplBounds {
 
     // --- Conditional predicates ---
 
-    /// `Lang: Dialect<Type = IrType>` — only if `ir_type` is a type parameter.
+    /// `Lang: Dialect<Type = IrType>` — when `ir_type` depends on generic parameters.
     pub fn dialect_type_bound(&self, language: &TokenStream) -> Option<syn::WherePredicate> {
-        if self.ir_type_is_param {
+        if self.ir_type_uses_generics {
             let ir_type = &self.ir_type;
             let ir_path = &self.ir_path;
             Some(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> })
@@ -179,15 +174,14 @@ impl ImplBounds {
 
     /// Placeholder predicates needed for the emit impl.
     ///
-    /// Returns `<Lang as Dialect>::Type: Placeholder`. When the IR type is a
-    /// type parameter (e.g. `T`), also returns `T: Placeholder` directly
-    /// so the compiler can resolve the bound without normalization.
+    /// Returns `<Lang as Dialect>::Type: Placeholder` and also names the IR
+    /// type directly when it depends on generic parameters.
     pub fn placeholder_predicates(&self, language: &TokenStream) -> Vec<syn::WherePredicate> {
         let ir_path = &self.ir_path;
         let mut preds = vec![
             syn::parse_quote! { <#language as #ir_path::Dialect>::Type: #ir_path::Placeholder },
         ];
-        if self.ir_type_is_param {
+        if self.ir_type_uses_generics {
             let ir_type = &self.ir_type;
             preds.push(syn::parse_quote! { #ir_type: #ir_path::Placeholder });
         }

@@ -49,8 +49,8 @@ fn rewrite(rules: &RuleSet<L>, input: &str) -> (String, RewriteSummary) {
 #[test]
 fn dead_digraph_members_are_erased_from_the_sinks_back() {
     let no_rules = RuleSet::build(|_| Vec::<Statement>::new()).unwrap();
-    // `%u` is an unused sink. `%p` has two consumers, both dead, so it only
-    // becomes dead once the second is erased. `%k` is a sink kept alive by
+    // `%u` is an unused sink. `%p` has two consumers, both dead, so it is only
+    // found dead once the second is. `%k` is a sink kept alive by
     // the yield.
     let input = graph_program(
         "  %u = add %x, %x -> i64;\n  \
@@ -66,6 +66,33 @@ fn dead_digraph_members_are_erased_from_the_sinks_back() {
         printed(&graph_program("  %k = neg %x -> i64;", "%k"))
     );
     assert_eq!(summary.erased, 4);
+}
+
+#[test]
+fn a_dead_chain_listed_users_first_is_erased_in_one_cleanup() {
+    let no_rules = RuleSet::build(|_| Vec::<Statement>::new()).unwrap();
+    // Each member uses the one after it: a back-to-front pass over the list,
+    // as a block's cleanup makes, would find only `%c` dead.
+    let input = graph_program(
+        "  %c = add %b, %b -> i64;\n  \
+           %b = neg %a -> i64;\n  \
+           %a = neg %x -> i64;\n  \
+           %k = neg %x -> i64;",
+        "%k",
+    );
+    let (output, summary) = rewrite(&no_rules, &input);
+    assert_eq!(
+        output,
+        printed(&graph_program("  %k = neg %x -> i64;", "%k"))
+    );
+    assert_eq!(
+        summary,
+        RewriteSummary {
+            sweeps: 2,
+            applied: 0,
+            erased: 3,
+        }
+    );
 }
 
 #[test]

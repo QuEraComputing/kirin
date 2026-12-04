@@ -82,8 +82,8 @@ where
     I: TokenInput<'t>,
     S: Clone,
 {
-    let statements = language
-        .clone()
+    let statements = not_yield()
+        .ignore_then(language)
         .map_with(|stmt, e| Spanned {
             value: stmt,
             span: e.span(),
@@ -161,6 +161,33 @@ where
         .labelled("graph header")
 }
 
+/// Succeeds without consuming input unless the next token is `yield`.
+///
+/// Same outcome as `just(yield).not()`, but builds an error only when it fails.
+fn not_yield<'t, I>() -> impl Parser<'t, I, (), ParserError<'t>> + Clone
+where
+    I: TokenInput<'t>,
+{
+    custom(|inp| {
+        let before = inp.save();
+        match inp.next() {
+            Some(found @ Token::Identifier("yield")) => {
+                let span = inp.span_since(before.cursor());
+                inp.rewind(before);
+                Err(chumsky::error::LabelError::<I, _>::expected_found(
+                    [chumsky::DefaultExpected::SomethingElse],
+                    Some(found.into()),
+                    span,
+                ))
+            }
+            _ => {
+                inp.rewind(before);
+                Ok(())
+            }
+        }
+    })
+}
+
 /// Parses a `yield %v0, %v1;` clause.
 fn yield_clause<'t, I>() -> impl Parser<'t, I, Vec<Spanned<&'t str>>, ParserError<'t>>
 where
@@ -197,21 +224,8 @@ where
 {
     let header = just(Token::Identifier("digraph")).ignore_then(graph_header::<_, T>());
 
-    let statements = language
-        .clone()
-        .map_with(|stmt, e| Spanned {
-            value: stmt,
-            span: e.span(),
-        })
-        .then_ignore(just(Token::Semicolon))
-        .repeated()
-        .collect::<Vec<_>>();
-
-    let yields = yield_clause().or_not().map(|y| y.unwrap_or_default());
-
-    let body = statements
-        .then(yields)
-        .delimited_by(just(Token::LBrace), just(Token::RBrace));
+    let body =
+        digraph_body_statements(language).delimited_by(just(Token::LBrace), just(Token::RBrace));
 
     header
         .then(body)

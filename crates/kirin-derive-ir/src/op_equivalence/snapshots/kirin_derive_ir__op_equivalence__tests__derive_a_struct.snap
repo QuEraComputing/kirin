@@ -1,0 +1,37 @@
+---
+source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+expression: generate(input)
+---
+#[doc = "Which [`Constant`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct ConstantKind;
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for Constant
+where
+    Constant: ::kirin::ir::Dialect,
+{
+    type Kind = ConstantKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        ConstantKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    value: __self_value,
+                    ..
+                },
+                Self {
+                    value: __other_value,
+                    ..
+                },
+            ) => (__self_value == __other_value),
+        }
+    }
+}

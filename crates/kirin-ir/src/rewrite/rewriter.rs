@@ -283,6 +283,8 @@ pub enum RewriteError {
     UnknownDiGraph(DiGraph),
     /// The yield index is out of range for the `DiGraph`'s yield list.
     YieldIndexOutOfRange { graph: DiGraph, index: usize },
+    /// The statement is not a live member of the `DiGraph`.
+    NotDiGraphMember { stmt: Statement, graph: DiGraph },
     /// The `UnGraph` ID does not resolve to a live `UnGraph` in this stage.
     UnknownUnGraph(UnGraph),
     /// An inserted edge statement has operands. A wire only connects the nodes
@@ -519,6 +521,9 @@ impl fmt::Display for RewriteError {
             }
             RewriteError::YieldIndexOutOfRange { graph, index } => {
                 write!(f, "yield index {index} is out of range for DiGraph {graph}")
+            }
+            RewriteError::NotDiGraphMember { stmt, graph } => {
+                write!(f, "{stmt:?} is not a live member of DiGraph {graph}")
             }
             RewriteError::BlockNotInCfg(block) => {
                 write!(f, "block {block:?} is not part of a CFG block list")
@@ -954,9 +959,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
         // Rewrite the slots, keeping the sites that actually applied — a stale
         // site names a statement or graph that has since been tombstoned.
-        let mut changed_stmts: Vec<Statement> = Vec::new();
-        let mut changed_graphs: Vec<DiGraph> = Vec::new();
-        let mut changed_topologies: Vec<DiGraph> = Vec::new();
+        let mut changed_stmts: IndexSet<Statement, FxBuildHasher> = IndexSet::default();
+        let mut changed_graphs: IndexSet<DiGraph, FxBuildHasher> = IndexSet::default();
+        let mut changed_topologies: IndexSet<DiGraph, FxBuildHasher> = IndexSet::default();
         let mut moved: Vec<Vec<Use>> = Vec::with_capacity(pairs.len());
         for (&(old, new), sites) in pairs.iter().zip(&sites) {
             let mut applied: Vec<Use> = Vec::with_capacity(sites.len());
@@ -971,14 +976,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                             continue;
                         };
                         *slot = new;
-                        if !changed_stmts.contains(&stmt) {
-                            changed_stmts.push(stmt);
-                        }
+                        changed_stmts.insert(stmt);
                         if let Some(StatementParent::DiGraph(graph)) = parent
                             && self.retarget_operand_edge(graph, stmt, old, new)
-                            && !changed_topologies.contains(&graph)
                         {
-                            changed_topologies.push(graph);
+                            changed_topologies.insert(graph);
                         }
                         true
                     }
@@ -988,8 +990,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                             .and_then(|item| item.yields_mut().get_mut(index))
                             .map(|slot| *slot = new)
                             .is_some();
-                        if ok && !changed_graphs.contains(&graph) {
-                            changed_graphs.push(graph);
+                        if ok {
+                            changed_graphs.insert(graph);
                         }
                         ok
                     }
@@ -1653,6 +1655,7 @@ pub(super) struct PreparedReplacement {
 }
 
 /// Remove one occurrence of `site` from `value`'s use list, if present.
+/// O(uses of `value`): if that gets expensive, store uses in an `IndexSet`.
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
     if let Some(info) = value.get_info_mut(stage) {
         let uses = info.uses_mut();

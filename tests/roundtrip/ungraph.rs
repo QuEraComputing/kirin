@@ -28,7 +28,7 @@ struct NodeA {
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = SimpleType, crate = kirin::ir)]
 #[chumsky(crate = kirin::parsers)]
-#[chumsky(format = "fn {:name}{sig} {body}")]
+#[chumsky(format = "fn {:name}{sig} {body:callable}")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct UngraphFunction {
     body: UnGraph,

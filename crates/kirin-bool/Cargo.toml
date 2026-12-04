@@ -1,0 +1,15 @@
+[package]
+rust-version.workspace = true
+name = "kirin-bool"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { workspace = true, optional = true }
+kirin.workspace = true
+
+[dev-dependencies]
+kirin-constant = { workspace = true }
+
+[features]
+serde = ["dep:serde", "kirin/serde"]

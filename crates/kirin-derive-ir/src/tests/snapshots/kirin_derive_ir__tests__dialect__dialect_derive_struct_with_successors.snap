@@ -418,3 +418,34 @@ impl ::kirin::ir::BranchOp for Branch {
         }
     }
 }
+#[doc = "Which [`Branch`] operation a statement is."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct BranchKind;
+#[automatically_derived]
+impl ::kirin::ir::OpEquivalence for Branch
+where
+    Branch: ::kirin::ir::Dialect,
+{
+    type Kind = BranchKind;
+    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+        BranchKind
+    }
+    #[allow(unused_variables)]
+    fn same_op(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    args: __self_args, ..
+                },
+                Self {
+                    args: __other_args, ..
+                },
+            ) => (__self_args == __other_args),
+        }
+    }
+}

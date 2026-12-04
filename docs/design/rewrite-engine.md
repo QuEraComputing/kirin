@@ -338,13 +338,13 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **rewrite-pass contract** | A pass owns the stage exclusively, preserves operational coherence and mirrors after every successful action, and returns it only after derived verification succeeds. |
 | **rewrite pass** | One ownership-scoped mutation run. Success returns the same stage by value; any error or panic returns a diagnostic-only quarantined stage. |
 | **quarantined stage** | A non-`Clone`, non-`Default` owner of failed `StageInfo` plus cause and mutation events. It exposes diagnostic rendering but no `Deref`, `GetInfo`, or safe extraction. |
-| **worklist** | The queue of statements a driver sweep still has to visit. After every match and rewrite, the driver pushes the statement itself and the result users of each statement the rewrite changed, replaced, or inserted (with native rules, also its owner, unless that is the root, and its operand producers), so a new match they now have is found in the same sweep. Example: folding `%y = arith.add %c1, %c2` into a constant pushes the users of `%y`, which may now fold too. |
+| **worklist** | The queue of statements a driver sweep still has to visit. After every match and rewrite, the driver pushes the statement itself and the result users of each statement the rewrite changed, replaced, created, or newly placed under the root (with native rules, also its owner, unless that is the root, and its operand producers), so a new match they now have is found in the same sweep. Example: folding `%y = arith.add %c1, %c2` into a constant pushes the users of `%y`, which may now fold too. |
 | **mutation event** | A structured summary of an edit, such as `ErasedStatement`, `ReplacedUses`, or `ChangedCfg`; the driver reads the events of each rewrite to decide what to push onto the worklist. |
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
 | **`WildcardOp`** | The pattern-arena producer ops realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
-| **`RewriteDialect`** | The generated per-dialect rewrite-facing contract: `kind()` for root-op indexing and field-wise matching/remapping over the ordinary typed operation fields. |
+| **`OpEquivalence`** | The generated IR trait that exposes operation kinds for rule indexing and compares operation attributes across stages. |
 | **`Kind`** | A fieldless mirror of an operation's variant; equality is id-independent, so it keys the root-op index (`HashMap<Kind, _>`). |
 | **`NativeRule`** | An executable Rust rule (metadata + restricted in-place mutation through `Rewriter`) for transformations not expressible as declarative data; a permanent escape hatch, not scaffolding. |
 | **`RuleSet`** | An explicitly assembled, deterministically ordered collection of declarative and native rules available to one driver run. |
@@ -1014,7 +1014,21 @@ There is no intermediate plan between the match and the IR: each step is one
 - `erase ?op`, which calls `erase_statement` on a matched op;
 - `native_call`, a registered Rust function given `&mut Rewriter` and the
   step's arguments; the values it returns are bound to the step's results, so
-  later steps can read them.
+  later steps can read them;
+- `create![..]` in the rewrite body, which builds a new op, e.g.
+  `let s = create![Arith::add(x, y)];`. The driver clones the pattern op,
+  then sets its operands to the values the match bound, its results to fresh
+  values of the placeholder type (`new_result`), as the dialect's builder gives
+  a result without `#[kirin(type = ..)]`, and its symbols to the stage's
+  symbols of the same name. `create` inserts it just before the
+  root, or as a new member of the root's graph if the root is in one. Later
+  steps can read its results. Ops with bodies or successors, and terminators,
+  which neither insertion point can hold, are rejected when the rule is built.
+  A built op may read a result of the root only if the root is in a graph,
+  where order does not matter; elsewhere the op would come before the value
+  it reads, and the driver fails the match before any edit
+  (`DriverError::BuiltReadsRoot`). In a graph, `replace!`-ing the root's
+  result by such an op closes a cycle, as in a feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -1036,7 +1050,8 @@ match the rule's pattern at stmt
 run the rewrite body's steps in order through Rewriter,
 resolving each pattern value a step reads through the match's bindings
     each step records mutation events
-for each statement the events name as changed, replaced, or inserted:
+for each statement the events name as changed, replaced, created, or newly
+placed under the root:
     push the statement itself and the users of its results onto the
     worklist, plus its owner (unless it is the root) and the producers of
     its operands if the rule set has native rules,
@@ -1292,7 +1307,8 @@ repeat:                                    # a sweep; at most max_sweeps
             if rule applies:
                 apply rewrite in place through Rewriter
         fail after max_rewrites_per_sweep rewrites; stop the sweep on interrupt
-        for each statement a mutation event names as changed/replaced/inserted:
+        for each statement a mutation event names as changed, replaced,
+        created or newly placed under the root:
             enqueue it and its users, plus its owner (unless the root) and
             its producers if there are native rules, whichever
             are under the root (ones already in the queue keep their place)
@@ -1855,6 +1871,7 @@ stage remains valid.
 | `replace_uses_if` | `replace_all_uses` restricted to the use sites a predicate accepts; the predicate gets the stage and each site, all before any write, and rejected sites stay uses of `old`. | as `replace_all_uses` for the rewritten slots; `ReplacedUses` only if every use was selected | returns count of slots rewritten; self-replace is `Ok(0)`; `old` and `new` must be live |
 | `replace_all_uses_except_stmt` / `_stmts` | `replace_uses_if` keeping the operands of the given statement(s); uses nested in their bodies are still replaced. | as `replace_uses_if` | the excepted statements must be live |
 | `erase_statement` | Tombstone the statement, unlink it from its block list (or remove its graph node and the edges touching it, or drop an `UnGraph` edge statement from the member map), drop its operand uses, tombstone its (unused) result values. Statement-owned blocks, `Cfg`s, `DiGraph`s, and `UnGraph`s nested in it are tombstoned with it. Erasing a terminator clears the block's terminator and removes its outgoing edges, leaving the block unterminated. | `ErasedStatement` for each statement nested in it, then for it (the nested bodies record no CFG or graph events), then `ChangedTerminator` for a terminator, `ChangedDiGraphTopology` for a `DiGraph` member, or `ChangedUnGraphTopology` for an `UnGraph` member | parented by a block or graph; no live result uses (a `DiGraph` yield is a use, and so is a node reading an edge statement's wire); no surviving block branches to a block nested in it at any depth (edges from an erased terminator's block go away with it) |
+| `erase_digraph_members` | Erase several members of one `DiGraph` at once, as `erase_statement` would one by one, in one pass over the graph's members; the other members keep their order, and a statement listed twice is erased once. | `ErasedStatement` for each statement (nested ones first, as for `erase_statement`), then one `ChangedDiGraphTopology`; nothing for an empty list | live graph; every statement a live member of it; results used only by operands of the erased statements, not by a yield or another statement, so a dead chain goes in one call; no surviving block branches to a block nested at any depth in an erased statement |
 | `new_result` | Allocate a typed result value for a statement not created yet; its arena slot stays empty (not live) until `create` binds it. | none | a value its `Rewriter` never binds is tombstoned when the `Rewriter` is dropped (`run_pass` drops it before verifying) |
 | `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with `create`, then name it in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a block no statement owns is tombstoned when `into_events` runs, which records `ErasedStatement` for each of its statements, or when the `Rewriter` is dropped without calling it. Neither path makes the outside-reference checks `erase_body` makes. After a panic it is left in place |
 | `new_cfg` | Allocate an empty `Cfg` owned by nothing, to become a statement's body (such as a lambda's); create its blocks with `append_block` / `insert_block_*` (`new_block` blocks cannot be moved into a `Cfg`), fill them, then name the `Cfg` in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a `Cfg` no statement owns is tombstoned when `into_events` runs, which records `ErasedStatement` for each of its statements, or when the `Rewriter` is dropped without calling it. Neither path makes the outside-reference checks `erase_body` makes. After a panic it is left in place |
@@ -1880,7 +1897,9 @@ inlines one level of calls in a CFG to specialized functions in the same stage,
 leaving the calls the inlined code brings in for another run. A single-block
 callee is copied in front of the call; any other callee is copied between the
 halves of the call's split block. Its walk order moves each statement at most
-once, so a run is linear in the size of its result.
+once, a split reads only the statements it moves and the terminator, and the
+calls' results are redirected once all are inlined, each straight to the value
+it ends up as, so a run is linear in the size of its result.
 
 Deferred to later slices (each is rejected, not silently mishandled):
 `UnGraph`-body surgery; single dead-result trimming (`remove_result`, below); the owning pass driver and quarantine boundary; and the pure derive/install/verify split described under
@@ -2045,7 +2064,8 @@ axis — hence the column.
 | `UnknownValue(value)` | liveness | SSA id does not resolve to a live value | `replace_operand`, `replace_all_uses`, `create`, `replace_statement`, `splice_block_*` |
 | `UnknownBlock(block)` | liveness | a block id (anchor, operand block, or successor target) does not resolve to a live block | `replace_statement`, CFG block-list methods |
 | `UnknownCfg(cfg)` | liveness | the `Cfg` id does not resolve to a live `Cfg` | `append_block`, `splice_cfg_after` |
-| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `create`/`insert` at `DiGraph`, `replace_yield` |
+| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `create`/`insert` at `DiGraph`, `replace_yield`, `erase_digraph_members` |
+| `NotDiGraphMember { stmt, graph }` | liveness | the statement is not a live member of the `DiGraph` | `erase_digraph_members` |
 | `YieldIndexOutOfRange { graph, index }` | liveness | yield index past the graph's yield list | `replace_yield` |
 | `UnknownUnGraph(graph)` | liveness | the `UnGraph` id does not resolve to a live `UnGraph` | `create`/`insert` at `UnGraph` |
 | `EdgeStatementWithOperands` | guard | an edge statement has operands; a wire consumes no values | `create`/`insert` at `UnGraph`, `replace_statement` |
@@ -2057,13 +2077,13 @@ axis — hence the column.
 | `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks`, `splice_block_*` |
 | `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg` |
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
-| `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `replace_statement`, `merge_blocks` |
+| `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
 | `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
 | `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
-| `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body); replace those uses first | `erase_statement`, `erase_body` |
+| `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body; for `erase_digraph_members`, outside the erased statements); replace those uses first | `erase_statement`, `erase_body`, `erase_digraph_members` |
 | `AnchorIsTerminator(stmt)` | guard | nothing can follow a terminator, so `After` cannot anchor on one | `create`/`insert` at `After`, `move_after`, `splice_block_after` |
 | `UnexpectedTerminator` | guard | the inserted statement is a terminator where a non-terminator is required (not spliced mid-block, use `InsertionPoint::Terminator`; graphs have none) | `create`/`insert` at `Before`/`After`/graphs, `move_*` |
 | `NonTerminatorWithSuccessors` | guard | the definition is a non-terminator carrying successors; only a terminator may transfer control | `create`/`insert` at `Before`/`After`/graphs, `replace_statement` |
@@ -2161,7 +2181,8 @@ individual action:
 2. Rewrite
    - after each match, run the rule's rewrite body in place through
      Rewriter, then push the owner, producers, and users of each statement
-     it changed, replaced, or inserted onto the worklist;
+     it changed, replaced, created, or newly placed under the root onto the
+     worklist;
    - keep referential/traversal invariants;
    - allow whole-IR type, dominance, CFG, and dialect validity to be
      temporarily false;
@@ -2420,6 +2441,8 @@ Recommended components:
 
 ```text
 kirin-ir
+  op_equivalence
+    OpEquivalence
   rewrite
     Rewriter
     MutationEvent
@@ -2440,8 +2463,6 @@ kirin-ir
       cfg_blocks
 
 kirin-wildcard
-  dialect
-    RewriteDialect
   rule
     RewriteRule
   wildcard
@@ -2546,7 +2567,7 @@ type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
 lockstep. The `PatternLanguage` layer handles wildcard producers; an `Op(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
-[Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-dedicated-derive)
+[Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
 (illustrative types in companion §1).
 
 ### `Bindings`
@@ -2912,8 +2933,9 @@ policy.
   result slot is either bound or a real tombstone. Replacement-arena result SSA
   records already carry the types to copy. `Rewriter` allocates fresh ids and
   checks mechanical arity but makes no generic type-compatibility judgment; that
-  belongs to rule authoring or later verification. Generated field-wise
-  remapping in M4 must solve result allocation anyway.
+  belongs to rule authoring or later verification. The pattern driver (M4) is
+  a client: each op a `rewrite!` body builds with `create![..]` gets its
+  results from `new_result`, with the placeholder type.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine
@@ -2957,19 +2979,18 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 
 - `UnGraph`s are not cleaned, by design: their nodes consume wires but are not
   consumed, so there is no "unused" to test.
-- Until the `RewriteDialect` derive (M4) exists, op matching clones the
-  pattern op, compares stage-local symbol attributes by name through the two
-  symbol tables, then overwrites its symbols, operands and results with the
-  candidate's and compares with `==`. `HasSymbols` and `HasSymbolsMut` are
-  `Dialect` supertraits, generated by the derive with delegation through
-  wrappers. Only `Symbol`, `Option<Symbol>` and `Vec<Symbol>` fields are
-  listed; a symbol nested in another field type still compares by its
-  stage-local id and can match a different name. Ops with bodies or
-  successors are rejected; types are not compared (macro-built patterns use
-  placeholder types); every rule is tried at every statement (no root-op
-  index yet).
-- Rewrite bodies support `replace`, `erase`, and native actions; building new
-  ops in a rewrite body is not yet supported.
+- Op matching compares the pattern op with the candidate through
+  `OpEquivalence::same_op`, with stage-local symbols compared by name
+  through the two symbol tables. Only `Symbol`, `Option<Symbol>` and
+  `Vec<Symbol>` fields are compared by name; a symbol nested in another field
+  type compares by its stage-local id and can match a different name. Ops
+  with bodies or successors are rejected; types are not compared
+  (macro-built patterns use placeholder types). At each statement the driver
+  skips the pattern rules whose root op has another `kind()`, comparing
+  kinds rule by rule in rule order; there is no hashed root-op index.
+- Rewrite bodies support `replace`, `erase`, native actions, and building ops
+  without bodies or successors that are not terminators (`create![..]`);
+  building ops with bodies, such as `scf.if`, is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty
   table of the expressions seen so far. It therefore cannot reuse a value
@@ -3110,30 +3131,32 @@ print the four sample patterns) is a required gate *before* implementation
 lands, with the standing instruction to revisit Option B only if it forces
 invasive changes to every ordinary dialect.
 
-### Gap 2 — Rewrite-facing matching contract — RESOLVED (dedicated derive)
+### Gap 2 — Rewrite-facing matching contract — RESOLVED (core IR)
 
 `Dialect` exposes operand/result ids (`HasArguments` / `HasResults`) but not an
 id-independent operation kind or generated field-wise comparison/remapping over
 the operation's typed Rust fields. `PartialEq` / `Debug` / text on the statement are
 not substitutes: `PartialEq` is contractually full structural equality, so it
 compares concrete ids, while the matcher needs kind equality *then* id binding.
-The fix is a fieldless **kind** mirror carrying the ordinary
-`PartialEq`/`Eq`/`Hash`/`Debug` derives — kind equality is plain `==`, the
+The fix is a **kind** mirror that holds none of the operation's fields and
+implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`, the
 root-op index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a readable
 op identity.
 
-**Decision:** add a **dedicated `#[derive(RewriteDialect)]`** (its own
-rewrite-facing derive crate, named after the trait per the house derive-naming
-rule) that generates the associated `type Kind` + `kind()`, L-vs-L field-wise
-matching, and operand/result remapping for construction. Typed value fields stay
-inside ordinary `L`; matching and construction operate directly on those
-fields without an erased intermediate view. Rejected: folding this into the central
-`StageMeta` / `ParseDispatch` / `InterpDispatch` derives, which would couple
-rewrite-only concerns into an already-central derive. The `Kind` enum nests
-through composite `#[wraps]` languages. Note that rules are **not** attached to operations: `kind()` is
-only an index into an externally assembled `RuleSet`; the matcher checks a
-rule's pattern against the statement. **Remaining M4 work, not a spec gap:**
-implement the derive and its matching/remapping bodies.
+**Decision:** define `OpEquivalence` in `kirin-ir` and have
+`#[derive(Dialect)]` generate its implementation alongside the other IR
+traits. Derived dialects get the associated `Kind` type, `kind()`, and
+field-wise `same_op()` through the same derive and crate path. The kind enum
+nests through composite `#[wraps]` languages. Use
+`#[kirin(no_op_equivalence)]` on a derived dialect to skip matching
+generation when its fields or wrapped types cannot support it. A dialect
+can also implement `OpEquivalence` by hand.
+
+Typed value fields stay inside ordinary `L`; the generated implementation
+compares them directly. The driver uses `kind()` to skip incompatible pattern
+rules, and the matcher calls `same_op()` before binding SSA values. The driver
+builds an op by cloning the pattern op and overwriting its operand, result and
+symbol slots through the `Dialect` `_mut` iterators.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 
@@ -3212,7 +3235,7 @@ prior art for one input to matching.
   of a sum type: a variant's name/kind is the **operation kind**, and its
   ordered typed fields support generated field-wise comparison and
   construction remapping. This is the Julia analogue of the proposed generated
-  `RewriteDialect` contract (companion §1).
+  `OpEquivalence` contract (companion §1).
 - Moshi keeps this descriptor separate from the generated concrete type and its
   `@match` support. That mirrors this note's argument that `Debug` / `PartialEq`
   / text are not a stable matching ABI: the rewrite-facing comparison and

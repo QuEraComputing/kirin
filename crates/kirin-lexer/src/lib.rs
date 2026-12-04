@@ -1,5 +1,9 @@
 pub use logos::Logos;
 
+mod string_literal;
+
+pub use string_literal::{escape_string_literal, unescape_string_literal};
+
 #[derive(Logos, Debug, Clone, PartialEq)]
 #[logos(skip r"[ \t\n\r\f]+")]
 #[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
@@ -38,8 +42,8 @@ pub enum Token<'src> {
     Unsigned(&'src str),
     #[regex(r"-?[0-9]+\.[0-9]+([eE]-?[0-9]+)?")]
     Float(&'src str),
-    // Simple quoted string handling
-    #[regex(r#""([^"\\]|\\["\\bnfrt]|u[a-fA-F0-9]{4})*""#, |lex| lex.slice().to_string())]
+    /// The original quoted spelling, including escapes.
+    #[regex(r#""([^"\\]|\\["\\0nrt]|\\u\{[0-9a-fA-F]{1,6}\})*""#, |lex| lex.slice().to_string())]
     StringLit(String),
 
     // --- Delimiters & Punctuation ---
@@ -135,19 +139,40 @@ impl std::fmt::Display for Token<'_> {
     }
 }
 
+/// Tokenize source text with byte spans. Doubled delimiters are escapes in
+/// derive format strings, and ordinary adjacent delimiters in source files.
+pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
+    Token::lexer(input).spanned().flat_map(|(token, span)| {
+        let delimiter = match token {
+            Ok(Token::EscapedLBrace) => Some(Token::LBrace),
+            Ok(Token::EscapedRBrace) => Some(Token::RBrace),
+            Ok(Token::EscapedLBracket) => Some(Token::LBracket),
+            Ok(Token::EscapedRBracket) => Some(Token::RBracket),
+            _ => None,
+        };
+        match delimiter {
+            Some(delimiter) => [
+                Some((delimiter.clone(), span.start..span.start + 1)),
+                Some((delimiter, span.start + 1..span.end)),
+            ],
+            None => [Some((token.unwrap_or(Token::Error), span)), None],
+        }
+        .into_iter()
+        .flatten()
+    })
+}
+
 pub fn lex<'src>(input: &'src str) -> impl Iterator<Item = Result<Token<'src>, String>> + 'src {
-    Token::lexer(input)
-        .spanned()
-        .map(|(token, span)| match token {
-            Ok(Token::Error) | Err(_) => {
-                let text = &input[span.start..span.end.min(input.len())];
-                Err(format!(
-                    "Unexpected token '{}' at position {}",
-                    text, span.start
-                ))
-            }
-            Ok(t) => Ok(t),
-        })
+    lex_source(input).map(|(token, span)| match token {
+        Token::Error => {
+            let text = &input[span.start..span.end.min(input.len())];
+            Err(format!(
+                "Unexpected token '{}' at position {}",
+                text, span.start
+            ))
+        }
+        token => Ok(token),
+    })
 }
 
 #[cfg(feature = "quote")]
