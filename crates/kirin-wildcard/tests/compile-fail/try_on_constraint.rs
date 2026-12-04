@@ -11,7 +11,7 @@ fn is_block_argument(_stage: &StageInfo<L>, _x: SSAValue) -> bool {
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     is_block_argument(x)?;
     replace!(r, x)
 }

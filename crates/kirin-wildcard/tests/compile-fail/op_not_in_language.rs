@@ -14,7 +14,7 @@ enum OnlyConstants {
 
 #[rewrite_rule(language = OnlyConstants)]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     replace!(r, x)
 }
 

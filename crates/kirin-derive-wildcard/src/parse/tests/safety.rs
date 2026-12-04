@@ -19,7 +19,7 @@ fn a_replaced_value_is_never_used_again() {
         // As an operand of an op the rewrite builds.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
                     let n = create![Arith::neg(r)];
@@ -29,7 +29,7 @@ fn a_replaced_value_is_never_used_again() {
         // As an argument of a native call.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
                     let n = build(r);
@@ -39,8 +39,8 @@ fn a_replaced_value_is_never_used_again() {
         // As a replacement.
         parse_quote!(
             fn rule() {
-                let a = op![Arith::neg(x)];
-                let r = op![Arith::neg(a)];
+                let a = match_stmt![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(a)];
                 rewrite!(r, {
                     replace!(r, x);
                     replace!(a, r);
@@ -50,7 +50,7 @@ fn a_replaced_value_is_never_used_again() {
         // Replaced a second time.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
                     replace!(r, x);
@@ -68,9 +68,9 @@ fn replacing_along_a_chain_is_accepted() {
     // `b` takes over `a`'s uses, then hands them to `x` before it dies.
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let a = op![Arith::neg(x)];
-            let b = op![Arith::neg(a)];
-            let r = op![Arith::add(a, b)];
+            let a = match_stmt![Arith::neg(x)];
+            let b = match_stmt![Arith::neg(a)];
+            let r = match_stmt![Arith::add(a, b)];
             rewrite!(r, {
                 replace!(a, b);
                 replace!(b, x);
@@ -91,7 +91,7 @@ fn erase_does_not_need_the_results_replaced() {
         // Dead-code elimination: a constraint guards that the result is unused.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 has_no_uses(r);
                 erase!(r)
             }
@@ -99,7 +99,7 @@ fn erase_does_not_need_the_results_replaced() {
         // Every result replaced first.
         parse_quote!(
             fn rule() {
-                let dm @ (q, rem) = op![Arith::divmod(x, y)];
+                let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];
                 rewrite!(dm, {
                     replace!(q, x);
                     replace!(rem, y);
@@ -110,7 +110,7 @@ fn erase_does_not_need_the_results_replaced() {
         // Only some of them, or one that is `_` and cannot be replaced.
         parse_quote!(
             fn rule() {
-                let dm @ (q, rem) = op![Arith::divmod(x, y)];
+                let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];
                 rewrite!(dm, {
                     replace!(q, x);
                     erase!(dm);
@@ -119,7 +119,7 @@ fn erase_does_not_need_the_results_replaced() {
         ),
         parse_quote!(
             fn rule() {
-                let dm @ (q, _) = op![Arith::divmod(x, y)];
+                let dm @ (q, _) = match_stmt![Arith::divmod(x, y)];
                 rewrite!(dm, {
                     replace!(q, x);
                     erase!(dm);
@@ -129,7 +129,7 @@ fn erase_does_not_need_the_results_replaced() {
         // Through one of its results instead of the op's name.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
                     erase!(r);
@@ -139,7 +139,7 @@ fn erase_does_not_need_the_results_replaced() {
         // An op without results.
         parse_quote!(
             fn rule() {
-                let k @ () = op![Sink::sink(x)];
+                let k @ () = match_stmt![Sink::sink(x)];
                 erase!(k)
             }
         ),
@@ -161,7 +161,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         erase!(r);
@@ -175,7 +175,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         erase!(r);
                         replace!(r, x);
@@ -188,7 +188,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
         (
             parse_quote!(
                 fn rule() {
-                    let dm @ (q, rem) = op![Arith::divmod(x, y)];
+                    let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];
                     rewrite!(dm, {
                         replace!(q, x);
                         erase!(dm);
@@ -201,7 +201,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
         (
             parse_quote!(
                 fn rule() {
-                    let dm @ (q, rem) = op![Arith::divmod(x, y)];
+                    let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];
                     rewrite!(dm, {
                         replace!(q, x);
                         replace!(rem, y);
@@ -224,7 +224,7 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
 fn every_use_of_something_removed_is_reported_at_once() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
-            let dm @ (q, rem) = op![Arith::divmod(x, y)];
+            let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];
             rewrite!(dm, {
                 replace!(q, x);
                 let n = create![Arith::add(q, rem)];
@@ -254,7 +254,7 @@ fn replace_cannot_redirect_a_value_to_itself() {
     assert_eq!(
         rejection(parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 replace!(r, r)
             }
         )),
@@ -267,7 +267,7 @@ fn a_built_op_cannot_take_a_native_result_from_the_match() {
     assert_eq!(
         rejection(parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 let k = log2(x);
                 rewrite!(r, {
                     let n = create![Arith::neg(k)];

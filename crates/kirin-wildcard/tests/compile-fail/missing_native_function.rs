@@ -5,7 +5,7 @@ use kirin_wildcard::rewrite_rule;
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     is_power_of_two(x);
     replace!(r, x)
 }
