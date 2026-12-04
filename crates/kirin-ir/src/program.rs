@@ -1,13 +1,13 @@
 use rustc_hash::FxHashMap;
 
-use crate::arena::{Arena, Id, Item};
+use crate::arena::{Arena, GetInfo, Id, Item};
 use crate::builder::error::{ProgramError, ProgramStagedError};
 use crate::intern::InternTable;
 use crate::language::Dialect;
 use crate::node::Module;
 use crate::node::function::{
     CompileStage, Function, FunctionInfo, SpecializedFunction, SpecializedFunctionInfo,
-    StagedFunction,
+    StagedFunction, UniqueLiveSpecializationError,
 };
 use crate::node::stmt::Statement;
 use crate::node::symbol::{GlobalSymbol, Symbol};
@@ -297,6 +297,40 @@ impl<S> Program<S> {
         let func = self.function_by_name(sym)?;
         let info = self.function_info(func)?;
         info.staged_function(stage)
+    }
+
+    /// Resolve a function at a given stage to its unique live
+    /// [`SpecializedFunction`].
+    ///
+    /// Combines [`function_info`](Self::function_info) → staged function
+    /// lookup → [`StagedFunctionInfo::unique_live_specialization`] into a
+    /// single call.
+    ///
+    /// [`StagedFunctionInfo::unique_live_specialization`]: crate::StagedFunctionInfo::unique_live_specialization
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UniqueLiveSpecializationError::NoSpecialization`] if `func`
+    /// is unknown, has no staged function at `stage`, the stage is missing or
+    /// holds a different dialect, or no specialization is live, and
+    /// [`UniqueLiveSpecializationError::Ambiguous`] if several are.
+    pub fn unique_live_specialization<L: Dialect>(
+        &self,
+        func: Function,
+        stage: CompileStage,
+    ) -> Result<SpecializedFunction, UniqueLiveSpecializationError>
+    where
+        S: HasStageInfo<L>,
+    {
+        self.function_info(func)
+            .and_then(|info| info.staged_function(stage))
+            .zip(
+                self.stage(stage)
+                    .and_then(|stage| HasStageInfo::<L>::try_stage_info(stage)),
+            )
+            .and_then(|(staged, info)| staged.get_info(info))
+            .ok_or(UniqueLiveSpecializationError::NoSpecialization)?
+            .unique_live_specialization()
     }
 
     /// Resolve a module name at a given stage to its [`Module`].

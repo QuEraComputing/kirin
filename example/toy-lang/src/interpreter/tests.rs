@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use kirin::prelude::{
-    GetInfo, HasStageInfo, ParseProgramText, Program, SSAValue, Signature, StageInfo,
-};
+use kirin::prelude::{ParseProgramText, Program, SSAValue, Signature};
 use kirin_arith::ArithType;
 use kirin_function::{Call, Function, Return};
 use kirin_interpreter::CrossStageLinker;
@@ -252,15 +250,9 @@ fn build_cross_stage_specialized_program() -> Program<Stage> {
     let caller = program
         .resolve_staged_function("source_direct_specialized", source_stage)
         .unwrap();
-    let lowered_dual_impl = program
-        .resolve_staged_function("dual_impl", lowered_stage)
-        .unwrap();
-    let lowered_stage_meta = program.stage(lowered_stage).unwrap();
-    let lowered_info: &StageInfo<LowLevel> = lowered_stage_meta.try_stage_info().unwrap();
-    let lowered_specialized = lowered_dual_impl
-        .get_info(lowered_info)
-        .unwrap()
-        .unique_live_specialization()
+    let dual_impl = program.lookup_function_by_name("dual_impl").unwrap();
+    let lowered_specialized = program
+        .unique_live_specialization::<LowLevel>(dual_impl, lowered_stage)
         .unwrap();
 
     let Stage::Source(source_info) = program.stage_mut(source_stage).unwrap() else {
