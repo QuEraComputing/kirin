@@ -28,8 +28,9 @@ impl GenerateAST {
 
         let args = crate::codegen::ast_arguments(&ir_input.generics);
         let generics = crate::codegen::build_ast_self_generics(&ir_input.generics);
+        // The synthetic parameters follow the original ones, so the AST
+        // declaration uses the same default-free parameters as its impls.
         let (ast_self_impl_generics, ast_self_ty_generics, _) = generics.split_for_impl();
-        let ast_self_def_generics = &generics.params;
         let inner_ast_type = quote! {
             #ast_name<'t, #(#args,)* TypeOutput, #ast_self_name #ast_self_ty_generics>
         };
@@ -68,7 +69,7 @@ impl GenerateAST {
 
             quote! {
                 #[doc(hidden)]
-                pub struct #ast_self_name <#ast_self_def_generics> (
+                pub struct #ast_self_name #ast_self_impl_generics (
                     pub #inner_ast_type,
                     #phantom,
                 ) #where_clause;
@@ -112,7 +113,7 @@ impl GenerateAST {
             quote! {
                 #[derive(Clone, Debug, PartialEq)]
                 #[doc(hidden)]
-                pub struct #ast_self_name <#ast_self_def_generics> (
+                pub struct #ast_self_name #ast_self_impl_generics (
                     pub #inner_ast_type,
                     #phantom,
                 ) #where_clause;
