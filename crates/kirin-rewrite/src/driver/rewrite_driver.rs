@@ -297,8 +297,14 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
                 continue;
             }
             let num_prior_events = rewriter.events().len();
-            let walk_result =
-                self.visit(&mut sweep_rules, cache, rewriter, worklist, stmt, &mut applied)?;
+            let walk_result = self.visit(
+                &mut sweep_rules,
+                cache,
+                rewriter,
+                worklist,
+                stmt,
+                &mut applied,
+            )?;
             if applied > self.max_rewrites_per_sweep {
                 return Err(DriverError::RewritesExhausted {
                     root,
