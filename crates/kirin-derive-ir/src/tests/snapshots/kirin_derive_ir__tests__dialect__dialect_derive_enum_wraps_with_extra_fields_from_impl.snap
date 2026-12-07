@@ -640,6 +640,25 @@ impl From<SimpleOp> for MixedWraps {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Wraps<SimpleOp, ::kirin::ir::At<0usize>> for MixedWraps {
+    fn wrap(stmt: SimpleOp) -> Self {
+        <Self as ::core::convert::From<SimpleOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<0usize, __KirinRoute>> for MixedWraps
+where
+    SimpleOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<SimpleOp>>::from(<SimpleOp as ::kirin::ir::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl From<InnerOp> for MixedWraps {
     fn from(value: InnerOp) -> Self {
         let tag = ::core::default::Default::default();
@@ -647,6 +666,25 @@ impl From<InnerOp> for MixedWraps {
             inner: value,
             tag: tag,
         }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Wraps<InnerOp, ::kirin::ir::At<1usize>> for MixedWraps {
+    fn wrap(stmt: InnerOp) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for MixedWraps
+where
+    InnerOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(<InnerOp as ::kirin::ir::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
     }
 }
 #[automatically_derived]

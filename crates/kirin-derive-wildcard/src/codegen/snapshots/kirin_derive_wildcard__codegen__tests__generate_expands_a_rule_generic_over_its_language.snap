@@ -44,11 +44,11 @@ where
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
                 value_na,
-            )),
+            ),
         ))
         .new();
     let statement_2 = stage.statement_arena().next_id();
@@ -81,11 +81,11 @@ where
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
                 value_nb,
-            )),
+            ),
         ))
         .new();
     let statement_4 = stage.statement_arena().next_id();
@@ -101,13 +101,11 @@ where
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Cmp::new_eq(
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_na),
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_nb),
-                value_r,
-            )),
-        ))
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(Cmp::new_eq(
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_na),
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_nb),
+            value_r,
+        )))
         .new();
     let statement_5 = stage.statement_arena().next_id();
     let value_eq: ::kirin_wildcard::__private::ir::ResultValue = stage
@@ -122,13 +120,11 @@ where
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Cmp::new_eq(
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
-                value_eq,
-            )),
-        ))
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(Cmp::new_eq(
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
+            value_eq,
+        )))
         .new();
     let statement_6 = ::kirin_wildcard::Replace::<
         <L as ::kirin_wildcard::__private::ir::Dialect>::Type,

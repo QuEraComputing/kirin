@@ -13,5 +13,6 @@ kirin = { workspace = true }
 kirin-arith = { workspace = true }
 kirin-cf = { workspace = true }
 kirin-function = { workspace = true }
+kirin-tuple = { workspace = true }
 kirin-scf = { workspace = true }
 kirin-test-languages = { workspace = true, features = ["arith-function-language", "graph-function-language", "scf-function-language"] }
