@@ -88,8 +88,8 @@ pub(crate) enum StmtKind {
     /// `args` and the statement's results are listed one value at a time;
     /// `arg_fields` and `result_fields` say how they fill the fields of the
     /// statement's constructor, in order.
-    /// `let [r] = match_stmt![Func::call(f, [a, b])]` has `args` `f, a, b`
-    /// with fields `One, List(2)`, and result fields `List(1)`.
+    /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
+    /// `x, a, b` with fields `One, List(2)`, and result fields `One, List(1)`.
     Op {
         op: syn::Path,
         args: Vec<Use>,
