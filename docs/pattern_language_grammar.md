@@ -188,6 +188,10 @@ The macro defines a `language` parameter describing the kirin Dialect that the r
 The function may be generic, with `language = L` naming one of its generic parameters.
 This allows the rule to apply to any language that implement the `where` bounds the rule
 describes. Normally, these are the dialects the rule should apply to  e.g. `L: From<Arith<L::Type>>`.
+A statement whose struct sits inside a dialect the language wraps, as `NewTuple` sits in `Tuple`, is
+named in the bounds with `Embed` and a route parameter instead, e.g.
+`fn rule<L, R>() where NewTuple<L::Type>: Embed<L, R>`; the caller passes `_` for `R`. A rule on a
+concrete language needs no bounds and names statements at any depth.
 See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 
 ## 8. Where each condition is enforced
@@ -219,8 +223,5 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 - `Option` fields, and matching a `Vec` field of any length (a `_` standing for the whole list).
 - Statements with body fields (`Block` or `CFG`, e.g. `scf.if`, `scf.for`): `match_stmt![..]` and
   `create![..]` have no syntax for a body, so these statements can be neither matched nor built.
-- Statements inside a `#[wraps]` enum, such as `CallNamed` in `Call` or `Unpack` in `Tuple`. The
-  language converts only from the enum (`From<Call>`, not `From<CallNamed>`), so a rule naming
-  `CallNamed` does not compile.
 - Check native call argument types at compile time. They are checked when the rule runs
   ([`NativeArgument`](../crates/kirin-rewrite/src/driver/error.rs)).

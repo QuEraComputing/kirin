@@ -24,11 +24,11 @@ fn rule(
         .new();
     let statement_1 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
                 value_r,
-            )),
+            ),
         ))
         .new();
     let value_v: ::kirin_wildcard::__private::ir::ResultValue = stage

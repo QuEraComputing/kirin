@@ -1,5 +1,5 @@
-//! A language that doesn't contain the op's dialect has no `From` impl for
-//! it.
+//! A statement whose dialect the language does not contain has no `Embed`
+//! route into it.
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType, ArithValue};
 use kirin_constant::Constant;

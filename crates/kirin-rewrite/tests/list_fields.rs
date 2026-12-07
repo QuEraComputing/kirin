@@ -2,12 +2,13 @@
 //! values: the arguments of `func.return` and `tuple.new_tuple`, and the
 //! results of `tuple.unpack`.
 
+use kirin::ir::Embed;
 use kirin::prelude::*;
-use kirin_arith::Arith;
+use kirin_arith::{Arith, ArithType};
 use kirin_function::Return;
 use kirin_rewrite::{DriverError, RewriteDriver, RuleSet};
-use kirin_test_languages::TupleFunctionLanguage as L;
-use kirin_tuple::{NewTuple, Unpack};
+use kirin_test_languages::ScfFunctionLanguage as L;
+use kirin_tuple::{NewTuple, Tuple, Unpack};
 use kirin_wildcard::rewrite_rule;
 
 /// `ret -(-x)` is `ret x`.
@@ -37,6 +38,23 @@ fn return_of_double_neg_and_another() {
 /// results.
 #[rewrite_rule(language = L)]
 fn unpack_of_new_tuple() {
+    let t = match_stmt![NewTuple::new_tuple([x, y])];
+    let u @ [a, b] = match_stmt![Unpack::unpack(t)];
+    rewrite!(u, {
+        replace!(a, x);
+        replace!(b, y);
+    })
+}
+
+/// [`unpack_of_new_tuple`] for any language holding both statements. They
+/// sit in the dialect `Tuple`, so the rule bounds them with `Embed` rather
+/// than bounding its language with `From`, which reaches only `Tuple` itself.
+#[rewrite_rule(language = Lang)]
+fn unpack_of_new_tuple_in_any_language<Lang, R1, R2>()
+where
+    NewTuple<Lang::Type>: Embed<Lang, R1>,
+    Unpack<Lang::Type>: Embed<Lang, R2>,
+{
     let t = match_stmt![NewTuple::new_tuple([x, y])];
     let u @ [a, b] = match_stmt![Unpack::unpack(t)];
     rewrite!(u, {
@@ -134,6 +152,15 @@ fn lists_match_the_arguments_and_results_of_tuple_statements() {
     assert!(printed.contains("ret %x, %y;"), "{printed}");
 }
 
+/// The generic rule, given the language, rewrites as the concrete one does.
+#[test]
+fn a_generic_rule_names_statements_inside_a_dialect() {
+    let rules = RuleSet::build(|stage| vec![unpack_of_new_tuple_in_any_language::<L, _, _>(stage)])
+        .unwrap();
+    let printed = run(&rules, UNPACK_OF_NEW_TUPLE).unwrap();
+    assert!(printed.contains("ret %x, %y;"), "{printed}");
+}
+
 #[test]
 fn create_builds_a_statement_with_a_list_of_results() {
     let rules = RuleSet::build(|stage| vec![swap_returned_unpack(stage)]).unwrap();
@@ -166,4 +193,35 @@ specialize @s fn @f(i64) -> i64 cfg {
     )
     .unwrap();
     assert!(!printed.contains("unpack"), "{printed}");
+}
+
+/// `Tuple` wrapped in a `#[wraps]` struct.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[kirin(builders, type = ArithType, crate = kirin::ir)]
+#[wraps]
+struct DecoratedTuple(Tuple<ArithType>);
+
+/// A language holding `Tuple`'s statements through [`DecoratedTuple`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[kirin(builders, type = ArithType, crate = kirin::ir)]
+enum DecoratedLanguage {
+    #[wraps]
+    Tuple(DecoratedTuple),
+}
+
+/// [`unpack_of_new_tuple`] in [`DecoratedLanguage`].
+#[rewrite_rule(language = DecoratedLanguage)]
+fn unpack_of_new_tuple_through_a_struct() {
+    let t = match_stmt![NewTuple::new_tuple([x, y])];
+    let u @ [a, b] = match_stmt![Unpack::unpack(t)];
+    rewrite!(u, {
+        replace!(a, x);
+        replace!(b, y);
+    })
+}
+
+#[test]
+fn a_rule_names_statements_through_a_wraps_struct() {
+    RuleSet::<DecoratedLanguage>::build(|stage| vec![unpack_of_new_tuple_through_a_struct(stage)])
+        .unwrap();
 }
