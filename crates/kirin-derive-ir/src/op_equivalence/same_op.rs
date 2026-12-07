@@ -74,8 +74,8 @@ impl OpEquivalenceCodegen<'_> {
 /// The comparison of one field, bound to `a` in `self` and `b` in `other`,
 /// or `None` if the field is not compared.
 ///
-/// Arena ids are compared by count, symbols through `same_symbol`, and
-/// everything else with `==`.
+/// Arena ids are compared by count, a `Body` by its kind, symbols through
+/// `same_symbol`, and everything else with `==`.
 fn field_check(
     category: FieldCategory,
     collection: &Collection,
@@ -107,6 +107,10 @@ fn field_check(
                     _ => false,
                 }
             },
+        }),
+        // Two `Body` fields match when they hold the same body kind.
+        FieldCategory::Body => Some(quote! {
+            ::core::mem::discriminant(#a) == ::core::mem::discriminant(#b)
         }),
         FieldCategory::Signature | FieldCategory::Value => Some(quote! { #a == #b }),
     }

@@ -165,14 +165,17 @@ impl<L: Layout> Statement<L> {
                 )
                 .with_span(field));
             }
-            if !["Block", "CFG", "DiGraph", "UnGraph"].iter().any(|kind| {
-                matches!(
-                    Collection::from_type(&field.ty, kind),
-                    Some(Collection::Single)
-                )
-            }) {
+            if !["Block", "CFG", "DiGraph", "UnGraph", "Body"]
+                .iter()
+                .any(|kind| {
+                    matches!(
+                        Collection::from_type(&field.ty, kind),
+                        Some(Collection::Single)
+                    )
+                })
+            {
                 return Err(darling::Error::custom(
-                    "#[kirin(callable_body)] requires a single Block, CFG, DiGraph, or UnGraph field; Option and Vec are unsupported",
+                    "#[kirin(callable_body)] requires a single Block, CFG, DiGraph, UnGraph, or Body field; Option and Vec are unsupported",
                 ).with_span(field));
             }
             self.callable_body = Some(FieldIndex::new(field.ident.clone(), index));
@@ -299,6 +302,21 @@ impl<L: Layout> Statement<L> {
                 ident,
                 collection,
                 data: FieldData::UnGraph,
+            });
+        }
+
+        if let Some(collection) = Collection::from_type(ty, "Body") {
+            if collection != Collection::Single {
+                return Err(darling::Error::custom(
+                    "a Body field must be a single Body; Option<Body> and Vec<Body> are unsupported",
+                )
+                .with_span(f));
+            }
+            return Ok(FieldInfo {
+                index,
+                ident,
+                collection,
+                data: FieldData::Body,
             });
         }
 

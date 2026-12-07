@@ -1,12 +1,14 @@
 //! Parser combinators for common syntax patterns.
 
 mod blocks;
+mod body;
 mod function_type;
 mod graphs;
 mod identifiers;
 mod values;
 
 pub use blocks::*;
+pub use body::*;
 pub use function_type::*;
 pub use graphs::*;
 pub use identifiers::*;

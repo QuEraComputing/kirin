@@ -19,6 +19,8 @@ pub enum FieldCategory {
     DiGraph,
     /// Undirected graph body (`UnGraph`).
     UnGraph,
+    /// Body of any kind (`Body`), chosen when the statement is built.
+    Body,
     /// Function signature (`Signature` / `Signature<T>`).
     Signature,
     /// Symbol reference (`Symbol`).
@@ -60,6 +62,7 @@ pub enum FieldData<L: Layout> {
     CFG,
     DiGraph,
     UnGraph,
+    Body,
     Signature,
     Symbol,
     Value {
@@ -88,6 +91,7 @@ impl<L: Layout> Clone for FieldData<L> {
             FieldData::CFG => FieldData::CFG,
             FieldData::DiGraph => FieldData::DiGraph,
             FieldData::UnGraph => FieldData::UnGraph,
+            FieldData::Body => FieldData::Body,
             FieldData::Signature => FieldData::Signature,
             FieldData::Symbol => FieldData::Symbol,
             FieldData::Value {

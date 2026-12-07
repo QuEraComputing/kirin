@@ -28,7 +28,8 @@ pub trait OpEquivalence: Dialect {
     ///
     /// Fields that hold arena ids (operands, results, blocks, successors
     /// and bodies) are compared by how many each holds, not by the ids, as
-    /// ids from two stages never match. Pairing up the corresponding ids is
+    /// ids from two stages never match. A `Body` field also compares the kind
+    /// of body it holds. Pairing up the corresponding ids is
     /// left to the caller: the rewrite matcher, for one, binds each pattern
     /// operand and result to the statement's and follows the operands to
     /// their producers.

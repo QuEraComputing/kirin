@@ -488,10 +488,11 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
                     | FieldCategory::CFG
                     | FieldCategory::DiGraph
                     | FieldCategory::UnGraph
+                    | FieldCategory::Body
             ) || field.collection != Collection::Single)
         {
             self.add_error(format!(
-                "':callable' requires a single Block, CFG, DiGraph, or UnGraph field, but was used on '{}'",
+                "':callable' requires a single Block, CFG, DiGraph, UnGraph, or Body field, but was used on '{}'",
                 field
             ));
             return Ok(());

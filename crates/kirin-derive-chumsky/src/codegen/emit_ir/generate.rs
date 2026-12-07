@@ -120,6 +120,7 @@ impl GenerateEmitIR {
                     | FieldCategory::CFG
                     | FieldCategory::DiGraph
                     | FieldCategory::UnGraph
+                    | FieldCategory::Body
             )
         })
     }
@@ -135,6 +136,7 @@ impl GenerateEmitIR {
                     | FieldCategory::CFG
                     | FieldCategory::DiGraph
                     | FieldCategory::UnGraph
+                    | FieldCategory::Body
             )
         })
     }
