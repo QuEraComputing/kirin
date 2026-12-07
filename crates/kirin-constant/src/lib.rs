@@ -1,6 +1,9 @@
 pub mod interpreter;
+mod joined;
 
 use kirin::prelude::*;
+
+pub use joined::Joined;
 
 #[cfg(test)]
 mod tests;
