@@ -58,3 +58,26 @@ pub enum SortError<B> {
         found: BaseSort<B>,
     },
 }
+
+/// An annotation that is not a well-sorted type, from
+/// [`Statics::intern`](crate::Statics::intern). `shown` names the offending
+/// part of the annotation.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+pub enum InternError<B> {
+    #[error("`{shown}` has sort `{found}`, but `{expected}` was expected")]
+    SortMismatch {
+        shown: String,
+        expected: Sort<B>,
+        found: Sort<B>,
+    },
+    #[error("{shown} expects {expected} arguments, but got {found}")]
+    ArityMismatch {
+        shown: String,
+        expected: usize,
+        found: usize,
+    },
+    #[error("{shown} is where `{expected}` was expected, which is not a list sort")]
+    UnexpectedList { shown: String, expected: Sort<B> },
+    #[error("the type is a placeholder, not yet known")]
+    Placeholder,
+}
