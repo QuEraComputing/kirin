@@ -12,7 +12,7 @@ fn same(_stage: &StageInfo<L>, _x: SSAValue) -> bool {
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::add(x, y)];
+    let r = match_stmt![Arith::add(x, y)];
     same(x);
     same(x, y);
     erase!(r)

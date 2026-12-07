@@ -23,8 +23,8 @@ fn decide(_rewriter: &mut Rewriter<'_, L>, _x: SSAValue) -> WalkResult {
 /// `-(-x)` is `x`, leaving the root's nested statements unwalked.
 #[rewrite_rule(language = L)]
 fn double_neg_then_skip() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         skip!()
@@ -34,8 +34,8 @@ fn double_neg_then_skip() {
 /// `-(-x)` is `x`.
 #[rewrite_rule(language = L)]
 fn double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
     })
@@ -44,8 +44,8 @@ fn double_neg() {
 /// `-(-x)` is `x`, ending the sweep.
 #[rewrite_rule(language = L)]
 fn double_neg_then_interrupt() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         interrupt!()
@@ -60,7 +60,7 @@ fn nothing(_rewriter: &mut Rewriter<'_, L>, _x: SSAValue) -> bool {
 /// Matches any `neg`, changes nothing, and ends the sweep.
 #[rewrite_rule(language = L)]
 fn neg_unchanged_then_interrupt() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     rewrite!(r, {
         let _ = nothing(r);
         interrupt!()
@@ -70,8 +70,8 @@ fn neg_unchanged_then_interrupt() {
 /// `-(-x)` is `x`, going on as `decide` says.
 #[rewrite_rule(language = L)]
 fn double_neg_then_decide() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         decide(x)

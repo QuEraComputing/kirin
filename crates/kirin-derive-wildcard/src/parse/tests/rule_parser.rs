@@ -84,8 +84,8 @@ fn check_signature_rejects_variadic_functions() {
 fn parse_lowers_a_whole_rule() {
     let model = RuleParser::parse(&parse_quote!(
         fn strength_reduction() {
-            let c = op![Constant::constant(val)];
-            let r = op![Arith::mul(x, c)];
+            let c = match_stmt![Constant::constant(val)];
+            let r = match_stmt![Arith::mul(x, c)];
             is_power_of_two(val);
             let shift = shift_amount(val);
             rewrite!(r, {
@@ -146,8 +146,8 @@ fn parse_lowers_a_whole_rule() {
 fn parse_accepts_ops_in_the_rewrite_body() {
     let model = RuleParser::parse(&parse_quote!(
         fn strength_reduction() {
-            let c = op![Constant::constant(val)];
-            let r = op![Arith::mul(x, c)];
+            let c = match_stmt![Constant::constant(val)];
+            let r = match_stmt![Arith::mul(x, c)];
             is_power_of_two(val);
             rewrite!(r, {
                 let k = log2(val);
@@ -173,7 +173,7 @@ fn parse_accepts_ops_in_the_rewrite_body() {
 fn parse_accepts_a_body_whose_only_action_is_a_native_call() {
     let model = RuleParser::parse(&parse_quote!(
         fn fold() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 let _ = fold_neg(r);
             })
@@ -191,8 +191,8 @@ fn parse_accepts_a_body_whose_only_action_is_a_native_call() {
 fn parse_accepts_a_rule_ending_in_a_lone_action() {
     let model = RuleParser::parse(&parse_quote!(
         fn add_zero() {
-            let zero = op![Constant::constant(value)];
-            let r = op![Arith::add(x, zero)];
+            let zero = match_stmt![Constant::constant(value)];
+            let r = match_stmt![Arith::add(x, zero)];
             is_zero(value);
             replace!(r, x)
         }
@@ -235,7 +235,7 @@ fn parse_rejects_a_rule_without_a_final_rewrite() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::add(x, y)];
+                    let r = match_stmt![Arith::add(x, y)];
                 }
             ),
             "a `#[rewrite_rule]` function must end with `rewrite!(root, { .. })`, `replace!(matched, replacement)` or `erase!(matched)`",
@@ -243,7 +243,7 @@ fn parse_rejects_a_rule_without_a_final_rewrite() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::add(x, y)];
+                    let r = match_stmt![Arith::add(x, y)];
                     replace!(r, x);
                     erase!(r)
                 }
@@ -253,7 +253,7 @@ fn parse_rejects_a_rule_without_a_final_rewrite() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::add(x, y)];
+                    let r = match_stmt![Arith::add(x, y)];
                     rewrite!(r, {});
                 }
             ),
@@ -262,7 +262,7 @@ fn parse_rejects_a_rule_without_a_final_rewrite() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::add(x, y)];
+                    let r = match_stmt![Arith::add(x, y)];
                     rewrite!(r, {});
                     is_zero(r);
                 }
@@ -293,7 +293,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
             parse_quote!(
                 fn rule() {
                     is_power_of_two(y);
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     replace!(r, x)
                 }
             ),
@@ -303,7 +303,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, y);
                     })
@@ -315,7 +315,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         let n = create![Arith::neg(_)];
                         replace!(r, n);
@@ -329,7 +329,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
         assert_eq!(
             error(RuleParser::parse(&item)),
             format!(
-                "the hole `{hole}` is not an argument of any `op![..]`, so matching will never bind it"
+                "the hole `{hole}` is not an argument of any `match_stmt![..]`, so matching will never bind it"
             )
         );
     }
@@ -339,7 +339,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
 fn parse_accepts_anonymous_holes_in_matched_ops() {
     let model = RuleParser::parse(&parse_quote!(
         fn rule() {
-            let r = op![Arith::add(x, _)];
+            let r = match_stmt![Arith::add(x, _)];
             replace!(r, x)
         }
     ))
@@ -355,10 +355,10 @@ fn parse_accepts_anonymous_holes_in_matched_ops() {
 
 #[test]
 fn parse_rejects_rewrites_that_act_on_unmatched_values() {
-    let root =
-        "the root of the rewrite must be an `op![..]` matched before it, or one of its results";
-    let erase = "`erase!` can only act on an `op![..]` before the rewrite, or one of its results";
-    let replace = "`replace!` can only act on the result of an `op![..]` before the rewrite";
+    let root = "the root of the rewrite must be a `match_stmt![..]` matched before it, or one of its results";
+    let erase =
+        "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results";
+    let replace = "`replace!` can only act on the result of a `match_stmt![..]` before the rewrite";
     let native = "cannot `replace!` with the result of a native function called before `rewrite!`: call it in the `rewrite!` body";
     let no_action =
         "the body of `rewrite!` must contain an `erase!`, a `replace!` or a native call";
@@ -367,7 +367,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(x, {
                         erase!(r);
                     })
@@ -378,7 +378,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     let k = f(x);
                     rewrite!(k, {
                         erase!(r);
@@ -391,7 +391,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     erase!(x)
                 }
             ),
@@ -400,7 +400,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     let k = f(x);
                     erase!(k)
                 }
@@ -410,7 +410,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         let n = create![Arith::neg(x)];
                         erase!(n);
@@ -423,7 +423,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     replace!(x, r)
                 }
             ),
@@ -433,7 +433,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     let k = f(x);
                     replace!(r, k)
                 }
@@ -444,7 +444,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         let n = create![Arith::neg(x)];
                     })
@@ -455,7 +455,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {})
                 }
             ),
@@ -478,20 +478,20 @@ fn parse_accepts_replacing_with_a_hole_a_matched_value_or_a_built_value() {
         // `add_zero`: redirect to whatever the hole matched.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 replace!(r, x)
             }
         ),
         parse_quote!(
             fn rule() {
-                let a = op![Arith::neg(x)];
-                let r = op![Arith::neg(a)];
+                let a = match_stmt![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(a)];
                 replace!(r, a)
             }
         ),
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     let n = create![Arith::neg(x)];
                     replace!(r, n);
@@ -501,7 +501,7 @@ fn parse_accepts_replacing_with_a_hole_a_matched_value_or_a_built_value() {
         // A native function in the rewrite can build the replacement.
         parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     let n = build_neg(x);
                     replace!(r, n);
@@ -517,15 +517,15 @@ fn parse_accepts_replacing_with_a_hole_a_matched_value_or_a_built_value() {
 #[test]
 fn parse_rejects_a_match_that_is_not_the_roots_producers() {
     let unreachable =
-        "this `op![..]` does not feed the root of the rewrite, so it is never matched";
-    let native = "a matched `op![..]` cannot take a native function's result as an operand";
+        "this `match_stmt![..]` does not feed the root of the rewrite, so it is never matched";
+    let native = "a matched `match_stmt![..]` cannot take a native function's result as an operand";
     let cases: [(syn::ItemFn, &str); 4] = [
         // An op beside the root's producers.
         (
             parse_quote!(
                 fn rule() {
-                    let a = op![Arith::neg(x)];
-                    let r = op![Arith::neg(y)];
+                    let a = match_stmt![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(y)];
                     replace!(r, y)
                 }
             ),
@@ -535,8 +535,8 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
-                    let u = op![Arith::neg(r)];
+                    let r = match_stmt![Arith::neg(x)];
+                    let u = match_stmt![Arith::neg(r)];
                     replace!(r, x)
                 }
             ),
@@ -547,7 +547,7 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
             parse_quote!(
                 fn rule() {
                     let k = f(x);
-                    let r = op![Arith::add(x, k)];
+                    let r = match_stmt![Arith::add(x, k)];
                     replace!(r, x)
                 }
             ),
@@ -558,8 +558,8 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
             parse_quote!(
                 fn rule() {
                     let k = f(x);
-                    let a = op![Arith::add(x, k)];
-                    let r = op![Arith::neg(a)];
+                    let a = match_stmt![Arith::add(x, k)];
+                    let r = match_stmt![Arith::neg(a)];
                     replace!(r, x)
                 }
             ),
@@ -580,9 +580,9 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
 fn parse_accepts_operands_shared_in_the_match() {
     let model = RuleParser::parse(&parse_quote!(
         fn rule() {
-            let a = op![Arith::neg(x)];
-            let b = op![Arith::add(a, a)];
-            let r = op![Arith::add(b, b)];
+            let a = match_stmt![Arith::neg(x)];
+            let b = match_stmt![Arith::add(a, a)];
+            let r = match_stmt![Arith::add(b, b)];
             replace!(r, a)
         }
     ))
@@ -610,15 +610,15 @@ fn parse_reports_every_unbound_hole_at_once() {
         fn rule() {
             is_power_of_two(a);
             is_power_of_two(b);
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             replace!(r, x)
         }
     );
     assert_eq!(
         errors(RuleParser::parse(&item)),
         [
-            "the hole `a` is not an argument of any `op![..]`, so matching will never bind it",
-            "the hole `b` is not an argument of any `op![..]`, so matching will never bind it",
+            "the hole `a` is not an argument of any `match_stmt![..]`, so matching will never bind it",
+            "the hole `b` is not an argument of any `match_stmt![..]`, so matching will never bind it",
         ]
     );
 }
@@ -628,8 +628,8 @@ fn parse_reports_an_unreachable_op_but_not_the_holes_only_it_reads() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             is_power_of_two(a);
-            let unused = op![Arith::neg(z)];
-            let r = op![Arith::neg(x)];
+            let unused = match_stmt![Arith::neg(z)];
+            let r = match_stmt![Arith::neg(x)];
             replace!(r, x)
         }
     );
@@ -638,8 +638,8 @@ fn parse_reports_an_unreachable_op_but_not_the_holes_only_it_reads() {
     assert_eq!(
         errors(RuleParser::parse(&item)),
         [
-            "this `op![..]` does not feed the root of the rewrite, so it is never matched",
-            "the hole `a` is not an argument of any `op![..]`, so matching will never bind it",
+            "this `match_stmt![..]` does not feed the root of the rewrite, so it is never matched",
+            "the hole `a` is not an argument of any `match_stmt![..]`, so matching will never bind it",
         ]
     );
 }
@@ -668,7 +668,7 @@ fn parse_accepts_a_fixed_walk_result() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         advance!()
@@ -680,7 +680,7 @@ fn parse_accepts_a_fixed_walk_result() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         skip!()
@@ -692,7 +692,7 @@ fn parse_accepts_a_fixed_walk_result() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         interrupt!()
@@ -714,7 +714,7 @@ fn parse_accepts_a_fixed_walk_result() {
 fn parse_accepts_a_body_without_a_walk_result() {
     let (_, walk_result) = walk_result_of(parse_quote!(
         fn rule() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 replace!(r, x);
             })
@@ -729,7 +729,7 @@ fn parse_accepts_a_body_without_a_walk_result() {
 fn parse_accepts_a_native_call_as_the_walk_result() {
     let (model, walk_result) = walk_result_of(parse_quote!(
         fn rule() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 replace!(r, x);
                 decide(x)
@@ -752,7 +752,7 @@ fn parse_accepts_a_native_call_as_the_walk_result() {
 fn parse_accepts_a_native_result_bound_in_the_body_as_the_walk_result() {
     let (model, walk_result) = walk_result_of(parse_quote!(
         fn rule() {
-            let r = op![Arith::neg(x)];
+            let r = match_stmt![Arith::neg(x)];
             rewrite!(r, {
                 let w = decide(x);
                 replace!(r, x);
@@ -782,7 +782,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         skip!();
@@ -794,7 +794,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         skip!();
                         replace!(r, x);
@@ -806,7 +806,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         skip!(r)
@@ -820,7 +820,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     let w = decide(x);
                     rewrite!(r, {
                         replace!(r, x);
@@ -833,7 +833,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         erase!(r);
                         x
@@ -846,7 +846,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, {
                         replace!(r, x);
                         true
@@ -859,7 +859,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, { skip!() })
                 }
             ),
@@ -868,7 +868,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
         (
             parse_quote!(
                 fn rule() {
-                    let r = op![Arith::neg(x)];
+                    let r = match_stmt![Arith::neg(x)];
                     rewrite!(r, { decide(r) })
                 }
             ),
@@ -885,7 +885,7 @@ fn parse_rejects_a_walk_result_reading_an_erased_value() {
     assert_eq!(
         error(RuleParser::parse(&parse_quote!(
             fn rule() {
-                let r = op![Arith::neg(x)];
+                let r = match_stmt![Arith::neg(x)];
                 rewrite!(r, {
                     replace!(r, x);
                     decide(r)
