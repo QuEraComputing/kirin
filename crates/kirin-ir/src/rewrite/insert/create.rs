@@ -20,6 +20,15 @@ pub enum InsertionPoint {
     /// terminator). The statement must be a non-terminator with no
     /// successors.
     After(Statement),
+    /// At the end of the block's statement chain: just before its
+    /// terminator, or where the terminator will go if it has none. On a block
+    /// with a terminator this is [`InsertionPoint::Before`] it; on a block
+    /// with none, including an empty one, it is the only way to add a
+    /// statement. So a new body is filled in order, its terminator last
+    /// ([`InsertionPoint::Terminator`]), even when the terminator reads the
+    /// statements before it. The statement must be a non-terminator with no
+    /// successors.
+    BeforeTerminator(Block),
     /// The terminator slot of a block that has none
     /// ([`RewriteError::BlockHasTerminator`] otherwise), in a CFG or a
     /// statement-owned body. The statement must be a terminator
@@ -147,10 +156,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             InsertionPoint::Before(anchor) | InsertionPoint::After(anchor) => {
                 anchor.owner(self.stage)
             }
-            InsertionPoint::Terminator(block) => match block.get_info(self.stage)?.parent()? {
-                BlockParent::CFG(cfg) => cfg.get_info(self.stage)?.parent,
-                BlockParent::Statement(owner) => Some(owner),
-            },
+            InsertionPoint::BeforeTerminator(block) | InsertionPoint::Terminator(block) => {
+                match block.get_info(self.stage)?.parent()? {
+                    BlockParent::CFG(cfg) => cfg.get_info(self.stage)?.parent,
+                    BlockParent::Statement(owner) => Some(owner),
+                }
+            }
             InsertionPoint::DiGraph(graph) => graph.get_info(self.stage)?.parent(),
             InsertionPoint::UnGraph(graph) => graph.get_info(self.stage)?.parent(),
         }
