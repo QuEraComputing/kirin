@@ -748,7 +748,7 @@ wheels = [
 
 [[package]]
 name = "kirin-toolchain"
-version = "0.23.0.dev0"
+version = "0.23.0"
 source = { editable = "." }
 dependencies = [
     { name = "beartype" },
