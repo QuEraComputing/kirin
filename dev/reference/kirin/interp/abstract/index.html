@@ -123,9 +123,7 @@
     <span class=o>*</span><span class=n>args</span><span class=p>:</span> <span class=n>ResultType</span><span class=p>,</span>
     <span class=o>**</span><span class=n>kwargs</span><span class=p>:</span> <span class=n>ResultType</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>tuple</span><span class=p>[</span><span class=n>AbstractFrameType</span><span class=p>,</span> <span class=n>ResultType</span><span class=p>]</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Call <code>node</code>, and solve a call that reaches itself as a fixpoint.</p> <p>A call of a callable node with the arguments of a call that is still on the stack returns the result assumed for that call, at first bottom. The outer call then runs again with its own result joined in, until the result stays within the assumption, which is then the result. A result that keeps growing, such as a tuple that nests deeper at every round, is assumed to be top after <code>recursion_rounds</code> rounds. This bounds the stack by the number of distinct calls.</p> <p>The recursive call also takes its frame facts, such as purity, from the previous round of the outer call. The outer call runs again until <code>recursive_frame_settled</code> accepts these facts.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>145</span>
-<span class=normal>146</span>
-<span class=normal>147</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Call <code>node</code>, and solve a call that reaches itself as a fixpoint.</p> <p>A call of a callable node with the arguments of a call that is still on the stack returns the result assumed for that call, at first bottom. The outer call then runs again with its own result joined in, until the result stays within the assumption, which is then the result. A result that keeps growing, such as a tuple that nests deeper at every round, is assumed to be top after <code>recursion_rounds</code> rounds. This bounds the stack by the number of distinct calls.</p> <p>The recursive call also takes its frame facts, such as purity, from the previous round of the outer call. The outer call runs again until <code>recursive_frame_settled</code> accepts these facts.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>147</span>
 <span class=normal>148</span>
 <span class=normal>149</span>
 <span class=normal>150</span>
@@ -172,7 +170,9 @@
 <span class=normal>191</span>
 <span class=normal>192</span>
 <span class=normal>193</span>
-<span class=normal>194</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>call</span><span class=p>(</span>
+<span class=normal>194</span>
+<span class=normal>195</span>
+<span class=normal>196</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>call</span><span class=p>(</span>
     <span class=bp>self</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span> <span class=o>|</span> <span class=n>ir</span><span class=o>.</span><span class=n>Method</span><span class=p>,</span> <span class=o>*</span><span class=n>args</span><span class=p>:</span> <span class=n>ResultType</span><span class=p>,</span> <span class=o>**</span><span class=n>kwargs</span><span class=p>:</span> <span class=n>ResultType</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>tuple</span><span class=p>[</span><span class=n>AbstractFrameType</span><span class=p>,</span> <span class=n>ResultType</span><span class=p>]:</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Call `node`, and solve a call that reaches itself as a fixpoint.</span>
@@ -223,9 +223,7 @@
     <span class=k>finally</span><span class=p>:</span>
         <span class=bp>self</span><span class=o>.</span><span class=n>_running</span><span class=o>.</span><span class=n>pop</span><span class=p>()</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.interp.abstract.AbstractInterpreter.expect_const class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">expect_const</span> <span class="doc doc-labels"> <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small> </span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>expect_const</span><span class=p>(</span><span class=n>value</span><span class=p>:</span> <span class=n>SSAValue</span><span class=p>,</span> <span class=n>type_</span><span class=p>:</span> <span class=nb>type</span><span class=p>[</span><span class=n>T</span><span class=p>])</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Expect a constant value of a given type.</p> <p>If the value is not a constant or the constant is not of the given type, raise an <code>InterpreterError</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>287</span>
-<span class=normal>288</span>
-<span class=normal>289</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Expect a constant value of a given type.</p> <p>If the value is not a constant or the constant is not of the given type, raise an <code>InterpreterError</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>289</span>
 <span class=normal>290</span>
 <span class=normal>291</span>
 <span class=normal>292</span>
@@ -233,7 +231,9 @@
 <span class=normal>294</span>
 <span class=normal>295</span>
 <span class=normal>296</span>
-<span class=normal>297</span></pre></div></td><td class=code><div><pre><span></span><code><span class=nd>@classmethod</span>
+<span class=normal>297</span>
+<span class=normal>298</span>
+<span class=normal>299</span></pre></div></td><td class=code><div><pre><span></span><code><span class=nd>@classmethod</span>
 <span class=k>def</span><span class=w> </span><span class=nf>expect_const</span><span class=p>(</span><span class=bp>cls</span><span class=p>,</span> <span class=n>value</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>SSAValue</span><span class=p>,</span> <span class=n>type_</span><span class=p>:</span> <span class=nb>type</span><span class=p>[</span><span class=n>T</span><span class=p>]):</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Expect a constant value of a given type.</span>
 
@@ -245,9 +245,7 @@
         <span class=k>raise</span> <span class=n>InterpreterError</span><span class=p>(</span><span class=sa>f</span><span class=s2>&quot;expected </span><span class=si>{</span><span class=n>type_</span><span class=si>}</span><span class=s2>, got </span><span class=si>{</span><span class=n>hint</span><span class=si>}</span><span class=s2>&quot;</span><span class=p>)</span>
     <span class=k>return</span> <span class=n>hint</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.interp.abstract.AbstractInterpreter.maybe_const class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">maybe_const</span> <span class="doc doc-labels"> <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small> </span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>maybe_const</span><span class=p>(</span><span class=n>value</span><span class=p>:</span> <span class=n>SSAValue</span><span class=p>,</span> <span class=n>type_</span><span class=p>:</span> <span class=nb>type</span><span class=p>[</span><span class=n>T</span><span class=p>])</span> <span class=o>-&gt;</span> <span class=n>T</span> <span class=o>|</span> <span class=kc>None</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Get a constant value of a given type.</p> <p>If the value is not a constant or the constant is not of the given type, return <code>None</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>274</span>
-<span class=normal>275</span>
-<span class=normal>276</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Get a constant value of a given type.</p> <p>If the value is not a constant or the constant is not of the given type, return <code>None</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>276</span>
 <span class=normal>277</span>
 <span class=normal>278</span>
 <span class=normal>279</span>
@@ -256,7 +254,9 @@
 <span class=normal>282</span>
 <span class=normal>283</span>
 <span class=normal>284</span>
-<span class=normal>285</span></pre></div></td><td class=code><div><pre><span></span><code><span class=nd>@classmethod</span>
+<span class=normal>285</span>
+<span class=normal>286</span>
+<span class=normal>287</span></pre></div></td><td class=code><div><pre><span></span><code><span class=nd>@classmethod</span>
 <span class=k>def</span><span class=w> </span><span class=nf>maybe_const</span><span class=p>(</span><span class=bp>cls</span><span class=p>,</span> <span class=n>value</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>SSAValue</span><span class=p>,</span> <span class=n>type_</span><span class=p>:</span> <span class=nb>type</span><span class=p>[</span><span class=n>T</span><span class=p>])</span> <span class=o>-&gt;</span> <span class=n>T</span> <span class=o>|</span> <span class=kc>None</span><span class=p>:</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Get a constant value of a given type.</span>
 
@@ -269,15 +269,17 @@
     <span class=k>if</span> <span class=nb>isinstance</span><span class=p>(</span><span class=n>hint</span><span class=p>,</span> <span class=n>Value</span><span class=p>)</span> <span class=ow>and</span> <span class=nb>isinstance</span><span class=p>(</span><span class=n>hint</span><span class=o>.</span><span class=n>data</span><span class=p>,</span> <span class=n>type_</span><span class=p>):</span>
         <span class=k>return</span> <span class=n>hint</span><span class=o>.</span><span class=n>data</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.interp.abstract.AbstractInterpreter.recursion_limit_reached class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursion_limit_reached</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursion_limit_reached</span><span class=p>()</span> <span class=o>-&gt;</span> <span class=n>ResultType</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a bottom value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>138</span>
-<span class=normal>139</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursion_limit_reached</span><span class=p>(</span><span class=bp>self</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>ResultType</span><span class=p>:</span>
-    <span class=k>return</span> <span class=bp>self</span><span class=o>.</span><span class=n>lattice</span><span class=o>.</span><span class=n>bottom</span><span class=p>()</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a top value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>138</span>
+<span class=normal>139</span>
+<span class=normal>140</span>
+<span class=normal>141</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursion_limit_reached</span><span class=p>(</span><span class=bp>self</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>ResultType</span><span class=p>:</span>
+    <span class=c1># Nothing is known about the result of a call that was cut off. Bottom</span>
+    <span class=c1># would claim that the call never returns.</span>
+    <span class=k>return</span> <span class=bp>self</span><span class=o>.</span><span class=n>lattice</span><span class=o>.</span><span class=n>top</span><span class=p>()</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.interp.abstract.AbstractInterpreter.recursive_call_frame class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursive_call_frame</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursive_call_frame</span><span class=p>(</span>
     <span class=n>node</span><span class=p>:</span> <span class=n>Statement</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>AbstractFrameType</span> <span class=o>|</span> <span class=kc>None</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>AbstractFrameType</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Return the frame of a call that reaches a call still on the stack.</p> <p>The interpreter skips the body of such a call, so the frame holds no facts about the body. The <code>assumed</code> frame comes from the previous round of the outer call, and it is None in the first round. If an analysis records facts in its frame, such as purity, it must override this method and copy each fact from <code>assumed</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>196</span>
-<span class=normal>197</span>
-<span class=normal>198</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Return the frame of a call that reaches a call still on the stack.</p> <p>The interpreter skips the body of such a call, so the frame holds no facts about the body. The <code>assumed</code> frame comes from the previous round of the outer call, and it is None in the first round. If an analysis records facts in its frame, such as purity, it must override this method and copy each fact from <code>assumed</code>.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>198</span>
 <span class=normal>199</span>
 <span class=normal>200</span>
 <span class=normal>201</span>
@@ -287,7 +289,9 @@
 <span class=normal>205</span>
 <span class=normal>206</span>
 <span class=normal>207</span>
-<span class=normal>208</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_call_frame</span><span class=p>(</span>
+<span class=normal>208</span>
+<span class=normal>209</span>
+<span class=normal>210</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_call_frame</span><span class=p>(</span>
     <span class=bp>self</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>AbstractFrameType</span> <span class=o>|</span> <span class=kc>None</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>AbstractFrameType</span><span class=p>:</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Return the frame of a call that reaches a call still on the stack.</span>
@@ -304,9 +308,7 @@
     <span class=n>assumed</span><span class=p>:</span> <span class=n>AbstractFrameType</span> <span class=o>|</span> <span class=kc>None</span><span class=p>,</span>
     <span class=n>frame</span><span class=p>:</span> <span class=n>AbstractFrameType</span><span class=p>,</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>bool</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Check that a round of a recursive call confirms its assumed frame facts.</p> <p>The recursive call inside the round took its facts from <code>assumed</code>. The outer call of the round produced <code>frame</code>. If the facts in <code>frame</code> differ from the facts in <code>assumed</code>, the outer call runs another round. If an analysis overrides <code>recursive_call_frame</code>, it must override this method as well.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>210</span>
-<span class=normal>211</span>
-<span class=normal>212</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Check that a round of a recursive call confirms its assumed frame facts.</p> <p>The recursive call inside the round took its facts from <code>assumed</code>. The outer call of the round produced <code>frame</code>. If the facts in <code>frame</code> differ from the facts in <code>assumed</code>, the outer call runs another round. If an analysis overrides <code>recursive_call_frame</code>, it must override this method as well.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abstract.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>212</span>
 <span class=normal>213</span>
 <span class=normal>214</span>
 <span class=normal>215</span>
@@ -315,7 +317,9 @@
 <span class=normal>218</span>
 <span class=normal>219</span>
 <span class=normal>220</span>
-<span class=normal>221</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_frame_settled</span><span class=p>(</span>
+<span class=normal>221</span>
+<span class=normal>222</span>
+<span class=normal>223</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_frame_settled</span><span class=p>(</span>
     <span class=bp>self</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>AbstractFrameType</span> <span class=o>|</span> <span class=kc>None</span><span class=p>,</span> <span class=n>frame</span><span class=p>:</span> <span class=n>AbstractFrameType</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>bool</span><span class=p>:</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Check that a round of a recursive call confirms its assumed frame facts.</span>
