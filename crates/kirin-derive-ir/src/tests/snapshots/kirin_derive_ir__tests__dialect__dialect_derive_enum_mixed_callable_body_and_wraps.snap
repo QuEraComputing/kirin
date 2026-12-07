@@ -743,6 +743,29 @@ impl ::kirin::ir::Dialect for CallableLanguage {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for CallableLanguage {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        match self {
+            Self::Function { body } => None,
+            Self::Nop { value } => None,
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
+            }
+        }
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        match self {
+            Self::Function { body } => {}
+            Self::Nop { value } => {}
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(
+                    field_0, visit,
+                );
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for CallableLanguage {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {

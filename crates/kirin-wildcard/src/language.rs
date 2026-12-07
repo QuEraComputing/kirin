@@ -32,6 +32,7 @@ use crate::{
     HasSuccessorsMut,
     HasCFG,
     HasCFGMut,
+    HasModuleSymbols,
     HasDigraphs,
     HasDigraphsMut,
     HasUngraphs,

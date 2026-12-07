@@ -135,6 +135,7 @@ kirin-function = { workspace = true }
 kirin-scf = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
+  "module-symbol-language",
   "arith-function-language",
   "graph-function-language",
   "interpreter",

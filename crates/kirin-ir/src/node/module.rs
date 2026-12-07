@@ -44,19 +44,46 @@ impl ModuleInfo {
     }
 }
 
-/// A stage's modules, indexed by name.
+/// A stage's modules, indexed by name, with an index of their named members.
 ///
 /// [`alloc`](Self::alloc) is the only way to add a module, and it keeps
 /// `by_name` in step with the arena, so a name lookup or duplicate check is
-/// O(1). Nothing changes a module's `name` after allocation. Only the arena
-/// is serialized; deserialization rebuilds the index.
+/// O(1). Nothing changes a module's `name` after allocation.
+/// [`insert_symbol`](Self::insert_symbol) is the only writer of `symbols`.
+///
+/// Only the arena is serialized. Deserializing `Modules` rebuilds `by_name`;
+/// `symbols` is rebuilt by [`StageInfo`](crate::StageInfo) deserialization,
+/// which has the member statements and their names.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Modules {
     arena: Arena<Module, ModuleInfo>,
     by_name: FxHashMap<Symbol, Module>,
+    /// Named members, keyed by their module and declared name.
+    symbols: FxHashMap<(Module, Symbol), Statement>,
 }
 
 impl Modules {
+    pub(crate) fn member_by_symbol(&self, module: Module, name: Symbol) -> Option<Statement> {
+        self.symbols.get(&(module, name)).copied()
+    }
+
+    /// Index a member, or return `Err(name)` if the module already has a
+    /// member with that name. The caller ensures `module` is live.
+    pub(crate) fn insert_symbol(
+        &mut self,
+        module: Module,
+        name: Symbol,
+        member: Statement,
+    ) -> Result<(), Symbol> {
+        match self.symbols.entry((module, name)) {
+            std::collections::hash_map::Entry::Occupied(_) => Err(name),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(member);
+                Ok(())
+            }
+        }
+    }
+
     pub(crate) fn arena(&self) -> &Arena<Module, ModuleInfo> {
         &self.arena
     }
@@ -108,7 +135,12 @@ impl<'de> serde::Deserialize<'de> for Modules {
                 return Err(serde::de::Error::custom("duplicate module name"));
             }
         }
-        Ok(Self { arena, by_name })
+        Ok(Self {
+            arena,
+            by_name,
+            // Filled by `StageInfo` deserialization, which has the members.
+            symbols: FxHashMap::default(),
+        })
     }
 }
 

@@ -14,3 +14,5 @@ mod namespace;
 mod scf;
 mod tuple;
 mod ungraph;
+
+mod module_symbols;

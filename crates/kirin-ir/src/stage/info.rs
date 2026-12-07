@@ -1,6 +1,11 @@
 use std::ops::{Deref, DerefMut};
 
+#[cfg(feature = "serde")]
+use rustc_hash::FxHashSet;
+
 use crate::arena::Arena;
+#[cfg(feature = "serde")]
+use crate::arena::Id;
 use crate::node::ssa::SSAInfo;
 use crate::{BuilderStageInfo, Dialect, node::*};
 
@@ -67,17 +72,102 @@ use super::arenas::Arenas;
 /// // stage is back to StageInfo with the new function added
 /// ```
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(
     feature = "serde",
-    serde(bound(
-        serialize = "L: serde::Serialize, L::Type: serde::Serialize",
-        deserialize = "L: serde::Deserialize<'de>, L::Type: serde::Deserialize<'de>"
-    ))
+    serde(bound(serialize = "L: serde::Serialize, L::Type: serde::Serialize"))
 )]
 pub struct StageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
     pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+}
+
+#[cfg(feature = "serde")]
+impl<'de, L> serde::Deserialize<'de> for StageInfo<L>
+where
+    L: Dialect + serde::Deserialize<'de>,
+    L::Type: serde::Deserialize<'de>,
+{
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+
+        #[derive(serde::Deserialize)]
+        #[serde(rename = "StageInfo")]
+        #[serde(bound(
+            deserialize = "L: serde::Deserialize<'de>, L::Type: serde::Deserialize<'de>"
+        ))]
+        struct Stored<L: Dialect> {
+            nodes: Arenas<L>,
+            ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+        }
+        let Stored { mut nodes, ssas } = Stored::<L>::deserialize(deserializer)?;
+
+        let mut attached = FxHashSet::default();
+        for (raw, module) in nodes.modules.arena().items.iter().enumerate() {
+            if module.deleted() {
+                continue;
+            }
+            let module_id = Module::from(Id(raw));
+            if module.id() != module_id {
+                return Err(D::Error::custom("module ID does not match its arena slot"));
+            }
+            if let Some(name) = module.name()
+                && nodes.symbols.resolve(name).is_none()
+            {
+                return Err(D::Error::custom("unknown module name symbol"));
+            }
+
+            // Follow the same forward chain and length as module member
+            // iteration, with checked accesses because the input is serialized.
+            let members = module.members();
+            let mut next = members.head().copied();
+            for _ in 0..members.len() {
+                let member = next.ok_or_else(|| {
+                    D::Error::custom("module member list is shorter than its length")
+                })?;
+                let info = nodes
+                    .statements
+                    .get(member)
+                    .ok_or_else(|| D::Error::custom("module member is missing or deleted"))?;
+                if info.parent != Some(StatementParent::Module(module_id)) {
+                    return Err(D::Error::custom("module member has the wrong parent"));
+                }
+                if !attached.insert(member) {
+                    return Err(D::Error::custom(
+                        "repeated statement in a module member list",
+                    ));
+                }
+                next = info.node.next;
+            }
+            if next.is_some() {
+                return Err(D::Error::custom("module member list exceeds its length"));
+            }
+        }
+        for (raw, info) in nodes.statements.items.iter().enumerate() {
+            if info.deleted() {
+                continue;
+            }
+            if let (Some(StatementParent::Module(module)), Some(name)) =
+                (info.parent, info.definition.module_symbol())
+            {
+                let statement = Statement::from(Id(raw));
+                if !attached.contains(&statement) {
+                    return Err(D::Error::custom(
+                        "named statement is not in its module's member list",
+                    ));
+                }
+                let spelled = nodes
+                    .symbols
+                    .resolve(name)
+                    .ok_or_else(|| D::Error::custom("unknown module member symbol"))?;
+                nodes
+                    .modules
+                    .insert_symbol(module, name, statement)
+                    .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
+            }
+        }
+        Ok(Self { nodes, ssas })
+    }
 }
 
 impl<L> Default for StageInfo<L>

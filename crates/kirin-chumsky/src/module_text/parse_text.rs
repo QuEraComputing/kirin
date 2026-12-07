@@ -88,6 +88,7 @@ impl PendingModule {
             }]));
         }
         let mut members = Vec::with_capacity(ast.members.len());
+        let mut spans = Vec::with_capacity(ast.members.len());
         let mut bindings = Vec::new();
         for (specialization, span) in ast.members {
             if !program_text && let Some(name) = &specialization {
@@ -110,14 +111,20 @@ impl PendingModule {
             let mut ctx = EmitContext::new(stage);
             let member =
                 L::parse_and_emit(&input[span.start..span.end], &mut ctx).map_err(shift)?;
-            ctx.stage
-                .check_module_member(member)
-                .map_err(|message| ChumskyError::Parse(vec![ParseError { message, span }]))?;
             if let Some(name) = specialization {
                 bindings.push((member, name.span));
             }
             members.push(member);
+            spans.push(span);
         }
+        stage
+            .check_module_members(&members)
+            .map_err(|(index, message)| {
+                ChumskyError::Parse(vec![ParseError {
+                    message,
+                    span: spans[index],
+                }])
+            })?;
         Ok(Self {
             name,
             members,

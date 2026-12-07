@@ -76,6 +76,9 @@ pub struct StatementOptions {
 #[derive(Debug, Clone, FromField)]
 #[darling(attributes(kirin))]
 pub struct KirinFieldOptions {
+    /// Marks the field that supplies the name this statement binds in its module.
+    #[darling(default)]
+    pub module_symbol: bool,
     #[darling(default)]
     pub callable_body: bool,
     #[darling(default)]

@@ -435,6 +435,16 @@ impl ::kirin::ir::Dialect for CallOp {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for CallOp {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        let Self { args, result } = self;
+        None
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        let Self { args, result } = self;
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for CallOp {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         None

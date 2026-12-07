@@ -7,6 +7,7 @@ mod branch_op;
 mod generate;
 mod has_callable_body;
 mod has_signature;
+mod module_symbols;
 mod op_equivalence;
 mod project;
 
@@ -19,6 +20,15 @@ use generate::*;
 pub fn derive_statement(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
     match generate_dialect(&ast) {
+        Ok(tokens) => TokenStream::from(tokens),
+        Err(e) => TokenStream::from(e.write_errors()),
+    }
+}
+
+#[proc_macro_derive(HasModuleSymbols, attributes(kirin, wraps))]
+pub fn derive_has_module_symbols(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as syn::DeriveInput);
+    match generate_has_module_symbols(&ast) {
         Ok(tokens) => TokenStream::from(tokens),
         Err(e) => TokenStream::from(e.write_errors()),
     }

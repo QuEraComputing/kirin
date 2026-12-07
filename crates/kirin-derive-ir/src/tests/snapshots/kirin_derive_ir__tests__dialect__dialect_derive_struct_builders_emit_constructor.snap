@@ -596,6 +596,24 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::Dialect for Constan
     type Type = Ty;
 }
 #[automatically_derived]
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasModuleSymbols for Constant<T, Ty> {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        let Self {
+            value,
+            result,
+            marker,
+        } = self;
+        None
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        let Self {
+            value,
+            result,
+            marker,
+        } = self;
+    }
+}
+#[automatically_derived]
 impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasSignature<Self>
     for Constant<T, Ty>
 {

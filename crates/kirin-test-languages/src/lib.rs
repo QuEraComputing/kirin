@@ -52,3 +52,8 @@ pub use typed_operand_language::TypedOperandLanguage;
 pub use ungraph_language::{
     UngraphCompound, UngraphEdge, UngraphLanguage, UngraphNodeA, UngraphNodeB,
 };
+
+#[cfg(feature = "module-symbol-language")]
+mod module_symbol_language;
+#[cfg(feature = "module-symbol-language")]
+pub use module_symbol_language::ModuleSymbolLanguage;

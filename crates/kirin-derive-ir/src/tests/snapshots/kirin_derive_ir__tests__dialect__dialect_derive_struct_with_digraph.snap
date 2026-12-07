@@ -523,6 +523,26 @@ impl ::kirin::ir::Dialect for QuantumEval {
     type Type = SimpleType;
 }
 #[automatically_derived]
+impl ::kirin::ir::HasModuleSymbols for QuantumEval {
+    fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+        None
+    }
+    fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for QuantumEval {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         None
