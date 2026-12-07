@@ -83,6 +83,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// Check that `member` could be appended to a module: it is live,
     /// unattached, not a terminator, and has no successors. Lets a caller
     /// check every member before it creates the module.
+    /// Any declared module member name must be interned in the stage's symbol table.
     pub fn check_module_member(&self, member: Statement) -> Result<(), String> {
         let info = self
             .nodes
