@@ -161,6 +161,21 @@ def test_only_abstract_interpreters_lower_the_depth_limit():
     assert const.Propagate(basic_no_opt)._interp.max_depth == 800
 
 
+def test_type_inference_uses_the_callee_signature_at_the_depth_limit():
+    @basic_no_opt
+    def annotated(n: int) -> int:
+        return n
+
+    @basic_no_opt
+    def caller(n: int):
+        return annotated(n)
+
+    # Analyze the caller and cut off the callee before entering its body.
+    inference = TypeInference(basic_no_opt, max_depth=2)
+    _, result = inference.run(caller, types.Int)
+    assert result == types.Int
+
+
 @basic
 def nest_pairs(n: int):
     if n > 0:
