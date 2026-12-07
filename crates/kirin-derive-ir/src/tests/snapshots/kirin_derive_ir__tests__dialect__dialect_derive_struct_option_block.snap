@@ -472,6 +472,24 @@ impl ::kirin::ir::HasCallableBody for ConditionalOp {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for ConditionalOp {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        let Self {
+            cond,
+            then_block,
+            else_block,
+        } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(cond)]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        ::std::vec![]
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for ConditionalOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {

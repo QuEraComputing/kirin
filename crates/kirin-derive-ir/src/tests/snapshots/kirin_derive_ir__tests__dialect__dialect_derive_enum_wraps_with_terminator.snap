@@ -571,6 +571,37 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::HasValueFields for CfOps
+where
+    BranchOp: ::kirin::ir::HasValueFields,
+    ReturnOp: ::kirin::ir::HasValueFields,
+{
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::HasValueFields>::argument_fields(field_0)
+            }
+        }
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::HasValueFields>::result_fields(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::BranchOp for CfOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {

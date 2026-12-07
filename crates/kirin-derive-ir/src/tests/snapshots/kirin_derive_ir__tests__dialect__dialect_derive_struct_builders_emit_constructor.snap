@@ -563,6 +563,24 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasCallableBody for
     }
 }
 #[automatically_derived]
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasValueFields for Constant<T, Ty> {
+    fn argument_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::SSAValue>> {
+        ::std::vec![]
+    }
+    fn result_fields(
+        &self,
+    ) -> ::std::vec::Vec<::kirin::ir::ValueField<'_, ::kirin::ir::ResultValue>> {
+        let Self {
+            value,
+            result,
+            marker,
+        } = self;
+        ::std::vec![::kirin::ir::ValueField::Single(result)]
+    }
+}
+#[automatically_derived]
 impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchOp for Constant<T, Ty> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
