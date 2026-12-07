@@ -192,7 +192,10 @@ impl RuleParser {
                     }
                     values.extend(Self::parse_pat(elem)?);
                 }
-                let fields = vec![Field::List(values.len())];
+                let fields = vec![Field::List {
+                    len: values.len(),
+                    span: list.span(),
+                }];
                 Ok((values, fields))
             }
             syn::Pat::Tuple(tuple) => {
@@ -444,7 +447,10 @@ impl RuleParser {
                 }
                 args.push(self.parse_operand(elem)?);
             }
-            arg_fields.push(Field::List(list.elems.len()));
+            arg_fields.push(Field::List {
+                len: list.elems.len(),
+                span: list.span(),
+            });
         }
         Ok(StmtKind::Op {
             op,

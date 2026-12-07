@@ -1,6 +1,5 @@
 //! A single value where the statement has a list field, or a list `[..]`
 //! where it has a single value, does not fit the statement's constructor.
-use kirin::prelude::*;
 use kirin_arith::Arith;
 use kirin_function::Return;
 use kirin_test_languages::GraphFunctionLanguage as L;

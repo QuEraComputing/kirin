@@ -1,9 +1,9 @@
 use syn::parse_quote;
 
-use crate::model::{Field, StmtKind};
+use crate::model::StmtKind;
 use crate::parse::statements::OpMacro;
 
-use super::helpers::{error, ids, kind_name, matched_parser, name, names, parser, tail};
+use super::helpers::{error, ids, kind_name, matched_parser, name, names, parser, shapes, tail};
 
 // --- parse_op ---
 
@@ -13,7 +13,7 @@ fn parse_op_reads_the_op_name_and_arguments() {
     let kind = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { op, args } = kind else {
+    let StmtKind::Op { op, args, .. } = kind else {
         panic!("expected an op");
     };
     let expected: syn::Path = parse_quote!(Arith::add);
@@ -53,7 +53,7 @@ fn parse_op_reads_list_arguments_as_one_field() {
         panic!("expected an op");
     };
     assert_eq!(args.len(), 4);
-    assert_eq!(arg_fields, [Field::One, Field::List(3), Field::List(0)]);
+    assert_eq!(shapes(&arg_fields), [None, Some(3), Some(0)]);
     let model = parser.model;
     assert!(model.is_hole(args[2].value));
     assert!(model.value(args[2].value).name.is_none());

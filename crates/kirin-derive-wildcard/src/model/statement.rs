@@ -89,7 +89,8 @@ pub(crate) enum StmtKind {
     /// `arg_fields` and `result_fields` say how they fill the fields of the
     /// statement's constructor, in order.
     /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
-    /// `x, a, b` with fields `One, List(2)`, and result fields `One, List(1)`.
+    /// `x, a, b` with fields `One` and a `List` of 2, and result fields `One`
+    /// and a `List` of 1.
     Op {
         op: syn::Path,
         args: Vec<Use>,
@@ -133,12 +134,13 @@ pub(crate) enum StmtKind {
 }
 
 /// How values fill one field of a statement's constructor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum Field {
     /// One value, as `x` or `_` gives it.
     One,
-    /// A list `[..]` of this many values, filling a `Vec` field.
-    List(usize),
+    /// A list `[..]` of `len` values, filling a `Vec` field. `span` is the
+    /// list's, for errors about the field.
+    List { len: usize, span: Span },
 }
 
 /// How a [`StmtKind::WalkResult`] tells the driver to go on.

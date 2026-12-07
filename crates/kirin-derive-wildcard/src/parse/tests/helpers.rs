@@ -3,7 +3,7 @@
 use proc_macro2::Span;
 use syn::parse_quote;
 
-use crate::model::{Binding, RuleModel, StmtId, StmtKind, Unpack, Use, ValueId};
+use crate::model::{Binding, Field, RuleModel, StmtId, StmtKind, Unpack, Use, ValueId};
 use crate::parse::RuleParser;
 
 pub(super) fn parser() -> RuleParser {
@@ -81,6 +81,18 @@ pub(super) fn name(model: &RuleModel, id: ValueId) -> String {
 
 pub(super) fn names(model: &RuleModel, ids: &[ValueId]) -> Vec<String> {
     ids.iter().map(|&id| name(model, id)).collect()
+}
+
+/// The shape of each of a statement's `fields`: `None` for a single value,
+/// the length for a list.
+pub(super) fn shapes(fields: &[Field]) -> Vec<Option<usize>> {
+    fields
+        .iter()
+        .map(|field| match *field {
+            Field::One => None,
+            Field::List { len, .. } => Some(len),
+        })
+        .collect()
 }
 
 /// The values `uses` refer to, in order.
