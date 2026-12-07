@@ -241,10 +241,7 @@
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
-  </span> (<code>kirin.interp.value.StatementResult</code>)' href=../../../interp/value/#kirin.interp.value.StatementResult>StatementResult</a>[<span title=kirin.interp.abc.ValueType>ValueType</span>]</code> </td> <td> <div class=doc-md-description> <p>the result of running the statement</p> </div> </td> </tr> </tbody> </table> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>214</span>
-<span class=normal>215</span>
-<span class=normal>216</span>
-<span class=normal>217</span>
+  </span> (<code>kirin.interp.value.StatementResult</code>)' href=../../../interp/value/#kirin.interp.value.StatementResult>StatementResult</a>[<span title=kirin.interp.abc.ValueType>ValueType</span>]</code> </td> <td> <div class=doc-md-description> <p>the result of running the statement</p> </div> </td> </tr> </tbody> </table> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>217</span>
 <span class=normal>218</span>
 <span class=normal>219</span>
 <span class=normal>220</span>
@@ -267,9 +264,16 @@
 <span class=normal>237</span>
 <span class=normal>238</span>
 <span class=normal>239</span>
-<span class=normal>240</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>frame_eval</span><span class=p>(</span>
+<span class=normal>240</span>
+<span class=normal>241</span>
+<span class=normal>242</span>
+<span class=normal>243</span>
+<span class=normal>244</span>
+<span class=normal>245</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>frame_eval</span><span class=p>(</span>
     <span class=bp>self</span><span class=p>,</span> <span class=n>frame</span><span class=p>:</span> <span class=n>Frame</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>interp</span><span class=o>.</span><span class=n>StatementResult</span><span class=p>[</span><span class=n>Result</span><span class=p>]:</span>
+    <span class=c1># Inputs may widen on a revisit, so each evaluation must prove purity anew.</span>
+    <span class=n>frame</span><span class=o>.</span><span class=n>should_be_pure</span><span class=o>.</span><span class=n>discard</span><span class=p>(</span><span class=n>node</span><span class=p>)</span>
     <span class=n>method</span> <span class=o>=</span> <span class=bp>self</span><span class=o>.</span><span class=n>lookup_registry</span><span class=p>(</span><span class=n>frame</span><span class=p>,</span> <span class=n>node</span><span class=p>)</span>
     <span class=k>if</span> <span class=n>method</span> <span class=ow>is</span> <span class=kc>None</span><span class=p>:</span>
         <span class=k>if</span> <span class=n>node</span><span class=o>.</span><span class=n>has_trait</span><span class=p>(</span><span class=n>ir</span><span class=o>.</span><span class=n>ConstantLike</span><span class=p>):</span>
@@ -297,14 +301,14 @@
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.analysis.const.prop.Propagate.initialize_frame class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">initialize_frame</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>initialize_frame</span><span class=p>(</span>
     <span class=n>node</span><span class=p>:</span> <span class=n>Statement</span><span class=p>,</span> <span class=o>*</span><span class=p>,</span> <span class=n>has_parent_access</span><span class=p>:</span> <span class=nb>bool</span> <span class=o>=</span> <span class=kc>False</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Frame</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Initialize a new call frame for the given callable node.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>182</span>
-<span class=normal>183</span>
-<span class=normal>184</span>
-<span class=normal>185</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Initialize a new call frame for the given callable node.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>185</span>
 <span class=normal>186</span>
 <span class=normal>187</span>
 <span class=normal>188</span>
-<span class=normal>189</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>initialize_frame</span><span class=p>(</span>
+<span class=normal>189</span>
+<span class=normal>190</span>
+<span class=normal>191</span>
+<span class=normal>192</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>initialize_frame</span><span class=p>(</span>
     <span class=bp>self</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span><span class=p>,</span> <span class=o>*</span><span class=p>,</span> <span class=n>has_parent_access</span><span class=p>:</span> <span class=nb>bool</span> <span class=o>=</span> <span class=kc>False</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Frame</span><span class=p>:</span>
     <span class=n>state</span> <span class=o>=</span> <span class=nb>getattr</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=s2>&quot;state&quot;</span><span class=p>,</span> <span class=kc>None</span><span class=p>)</span>  <span class=c1># unset before `initialize`</span>
@@ -313,22 +317,25 @@
         <span class=bp>self</span><span class=o>.</span><span class=n>_call_summaries</span><span class=o>.</span><span class=n>clear</span><span class=p>()</span>
     <span class=k>return</span> <span class=n>Frame</span><span class=p>(</span><span class=n>node</span><span class=p>,</span> <span class=n>has_parent_access</span><span class=o>=</span><span class=n>has_parent_access</span><span class=p>)</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.analysis.const.prop.Propagate.method_self class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">method_self</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>method_self</span><span class=p>(</span><span class=n>method</span><span class=p>:</span> <span class=n>Method</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Result</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Return the self value for the given method.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>211</span>
-<span class=normal>212</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>method_self</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>method</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Method</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Result</span><span class=p>:</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Return the self value for the given method.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>214</span>
+<span class=normal>215</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>method_self</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>method</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Method</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Result</span><span class=p>:</span>
     <span class=k>return</span> <span class=n>Value</span><span class=p>(</span><span class=n>method</span><span class=p>)</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.analysis.const.prop.Propagate.recursion_limit_reached class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursion_limit_reached</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursion_limit_reached</span><span class=p>()</span> <span class=o>-&gt;</span> <span class=n>Result</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a bottom value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>178</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a top value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>178</span>
 <span class=normal>179</span>
-<span class=normal>180</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursion_limit_reached</span><span class=p>(</span><span class=bp>self</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Result</span><span class=p>:</span>
+<span class=normal>180</span>
+<span class=normal>181</span>
+<span class=normal>182</span>
+<span class=normal>183</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursion_limit_reached</span><span class=p>(</span><span class=bp>self</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Result</span><span class=p>:</span>
     <span class=bp>self</span><span class=o>.</span><span class=n>_cutoffs</span> <span class=o>+=</span> <span class=mi>1</span>
+    <span class=c1># The cut-off call&#39;s frame holds no facts about the skipped body, which</span>
+    <span class=c1># may have effects, so the call must not be treated as pure.</span>
+    <span class=bp>self</span><span class=o>.</span><span class=n>state</span><span class=o>.</span><span class=n>current_frame</span><span class=o>.</span><span class=n>frame_is_not_pure</span> <span class=o>=</span> <span class=kc>True</span>
     <span class=k>return</span> <span class=nb>super</span><span class=p>()</span><span class=o>.</span><span class=n>recursion_limit_reached</span><span class=p>()</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.analysis.const.prop.Propagate.recursive_call_frame class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursive_call_frame</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursive_call_frame</span><span class=p>(</span>
     <span class=n>node</span><span class=p>:</span> <span class=n>Statement</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Frame</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Return the frame of a recursive call with the purity of <code>assumed</code>.</p> <p>The first round assumes that the recursive call is pure. If the outer call turns out impure, <code>recursive_frame_settled</code> starts another round, and the recursive call becomes impure too. Dead code elimination then keeps a recursive call whose result is unused but whose body has side effects.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>191</span>
-<span class=normal>192</span>
-<span class=normal>193</span>
-<span class=normal>194</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Return the frame of a recursive call with the purity of <code>assumed</code>.</p> <p>The first round assumes that the recursive call is pure. If the outer call turns out impure, <code>recursive_frame_settled</code> starts another round, and the recursive call becomes impure too. Dead code elimination then keeps a recursive call whose result is unused but whose body has side effects.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>194</span>
 <span class=normal>195</span>
 <span class=normal>196</span>
 <span class=normal>197</span>
@@ -339,7 +346,10 @@
 <span class=normal>202</span>
 <span class=normal>203</span>
 <span class=normal>204</span>
-<span class=normal>205</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_call_frame</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Frame</span><span class=p>:</span>
+<span class=normal>205</span>
+<span class=normal>206</span>
+<span class=normal>207</span>
+<span class=normal>208</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_call_frame</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>node</span><span class=p>:</span> <span class=n>ir</span><span class=o>.</span><span class=n>Statement</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Frame</span><span class=p>:</span>
 <span class=w>    </span><span class=sd>&quot;&quot;&quot;Return the frame of a recursive call with the purity of `assumed`.</span>
 
 <span class=sd>    The first round assumes that the recursive call is pure. If the outer</span>
@@ -357,9 +367,9 @@
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.analysis.const.prop.Propagate.recursive_frame_settled class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursive_frame_settled</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursive_frame_settled</span><span class=p>(</span>
     <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span><span class=p>,</span> <span class=n>frame</span><span class=p>:</span> <span class=n>Frame</span>
 <span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>bool</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Check that a round of a recursive call confirms its assumed frame facts.</p> <p>The recursive call inside the round took its facts from <code>assumed</code>. The outer call of the round produced <code>frame</code>. If the facts in <code>frame</code> differ from the facts in <code>assumed</code>, the outer call runs another round. If an analysis overrides <code>recursive_call_frame</code>, it must override this method as well.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>207</span>
-<span class=normal>208</span>
-<span class=normal>209</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_frame_settled</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span><span class=p>,</span> <span class=n>frame</span><span class=p>:</span> <span class=n>Frame</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>bool</span><span class=p>:</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Check that a round of a recursive call confirms its assumed frame facts.</p> <p>The recursive call inside the round took its facts from <code>assumed</code>. The outer call of the round produced <code>frame</code>. If the facts in <code>frame</code> differ from the facts in <code>assumed</code>, the outer call runs another round. If an analysis overrides <code>recursive_call_frame</code>, it must override this method as well.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/analysis/const/prop.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>210</span>
+<span class=normal>211</span>
+<span class=normal>212</span></pre></div></td><td class=code><div><pre><span></span><code><span class=k>def</span><span class=w> </span><span class=nf>recursive_frame_settled</span><span class=p>(</span><span class=bp>self</span><span class=p>,</span> <span class=n>assumed</span><span class=p>:</span> <span class=n>Frame</span> <span class=o>|</span> <span class=kc>None</span><span class=p>,</span> <span class=n>frame</span><span class=p>:</span> <span class=n>Frame</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=nb>bool</span><span class=p>:</span>
     <span class=n>assumed_not_pure</span> <span class=o>=</span> <span class=n>assumed</span> <span class=ow>is</span> <span class=ow>not</span> <span class=kc>None</span> <span class=ow>and</span> <span class=n>assumed</span><span class=o>.</span><span class=n>frame_is_not_pure</span>
     <span class=k>return</span> <span class=n>assumed_not_pure</span> <span class=o>==</span> <span class=n>frame</span><span class=o>.</span><span class=n>frame_is_not_pure</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> </div> </div> </div> <div class="doc doc-object doc-function"> <h2 id=kirin.analysis.const.prop.scalar_key class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code> <span class="doc doc-object-name doc-function-name">scalar_key</span> </h2> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>scalar_key</span><span class=p>(</span><span class=n>data</span><span class=p>:</span> <span class=n>Any</span><span class=p>)</span> <span class=o>-&gt;</span> <span class=n>Hashable</span> <span class=o>|</span> <span class=kc>None</span>

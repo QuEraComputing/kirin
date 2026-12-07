@@ -583,7 +583,7 @@
     <span class=k>else</span><span class=p>:</span>
         <span class=bp>self</span><span class=o>.</span><span class=n>state</span><span class=o>.</span><span class=n>pop_frame</span><span class=p>()</span>
 </code></pre></div></td></tr></table></div> </details> </div> </div> <div class="doc doc-object doc-function"> <h3 id=kirin.interp.abc.InterpreterABC.recursion_limit_reached class="doc doc-heading"> <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code> <span class="doc doc-object-name doc-function-name">recursion_limit_reached</span> </h3> <div class="doc-signature highlight"><pre><span></span><code><span class=nf>recursion_limit_reached</span><span class=p>()</span> <span class=o>-&gt;</span> <span class=n>ValueType</span>
-</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a bottom value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abc.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>199</span>
+</code></pre></div> <div class="doc doc-contents "> <p>Handle the recursion limit reached.</p> <p>This method is called when the maximum depth of the interpreter stack when calling a callable node is reached. By default a <code>StackOverflowError</code> is raised. Overload this method to provide a custom behavior, e.g. in the case of abstract interpreter, the recursion limit returns a top value.</p> <details class=mkdocstrings-source> <summary>Source code in <code>src/kirin/interp/abc.py</code></summary> <div class=highlight><table class=highlighttable><tr><td class=linenos><div class=linenodiv><pre><span></span><span class=normal>199</span>
 <span class=normal>200</span>
 <span class=normal>201</span>
 <span class=normal>202</span>
@@ -601,7 +601,7 @@
 <span class=sd>    This method is called when the maximum depth of the interpreter stack</span>
 <span class=sd>    when calling a callable node is reached. By default a `StackOverflowError`</span>
 <span class=sd>    is raised. Overload this method to provide a custom behavior, e.g. in</span>
-<span class=sd>    the case of abstract interpreter, the recursion limit returns a bottom</span>
+<span class=sd>    the case of abstract interpreter, the recursion limit returns a top</span>
 <span class=sd>    value.</span>
 <span class=sd>    &quot;&quot;&quot;</span>
     <span class=k>raise</span> <span class=n>StackOverflowError</span><span class=p>(</span>
