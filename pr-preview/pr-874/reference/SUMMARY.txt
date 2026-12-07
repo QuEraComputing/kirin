@@ -83,6 +83,7 @@
             * [boolop](kirin/dialects/py/boolop.md)
             * [builtin](kirin/dialects/py/builtin.md)
             * [cmp](kirin/dialects/py/cmp/index.md)
+                * [constprop](kirin/dialects/py/cmp/constprop.md)
                 * [interp](kirin/dialects/py/cmp/interp.md)
                 * [lowering](kirin/dialects/py/cmp/lowering.md)
                 * [stmts](kirin/dialects/py/cmp/stmts.md)
