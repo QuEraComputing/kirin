@@ -126,6 +126,44 @@ fn resolution_errors_and_local_scope_are_explicit() {
 }
 
 #[test]
+fn bare_reference_resolves_from_inside_a_module_function() {
+    let mut program = Program::<StageInfo<Lang>>::new();
+    program
+        .parse(
+            "stage @qec fn @prepare() -> i64;
+             stage @qec mod @other { code @gate; }
+             stage @qec mod @uarch {
+                 zone @gate;
+                 specialize fn @prepare() -> i64 cfg { ^entry() {
+                     use_zone @gate;
+                     %v = constant 1 -> i64;
+                     ret %v;
+                 } };
+             }",
+        )
+        .unwrap();
+
+    let stage_id = program.stage_by_name("qec").unwrap();
+    let stage = program.stage(stage_id).unwrap();
+    let module = program.resolve_module::<Lang>("uarch", stage_id).unwrap();
+    let mut members = module.members(stage);
+    let zone = members.next().unwrap();
+    let function = members.next().unwrap();
+    let cfg = function.cfgs(stage).next().unwrap();
+    let entry = cfg.blocks(stage).next().unwrap();
+    let use_site = entry.statements(stage).next().unwrap();
+    let Lang::UseZone { target } = use_site.definition(stage) else {
+        panic!("expected a zone reference");
+    };
+
+    assert_eq!(target, &ModuleSymbolRef::local("gate"));
+    assert_eq!(
+        stage.resolve_module_symbol(target, use_site.enclosing_module(stage)),
+        Ok(zone)
+    );
+}
+
+#[test]
 fn duplicate_names_fail_before_attachment_and_are_retryable() {
     let mut program = Program::<StageInfo<Lang>>::new();
     let stage = program.add_stage().stage(StageInfo::default()).new();
