@@ -179,6 +179,8 @@ class Propagate(ForwardExtra[Frame, Result]):
     def frame_eval(
         self, frame: Frame, node: ir.Statement
     ) -> interp.StatementResult[Result]:
+        # Inputs may widen on a revisit, so each evaluation must prove purity anew.
+        frame.should_be_pure.discard(node)
         method = self.lookup_registry(frame, node)
         if method is None:
             if node.has_trait(ir.ConstantLike):
