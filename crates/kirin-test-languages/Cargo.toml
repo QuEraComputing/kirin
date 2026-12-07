@@ -19,6 +19,7 @@ kirin-function = { workspace = true, optional = true }
 kirin-scf = { workspace = true, optional = true }
 kirin-interpreter = { workspace = true, optional = true }
 kirin-derive-chumsky = { workspace = true, optional = true }
+kirin-types = { workspace = true, optional = true }
 
 [features]
 default = []
@@ -31,6 +32,7 @@ callable-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser
 namespaced-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
 optional-spacing-language = ["kirin-ir/derive", "kirin-arith", "parser", "pretty"]
 ungraph-language = ["kirin-ir/derive"]
+infer-language = ["kirin-ir/derive", "kirin-function", "kirin-types/parser", "parser", "pretty"]
 effect-language = ["kirin-ir/derive", "kirin-arith", "pretty"]
 parser = ["kirin-chumsky/derive", "kirin-lexer"]
 pretty = ["kirin-prettyless", "kirin-derive-chumsky"]

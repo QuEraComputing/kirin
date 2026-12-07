@@ -1043,6 +1043,7 @@ dependencies = [
  "kirin-prettyless",
  "kirin-scf",
  "kirin-test-types",
+ "kirin-types",
  "serde",
 ]
 

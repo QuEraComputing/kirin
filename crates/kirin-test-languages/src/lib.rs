@@ -11,6 +11,8 @@ mod callable_language;
 mod effect_language;
 #[cfg(feature = "graph-function-language")]
 mod graph_function_language;
+#[cfg(feature = "infer-language")]
+mod infer_language;
 #[cfg(feature = "namespaced-language")]
 mod namespaced_language;
 #[cfg(feature = "optional-spacing-language")]
@@ -36,6 +38,8 @@ pub use callable_language::CallableLanguage;
 pub use effect_language::EffectLanguage;
 #[cfg(feature = "graph-function-language")]
 pub use graph_function_language::GraphFunctionLanguage;
+#[cfg(feature = "infer-language")]
+pub use infer_language::{InferCon, InferLanguage, InferType, InferTypeCon};
 #[cfg(feature = "namespaced-language")]
 pub use namespaced_language::NamespacedLanguage;
 #[cfg(feature = "optional-spacing-language")]
