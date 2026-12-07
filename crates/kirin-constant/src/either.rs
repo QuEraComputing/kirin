@@ -1,47 +1,56 @@
 use kirin::prelude::*;
 
-/// A compile-time value of one of two value types, so one [`Constant`]
-/// statement holds constants of both.
+/// A binary sum of compile-time values (or types), so one [`Constant`] can hold
+/// either.
 ///
-/// For example, `Constant<Joined<ArithValue, bool>, Ty>` parses both of
+/// For example, `Constant<Either<ArithValue, bool>, Either<ArithType, BoolType>>`
+/// parses both of
 ///
 /// ```text
 /// %n = constant 3 -> i64;
 /// %flag = constant true -> bool;
 /// ```
 ///
-/// A joined value prints as its inner value. Parsing tries `A` first and then
-/// `B`, so text that both parse becomes [`Joined::Left`]. Pick value types
-/// whose text doesn't overlap, or a `Right` value won't round-trip. Nest
-/// joins, as in `Joined<A, Joined<B, C>>`, for more than two value types.
+/// Prints as the inner value. Parsing tries `A` first and then `B`, so text
+/// that both parse becomes [`Either::Left`]. Pick sides whose text doesn't
+/// overlap, or a `Right` value won't round-trip.
 ///
-/// Each value type gives its own type in the language's type `Ty`, through
-/// `Typeof<Ty>`.
+/// Nest for more than two sides: `Either<A, Either<B, C>>`. Prefer a named
+/// language enum when the sum is domain-specific rather than a binary glue.
+///
+/// Lives in the constant crate because it exists to feed `Constant`'s value
+/// parameter (and needs parse/print). It is not a dialect statement.
 ///
 /// [`Constant`]: crate::Constant
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Joined<A, B> {
+pub enum Either<A, B> {
     /// A value of the first type.
     Left(A),
     /// A value of the second type.
     Right(B),
 }
 
-impl<A, B, Ty> Typeof<Ty> for Joined<A, B>
+impl<A, B, TA, TB> Typeof<Either<TA, TB>> for Either<A, B>
 where
-    A: Typeof<Ty>,
-    B: Typeof<Ty>,
+    A: Typeof<TA>,
+    B: Typeof<TB>,
 {
-    fn type_of(&self) -> Ty {
+    fn type_of(&self) -> Either<TA, TB> {
         match self {
-            Self::Left(value) => value.type_of(),
-            Self::Right(value) => value.type_of(),
+            Self::Left(value) => Either::Left(value.type_of()),
+            Self::Right(value) => Either::Right(value.type_of()),
         }
     }
 }
 
-impl<A: std::fmt::Display, B: std::fmt::Display> std::fmt::Display for Joined<A, B> {
+impl<A: Placeholder, B: CompileTimeValue> Placeholder for Either<A, B> {
+    fn placeholder() -> Self {
+        Self::Left(A::placeholder())
+    }
+}
+
+impl<A: std::fmt::Display, B: std::fmt::Display> std::fmt::Display for Either<A, B> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Left(value) => value.fmt(f),
@@ -50,7 +59,7 @@ impl<A: std::fmt::Display, B: std::fmt::Display> std::fmt::Display for Joined<A,
     }
 }
 
-impl<A: PrettyPrint, B: PrettyPrint> PrettyPrint for Joined<A, B> {
+impl<A: PrettyPrint, B: PrettyPrint> PrettyPrint for Either<A, B> {
     fn namespaced_pretty_print<'a, L: Dialect + PrettyPrint>(
         &self,
         doc: &'a Document<'a, L>,
@@ -66,9 +75,9 @@ impl<A: PrettyPrint, B: PrettyPrint> PrettyPrint for Joined<A, B> {
     }
 }
 
-impl<A: Clone, B: Clone> DirectlyParsable for Joined<A, B> {}
+impl<A: Clone, B: Clone> DirectlyParsable for Either<A, B> {}
 
-impl<'t, A, B> HasParser<'t> for Joined<A, B>
+impl<'t, A, B> HasParser<'t> for Either<A, B>
 where
     A: HasParser<'t, Output = A> + Clone + PartialEq + 't,
     B: HasParser<'t, Output = B> + Clone + PartialEq + 't,

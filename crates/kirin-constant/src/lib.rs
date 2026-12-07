@@ -1,9 +1,9 @@
+mod either;
 pub mod interpreter;
-mod joined;
 
 use kirin::prelude::*;
 
-pub use joined::Joined;
+pub use either::Either;
 
 #[cfg(test)]
 mod tests;

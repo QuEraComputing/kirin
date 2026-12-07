@@ -1,7 +1,7 @@
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType, ArithValue};
 use kirin_bool::BoolType;
-use kirin_constant::{Constant, Joined};
+use kirin_constant::{Constant, Either};
 use kirin_function::Return;
 use kirin_test_utils::roundtrip;
 
@@ -78,77 +78,28 @@ specialize @test fn @main() -> i64 cfg {
     roundtrip::assert_program_roundtrip::<ConstantLanguage>(input);
 }
 
-/// A type that is either numeric or boolean, for constants of both.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-enum ScalarType {
-    Arith(ArithType),
-    Bool(BoolType),
-}
-
-impl std::fmt::Display for ScalarType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Arith(ty) => ty.fmt(f),
-            Self::Bool(ty) => ty.fmt(f),
-        }
-    }
-}
-
-impl Placeholder for ScalarType {
-    fn placeholder() -> Self {
-        Self::Arith(ArithType::placeholder())
-    }
-}
-
-impl DirectlyParsable for ScalarType {}
-impl PrettyPrintViaDisplay for ScalarType {}
-
-impl<'t> HasParser<'t> for ScalarType {
-    type Output = Self;
-
-    fn parser<I>() -> BoxedParser<'t, I, Self::Output>
-    where
-        I: TokenInput<'t>,
-    {
-        ArithType::parser()
-            .map(Self::Arith)
-            .or(BoolType::parser().map(Self::Bool))
-            .boxed()
-    }
-}
-
-impl Typeof<ScalarType> for ArithValue {
-    fn type_of(&self) -> ScalarType {
-        ScalarType::Arith(Typeof::<ArithType>::type_of(self))
-    }
-}
-
-impl Typeof<ScalarType> for bool {
-    fn type_of(&self) -> ScalarType {
-        ScalarType::Bool(BoolType)
-    }
-}
+type ScalarType = Either<ArithType, BoolType>;
+type ScalarValue = Either<ArithValue, bool>;
 
 /// Language with one constant statement for numeric and boolean values.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = ScalarType, crate = kirin::ir)]
 #[chumsky(crate = kirin::parsers)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-enum JoinedConstantLanguage {
+enum EitherConstantLanguage {
     #[chumsky(format = "fn {:name}{sig} {body:callable}")]
     Function {
         body: CFG,
         sig: Signature<ScalarType>,
     },
     #[wraps]
-    Constant(Constant<Joined<ArithValue, bool>, ScalarType>),
+    Constant(Constant<ScalarValue, ScalarType>),
     #[wraps]
     Return(Return<ScalarType>),
 }
 
 #[test]
-fn one_joined_constant_statement_holds_numeric_and_boolean_constants() {
+fn one_either_constant_statement_holds_numeric_and_boolean_constants() {
     let input = r#"
 stage @test fn @main() -> bool;
 
@@ -161,20 +112,20 @@ specialize @test fn @main() -> bool cfg {
   }
 }
 "#;
-    roundtrip::assert_program_roundtrip::<JoinedConstantLanguage>(input);
+    roundtrip::assert_program_roundtrip::<EitherConstantLanguage>(input);
 }
 
 #[test]
-fn a_joined_constant_has_the_type_of_its_value() {
-    let number: Joined<ArithValue, bool> = Joined::Left(ArithValue::I64(42));
-    let flag: Joined<ArithValue, bool> = Joined::Right(false);
+fn an_either_constant_has_the_type_of_its_value() {
+    let number: ScalarValue = Either::Left(ArithValue::I64(42));
+    let flag: ScalarValue = Either::Right(false);
     assert_eq!(
         Typeof::<ScalarType>::type_of(&number),
-        ScalarType::Arith(ArithType::I64)
+        Either::Left(ArithType::I64)
     );
     assert_eq!(
         Typeof::<ScalarType>::type_of(&flag),
-        ScalarType::Bool(BoolType)
+        Either::Right(BoolType)
     );
     assert_eq!(number.to_string(), "42");
     assert_eq!(flag.to_string(), "false");
