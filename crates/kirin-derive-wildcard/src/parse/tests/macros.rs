@@ -1,6 +1,6 @@
 use syn::parse_quote;
 
-use crate::model::StmtKind;
+use crate::model::{Field, StmtKind};
 use crate::parse::statements::OpMacro;
 
 use super::helpers::{error, ids, kind_name, matched_parser, name, names, parser, tail};
@@ -33,6 +33,38 @@ fn parse_op_accepts_a_longer_dialect_path_and_a_raw_op() {
             quote::quote!(#mac)
         );
     }
+}
+
+/// A list `[..]` of arguments fills one field; its elements are arguments
+/// like any other, `_` included.
+#[test]
+fn parse_op_reads_list_arguments_as_one_field() {
+    let mut parser = parser();
+    let kind = parser
+        .parse_op(
+            &parse_quote!(match_stmt![Func::call(f, [a, _, b], [])]),
+            OpMacro::Op,
+        )
+        .unwrap();
+    let StmtKind::Op {
+        args, arg_fields, ..
+    } = kind
+    else {
+        panic!("expected an op");
+    };
+    assert_eq!(args.len(), 4);
+    assert_eq!(arg_fields, [Field::One, Field::List(3), Field::List(0)]);
+    let model = parser.model;
+    assert!(model.is_hole(args[2].value));
+    assert!(model.value(args[2].value).name.is_none());
+}
+
+#[test]
+fn parse_op_rejects_nested_lists() {
+    assert_eq!(
+        error(parser().parse_op(&parse_quote!(match_stmt![Func::call([[a]])]), OpMacro::Op)),
+        "lists `[..]` of arguments cannot be nested"
+    );
 }
 
 #[test]
