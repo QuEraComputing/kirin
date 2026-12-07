@@ -239,7 +239,9 @@ pub enum RewriteError {
     AnchorIsTerminator(Statement),
     /// The inserted or moved statement is a terminator where a non-terminator
     /// is required: [`InsertionPoint::Before`](crate::InsertionPoint::Before) /
-    /// [`After`](crate::InsertionPoint::After) and `move_before`/`move_after`
+    /// [`After`](crate::InsertionPoint::After) /
+    /// [`BeforeTerminator`](crate::InsertionPoint::BeforeTerminator) and
+    /// `move_before`/`move_after`
     /// do not splice terminators into a block's statement list (use
     /// [`InsertionPoint::Terminator`](crate::InsertionPoint::Terminator) on a
     /// block that has none), and graphs have no terminators. The counterpart of

@@ -85,6 +85,17 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 check_non_terminator()?;
                 Ok(Placement::Chain { block, prev, next })
             }
+            InsertionPoint::BeforeTerminator(block) => {
+                // The chain's tail is its last non-terminator; the terminator
+                // is not linked into it.
+                let tail = self.live_block(block)?.statements.tail().copied();
+                check_non_terminator()?;
+                Ok(Placement::Chain {
+                    block,
+                    prev: tail,
+                    next: None,
+                })
+            }
             InsertionPoint::Terminator(block) => {
                 if self.live_block(block)?.terminator.is_some() {
                     return Err(RewriteError::BlockHasTerminator(block));
