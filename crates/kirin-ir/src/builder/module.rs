@@ -49,13 +49,24 @@ impl<L: Dialect> BuilderStageInfo<L> {
         member: Statement,
     ) -> Result<(), String> {
         self.check_module_member(member)?;
+        if self.module_arena().get(module).is_none() {
+            return Err(format!("module {module:?} is deleted or not in this stage"));
+        }
         if let Some(name) = self.nodes.statements[member].definition.module_symbol() {
-            self.modules.insert_symbol(module, name, member)?;
+            self.modules
+                .insert_symbol(module, name, member)
+                .map_err(|name| {
+                    let spelled = self
+                        .symbol_table()
+                        .resolve(name)
+                        .expect("checked module member name");
+                    format!("duplicate module symbol @{spelled}")
+                })?;
         }
         let members = self
             .modules
             .members_mut(module)
-            .ok_or_else(|| format!("module {module:?} is deleted or not in this stage"))?;
+            .expect("checked that the module is live");
         let tail = members.tail;
         members.head.get_or_insert(member);
         members.tail = Some(member);

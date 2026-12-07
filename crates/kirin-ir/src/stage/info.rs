@@ -156,13 +156,14 @@ where
                         "named statement is not in its module's member list",
                     ));
                 }
-                if nodes.symbols.resolve(name).is_none() {
-                    return Err(D::Error::custom("unknown module member symbol"));
-                }
+                let spelled = nodes
+                    .symbols
+                    .resolve(name)
+                    .ok_or_else(|| D::Error::custom("unknown module member symbol"))?;
                 nodes
                     .modules
                     .insert_symbol(module, name, statement)
-                    .map_err(D::Error::custom)?;
+                    .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
         Ok(Self { nodes, ssas })

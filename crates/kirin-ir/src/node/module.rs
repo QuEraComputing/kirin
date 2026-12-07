@@ -67,19 +67,16 @@ impl Modules {
         self.symbols.get(&(module, name)).copied()
     }
 
+    /// Index a member, or return `Err(name)` if the module already has a
+    /// member with that name. The caller ensures `module` is live.
     pub(crate) fn insert_symbol(
         &mut self,
         module: Module,
         name: Symbol,
         member: Statement,
-    ) -> Result<(), String> {
-        if self.arena.get(module).is_none() {
-            return Err(format!("unknown module {module:?}"));
-        }
+    ) -> Result<(), Symbol> {
         match self.symbols.entry((module, name)) {
-            std::collections::hash_map::Entry::Occupied(_) => {
-                Err(format!("duplicate module symbol {name:?} in {module:?}"))
-            }
+            std::collections::hash_map::Entry::Occupied(_) => Err(name),
             std::collections::hash_map::Entry::Vacant(entry) => {
                 entry.insert(member);
                 Ok(())
