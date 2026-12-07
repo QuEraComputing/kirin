@@ -5,6 +5,8 @@ pub use kirin_test_types::Value;
 mod arith_function_language;
 #[cfg(feature = "bitwise-function-language")]
 mod bitwise_function_language;
+#[cfg(feature = "body-field-language")]
+mod body_field_language;
 #[cfg(feature = "callable-language")]
 mod callable_language;
 #[cfg(feature = "effect-language")]
@@ -30,6 +32,8 @@ mod ungraph_language;
 pub use arith_function_language::ArithFunctionLanguage;
 #[cfg(feature = "bitwise-function-language")]
 pub use bitwise_function_language::BitwiseFunctionLanguage;
+#[cfg(feature = "body-field-language")]
+pub use body_field_language::BodyFieldLanguage;
 #[cfg(feature = "callable-language")]
 pub use callable_language::CallableLanguage;
 #[cfg(feature = "effect-language")]
