@@ -11,6 +11,8 @@ specialize @source fn @main(i64) -> i64 cfg {
     samples [1, 2];
     nested [ [1] ], [ [2], [3] ];
     nested [ [1] ], [ [2], [3] ], [4];
+    mixed;
+    mixed [], limit 7;
     sorted ["a": 2, "z": 1];
     config ["a": 2, "z": 1];
     bindings @f<1, 2>[3, 4];

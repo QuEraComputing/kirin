@@ -42,6 +42,11 @@ pub enum FieldContainerLanguage {
         pair: BracketedPair,
         optional: MaybeBracketed,
     },
+    #[chumsky(format = "$mixed[ [[{values}]], limit {limit}]")]
+    Mixed {
+        values: Vec<u32>,
+        limit: Option<u32>,
+    },
     #[chumsky(format = "$sorted [[{entries}]]")]
     Sorted { entries: BTreeMap<String, u32> },
     #[chumsky(format = "$config [[{entries}]]")]

@@ -400,15 +400,7 @@ impl GeneratePrettyPrint {
                             parts.push(quote! { doc.text(" ") });
                         }
 
-                        let after_open = matches!(previous, Some(FormatElement::Token(tokens))
-                            if matches!(tokens.last(), Some(Token::LBracket | Token::EscapedLBracket)));
-                        let before_close = matches!(elements.get(i + 1), Some(FormatElement::Token(tokens))
-                            if matches!(tokens.first(), Some(Token::RBracket | Token::EscapedRBracket)));
-                        if after_open || before_close {
-                            parts.push(quote! { doc.separate_brackets(#print_expr, #after_open, #before_close) });
-                        } else {
-                            parts.push(print_expr);
-                        }
+                        parts.push(print_expr);
                     }
                 }
                 FormatElement::Context(proj) => {
@@ -448,7 +440,8 @@ impl GeneratePrettyPrint {
         }
     }
 
-    /// An optional section is printed when its first field is present.
+    /// An optional section is printed when any of its fields is present, so a
+    /// later field's data survives an empty earlier field.
     fn optional_section_condition(
         &self,
         inner_elements: &[FormatElement<'_>],
@@ -457,35 +450,30 @@ impl GeneratePrettyPrint {
     ) -> Option<TokenStream> {
         use kirin_derive_toolkit::ir::fields::Collection;
 
-        // Find the first field reference to use as the condition
-        let condition_field = inner_elements.iter().find_map(|e| {
-            if let FormatElement::Field(name, _) = e {
-                field_map
-                    .get(&name.to_string())
-                    .map(|(idx, field)| (*idx, *field))
-            } else {
-                None
-            }
-        });
-
-        let (cond_idx, cond_field) = condition_field?;
-        let cond_var = &field_vars[cond_idx];
-
-        if let Some(attribute) = Attribute::of(cond_field) {
-            let ty = attribute.ty;
-            let adapter = attribute.adapter();
-            let path = &self.prettyless_path;
-            return Some(
-                quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#cond_var) },
-            );
-        }
-
-        // The IR supplies the presence of structural fields.
-        Some(match cond_field.collection {
-            Collection::Option => quote! { #cond_var.is_some() },
-            Collection::Vec => quote! { !#cond_var.is_empty() },
-            Collection::Single => quote! { true }, // shouldn't happen after validation
-        })
+        let mut seen = std::collections::HashSet::new();
+        inner_elements
+            .iter()
+            .filter_map(|e| match e {
+                FormatElement::Field(name, _) => field_map.get(&name.to_string()),
+                _ => None,
+            })
+            .filter(|(idx, _)| seen.insert(*idx))
+            .map(|(idx, field)| {
+                let var = &field_vars[*idx];
+                if let Some(attribute) = Attribute::of(field) {
+                    let ty = attribute.ty;
+                    let adapter = attribute.adapter();
+                    let path = &self.prettyless_path;
+                    return quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#var) };
+                }
+                // The IR supplies the presence of structural fields.
+                match field.collection {
+                    Collection::Option => quote! { #var.is_some() },
+                    Collection::Vec => quote! { !#var.is_empty() },
+                    Collection::Single => quote! { true }, // shouldn't happen after validation
+                }
+            })
+            .reduce(|any, present| quote! { #any || #present })
     }
 
     fn generate_optional_section_print(

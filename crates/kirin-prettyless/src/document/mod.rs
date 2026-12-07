@@ -4,7 +4,6 @@
 //! It wraps a `prettyless::Arena` allocator and provides methods for building
 //! document trees from IR nodes.
 
-mod brackets;
 pub(crate) mod builder;
 mod ir_render;
 mod module;

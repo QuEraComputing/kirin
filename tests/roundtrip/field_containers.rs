@@ -17,6 +17,9 @@ fn default_lists_and_optional_clauses() {
         ("samples [1, 2,]", "samples [1, 2]"),
         ("bindings @f<1, 2>[3, 4]", "bindings @f<1, 2>[3, 4]"),
         ("bindings @f<>[]", "bindings @f<>[]"),
+        ("mixed", "mixed"),
+        ("mixed [], limit 7", "mixed [], limit 7"),
+        ("mixed [1, 2], limit 7", "mixed [1, 2], limit 7"),
     ] {
         assert_rendered(input, expected);
     }
@@ -29,13 +32,11 @@ fn default_lists_and_optional_clauses() {
 #[test]
 fn aliased_containers_emit_distinct_item_asts_and_round_trip_adjacent_brackets() {
     for (input, expected) in [
-        (
-            "nested [ [1] ], [ [2], [3] ]",
-            "nested [ [1] ], [ [2], [3] ]",
-        ),
+        ("nested [[1]], [[2], [3]]", "nested [[1]], [[2], [3]]"),
+        ("nested [ [1] ], [ [2], [3] ]", "nested [[1]], [[2], [3]]"),
         (
             "nested [ [1] ], [ [2], [3] ], [4]",
-            "nested [ [1] ], [ [2], [3] ], [4]",
+            "nested [[1]], [[2], [3]], [4]",
         ),
     ] {
         assert_rendered(input, expected);
