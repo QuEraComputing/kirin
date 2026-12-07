@@ -14,9 +14,9 @@ This dialect maps `ast.Assert` nodes to the `Assert` statement.
 import ast
 
 from kirin import ir, types, interp, lowering
-from kirin.analysis import const
 from kirin.decl import info, statement
 from kirin.print import Printer
+from kirin.analysis import const
 
 dialect = ir.Dialect("py.assert")
 
