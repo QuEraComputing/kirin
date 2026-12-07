@@ -101,6 +101,7 @@ pub(super) fn arg_shapes(args: &[Arg]) -> Vec<Option<usize>> {
         .map(|arg| match arg {
             Arg::One(_) => None,
             Arg::List(values, _) => Some(values.len()),
+            Arg::Block(_) => panic!("expected an argument of values"),
         })
         .collect()
 }
@@ -128,5 +129,6 @@ pub(super) fn kind_name(model: &RuleModel, id: StmtId) -> &'static str {
         StmtKind::Replace { .. } => "replace",
         StmtKind::Erase { .. } => "erase",
         StmtKind::WalkResult(_) => "walk_result",
+        StmtKind::Block { .. } => "block",
     }
 }

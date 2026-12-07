@@ -40,6 +40,23 @@ use proc_macro::TokenStream;
 /// single result field, then a list of one. A list matches exactly as many
 /// values.
 ///
+/// A `create![..]` fills a `Block` field with a block written in place:
+/// `{ .. }` for a block without block arguments, or `|i, acc| { .. }` for
+/// one whose block arguments are `i` and `acc`. Block arguments take no
+/// types; they get the placeholder, as built results do. The block holds
+/// `let .. = create![..];` statements and ends with the `create![..]` of its
+/// terminator, without `let` or a semicolon:
+///
+/// ```ignore
+/// let [s] = create![For::r#for(lo, hi, step, [init], |i, acc| {
+///     let n = create![Arith::add(acc, i)];
+///     create![Yield::r#yield([n])]
+/// })];
+/// ```
+///
+/// The names a block binds are visible only inside it, as in a Rust block,
+/// and cannot repeat a name visible where it is written.
+///
 /// Each call is compiled on its own, so one function may be called in
 /// several of these ways, e.g. both `f(x)?` and `f(x)`, or as a constraint
 /// and for its `bool`.
