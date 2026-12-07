@@ -1,3 +1,5 @@
+use rustc_hash::FxHashSet;
+
 use crate::node::Module;
 use crate::{BuilderStageInfo, Dialect, Statement, StatementParent, Symbol};
 
@@ -97,8 +99,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// them declare the same name. On failure, returns the index of the first
     /// offending member and the reason.
     pub fn check_module_members(&self, members: &[Statement]) -> Result<(), (usize, String)> {
-        let mut names = std::collections::HashSet::new();
-        let mut statements = std::collections::HashSet::new();
+        let mut names = FxHashSet::default();
+        let mut statements = FxHashSet::default();
         for (index, &member) in members.iter().enumerate() {
             if !statements.insert(member) {
                 return Err((index, format!("repeated module member {member:?}")));

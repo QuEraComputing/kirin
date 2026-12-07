@@ -44,12 +44,16 @@ impl ModuleInfo {
     }
 }
 
-/// A stage's modules, indexed by name.
+/// A stage's modules, indexed by name, with an index of their named members.
 ///
 /// [`alloc`](Self::alloc) is the only way to add a module, and it keeps
 /// `by_name` in step with the arena, so a name lookup or duplicate check is
-/// O(1). Nothing changes a module's `name` after allocation. Only the arena
-/// is serialized; deserialization rebuilds the index.
+/// O(1). Nothing changes a module's `name` after allocation.
+/// [`insert_symbol`](Self::insert_symbol) is the only writer of `symbols`.
+///
+/// Only the arena is serialized. Deserializing `Modules` rebuilds `by_name`;
+/// `symbols` is rebuilt by [`StageInfo`](crate::StageInfo) deserialization,
+/// which has the member statements and their names.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Modules {
     arena: Arena<Module, ModuleInfo>,
@@ -137,6 +141,7 @@ impl<'de> serde::Deserialize<'de> for Modules {
         Ok(Self {
             arena,
             by_name,
+            // Filled by `StageInfo` deserialization, which has the members.
             symbols: FxHashMap::default(),
         })
     }

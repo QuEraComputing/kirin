@@ -1,5 +1,6 @@
 use crate::{
-    CompileStage, Dialect, HasStageInfo, Module, ModuleSymbolRef, Program, StageInfo, Statement,
+    CompileStage, Dialect, GetInfo, HasStageInfo, Module, ModuleSymbolRef, Program, StageInfo,
+    Statement,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -8,7 +9,11 @@ pub enum ModuleSymbolError {
     UnavailableStage(CompileStage),
     MissingModule(String),
     MissingLocalModule,
-    MissingSymbol(String),
+    MissingSymbol {
+        name: String,
+        module: Module,
+        module_name: Option<String>,
+    },
 }
 
 impl<L: Dialect> StageInfo<L> {
@@ -30,7 +35,15 @@ impl<L: Dialect> StageInfo<L> {
         self.symbol_table()
             .lookup(reference.member.as_str())
             .and_then(|symbol| self.modules.member_by_symbol(module, symbol))
-            .ok_or_else(|| ModuleSymbolError::MissingSymbol(reference.member.clone()))
+            .ok_or_else(|| ModuleSymbolError::MissingSymbol {
+                name: reference.member.clone(),
+                module,
+                module_name: module
+                    .get_info(self)
+                    .and_then(|info| info.name())
+                    .and_then(|name| self.symbol_table().resolve(name))
+                    .cloned(),
+            })
     }
 }
 
@@ -79,12 +92,19 @@ impl std::fmt::Display for ModuleSymbolError {
                 f,
                 "local module-symbol reference requires an enclosing module in the same stage"
             ),
-            Self::MissingSymbol(name) => {
-                write!(
-                    f,
-                    "module symbol @{name} does not exist in the selected module"
-                )
-            }
+            Self::MissingSymbol {
+                name,
+                module_name: Some(module_name),
+                ..
+            } => write!(
+                f,
+                "module symbol @{name} does not exist in module @{module_name}"
+            ),
+            Self::MissingSymbol {
+                name,
+                module,
+                module_name: None,
+            } => write!(f, "module symbol @{name} does not exist in {module:?}"),
         }
     }
 }

@@ -83,21 +83,38 @@ fn resolution_errors_and_local_scope_are_explicit() {
     assert_eq!(reference, &ModuleSymbolRef::local("gate"));
     let target = info.resolve_module_symbol(reference, Some(module)).unwrap();
     assert_eq!(target, module.members(info).nth(1).unwrap());
-    for (reference, error) in [
-        (
-            ModuleSymbolRef::qualified("absent", "gate"),
-            ModuleSymbolError::MissingModule("absent".into()),
-        ),
-        (
-            ModuleSymbolRef::qualified("a", "absent"),
-            ModuleSymbolError::MissingSymbol("absent".into()),
-        ),
-    ] {
-        assert_eq!(
-            program.resolve_module_symbol::<Lang>(stage, &reference),
-            Err(error)
-        );
-    }
+    assert_eq!(
+        program.resolve_module_symbol::<Lang>(stage, &ModuleSymbolRef::qualified("absent", "gate")),
+        Err(ModuleSymbolError::MissingModule("absent".into()))
+    );
+    let error = program
+        .resolve_module_symbol::<Lang>(stage, &ModuleSymbolRef::qualified("a", "absent"))
+        .unwrap_err();
+    assert_eq!(
+        error,
+        ModuleSymbolError::MissingSymbol {
+            name: "absent".into(),
+            module,
+            module_name: Some("a".into()),
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        "module symbol @absent does not exist in module @a"
+    );
+    let local = ModuleSymbolRef::local("absent");
+    assert_eq!(info.resolve_module_symbol(&local, Some(module)), Err(error));
+
+    let anonymous = program.parse_module(stage, "mod {}").unwrap();
+    let error = program
+        .stage(stage)
+        .unwrap()
+        .resolve_module_symbol(&local, Some(anonymous))
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("module symbol @absent does not exist in {anonymous:?}")
+    );
     let mut other = Program::<StageInfo<Lang>>::new();
     other.add_stage().stage(StageInfo::default()).new();
     let unavailable = other.add_stage().stage(StageInfo::default()).new();
