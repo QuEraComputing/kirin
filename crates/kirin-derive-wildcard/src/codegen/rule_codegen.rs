@@ -159,6 +159,13 @@ impl RuleCodegen {
         }
     }
 
+    /// The local holding the `Block` built for the block statement `id`:
+    /// `block_3` for the model's statement 3.
+    pub(super) fn block_ident(&self, id: StmtId) -> syn::Ident {
+        let span = Span::mixed_site().located_at(self.model.statement(id).span);
+        format_ident!("block_{}", id.index(), span = span)
+    }
+
     /// The local holding the `Statement` built for `id`: `statement_3` for the
     /// model's statement 3.
     pub(super) fn statement_ident(&self, id: StmtId) -> syn::Ident {

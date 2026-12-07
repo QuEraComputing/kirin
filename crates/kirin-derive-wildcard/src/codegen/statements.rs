@@ -29,6 +29,7 @@ impl RuleCodegen {
             } => self.replace(id, matched.value, replacement.value),
             StmtKind::Erase { stmt: target } => self.erase(id, *target),
             StmtKind::WalkResult(walk_result) => self.walk_result(id, walk_result),
+            StmtKind::Block { stmts } => self.block(id, stmts),
         }
     }
 
@@ -141,13 +142,20 @@ impl RuleCodegen {
         let span = Span::mixed_site().located_at(name.span());
         *name = format_ident!("new_{}", name.unraw(), span = span);
 
+        // The blocks are built first: `results` reserves the statement's id,
+        // which building another statement in between would take.
+        let blocks = arg_fields.iter().filter_map(|field| match *field {
+            Field::Block(block) => Some(self.statement(block)),
+            _ => None,
+        });
+        let blocks = quote! { #(#blocks)* };
         let (declare_results, result_values) = self.results(stmt);
-        let operands = Self::fields(
+        let operands = self.fields(
             arg_fields,
             args.iter().map(|&arg| self.operand(arg)),
             quote!(#ir::SSAValue),
         );
-        let results = Self::fields(
+        let results = self.fields(
             result_fields,
             result_values.iter().map(|value| quote!(#value)),
             quote!(#ir::ResultValue),
@@ -157,6 +165,7 @@ impl RuleCodegen {
         let pattern_stmt =
             quote_spanned! {path.span()=> #krate::PatternLanguage::<#language>::stmt };
         quote! {
+            #blocks
             #declare_results
             #stage
                 .statement()
@@ -165,11 +174,66 @@ impl RuleCodegen {
         }
     }
 
+    /// A block written in `create![..]`, bound to [`Self::block_ident`].
+    /// The block is built with its block arguments before its statements,
+    /// which may read them, then the statements are attached to it. A
+    /// placeholder for one of its block arguments would be resolved by the
+    /// first block built that reads it, which for a block nested in this one
+    /// is the wrong one.
+    ///
+    /// The statements are built inside a Rust block, so their locals, named
+    /// after the rule's names, go out of scope with the block's names.
+    pub(super) fn block(&self, id: StmtId, stmts: &[StmtId]) -> TokenStream {
+        let ir = self.ir_path();
+        let ty = self.ir_type();
+        let stage = self.stage_ident();
+        let block = self.block_ident(id);
+
+        let params = &self.model.statement(id).results;
+        let arguments = params.iter().map(|&param| {
+            let name = self.model.value(param).name.as_ref().map(|name| {
+                let name = name.unraw().to_string();
+                quote! { .arg_name(#name) }
+            });
+            quote! { .argument(<#ty as #ir::Placeholder>::placeholder()) #name }
+        });
+        let read_arguments = params.iter().enumerate().map(|(index, &param)| {
+            let value = self.value_ident(param);
+            quote! {
+                let #value: #ir::BlockArgument = #stage
+                    .block_arena()
+                    .get(#block)
+                    .expect("the block was just built")
+                    .arguments()[#index];
+            }
+        });
+        let build = stmts.iter().map(|&stmt| self.statement(stmt));
+        let ids = stmts.iter().map(|&stmt| self.statement_ident(stmt));
+        // The terminator goes in the chain with the others: in the pattern,
+        // no statement of the language is a terminator, as a pattern body
+        // matching one also ends in its `wildcard.rewrite`.
+        quote! {
+            let #block = {
+                let #block = #stage.block() #(#arguments)* .new();
+                #(#read_arguments)*
+                #(#build)*
+                #stage.attach_statements_to_block(
+                    #block,
+                    &[#(#ids),*],
+                    ::core::option::Option::None,
+                );
+                #block
+            };
+        }
+    }
+
     /// Group `values`, in order, into one constructor argument per field: a
     /// single value as it is, a list as a `Vec<ty>` located at the list, so a
     /// list the statement takes as one value is reported there. The `Vec` is
-    /// spelled out so an empty list `[]` has a type.
+    /// spelled out so an empty list `[]` has a type. A block is the local
+    /// [`Self::block`] binds it to.
     fn fields(
+        &self,
         fields: &[Field],
         values: impl IntoIterator<Item = TokenStream>,
         ty: TokenStream,
@@ -185,6 +249,10 @@ impl RuleCodegen {
                     let list = values.by_ref().take(len);
                     let span = Span::mixed_site().located_at(span);
                     quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#list),*]) }
+                }
+                Field::Block(block) => {
+                    let block = self.block_ident(block);
+                    quote!(#block)
                 }
             })
             .collect()

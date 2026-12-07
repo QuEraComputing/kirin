@@ -92,7 +92,8 @@ pub(crate) enum StmtKind {
     ///
     /// `args` and the statement's results are listed one value at a time;
     /// `arg_fields` and `result_fields` say how they fill the fields of the
-    /// statement's constructor, in order.
+    /// statement's constructor, in order. A block written in `create![..]`
+    /// is an arg field of its own, holding no values.
     /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
     /// `x, a, b` with fields `One` and a `List` of 2, and result fields `One`
     /// and a `List` of 1.
@@ -136,6 +137,12 @@ pub(crate) enum StmtKind {
     /// The tail expression of a `rewrite!` body: how the driver goes on
     /// walking once the rewrite has run.
     WalkResult(WalkResult),
+    /// A block written in a `create![..]`: `{ .. }`, or `|i, acc| { .. }`
+    /// for a block with block arguments, which are its results. `stmts` are the
+    /// `create![..]`s it holds, in order; the last is its terminator, the
+    /// block's tail expression. The statement it is an argument of names it
+    /// with a [`Field::Block`].
+    Block { stmts: Vec<StmtId> },
 }
 
 /// How values fill one field of a statement's constructor.
@@ -146,6 +153,9 @@ pub(crate) enum Field {
     /// A list `[..]` of `len` values, filling a `Vec` field. `span` is the
     /// list's, for errors about the field.
     List { len: usize, span: Span },
+    /// The [`StmtKind::Block`] statement `0`, filling a `Block` field. It
+    /// takes none of the statement's argument values.
+    Block(StmtId),
 }
 
 /// How a [`StmtKind::WalkResult`] tells the driver to go on.

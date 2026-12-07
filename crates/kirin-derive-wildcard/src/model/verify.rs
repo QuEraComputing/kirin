@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::RuleModel;
-use super::statement::{StmtId, StmtKind, Use};
+use super::statement::{Field, StmtId, StmtKind, Use, ValueId};
 
 impl RuleModel {
     /// Check the whole rule, reporting every mistake at once, combined into
@@ -95,40 +95,25 @@ impl RuleModel {
     }
 
     /// Report every use-after-free in the rewrite's `body`, i.e. any reference
-    /// to a statement or result that has been replaced or erased.
+    /// to a statement or result that has been replaced or erased, including in
+    /// the blocks of the statements it builds.
     fn check_liveness(&self, body: &[StmtId], report: &mut impl FnMut(syn::Error)) {
         let mut replaced = HashSet::new();
         let mut erased = HashSet::new();
 
-        let check = |value: &Use, replaced: &HashSet<_>, erased: &HashSet<_>| {
-            let info = self.value(value.value);
-            let name = info.display_name();
-            let message = if erased.contains(&info.stmt) {
-                format!(
-                    "`{name}` is a result of a statement erased by `erase!` above and cannot be used afterwards"
-                )
-            } else if replaced.contains(&value.value) {
-                format!("`{name}` was redirected by `replace!` above and cannot be used afterwards")
-            } else {
-                return None;
-            };
-            Some(syn::Error::new(value.span, message))
-        };
-
         for &id in body {
             match &self.statement(id).kind {
-                StmtKind::Dialect { args, .. } | StmtKind::NativeCompute { args, .. } => {
-                    args.iter()
-                        .filter_map(|arg| check(arg, &replaced, &erased))
-                        .for_each(&mut *report);
+                StmtKind::Dialect { .. } | StmtKind::NativeCompute { .. } => {
+                    self.check_reads(id, &replaced, &erased, report);
                 }
                 StmtKind::Replace {
                     matched,
                     replacement,
                 } => {
-                    check(matched, &replaced, &erased).map_or_default(&mut *report);
-                    check(replacement, &replaced, &erased).map_or_default(&mut *report);
-
+                    for value in [matched, replacement] {
+                        self.check_read(value, &replaced, &erased)
+                            .map_or_default(&mut *report);
+                    }
                     replaced.insert(matched.value);
                 }
                 StmtKind::Erase { stmt: target } => {
@@ -142,8 +127,68 @@ impl RuleModel {
                 StmtKind::Hole
                 | StmtKind::Constraint { .. }
                 | StmtKind::Rewrite { .. }
-                | StmtKind::WalkResult(_) => {}
+                | StmtKind::WalkResult(_)
+                | StmtKind::Block { .. } => {}
             }
         }
+    }
+
+    /// Report each argument of the statement `id` that was `replaced` or
+    /// `erased` before it, and, for a built statement, each in its blocks.
+    fn check_reads(
+        &self,
+        id: StmtId,
+        replaced: &HashSet<ValueId>,
+        erased: &HashSet<StmtId>,
+        report: &mut impl FnMut(syn::Error),
+    ) {
+        match &self.statement(id).kind {
+            StmtKind::Dialect {
+                args, arg_fields, ..
+            } => {
+                args.iter()
+                    .filter_map(|arg| self.check_read(arg, replaced, erased))
+                    .for_each(&mut *report);
+                for field in arg_fields {
+                    let Field::Block(block) = *field else {
+                        continue;
+                    };
+                    let StmtKind::Block { stmts } = &self.statement(block).kind else {
+                        unreachable!("a block field names a block statement");
+                    };
+                    for &stmt in stmts {
+                        self.check_reads(stmt, replaced, erased, report);
+                    }
+                }
+            }
+            StmtKind::NativeCompute { args, .. } => {
+                args.iter()
+                    .filter_map(|arg| self.check_read(arg, replaced, erased))
+                    .for_each(&mut *report);
+            }
+            _ => {}
+        }
+    }
+
+    /// The error for reading `value` once it was `replaced` or `erased`, if
+    /// it was.
+    fn check_read(
+        &self,
+        value: &Use,
+        replaced: &HashSet<ValueId>,
+        erased: &HashSet<StmtId>,
+    ) -> Option<syn::Error> {
+        let info = self.value(value.value);
+        let name = info.display_name();
+        let message = if erased.contains(&info.stmt) {
+            format!(
+                "`{name}` is a result of a statement erased by `erase!` above and cannot be used afterwards"
+            )
+        } else if replaced.contains(&value.value) {
+            format!("`{name}` was redirected by `replace!` above and cannot be used afterwards")
+        } else {
+            return None;
+        };
+        Some(syn::Error::new(value.span, message))
     }
 }
