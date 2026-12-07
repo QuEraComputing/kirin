@@ -84,7 +84,18 @@ pub(crate) enum StmtKind {
     ///
     /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
     /// op instead.
-    Op { op: syn::Path, args: Vec<Use> },
+    ///
+    /// `args` and the statement's results are listed one value at a time;
+    /// `arg_fields` and `result_fields` say how they fill the fields of the
+    /// statement's constructor, in order.
+    /// `let [r] = match_stmt![Func::call(f, [a, b])]` has `args` `f, a, b`
+    /// with fields `One, List(2)`, and result fields `List(1)`.
+    Op {
+        op: syn::Path,
+        args: Vec<Use>,
+        arg_fields: Vec<Field>,
+        result_fields: Vec<Field>,
+    },
     /// `let log_val = log2(val);`: a native function computing values.
     /// `fallible` if the call ends in `?`: the function returns an `Option`
     /// or a `Result`. In the match, `None` fails the match and `Err` the
@@ -119,6 +130,15 @@ pub(crate) enum StmtKind {
     /// The tail expression of a `rewrite!` body: how the driver goes on
     /// walking once the rewrite has run.
     WalkResult(WalkResult),
+}
+
+/// How values fill one field of a statement's constructor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    /// One value, as `x` or `_` gives it.
+    One,
+    /// A list `[..]` of this many values, filling a `Vec` field.
+    List(usize),
 }
 
 /// How a [`StmtKind::WalkResult`] tells the driver to go on.

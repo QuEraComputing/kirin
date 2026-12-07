@@ -33,6 +33,13 @@ use proc_macro::TokenStream;
 /// dialect's builder, each result's type is the placeholder
 /// (`Placeholder::placeholder()`).
 ///
+/// A statement's arguments and results fill the fields of its constructor
+/// `new_<name>` in order: a name or `_` fills a field holding one value, and
+/// a list `[..]` a `Vec` field, so `match_stmt![Return::r#return([a, b])]`
+/// matches a `ret` of two values and `let (q, [r]) = create![..];` fills a
+/// single result field, then a list of one. A list matches exactly as many
+/// values.
+///
 /// Each call is compiled on its own, so one function may be called in
 /// several of these ways, e.g. both `f(x)?` and `f(x)`, or as a constraint
 /// and for its `bool`.

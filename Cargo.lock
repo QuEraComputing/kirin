@@ -1090,6 +1090,7 @@ dependencies = [
  "kirin-arith",
  "kirin-constant",
  "kirin-derive-wildcard",
+ "kirin-function",
  "kirin-test-languages",
  "kirin-test-types",
  "kirin-test-utils",

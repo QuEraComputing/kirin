@@ -175,6 +175,15 @@ The table below describes the conversion from the the grammar syntax above to th
 
 A `_` result cannot be replaced; an op with one can still be erased if the rule checks it is unused.
 
+The core grammar lists a statement's arguments $\vec x$ and results $\vec y$ one value at a time.
+The Rust syntax groups them by the fields of the statement's generated constructor `new_<name>`, in
+order: a name or `_` fills a field holding one value, and a list `[..]` fills a `Vec` field. So
+`ret %a, %b` is matched by `match_stmt![Return::r#return([a, b])]`, and
+`let (q, [r1, r2]) = create![..]` fills a single result field, then a list of two. A list matches a
+field holding exactly as many values, and `[]` an empty one; a statement whose results are a list
+with no values is bound with `let [] = ..`. Lists do not nest, and a native call's `let` cannot use
+one: a native function's values are taken apart with tuples.
+
 The macro defines a `language` parameter describing the kirin Dialect that the rule aims to match.
 The function may be generic, with `language = L` naming one of its generic parameters.
 This allows the rule to apply to any language that implement the `where` bounds the rule 
@@ -197,7 +206,7 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | $\textsf{rooted}$, $\textsf{acts}$ | macro ($\textsf{rooted}$ in its verification pass) |
 | a walk result is last, at most once, and $\textsf{walk}\ x$ reads a native result of the rewrite body | macro; for patterns built without it, [`RuleSet::add_pattern_rule`](../crates/kirin-rewrite/src/rule/rule_set.rs) |
 | $\textsf{walk}\ x$: the native returns a [`WalkResult`](../crates/kirin-ir/src/rewrite/walk/order.rs) | rustc, through the type the generated action declares for its result; for a rule built by hand, the driver fails the run with [`DriverError::NotAWalkResult`](../crates/kirin-rewrite/src/driver/error.rs) |
-| $O : m \to n$ (argument and result counts), $O$ in the language | rustc, through the generated constructor call `new_<op_name>`; for a generic rule, through the bounds its author writes |
+| $O : m \to n$ (argument and result counts, and which of them are lists `[..]`), $O$ in the language | rustc, through the generated constructor call `new_<op_name>`; for a generic rule, through the bounds its author writes |
 | native call arity $m$ and result count $n$ | rustc, through the call of the function generated for each native call |
 | native call result sorts $\tau_i$ | not checked statically: a `replace` with a $\textsf{host}$ value fails the run ([`NotAnSsaValue`](../crates/kirin-rewrite/src/driver/error.rs)) |
 | distinct `match_stmt!` statements match distinct statements | the matcher |
@@ -207,6 +216,6 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 - A pattern registry into which the derived macro functions get added to.
 - Type matching (type variables, op type schemes)
 - Attributes (compile-time value fields, e.g. [`Constant::value`](../crates/kirin-constant/src/lib.rs#L14)) are not matchable yet.
-- `Vec` / `Option` result fields (`scf.if`, calls, `tuple.unpack`): how a rule binds them.
+- `Option` fields, and matching a `Vec` field of any length (a `_` standing for the whole list).
 - Check native call argument types at compile time. They are checked when the rule runs
   ([`NativeArgument`](../crates/kirin-rewrite/src/driver/error.rs)).
