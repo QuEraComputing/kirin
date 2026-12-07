@@ -136,7 +136,9 @@ class AbstractInterpreter(InterpreterABC[AbstractFrameType, ResultType], ABC):
         super().__init_subclass__()
 
     def recursion_limit_reached(self) -> ResultType:
-        return self.lattice.bottom()
+        # Nothing is known about the result of a call that was cut off. Bottom
+        # would claim that the call never returns.
+        return self.lattice.top()
 
     def initialize(self):
         self._running = []
