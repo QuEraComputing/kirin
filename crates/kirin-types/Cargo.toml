@@ -6,12 +6,14 @@ edition = "2024"
 
 [dependencies]
 indexmap = "2"
+kirin-chumsky = { workspace = true, optional = true }
 kirin-ir = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-kirin-test-utils = { workspace = true, features = ["types"] }
+kirin-test-utils = { workspace = true, features = ["types", "parser"] }
 
 [features]
+parser = ["dep:kirin-chumsky"]
 serde = ["dep:serde", "kirin-ir/serde"]
