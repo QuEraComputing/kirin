@@ -11,11 +11,11 @@ impl RuleCodegen {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
             StmtKind::Op {
-                op,
+                path,
                 args,
                 arg_fields,
                 result_fields,
-            } => self.op(id, op, args, arg_fields, result_fields),
+            } => self.op(id, path, args, arg_fields, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -117,7 +117,7 @@ impl RuleCodegen {
     pub(super) fn op(
         &self,
         stmt: StmtId,
-        op: &syn::Path,
+        path: &syn::Path,
         args: &[Use],
         arg_fields: &[Field],
         result_fields: &[Field],
@@ -129,7 +129,7 @@ impl RuleCodegen {
 
         // `Arith::add` becomes `Arith::new_add`, located at `add` so a
         // missing op is reported there.
-        let mut constructor = op.clone();
+        let mut constructor = path.clone();
         let name = &mut constructor
             .segments
             .last_mut()
@@ -141,7 +141,7 @@ impl RuleCodegen {
         // The call to `from` for converting to the pattern's language is
         // spanned at the op to report there when the language does not
         // contain that op's dialect.
-        let into_language = quote_spanned! {op.span()=> ::core::convert::From::from };
+        let into_language = quote_spanned! {path.span()=> ::core::convert::From::from };
 
         let (declare_results, result_values) = self.results(stmt);
         let operands = Self::fields(

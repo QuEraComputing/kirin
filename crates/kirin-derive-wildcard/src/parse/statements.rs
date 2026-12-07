@@ -422,13 +422,13 @@ impl RuleParser {
 
         let call: syn::ExprCall = mac.parse_body()?;
 
-        let syn::Expr::Path(path) = call.func.as_ref() else {
+        let syn::Expr::Path(func) = call.func.as_ref() else {
             return Err(syn::Error::new_spanned(
                 &call.func,
                 "function call must be a path",
             ));
         };
-        let op = Self::parse_op_path(path, allowed)?;
+        let path = Self::parse_op_path(func, allowed)?;
 
         let mut args = vec![];
         let mut arg_fields = vec![];
@@ -453,7 +453,7 @@ impl RuleParser {
             });
         }
         Ok(StmtKind::Op {
-            op,
+            path,
             args,
             arg_fields,
             // Filled in from the `let` pattern by `parse_local`.
