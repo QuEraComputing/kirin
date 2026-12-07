@@ -1,11 +1,11 @@
 use syn::parse_quote;
 
-use crate::model::{Field, StmtKind, Unpack};
+use crate::model::{StmtKind, Unpack};
 use crate::parse::RuleParser;
 use crate::parse::statements::OpMacro;
 
 use super::helpers::{
-    error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, tail,
+    error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, shapes, tail,
 };
 
 // --- parse_statement ---
@@ -341,22 +341,18 @@ fn parse_op_pat_splits_the_op_name_from_its_results() {
 /// `_` a single one, `[..]` a list.
 #[test]
 fn parse_op_pat_reads_the_result_fields() {
-    let cases: [(syn::Pat, usize, Vec<Field>); 6] = [
-        (parse_quote!(r), 1, vec![Field::One]),
+    let cases: [(syn::Pat, usize, Vec<Option<usize>>); 6] = [
+        (parse_quote!(r), 1, vec![None]),
         (parse_quote!(()), 0, vec![]),
-        (parse_quote!([a, _]), 2, vec![Field::List(2)]),
-        (parse_quote!([]), 0, vec![Field::List(0)]),
-        (
-            parse_quote!((q, [a, b])),
-            3,
-            vec![Field::One, Field::List(2)],
-        ),
-        (parse_quote!(s @ [r]), 1, vec![Field::List(1)]),
+        (parse_quote!([a, _]), 2, vec![Some(2)]),
+        (parse_quote!([]), 0, vec![Some(0)]),
+        (parse_quote!((q, [a, b])), 3, vec![None, Some(2)]),
+        (parse_quote!(s @ [r]), 1, vec![Some(1)]),
     ];
-    for (pat, count, fields) in cases {
-        let (_, results, found) = RuleParser::parse_op_pat(&pat).unwrap();
+    for (pat, count, expected) in cases {
+        let (_, results, fields) = RuleParser::parse_op_pat(&pat).unwrap();
         assert_eq!(results.len(), count, "{}", quote::quote!(#pat));
-        assert_eq!(found, fields, "{}", quote::quote!(#pat));
+        assert_eq!(shapes(&fields), expected, "{}", quote::quote!(#pat));
     }
 }
 

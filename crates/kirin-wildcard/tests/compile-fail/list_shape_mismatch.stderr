@@ -1,0 +1,63 @@
+error[E0277]: the trait bound `Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>: From<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>` is not satisfied
+  --> tests/compile-fail/list_shape_mismatch.rs:12:47
+   |
+ 8 | #[rewrite_rule(language = L)]
+   | ----------------------------- in this attribute macro expansion
+...
+12 |     let k @ () = match_stmt![Return::r#return(r)];
+   |                                      -------- ^ unsatisfied trait bound
+   |                                      |
+   |                                      required by a bound introduced by this call
+   |
+   = help: the trait `From<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>` is not implemented for `Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>`
+   = help: the following other types implement trait `From<T>`:
+             `Vec<T, A>` implements `From<BinaryHeap<T, A>>`
+             `Vec<T, A>` implements `From<Box<[T], A>>`
+             `Vec<T, A>` implements `From<VecDeque<T, A>>`
+             `Vec<T>` implements `From<&[T; N]>`
+             `Vec<T>` implements `From<&[T]>`
+             `Vec<T>` implements `From<&mut [T; N]>`
+             `Vec<T>` implements `From<&mut [T]>`
+             `Vec<T>` implements `From<Cow<'_, [T]>>`
+           and $N others
+   = note: required for `kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue` to implement `Into<Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>>`
+note: required by a bound in `kirin_function::Return::<T>::new_return`
+  --> $WORKSPACE/crates/kirin-function/src/ret.rs
+   |
+   | #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+   |                                             ^^^^^^^ required by this bound in `Return::<T>::new_return`
+...
+   | pub struct Return<T: CompileTimeValue> {
+   |            ------ required by a bound in this associated function
+   = note: this error originates in the attribute macro `rewrite_rule` which comes from the expansion of the derive macro `Dialect` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue: From<Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>>` is not satisfied
+  --> tests/compile-fail/list_shape_mismatch.rs:20:36
+   |
+18 | #[rewrite_rule(language = L)]
+   | ----------------------------- in this attribute macro expansion
+19 | fn list_for_a_single_value() {
+20 |     let r = match_stmt![Arith::neg([x])];
+   |                                --- ^^^ unsatisfied trait bound
+   |                                |
+   |                                required by a bound introduced by this call
+   |
+   = help: the trait `From<Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>>` is not implemented for `kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue`
+   = help: `kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue` implements trait `From<T>`:
+             From<&kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>
+             From<kirin_wildcard::__private::kirin_ir::arena::id::Id>
+             From<kirin_wildcard::__private::kirin_ir::node::port::Port>
+             From<kirin_wildcard::__private::kirin_ir::node::ssa::BlockArgument>
+             From<kirin_wildcard::__private::kirin_ir::node::ssa::DeletedSSAValue>
+             From<kirin_wildcard::__private::kirin_ir::node::ssa::ResultValue>
+             From<kirin_wildcard::__private::kirin_ir::node::ssa::TestSSAValue>
+   = note: required for `Vec<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>` to implement `Into<kirin_wildcard::__private::kirin_ir::node::ssa::SSAValue>`
+note: required by a bound in `kirin_arith::Arith::<T>::new_neg`
+  --> $WORKSPACE/crates/kirin-arith/src/lib.rs
+   |
+   | #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+   |                                             ^^^^^^^ required by this bound in `Arith::<T>::new_neg`
+...
+   |     Neg {
+   |     --- required by a bound in this associated function
+   = note: this error originates in the attribute macro `rewrite_rule` which comes from the expansion of the derive macro `Dialect` (in Nightly builds, run with -Z macro-backtrace for more info)

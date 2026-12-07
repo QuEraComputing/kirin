@@ -166,8 +166,9 @@ impl RuleCodegen {
     }
 
     /// Group `values`, in order, into one constructor argument per field: a
-    /// single value as it is, a list as a `Vec<ty>`. The `Vec` is spelled out
-    /// so an empty list `[]` has a type.
+    /// single value as it is, a list as a `Vec<ty>` located at the list, so a
+    /// list the statement takes as one value is reported there. The `Vec` is
+    /// spelled out so an empty list `[]` has a type.
     fn fields(
         fields: &[Field],
         values: impl IntoIterator<Item = TokenStream>,
@@ -180,9 +181,10 @@ impl RuleCodegen {
                 Field::One => values
                     .next()
                     .expect("the parser gives each field its values"),
-                Field::List(len) => {
+                Field::List { len, span } => {
                     let list = values.by_ref().take(len);
-                    quote! { <::std::vec::Vec<#ty>>::from([#(#list),*]) }
+                    let span = Span::mixed_site().located_at(span);
+                    quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#list),*]) }
                 }
             })
             .collect()
