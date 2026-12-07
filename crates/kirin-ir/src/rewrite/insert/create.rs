@@ -22,12 +22,11 @@ pub enum InsertionPoint {
     After(Statement),
     /// At the end of the block's statement chain: just before its
     /// terminator, or where the terminator will go if it has none. On a block
-    /// with a terminator this is [`InsertionPoint::Before`] it; on a block
-    /// with none, including an empty one, it is the only way to add a
-    /// statement. So a new body is filled in order, its terminator last
-    /// ([`InsertionPoint::Terminator`]), even when the terminator reads the
-    /// statements before it. The statement must be a non-terminator with no
-    /// successors.
+    /// with a terminator this is [`InsertionPoint::Before`] it; on an empty
+    /// block it is the only way to add a statement. So a new body is filled
+    /// in order, its terminator last ([`InsertionPoint::Terminator`]), even
+    /// when the terminator reads the statements before it. The statement
+    /// must be a non-terminator with no successors.
     BeforeTerminator(Block),
     /// The terminator slot of a block that has none
     /// ([`RewriteError::BlockHasTerminator`] otherwise), in a CFG or a
