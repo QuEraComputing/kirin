@@ -202,7 +202,7 @@ class InterpreterABC(ABC, Generic[FrameType, ValueType]):
         This method is called when the maximum depth of the interpreter stack
         when calling a callable node is reached. By default a `StackOverflowError`
         is raised. Overload this method to provide a custom behavior, e.g. in
-        the case of abstract interpreter, the recursion limit returns a bottom
+        the case of abstract interpreter, the recursion limit returns a top
         value.
         """
         raise StackOverflowError(

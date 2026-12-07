@@ -177,6 +177,9 @@ class Propagate(ForwardExtra[Frame, Result]):
 
     def recursion_limit_reached(self) -> Result:
         self._cutoffs += 1
+        # The cut-off call's frame holds no facts about the skipped body, which
+        # may have effects, so the call must not be treated as pure.
+        self.state.current_frame.frame_is_not_pure = True
         return super().recursion_limit_reached()
 
     def initialize_frame(

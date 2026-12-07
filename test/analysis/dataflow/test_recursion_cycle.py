@@ -1,5 +1,6 @@
 from kirin import types, interp
-from kirin.prelude import basic, basic_no_opt
+from kirin.passes import Fold
+from kirin.prelude import basic, basic_no_opt, python_no_opt
 from kirin.analysis import TypeInference, const
 from kirin.dialects import func
 
@@ -160,6 +161,21 @@ def test_only_abstract_interpreters_lower_the_depth_limit():
     assert const.Propagate(basic_no_opt)._interp.max_depth == 800
 
 
+def test_type_inference_uses_the_callee_signature_at_the_depth_limit():
+    @basic_no_opt
+    def annotated(n: int) -> int:
+        return n
+
+    @basic_no_opt
+    def caller(n: int):
+        return annotated(n)
+
+    # Analyze the caller and cut off the callee before entering its body.
+    inference = TypeInference(basic_no_opt, max_depth=2)
+    _, result = inference.run(caller, types.Int)
+    assert result == types.Int
+
+
 @basic
 def nest_pairs(n: int):
     if n > 0:
@@ -174,3 +190,47 @@ def second_of_nest_pairs(n: int):
 
 def test_a_cached_recursive_call_still_reaches_the_fixpoint():
     assert second_of_nest_pairs(3) == (1, (1, (1, 2)))
+
+
+def test_fold_keeps_side_effects_beyond_the_recursion_limit():
+    @python_no_opt
+    def mark(n: int, values: list):
+        if n == 0:
+            values[0] = 99
+        else:
+            mark(n - 1, values)
+        return 0
+
+    @python_no_opt
+    def kernel(values: list):
+        # Each step has a distinct constant argument, so analysis hits its
+        # depth limit before it can see the mutation.
+        mark(150, values)
+        return 0
+
+    Fold(python_no_opt).fixpoint(kernel)
+    values = [-1]
+    kernel(values)
+    assert values == [99]
+
+
+def test_fold_keeps_both_results_when_one_branch_hits_the_recursion_limit():
+    @python_no_opt
+    def tail(n: int):
+        if n == 0:
+            return 0
+        return tail(n - 1)
+
+    @python_no_opt
+    def choose(flag: bool):
+        if flag:
+            return tail(150)
+        return 7
+
+    @python_no_opt
+    def kernel(flag: bool):
+        return choose(flag) + 1
+
+    Fold(python_no_opt).fixpoint(kernel)
+    assert kernel(True) == 1
+    assert kernel(False) == 8

@@ -47,17 +47,18 @@ class TypeInference(Forward[types.TypeAttribute]):
         trait = node.get_present_trait(ir.CallableStmtInterface)
         args = trait.align_input_args(node, *args, **kwargs)
         region = trait.get_callable_region(node)
+        signature: Signature[types.TypeAttribute] | None = None
+        if signature_trait := node.get_trait(ir.HasSignature):
+            signature = signature_trait.get_signature(node)
         if self.state.depth >= self.max_depth:
+            if signature is not None:
+                return signature.output
             return self.recursion_limit_reached()
 
-        if trait := node.get_trait(ir.HasSignature):
-            signature: Signature[types.TypeAttribute] | None = trait.get_signature(node)
-            if signature is not None:
-                args = (args[0],) + tuple(
-                    input.meet(arg) for input, arg in zip(signature.inputs, args[1:])
-                )
-        else:
-            signature = None
+        if signature is not None:
+            args = (args[0],) + tuple(
+                input.meet(arg) for input, arg in zip(signature.inputs, args[1:])
+            )
         ret = self.frame_call_region(frame, node, region, *args)
 
         if isinstance(ret, interp.ReturnValue):
