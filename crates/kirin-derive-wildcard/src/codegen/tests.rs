@@ -256,7 +256,7 @@ fn first_op(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     let model = &codegen.model;
     let stmt = first_written(model);
     let StmtKind::Op {
-        op,
+        path,
         args,
         arg_fields,
         result_fields,
@@ -264,7 +264,7 @@ fn first_op(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     else {
         panic!("expected an op");
     };
-    let tokens = codegen.op(stmt, op, args, arg_fields, result_fields);
+    let tokens = codegen.op(stmt, path, args, arg_fields, result_fields);
     let statement = codegen.statement_ident(stmt);
     (
         tokens.to_string(),

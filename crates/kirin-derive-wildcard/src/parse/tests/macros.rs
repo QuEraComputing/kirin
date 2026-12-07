@@ -13,11 +13,11 @@ fn parse_op_reads_the_op_name_and_arguments() {
     let kind = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { op, args, .. } = kind else {
+    let StmtKind::Op { path, args, .. } = kind else {
         panic!("expected an op");
     };
     let expected: syn::Path = parse_quote!(Arith::add);
-    assert_eq!(op, expected);
+    assert_eq!(path, expected);
     assert_eq!(names(&parser.model, &ids(&args)), ["x", "y"]);
 }
 
