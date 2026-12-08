@@ -257,27 +257,31 @@ impl<L: Dialect> CheckedRule<L> {
         let mut actions = Vec::new();
         let mut erases_root = false;
         let mut builds_from_root = false;
-        // The built statements and native calls of the body so far, whose
-        // results a later built statement may read.
-        let mut earlier = HashSet::new();
+        // The rewrite body's scope, which encloses those of the blocks of the
+        // statements it builds.
+        let mut scope = Scope {
+            stage,
+            root,
+            matched,
+            bound_holes,
+            parent: None,
+            block: rewrite_body,
+            // Filled as the loop goes: the built statements and native calls
+            // at the top level of the body so far, whose results a later
+            // built statement may read. Those in the blocks of a built
+            // statement go in the block's own scope.
+            earlier: HashSet::new(),
+        };
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
                 PatternLanguage::Stmt(definition) => {
                     if definition.is_terminator() {
                         return Err(RuleErrorKind::BuiltTerminator { position });
                     }
-                    let scope = Scope {
-                        stage,
-                        root,
-                        matched,
-                        bound_holes,
-                        earlier: earlier.clone(),
-                        blocks: HashSet::new(),
-                    };
                     builds_from_root |= scope
                         .check_built(definition)
                         .map_err(|error| error.at(position))?;
-                    earlier.insert(stmt);
+                    scope.earlier.insert(stmt);
                     actions.push(Step::Other(stmt));
                 }
                 PatternLanguage::Wildcard(PatternStatement::Replace(replace)) => {
@@ -305,7 +309,7 @@ impl<L: Dialect> CheckedRule<L> {
                         (None, _) => return Err(RuleErrorKind::UnknownAction(name())),
                         (Some(_), Some(_)) => return Err(RuleErrorKind::TwoActions(name())),
                     };
-                    earlier.insert(stmt);
+                    scope.earlier.insert(stmt);
                     actions.push(Step::Native { stmt, function });
                 }
                 _ => return Err(RuleErrorKind::UnexpectedAction { position }),
@@ -348,19 +352,33 @@ impl<L: Dialect> CheckedRule<L> {
     }
 }
 
-/// The values a built statement may read. Its operands must each be one of:
+/// The values a built statement may read, in the rewrite body or in a block
+/// of a statement it builds. Its operands must each be one of:
 /// - a result of a `matched` statement;
 /// - a hole a matched statement reads (`bound_holes`);
-/// - a result of an `earlier` statement, in the rewrite body or in an
-///   enclosing block;
-/// - an argument of an enclosing block (`blocks`).
+/// - a result of an `earlier` statement of this scope or an enclosing one;
+/// - an argument of the `block` of this scope or an enclosing one.
+///
+/// The rewrite body has a scope with no `parent`. Each block of a built
+/// statement gets its own scope, whose `parent` is the scope the statement is
+/// built in, so the names a block binds are dropped with it.
 struct Scope<'a, L: Dialect> {
     stage: &'a StageInfo<PatternLanguage<L>>,
     root: Statement,
     matched: &'a HashSet<Statement>,
     bound_holes: &'a HashSet<Statement>,
+    /// The scope the statement owning `block` is built in; `None` for the
+    /// rewrite body.
+    parent: Option<&'a Scope<'a, L>>,
+    /// The block this scope is for: the rewrite body, which has no
+    /// arguments, or a block of a built statement, whose arguments its
+    /// statements may read.
+    block: Block,
+    /// The statements of this scope checked so far: built statements and, in
+    /// the rewrite body, native calls. A statement checked later may read
+    /// their results. Statements of enclosing scopes are in
+    /// their own `earlier`, reached through `parent`.
     earlier: HashSet<Statement>,
-    blocks: HashSet<Block>,
 }
 
 /// Why a built statement, or one in its blocks, is rejected. The rewrite
@@ -389,6 +407,11 @@ impl BuildError {
 }
 
 impl<L: Dialect> Scope<'_, L> {
+    /// This scope and the ones enclosing it, innermost first.
+    fn chain(&self) -> impl Iterator<Item = &Self> {
+        std::iter::successors(Some(self), |scope| scope.parent)
+    }
+
     /// Check the built statement `definition` and, recursively, the blocks it
     /// owns, returning whether it or a statement in its blocks reads a result
     /// of the root. Rejects one that owns CFGs, graphs or successors, or
@@ -401,13 +424,18 @@ impl<L: Dialect> Scope<'_, L> {
         for &operand in definition.arguments() {
             let producer = producer(self.stage, operand);
             let bound = match producer {
+                // A result of `p`: bound if `p` is matched, a hole a matched
+                // statement reads, or checked earlier in this scope or an
+                // enclosing one.
                 Some(p) => {
                     self.matched.contains(&p)
                         || self.bound_holes.contains(&p)
-                        || self.earlier.contains(&p)
+                        || self.chain().any(|scope| scope.earlier.contains(&p))
                 }
+                // No producer: a block argument, bound if its block is this
+                // scope's or an enclosing scope's.
                 None => block_of_argument(self.stage, operand)
-                    .is_some_and(|block| self.blocks.contains(&block)),
+                    .is_some_and(|block| self.chain().any(|scope| scope.block == block)),
             };
             if !bound {
                 return Err(BuildError::UnboundOperand);
@@ -422,22 +450,26 @@ impl<L: Dialect> Scope<'_, L> {
 
     /// Check a block of a built statement: it holds only statements of the
     /// language, the last of them a terminator and no other, each checked
-    /// with [`Self::check_built`] in a scope that adds the block's arguments
-    /// and the statements before it. In the pattern, `PatternLanguage`
-    /// reports every statement of `L` as a non-terminator, so the `yield`
-    /// ending a block is its last ordinary statement and the block's
-    /// terminator slot is empty.
+    /// with [`Self::check_built`] in the block's own scope, which adds the
+    /// block's arguments and the statements before it. In the pattern,
+    /// `PatternLanguage` reports every statement of `L` as a non-terminator,
+    /// so the `yield` ending a block is its last ordinary statement and the
+    /// block's terminator slot is empty.
     fn check_block(&self, block: Block) -> Result<bool, BuildError> {
         if block.terminator(self.stage).is_some() {
             return Err(BuildError::UnexpectedStatement);
         }
         let stmts: Vec<_> = block.statements(self.stage).collect();
         let mut inner = Scope {
-            earlier: self.earlier.clone(),
-            blocks: self.blocks.clone(),
-            ..*self
+            stage: self.stage,
+            root: self.root,
+            matched: self.matched,
+            bound_holes: self.bound_holes,
+            parent: Some(self),
+            block,
+            // Filled as the loop goes with the block's statements so far.
+            earlier: HashSet::new(),
         };
-        inner.blocks.insert(block);
         let mut builds_from_root = false;
         for (index, &stmt) in stmts.iter().enumerate() {
             let PatternLanguage::Stmt(definition) = stmt.expect_info(self.stage).definition()
