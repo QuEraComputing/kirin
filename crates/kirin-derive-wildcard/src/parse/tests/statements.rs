@@ -2,7 +2,7 @@ use syn::parse_quote;
 
 use crate::model::{StmtKind, Unpack};
 use crate::parse::RuleParser;
-use crate::parse::statements::OpMacro;
+use crate::parse::statements::StmtMacro;
 
 use super::helpers::{
     error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, shapes, tail,
@@ -98,7 +98,7 @@ fn parse_local_binds_a_native_computation() {
     let stmt = parser
         .parse_local(
             &local(parse_quote!(let (q, r) = divmod(x, y);)),
-            OpMacro::Op,
+            StmtMacro::Match,
         )
         .unwrap();
     let model = parser.model;
@@ -125,7 +125,7 @@ fn parse_local_marks_a_call_with_try_as_fallible() {
     let stmt = parser
         .parse_local(
             &local(parse_quote!(let v = constant_value(x)?;)),
-            OpMacro::Op,
+            StmtMacro::Match,
         )
         .unwrap();
     let model = parser.model;
@@ -160,7 +160,7 @@ fn parse_local_records_how_a_native_call_pattern_unpacks_its_value() {
     ];
     for (local, expected) in cases {
         let mut parser = parser();
-        let stmt = parser.parse_local(&local, OpMacro::Op).unwrap();
+        let stmt = parser.parse_local(&local, StmtMacro::Match).unwrap();
         let StmtKind::NativeCompute { unpack, .. } = &parser.model.statement(stmt).kind else {
             panic!("expected a native computation");
         };
@@ -171,7 +171,7 @@ fn parse_local_records_how_a_native_call_pattern_unpacks_its_value() {
 #[test]
 fn parse_local_rejects_try_after_anything_but_a_call() {
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let v = x?;)), OpMacro::Op)),
+        error(parser().parse_local(&local(parse_quote!(let v = x?;)), StmtMacro::Match)),
         "`?` can only follow a native function call in `#[rewrite_rule]` functions"
     );
 }
@@ -197,21 +197,21 @@ fn parse_statement_marks_a_constraint_with_try_as_fallible() {
 }
 
 #[test]
-fn parse_local_binds_an_op() {
+fn parse_local_binds_a_statement() {
     let mut parser = parser();
     let stmt = parser
         .parse_local(
             &local(parse_quote!(let r = match_stmt![Arith::mul(x, c)];)),
-            OpMacro::Op,
+            StmtMacro::Match,
         )
         .unwrap();
     let model = parser.model;
-    assert_eq!(kind_name(&model, stmt), "op");
+    assert_eq!(kind_name(&model, stmt), "dialect");
     assert_eq!(names(&model, &model.statement(stmt).results), ["r"]);
 }
 
 #[test]
-fn parse_local_names_an_op_with_at() {
+fn parse_local_names_a_statement_with_at() {
     for (stmt, results) in [
         (
             parse_quote!(let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];),
@@ -227,11 +227,11 @@ fn parse_local_names_an_op_with_at() {
         ),
     ] {
         let mut parser = parser();
-        let op = parser.parse_local(&local(stmt), OpMacro::Op).unwrap();
-        parser.push_body(op);
+        let id = parser.parse_local(&local(stmt), StmtMacro::Match).unwrap();
+        parser.push_body(id);
         let model = parser.model();
-        assert_eq!(kind_name(model, op), "op");
-        assert_eq!(names(model, &model.statement(op).results), results);
+        assert_eq!(kind_name(model, id), "dialect");
+        assert_eq!(names(model, &model.statement(id).results), results);
     }
 }
 
@@ -240,15 +240,15 @@ fn parse_local_resolves_the_initializer_before_binding() {
     assert_eq!(
         error(parser().parse_local(
             &local(parse_quote!(let x = match_stmt![Arith::neg(x)];)),
-            OpMacro::Op
+            StmtMacro::Match
         )),
         "`x` is used before the `let` that binds it"
     );
-    // The same holds for the op's own name.
+    // The same holds for the statement's own name.
     assert_eq!(
         error(parser().parse_local(
             &local(parse_quote!(let k @ () = match_stmt![Sink::sink(k)];)),
-            OpMacro::Op
+            StmtMacro::Match
         )),
         "`k` is used before the `let` that binds it"
     );
@@ -271,7 +271,10 @@ fn parse_local_rejects_malformed_bindings() {
         ),
     ];
     for (local, message) in cases {
-        assert_eq!(error(parser().parse_local(&local, OpMacro::Op)), message);
+        assert_eq!(
+            error(parser().parse_local(&local, StmtMacro::Match)),
+            message
+        );
     }
 }
 
@@ -314,25 +317,25 @@ fn parse_pat_rejects_other_patterns() {
 /// Only the whole pattern of a `match_stmt![..]` can name something with `@`: a
 /// native call's results, or a result inside a tuple, cannot.
 #[test]
-fn parse_pat_rejects_at_outside_an_op() {
+fn parse_pat_rejects_at_outside_a_statement() {
     let message = "`@` can only name the statement of a `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`";
     assert_eq!(error(RuleParser::parse_pat(&parse_quote!(x @ _))), message);
     assert_eq!(
-        error(RuleParser::parse_op_pat(&parse_quote!(s @ (q @ _, r)))),
+        error(RuleParser::parse_stmt_pat(&parse_quote!(s @ (q @ _, r)))),
         message
     );
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let s @ q = f(x);)), OpMacro::Op)),
+        error(parser().parse_local(&local(parse_quote!(let s @ q = f(x);)), StmtMacro::Match)),
         message
     );
 }
 
 #[test]
-fn parse_op_pat_splits_the_op_name_from_its_results() {
-    let (name, results, _) = RuleParser::parse_op_pat(&parse_quote!(dm @ (q, _))).unwrap();
+fn parse_stmt_pat_splits_the_statement_name_from_its_results() {
+    let (name, results, _) = RuleParser::parse_stmt_pat(&parse_quote!(dm @ (q, _))).unwrap();
     assert_eq!(name.unwrap(), "dm");
     assert_eq!(results.len(), 2);
-    let (name, results, _) = RuleParser::parse_op_pat(&parse_quote!((q, r))).unwrap();
+    let (name, results, _) = RuleParser::parse_stmt_pat(&parse_quote!((q, r))).unwrap();
     assert!(name.is_none());
     assert_eq!(results.len(), 2);
 }
@@ -340,7 +343,7 @@ fn parse_op_pat_splits_the_op_name_from_its_results() {
 /// Each element of a statement's pattern fills one result field: a name or
 /// `_` a single one, `[..]` a list.
 #[test]
-fn parse_op_pat_reads_the_result_fields() {
+fn parse_stmt_pat_reads_the_result_fields() {
     let cases: [(syn::Pat, usize, Vec<Option<usize>>); 6] = [
         (parse_quote!(r), 1, vec![None]),
         (parse_quote!(()), 0, vec![]),
@@ -350,17 +353,17 @@ fn parse_op_pat_reads_the_result_fields() {
         (parse_quote!(s @ [r]), 1, vec![Some(1)]),
     ];
     for (pat, count, expected) in cases {
-        let (_, results, fields) = RuleParser::parse_op_pat(&pat).unwrap();
+        let (_, results, fields) = RuleParser::parse_stmt_pat(&pat).unwrap();
         assert_eq!(results.len(), count, "{}", quote::quote!(#pat));
         assert_eq!(shapes(&fields), expected, "{}", quote::quote!(#pat));
     }
 }
 
 #[test]
-fn parse_op_pat_rejects_lists_inside_lists() {
+fn parse_stmt_pat_rejects_lists_inside_lists() {
     let message = "a list `[..]` of results holds only names and `_`";
     for pat in [parse_quote!([[a]]), parse_quote!([(a, b)])] {
-        assert_eq!(error(RuleParser::parse_op_pat(&pat)), message);
+        assert_eq!(error(RuleParser::parse_stmt_pat(&pat)), message);
     }
 }
 
@@ -369,7 +372,7 @@ fn parse_op_pat_rejects_lists_inside_lists() {
 #[test]
 fn parse_local_rejects_a_list_for_a_native_call() {
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let [a] = f(x);)), OpMacro::Op)),
+        error(parser().parse_local(&local(parse_quote!(let [a] = f(x);)), StmtMacro::Match)),
         "a list `[..]` only binds the results of a `match_stmt![..]` or `create![..]`; take a native function's values apart with a tuple"
     );
 }
@@ -412,7 +415,7 @@ fn parse_native_call_returns_the_function_and_its_arguments() {
 }
 
 #[test]
-fn parse_use_rejects_an_underscore_outside_an_op() {
+fn parse_use_rejects_an_underscore_outside_a_statement() {
     let message = "`_` can only be an argument of `match_stmt![..]` in `#[rewrite_rule]` functions";
     assert_eq!(
         error(parser().parse_native_call(&parse_quote!(is_power_of_two(_)))),
