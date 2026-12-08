@@ -491,7 +491,7 @@ impl RuleParser {
         if !segment.arguments.is_none() {
             return Err(syn::Error::new_spanned(
                 &segment.arguments,
-                format!("the segment in `{macro_name}![..]` cannot have generic arguments"),
+                format!("the statement in `{macro_name}![..]` cannot have generic arguments"),
             ));
         }
         let name = segment.ident.unraw().to_string();
