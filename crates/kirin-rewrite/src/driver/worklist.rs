@@ -36,6 +36,9 @@ pub(super) struct Worklist {
     /// current [`Self::push_affected`] call. Valid only for that call: a
     /// later edit may attach them.
     outside: HashSet<Statement>,
+    /// Scratch space for [`Self::adopt`]'s walk, kept so the walk does not
+    /// allocate each time.
+    route: Vec<Statement>,
     /// Each statement's status.
     status: Statuses,
     /// The sweep's root.
@@ -287,7 +290,7 @@ impl Worklist {
         // Walk up through the owners until the answer is known: at a
         // statement counted under the root, at one found outside it in this
         // call, or at the top of detached or unrelated code.
-        let mut route = Vec::new();
+        self.route.clear();
         let mut current = stmt;
         let under_root = loop {
             if self.status.get(current).is_under_root() {
@@ -296,7 +299,7 @@ impl Worklist {
             if self.outside.contains(&current) {
                 break false;
             }
-            route.push(current);
+            self.route.push(current);
             match current.owner(stage) {
                 Some(owner) => current = owner,
                 None => break false,
@@ -305,12 +308,12 @@ impl Worklist {
         // Give every statement on the route the answer, so no later walk in
         // this call passes it again.
         if under_root {
-            for stmt in route {
+            for &stmt in &self.route {
                 self.status.set(stmt, Status::VisitedOrAdopted);
                 self.adopted.push(stmt);
             }
         } else {
-            self.outside.extend(route);
+            self.outside.extend(&self.route);
         }
     }
 

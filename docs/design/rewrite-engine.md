@@ -1337,16 +1337,16 @@ follow, such as erasures and CFG edits, are seen by the next sweep, which
 starts from every statement again; correctness never depends on the worklist
 being complete.
 
-A body built the way `new_block` documents is filled before its owner is
-created, so its statements record `CreatedStatement` before their owner does.
-The worklist therefore decides whether a created statement is under the root
-from the IR as it stands after the rule, not from the order of the events: it
-walks up through the statement's owners to the first one already counted
-under the root, and counts every statement on the way. Statements found not
-under the root are remembered for the rest of that rule's events, so each is
-walked over once. Code built by one rule application and attached by a later
-one records no event for its statements when it is attached; the next sweep
-visits them.
+A body built the way `new_block` documents is filled before its owner, so its
+statements record `CreatedStatement` first. The worklist therefore decides
+from the IR after the visit, not from the event order: it walks up from a
+created statement to the first owner already counted under the root, and
+counts every statement on the way. Statements found outside the root are
+remembered for the rest of the visit, so no statement is walked twice in one
+visit; only code landing outside the root, possible when the run's root is
+nested, walks to the top of the stage. Code attached in a later visit than the
+one that built it is queued then, but its bodies' statements wait for the
+next sweep.
 
 ### Equality Saturation
 

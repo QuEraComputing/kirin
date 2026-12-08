@@ -55,8 +55,9 @@ impl std::ops::AddAssign for RewriteSummary {
 /// A created statement counts as under the root whatever order the edits
 /// recorded it and its owners in, so the statements of a body filled before
 /// its owner was created, such as the blocks a `create![..]` builds, are
-/// added with it. Code built by one rule application and attached by a later
-/// one is visited from the next sweep.
+/// added with it. Code built during one visit and attached during a later one
+/// is added when it is attached, but the statements in its bodies are visited
+/// from the next sweep.
 /// Other edits, such as erasing a statement or changing a `CFG`, add
 /// nothing: the next sweep, which starts from every statement again, sees
 /// them.

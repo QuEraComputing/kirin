@@ -190,7 +190,6 @@ specialize @s fn @f(i64) -> i64 cfg {
     ret %r;
   }
 }
-
 ";
     assert_eq!(
         run(&rules, source).unwrap().0,
