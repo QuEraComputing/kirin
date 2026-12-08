@@ -314,7 +314,7 @@ impl IsEdge for BuilderDialect {
 }
 
 /// Only `Jump` forwards operands; `Branch`/`CondBranch` carry none.
-impl BranchOp for BuilderDialect {
+impl BranchStmt for BuilderDialect {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match (self, index) {
             (BuilderDialect::Jump(_, args), 0) => Some(args),

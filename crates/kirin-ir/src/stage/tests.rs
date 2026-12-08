@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use super::*;
 use crate::{
-    Block, BranchOp, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArguments,
+    Block, BranchStmt, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArguments,
     HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut,
     HasResults, HasResultsMut, HasStageInfo, HasSuccessors, HasSuccessorsMut, HasSymbols,
     HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant, IsEdge, IsPure, IsSpeculatable,
@@ -180,7 +180,7 @@ macro_rules! impl_empty_dialect_traits {
             }
         }
 
-        impl BranchOp for $dialect {
+        impl BranchStmt for $dialect {
             fn successor_operands(&self, _index: usize) -> Option<&[SSAValue]> {
                 None
             }

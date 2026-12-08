@@ -1,27 +1,27 @@
 ---
-source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
 expression: generate(input)
 ---
-#[doc = "Which [`Ops`] operation a statement is."]
+#[doc = "The kind of a [`Stmts`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum OpsKind {
+pub enum StmtsKind {
     Neg,
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::OpEquivalence for Ops<T>
+impl<T: CompileTimeValue> ::kirin::ir::StmtEquivalence for Stmts<T>
 where
-    Ops<T>: ::kirin::ir::Dialect,
+    Stmts<T>: ::kirin::ir::Dialect,
 {
-    type Kind = OpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    type Kind = StmtsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
-            Self::Neg { .. } => OpsKind::Neg,
+            Self::Neg { .. } => StmtsKind::Neg,
             _ => unreachable!(),
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use kirin_ir::{
-    Dialect, GetInfo, HasResults, OpEquivalence, ResultValue, SSAKind, SSAValue, StageInfo,
-    Statement,
+    Dialect, GetInfo, HasResults, ResultValue, SSAKind, SSAValue, StageInfo, Statement,
+    StmtEquivalence,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -23,7 +23,7 @@ pub(crate) struct Match {
 impl Match {
     /// Match `rule` rooted at `stmt`, then run its checks. `Ok(None)` if the
     /// structure does not match or a check fails.
-    pub(crate) fn find<L: OpEquivalence>(
+    pub(crate) fn find<L: StmtEquivalence>(
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,
         stage: &StageInfo<L>,
@@ -91,11 +91,11 @@ impl Match {
     /// Match pattern statement `pattern` against IR statement `stmt`, then
     /// its producers against `stmt`'s.
     ///
-    /// Two statements match when [`OpEquivalence::same_op`] holds: they are
+    /// Two statements match when [`StmtEquivalence::same_stmt`] holds: they are
     /// the same kind of statement with the same attributes, with stage-local
     /// symbols compared by name through their respective tables. Statements
     /// with bodies or successors are rejected when the rule is built.
-    fn match_statement<L: OpEquivalence>(
+    fn match_statement<L: StmtEquivalence>(
         &mut self,
         patterns: &StageInfo<PatternLanguage<L>>,
         stage: &StageInfo<L>,
@@ -122,16 +122,16 @@ impl Match {
             return false;
         };
 
-        // Step 1: compare the operation and its attributes. `same_op` also
-        // checks that each operand and result field holds as many values on
-        // both sides, so the `zip`s below pair them all.
+        // Step 1: compare the statement kind and its attributes. `same_stmt`
+        // also checks that each operand and result field holds as many values
+        // on both sides, so the `zip`s below pair them all.
         let same_symbol = &mut |pattern_symbol, symbol| {
             patterns
                 .symbol_table()
                 .resolve(pattern_symbol)
                 .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
         };
-        if !definition.same_op(concrete, same_symbol) {
+        if !definition.same_stmt(concrete, same_symbol) {
             return false;
         }
 

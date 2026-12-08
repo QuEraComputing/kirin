@@ -470,17 +470,17 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for WrapperOp {
+impl ::kirin::ir::BranchStmt for WrapperOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         let Self(field_0) = self;
-        <InnerOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+        <InnerOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
     }
     fn successor_operands_mut(
         &mut self,
         index: usize,
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         let Self(field_0) = self;
-        <InnerOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+        <InnerOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
     }
 }
 #[automatically_derived]
@@ -498,25 +498,29 @@ impl ::kirin::ir::TryProjectTo<InnerOp> for WrapperOp {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for WrapperOp
+impl ::kirin::ir::StmtEquivalence for WrapperOp
 where
-    InnerOp: ::kirin::ir::OpEquivalence,
+    InnerOp: ::kirin::ir::StmtEquivalence,
     WrapperOp: ::kirin::ir::Dialect,
 {
-    type Kind = <InnerOp as ::kirin::ir::OpEquivalence>::Kind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    type Kind = <InnerOp as ::kirin::ir::StmtEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         let Self { 0: __self_0, .. } = self;
-        <InnerOp as ::kirin::ir::OpEquivalence>::kind(__self_0)
+        <InnerOp as ::kirin::ir::StmtEquivalence>::kind(__self_0)
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
-                (<InnerOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<InnerOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
             }
         }
     }

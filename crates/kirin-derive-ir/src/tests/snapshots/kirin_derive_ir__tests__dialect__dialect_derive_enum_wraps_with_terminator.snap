@@ -8,7 +8,7 @@ impl<'a> ::kirin::ir::HasArguments<'a> for CfOps {
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsArgumentsIter::Branch(
-                <BranchOp as ::kirin::ir::HasArguments>::arguments(field_0),
+                <BranchStmt as ::kirin::ir::HasArguments>::arguments(field_0),
             ),
             Self::Return(field_0) => CfOpsArgumentsIter::Return(
                 <ReturnOp as ::kirin::ir::HasArguments>::arguments(field_0),
@@ -19,7 +19,7 @@ impl<'a> ::kirin::ir::HasArguments<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsArgumentsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasArguments<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasArguments<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasArguments<'a>>::Iter),
 }
 #[automatically_derived]
@@ -44,7 +44,7 @@ impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CfOps {
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsArgumentsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasArgumentsMut>::arguments_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasArgumentsMut>::arguments_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsArgumentsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasArgumentsMut>::arguments_mut(field_0),
@@ -55,7 +55,7 @@ impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsArgumentsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasArgumentsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasArgumentsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasArgumentsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -80,7 +80,7 @@ impl<'a> ::kirin::ir::HasResults<'a> for CfOps {
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
-                CfOpsResultsIter::Branch(<BranchOp as ::kirin::ir::HasResults>::results(field_0))
+                CfOpsResultsIter::Branch(<BranchStmt as ::kirin::ir::HasResults>::results(field_0))
             }
             Self::Return(field_0) => {
                 CfOpsResultsIter::Return(<ReturnOp as ::kirin::ir::HasResults>::results(field_0))
@@ -91,7 +91,7 @@ impl<'a> ::kirin::ir::HasResults<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsResultsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasResults<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasResults<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasResults<'a>>::Iter),
 }
 #[automatically_derived]
@@ -116,7 +116,7 @@ impl<'a> ::kirin::ir::HasResultsMut<'a> for CfOps {
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsResultsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasResultsMut>::results_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasResultsMut>::results_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsResultsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasResultsMut>::results_mut(field_0),
@@ -127,7 +127,7 @@ impl<'a> ::kirin::ir::HasResultsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsResultsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasResultsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasResultsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasResultsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -152,7 +152,7 @@ impl<'a> ::kirin::ir::HasBlocks<'a> for CfOps {
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
-                CfOpsBlocksIter::Branch(<BranchOp as ::kirin::ir::HasBlocks>::blocks(field_0))
+                CfOpsBlocksIter::Branch(<BranchStmt as ::kirin::ir::HasBlocks>::blocks(field_0))
             }
             Self::Return(field_0) => {
                 CfOpsBlocksIter::Return(<ReturnOp as ::kirin::ir::HasBlocks>::blocks(field_0))
@@ -163,7 +163,7 @@ impl<'a> ::kirin::ir::HasBlocks<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsBlocksIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasBlocks<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasBlocks<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasBlocks<'a>>::Iter),
 }
 #[automatically_derived]
@@ -188,7 +188,7 @@ impl<'a> ::kirin::ir::HasBlocksMut<'a> for CfOps {
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsBlocksMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasBlocksMut>::blocks_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasBlocksMut>::blocks_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsBlocksMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasBlocksMut>::blocks_mut(field_0),
@@ -199,7 +199,7 @@ impl<'a> ::kirin::ir::HasBlocksMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsBlocksMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasBlocksMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasBlocksMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasBlocksMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -224,7 +224,7 @@ impl<'a> ::kirin::ir::HasSuccessors<'a> for CfOps {
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsIter::Branch(
-                <BranchOp as ::kirin::ir::HasSuccessors>::successors(field_0),
+                <BranchStmt as ::kirin::ir::HasSuccessors>::successors(field_0),
             ),
             Self::Return(field_0) => CfOpsSuccessorsIter::Return(
                 <ReturnOp as ::kirin::ir::HasSuccessors>::successors(field_0),
@@ -235,7 +235,7 @@ impl<'a> ::kirin::ir::HasSuccessors<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsSuccessorsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasSuccessors<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasSuccessors<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasSuccessors<'a>>::Iter),
 }
 #[automatically_derived]
@@ -260,7 +260,7 @@ impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CfOps {
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasSuccessorsMut>::successors_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasSuccessorsMut>::successors_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsSuccessorsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasSuccessorsMut>::successors_mut(field_0),
@@ -271,7 +271,7 @@ impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsSuccessorsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasSuccessorsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasSuccessorsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasSuccessorsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -296,7 +296,7 @@ impl<'a> ::kirin::ir::HasCFG<'a> for CfOps {
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
-                CfOpsCFGIter::Branch(<BranchOp as ::kirin::ir::HasCFG>::cfgs(field_0))
+                CfOpsCFGIter::Branch(<BranchStmt as ::kirin::ir::HasCFG>::cfgs(field_0))
             }
             Self::Return(field_0) => {
                 CfOpsCFGIter::Return(<ReturnOp as ::kirin::ir::HasCFG>::cfgs(field_0))
@@ -307,7 +307,7 @@ impl<'a> ::kirin::ir::HasCFG<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsCFGIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasCFG<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasCFG<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasCFG<'a>>::Iter),
 }
 #[automatically_derived]
@@ -332,7 +332,7 @@ impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => {
-                CfOpsCFGMutIter::Branch(<BranchOp as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0))
+                CfOpsCFGMutIter::Branch(<BranchStmt as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0))
             }
             Self::Return(field_0) => {
                 CfOpsCFGMutIter::Return(<ReturnOp as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0))
@@ -343,7 +343,7 @@ impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsCFGMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasCFGMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasCFGMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasCFGMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -367,9 +367,9 @@ impl<'a> ::kirin::ir::HasDigraphs<'a> for CfOps {
     type Iter = CfOpsDigraphsIter<'a>;
     fn digraphs(&'a self) -> Self::Iter {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsDigraphsIter::Branch(<BranchOp as ::kirin::ir::HasDigraphs>::digraphs(field_0))
-            }
+            Self::Branch(field_0) => CfOpsDigraphsIter::Branch(
+                <BranchStmt as ::kirin::ir::HasDigraphs>::digraphs(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsDigraphsIter::Return(<ReturnOp as ::kirin::ir::HasDigraphs>::digraphs(field_0))
             }
@@ -379,7 +379,7 @@ impl<'a> ::kirin::ir::HasDigraphs<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsDigraphsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasDigraphs<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasDigraphs<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasDigraphs<'a>>::Iter),
 }
 #[automatically_derived]
@@ -404,7 +404,7 @@ impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CfOps {
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsDigraphsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasDigraphsMut>::digraphs_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasDigraphsMut>::digraphs_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsDigraphsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasDigraphsMut>::digraphs_mut(field_0),
@@ -415,7 +415,7 @@ impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsDigraphsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasDigraphsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasDigraphsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasDigraphsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -439,9 +439,9 @@ impl<'a> ::kirin::ir::HasUngraphs<'a> for CfOps {
     type Iter = CfOpsUngraphsIter<'a>;
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsUngraphsIter::Branch(<BranchOp as ::kirin::ir::HasUngraphs>::ungraphs(field_0))
-            }
+            Self::Branch(field_0) => CfOpsUngraphsIter::Branch(
+                <BranchStmt as ::kirin::ir::HasUngraphs>::ungraphs(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsUngraphsIter::Return(<ReturnOp as ::kirin::ir::HasUngraphs>::ungraphs(field_0))
             }
@@ -451,7 +451,7 @@ impl<'a> ::kirin::ir::HasUngraphs<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsUngraphsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasUngraphs<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasUngraphs<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasUngraphs<'a>>::Iter),
 }
 #[automatically_derived]
@@ -476,7 +476,7 @@ impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CfOps {
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsUngraphsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasUngraphsMut>::ungraphs_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasUngraphsMut>::ungraphs_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsUngraphsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasUngraphsMut>::ungraphs_mut(field_0),
@@ -487,7 +487,7 @@ impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsUngraphsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasUngraphsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasUngraphsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasUngraphsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -512,7 +512,7 @@ impl<'a> ::kirin::ir::HasSymbols<'a> for CfOps {
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
-                CfOpsSymbolsIter::Branch(<BranchOp as ::kirin::ir::HasSymbols>::symbols(field_0))
+                CfOpsSymbolsIter::Branch(<BranchStmt as ::kirin::ir::HasSymbols>::symbols(field_0))
             }
             Self::Return(field_0) => {
                 CfOpsSymbolsIter::Return(<ReturnOp as ::kirin::ir::HasSymbols>::symbols(field_0))
@@ -523,7 +523,7 @@ impl<'a> ::kirin::ir::HasSymbols<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsSymbolsIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasSymbols<'a>>::Iter),
+    Branch(<BranchStmt as ::kirin::ir::HasSymbols<'a>>::Iter),
     Return(<ReturnOp as ::kirin::ir::HasSymbols<'a>>::Iter),
 }
 #[automatically_derived]
@@ -548,7 +548,7 @@ impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CfOps {
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSymbolsMutIter::Branch(
-                <BranchOp as ::kirin::ir::HasSymbolsMut>::symbols_mut(field_0),
+                <BranchStmt as ::kirin::ir::HasSymbolsMut>::symbols_mut(field_0),
             ),
             Self::Return(field_0) => CfOpsSymbolsMutIter::Return(
                 <ReturnOp as ::kirin::ir::HasSymbolsMut>::symbols_mut(field_0),
@@ -559,7 +559,7 @@ impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CfOps {
 #[automatically_derived]
 #[doc(hidden)]
 pub enum CfOpsSymbolsMutIter<'a> {
-    Branch(<BranchOp as ::kirin::ir::HasSymbolsMut<'a>>::IterMut),
+    Branch(<BranchStmt as ::kirin::ir::HasSymbolsMut<'a>>::IterMut),
     Return(<ReturnOp as ::kirin::ir::HasSymbolsMut<'a>>::IterMut),
 }
 #[automatically_derived]
@@ -583,7 +583,7 @@ impl ::kirin::ir::IsTerminator for CfOps {
     fn is_terminator(&self) -> bool {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::IsTerminator>::is_terminator(field_0)
+                <BranchStmt as ::kirin::ir::IsTerminator>::is_terminator(field_0)
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::IsTerminator>::is_terminator(field_0)
@@ -595,7 +595,7 @@ impl ::kirin::ir::IsTerminator for CfOps {
 impl ::kirin::ir::IsConstant for CfOps {
     fn is_constant(&self) -> bool {
         match self {
-            Self::Branch(field_0) => <BranchOp as ::kirin::ir::IsConstant>::is_constant(field_0),
+            Self::Branch(field_0) => <BranchStmt as ::kirin::ir::IsConstant>::is_constant(field_0),
             Self::Return(field_0) => <ReturnOp as ::kirin::ir::IsConstant>::is_constant(field_0),
         }
     }
@@ -604,7 +604,7 @@ impl ::kirin::ir::IsConstant for CfOps {
 impl ::kirin::ir::IsPure for CfOps {
     fn is_pure(&self) -> bool {
         match self {
-            Self::Branch(field_0) => <BranchOp as ::kirin::ir::IsPure>::is_pure(field_0),
+            Self::Branch(field_0) => <BranchStmt as ::kirin::ir::IsPure>::is_pure(field_0),
             Self::Return(field_0) => <ReturnOp as ::kirin::ir::IsPure>::is_pure(field_0),
         }
     }
@@ -614,7 +614,7 @@ impl ::kirin::ir::IsSpeculatable for CfOps {
     fn is_speculatable(&self) -> bool {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::IsSpeculatable>::is_speculatable(field_0)
+                <BranchStmt as ::kirin::ir::IsSpeculatable>::is_speculatable(field_0)
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::IsSpeculatable>::is_speculatable(field_0)
@@ -626,7 +626,7 @@ impl ::kirin::ir::IsSpeculatable for CfOps {
 impl ::kirin::ir::IsEdge for CfOps {
     fn is_edge(&self) -> bool {
         match self {
-            Self::Branch(field_0) => <BranchOp as ::kirin::ir::IsEdge>::is_edge(field_0),
+            Self::Branch(field_0) => <BranchStmt as ::kirin::ir::IsEdge>::is_edge(field_0),
             Self::Return(field_0) => <ReturnOp as ::kirin::ir::IsEdge>::is_edge(field_0),
         }
     }
@@ -640,7 +640,7 @@ impl ::kirin::ir::HasModuleSymbols for CfOps {
     fn module_symbol(&self) -> Option<::kirin::ir::Symbol> {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
+                <BranchStmt as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::HasModuleSymbols>::module_symbol(field_0)
@@ -650,7 +650,7 @@ impl ::kirin::ir::HasModuleSymbols for CfOps {
     fn visit_module_symbol_refs(&self, visit: &mut dyn FnMut(&::kirin::ir::ModuleSymbolRef)) {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(
+                <BranchStmt as ::kirin::ir::HasModuleSymbols>::visit_module_symbol_refs(
                     field_0, visit,
                 );
             }
@@ -667,7 +667,7 @@ impl ::kirin::ir::HasSignature<Self> for CfOps {
     fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::HasSignature<BranchOp>>::signature(field_0)
+                <BranchStmt as ::kirin::ir::HasSignature<BranchStmt>>::signature(field_0)
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::HasSignature<ReturnOp>>::signature(field_0)
@@ -678,13 +678,13 @@ impl ::kirin::ir::HasSignature<Self> for CfOps {
 #[automatically_derived]
 impl ::kirin::ir::HasCallableBody for CfOps
 where
-    BranchOp: ::kirin::ir::HasCallableBody,
+    BranchStmt: ::kirin::ir::HasCallableBody,
     ReturnOp: ::kirin::ir::HasCallableBody,
 {
     fn callable_body(&self) -> ::core::option::Option<::kirin::ir::Body> {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::HasCallableBody>::callable_body(field_0)
+                <BranchStmt as ::kirin::ir::HasCallableBody>::callable_body(field_0)
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::HasCallableBody>::callable_body(field_0)
@@ -693,14 +693,14 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for CfOps {
+impl ::kirin::ir::BranchStmt for CfOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <BranchStmt as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
             Self::Return(field_0) => {
-                <ReturnOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <ReturnOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
         }
     }
@@ -710,24 +710,24 @@ impl ::kirin::ir::BranchOp for CfOps {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Branch(field_0) => {
-                <BranchOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <BranchStmt as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
             Self::Return(field_0) => {
-                <ReturnOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <ReturnOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
         }
     }
 }
 #[automatically_derived]
-impl ::core::convert::From<BranchOp> for CfOps {
-    fn from(from: BranchOp) -> Self {
+impl ::core::convert::From<BranchStmt> for CfOps {
+    fn from(from: BranchStmt) -> Self {
         CfOps::Branch(from)
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::TryProjectTo<BranchOp> for CfOps {
+impl ::kirin::ir::TryProjectTo<BranchStmt> for CfOps {
     type Error = ::kirin::ir::ProjectError;
-    fn try_project_to(self) -> ::core::result::Result<BranchOp, Self::Error> {
+    fn try_project_to(self) -> ::core::result::Result<BranchStmt, Self::Error> {
         match self {
             CfOps::Branch(inner) => Ok(inner),
             _ => Err(::kirin::ir::ProjectError::InvalidVariant),
@@ -750,21 +750,21 @@ impl ::kirin::ir::TryProjectTo<ReturnOp> for CfOps {
         }
     }
 }
-#[doc = "Which [`CfOps`] operation a statement is."]
+#[doc = "The kind of a [`CfOps`] statement."]
 #[automatically_derived]
 enum CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
-    Branch(<BranchOp as ::kirin::ir::OpEquivalence>::Kind),
-    Return(<ReturnOp as ::kirin::ir::OpEquivalence>::Kind),
+    Branch(<BranchStmt as ::kirin::ir::StmtEquivalence>::Kind),
+    Return(<ReturnOp as ::kirin::ir::StmtEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -773,15 +773,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -794,15 +794,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -815,8 +815,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for CfOpsKind
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -826,39 +826,39 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for CfOps
+impl ::kirin::ir::StmtEquivalence for CfOps
 where
-    BranchOp: ::kirin::ir::OpEquivalence,
-    ReturnOp: ::kirin::ir::OpEquivalence,
+    BranchStmt: ::kirin::ir::StmtEquivalence,
+    ReturnOp: ::kirin::ir::StmtEquivalence,
     CfOps: ::kirin::ir::Dialect,
 {
     type Kind = CfOpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
             Self::Branch { 0: __self_0, .. } => {
-                CfOpsKind::Branch(<BranchOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                CfOpsKind::Branch(<BranchStmt as ::kirin::ir::StmtEquivalence>::kind(__self_0))
             }
             Self::Return { 0: __self_0, .. } => {
-                CfOpsKind::Return(<ReturnOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                CfOpsKind::Return(<ReturnOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
             }
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Branch { 0: __self_0, .. }, Self::Branch { 0: __other_0, .. }) => {
-                (<BranchOp as ::kirin::ir::OpEquivalence>::same_op(
+                (<BranchStmt as ::kirin::ir::StmtEquivalence>::same_stmt(
                     __self_0,
                     __other_0,
                     same_symbol,
                 ))
             }
             (Self::Return { 0: __self_0, .. }, Self::Return { 0: __other_0, .. }) => {
-                (<ReturnOp as ::kirin::ir::OpEquivalence>::same_op(
+                (<ReturnOp as ::kirin::ir::StmtEquivalence>::same_stmt(
                     __self_0,
                     __other_0,
                     same_symbol,

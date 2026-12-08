@@ -19,7 +19,7 @@ impl HasCallableBody for BuilderDialect {
 }
 
 #[derive(Clone, Debug, PartialEq, Dialect)]
-#[kirin(type = TestType, crate = kirin_ir, no_op_equivalence)]
+#[kirin(type = TestType, crate = kirin_ir, no_stmt_equivalence)]
 #[wraps]
 enum Language {
     Builder(BuilderDialect),
@@ -37,7 +37,7 @@ struct Attribute {
 }
 
 #[derive(Clone, Debug, Dialect)]
-#[kirin(type = TestType, crate = kirin_ir, no_op_equivalence, pure)]
+#[kirin(type = TestType, crate = kirin_ir, no_stmt_equivalence, pure)]
 struct NamedOp(Attribute);
 
 impl PartialEq for NamedOp {

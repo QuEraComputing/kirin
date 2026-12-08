@@ -12,7 +12,7 @@ use crate::{
 /// is ended by its [`Rewrite`], so a matched terminator of `L` is an ordinary
 /// statement of it. That is why the `Dialect` traits are derived one by one
 /// instead of with `#[derive(Dialect)]`, which would delegate `is_terminator`
-/// too. [`BranchOp`] has no standalone derive, so it is implemented by hand.
+/// too. [`BranchStmt`] has no standalone derive, so it is implemented by hand.
 #[derive(
     Debug,
     Clone,
@@ -91,7 +91,7 @@ impl<L: Dialect> IsTerminator for PatternLanguage<L> {
 }
 
 /// Forwards to the wrapped statement, matching the derived `HasSuccessors`.
-impl<L: Dialect> BranchOp for PatternLanguage<L> {
+impl<L: Dialect> BranchStmt for PatternLanguage<L> {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match self {
             Self::Stmt(stmt) => stmt.successor_operands(index),

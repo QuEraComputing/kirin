@@ -1,13 +1,13 @@
 use kirin_ir::walk::WalkOrder;
 use kirin_ir::{
-    Block, DiGraph, Dialect, GetInfo, OpEquivalence, Rewriter, SSAValue, StageInfo, Statement,
+    Block, DiGraph, Dialect, GetInfo, Rewriter, SSAValue, StageInfo, Statement, StmtEquivalence,
 };
 
 use super::rewrite_driver::owned_blocks;
 use super::{DriverError, RewriteDriver};
 use crate::rule::producer;
 
-impl<L: OpEquivalence, O: WalkOrder> RewriteDriver<'_, L, O> {
+impl<L: StmtEquivalence, O: WalkOrder> RewriteDriver<'_, L, O> {
     /// Erase the statements left dead under `root`, and return how many
     /// were erased.
     ///

@@ -9,7 +9,7 @@
 //! public API.
 
 use crate::{
-    Block, BranchOp, BuilderStageInfo, CFG, DiGraph, Dialect, HasArguments, HasArgumentsMut,
+    Block, BranchStmt, BuilderStageInfo, CFG, DiGraph, Dialect, HasArguments, HasArgumentsMut,
     HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut, HasResults,
     HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs,
     HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable, IsTerminator, Placeholder,
@@ -209,7 +209,7 @@ macro_rules! empty_impls {
                 true
             }
         }
-        impl BranchOp for $ty {
+        impl BranchStmt for $ty {
             fn successor_operands(&self, _index: usize) -> Option<&[SSAValue]> {
                 None
             }

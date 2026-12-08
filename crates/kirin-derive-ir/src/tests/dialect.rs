@@ -95,7 +95,7 @@ fn test_dialect_derive_enum_wraps_with_terminator() {
         #[kirin(type = SimpleType)]
         enum CfOps {
             #[wraps]
-            Branch(BranchOp),
+            Branch(BranchStmt),
             #[wraps]
             #[kirin(terminator)]
             Return(ReturnOp),

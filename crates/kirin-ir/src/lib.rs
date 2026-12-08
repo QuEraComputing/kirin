@@ -9,13 +9,13 @@ mod language;
 mod lattice;
 mod module_symbols;
 mod node;
-mod op_equivalence;
 mod product;
 mod program;
 mod project;
 mod rewrite;
 mod signature;
 mod stage;
+mod stmt_equivalence;
 #[cfg(test)]
 mod testing;
 
@@ -40,7 +40,7 @@ pub use derived::{
 pub use embed::{At, DirectFrom, Embed, Via, Wraps};
 pub use intern::InternTable;
 pub use language::{
-    BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
+    BranchStmt, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
     HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut,
     HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure,
     IsSpeculatable, IsTerminator,
@@ -56,7 +56,6 @@ pub use node::{
     StagedNamePolicy, Statement, StatementInfo, StatementParent, Successor, Symbol, TestSSAValue,
     UnGraph, UnGraphExtra, UnGraphInfo, UniqueLiveSpecializationError, Use,
 };
-pub use op_equivalence::OpEquivalence;
 pub use product::{HasProduct, Product};
 pub use program::Program;
 pub use project::{Project, ProjectError, TryProject, TryProjectTo};
@@ -71,11 +70,12 @@ pub use stage::{
     StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta, StagePassError,
     StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
 };
+pub use stmt_equivalence::StmtEquivalence;
 
 /// Re-exports of the most commonly used types for dialect authors.
 pub mod prelude {
     pub use crate::{
-        Block, Body, BranchOp, BuilderStageInfo, CFG, CompileStage, Dialect, Function, GetInfo,
+        Block, Body, BranchStmt, BuilderStageInfo, CFG, CompileStage, Dialect, Function, GetInfo,
         HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue, Signature,
         SignatureSemantics, StageInfo, StageMeta, Statement,
     };

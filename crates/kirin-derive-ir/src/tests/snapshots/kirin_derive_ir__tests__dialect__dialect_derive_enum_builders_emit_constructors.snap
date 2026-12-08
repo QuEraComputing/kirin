@@ -890,7 +890,7 @@ impl<T: CompileTimeValue> ::kirin::ir::HasCallableBody for Arith<T> {
     }
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
+impl<T: CompileTimeValue> ::kirin::ir::BranchStmt for Arith<T> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Add {
@@ -929,7 +929,7 @@ impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
         }
     }
 }
-#[doc = "Which [`Arith`] operation a statement is."]
+#[doc = "The kind of a [`Arith`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum ArithKind {
@@ -937,20 +937,20 @@ enum ArithKind {
     CondBr,
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::OpEquivalence for Arith<T>
+impl<T: CompileTimeValue> ::kirin::ir::StmtEquivalence for Arith<T>
 where
     Arith<T>: ::kirin::ir::Dialect,
     std::marker::PhantomData<T>: ::core::cmp::PartialEq,
 {
     type Kind = ArithKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
             Self::Add { .. } => ArithKind::Add,
             Self::CondBr { .. } => ArithKind::CondBr,
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
