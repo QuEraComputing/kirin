@@ -5,6 +5,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+heapless = { version = "0.9.4", optional = true }
+indexmap = { version = "2", optional = true }
+smallvec = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
 kirin-test-types = { workspace = true, features = ["parser", "pretty"] }
@@ -23,6 +26,7 @@ kirin-derive-chumsky = { workspace = true, optional = true }
 [features]
 default = []
 module-symbol-language = ["graph-function-language"]
+field-container-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser", "pretty", "dep:heapless", "dep:indexmap", "dep:smallvec"]
 simple-language = ["kirin-ir/derive"]
 arith-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
 graph-function-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-constant", "kirin-function", "parser", "pretty"]

@@ -1,0 +1,18 @@
+error[E0277]: `Option<u32>` cannot be used as a required attribute field
+  --> tests/compile-fail/required_option_field.rs:10:12
+   |
+10 |     limit: Limit,
+   |            ^^^^^ the trait `kirin::prelude::HasParser<'_>` is not implemented for `Option<u32>`
+   |
+   = note: put optional fields and their surrounding punctuation inside an optional `[...]` section
+   = help: the following other types implement trait `kirin::prelude::HasParser<'t>`:
+             Arith<T>
+             ArithType
+             ArithValue
+             Function
+             ModuleSymbolRef
+             Retry
+             Signature<T>
+             SpecializedFunction
+           and $N others
+   = note: required for `Option<u32>` to implement `RequiredField<'t, Option<u32>>`

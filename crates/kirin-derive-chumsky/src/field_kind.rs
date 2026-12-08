@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use kirin_derive_toolkit::ir::Layout;
 use kirin_derive_toolkit::ir::fields::{FieldCategory, FieldInfo};
-use kirin_derive_toolkit::misc::{is_type, is_type_in_generic};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use crate::ChumskyLayout;
+use crate::attribute::Attribute;
+use crate::attrs::ChumskyFieldAttrs;
 use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 
 /// Extension trait for [`FieldCategory`] with chumsky-specific AST generation helpers.
@@ -45,7 +45,7 @@ impl FieldCategoryExt for FieldCategory {
 }
 
 /// Generates the AST type for a field.
-pub fn ast_type<L: Layout>(
+pub fn ast_type<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     crate_path: &syn::Path,
     _ast_name: &syn::Ident,
@@ -72,13 +72,9 @@ pub fn ast_type<L: Layout>(
         FieldCategory::Symbol => {
             quote! { #crate_path::SymbolName<'t> }
         }
-        FieldCategory::Value => {
-            let ty = field
-                .value_type()
-                .cloned()
-                .unwrap_or_else(|| syn::parse_quote!(()));
-            quote! { <#ty as #crate_path::HasParser<'t>>::Output }
-        }
+        FieldCategory::Value => Attribute::of(field)
+            .expect("attribute field")
+            .parsed(crate_path, &syn::parse_quote!('t)),
         FieldCategory::DiGraph => {
             quote! { #crate_path::DiGraph<'t, #type_output, LanguageOutput> }
         }
@@ -99,13 +95,14 @@ pub fn ast_type<L: Layout>(
 /// requires its discriminator keyword), while `FormatOption::Body(_)`
 /// projections select **raw** component parsers that inject no keyword and no
 /// delimiters, so a dialect author can spell their own syntax around them.
-pub fn parser_expr<L: Layout>(
+pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     crate_path: &syn::Path,
     opt: &FormatOption,
     _ast_name: &syn::Ident,
     ir_type: &syn::Path,
     _type_params: &[TokenStream],
+    in_optional: bool,
 ) -> TokenStream {
     if matches!(opt, FormatOption::Callable) {
         let legacy = parser_expr(
@@ -115,6 +112,7 @@ pub fn parser_expr<L: Layout>(
             _ast_name,
             ir_type,
             _type_params,
+            in_optional,
         );
         let canonical = if field.category() == FieldCategory::CFG {
             quote! { #crate_path::callable_cfg::<_, #ir_type, _>(language.clone()) }
@@ -182,11 +180,14 @@ pub fn parser_expr<L: Layout>(
             quote! { #crate_path::symbol() }
         }
         FieldCategory::Value => {
-            let ty = field
-                .value_type()
-                .cloned()
-                .unwrap_or_else(|| syn::parse_quote!(()));
-            quote! { <#ty as #crate_path::HasParser<'t>>::parser() }
+            let attribute = Attribute::of(field).expect("attribute field");
+            let ty = attribute.ty;
+            let adapter = attribute.adapter();
+            if in_optional || attribute.with.is_some() {
+                quote! { <#adapter as #crate_path::ParseField<'t, #ty>>::parse_field() }
+            } else {
+                quote! { <#adapter as #crate_path::RequiredField<'t, #ty>>::parse_required_field() }
+            }
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => {
@@ -258,7 +259,7 @@ pub fn parser_expr<L: Layout>(
 /// **canonical tagged** printer (`print_cfg`/`print_block`/`print_digraph`/
 /// `print_ungraph`), while `FormatOption::Body(_)` projections emit the **raw**
 /// `*_only` helpers, which print no discriminator and no delimiters.
-pub fn print_expr<L: Layout>(
+pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     prettyless_path: &syn::Path,
     field_ref: &TokenStream,
@@ -338,9 +339,10 @@ pub fn print_expr<L: Layout>(
             #prettyless_path::PrettyPrint::pretty_print(#field_ref, doc)
         },
         FieldCategory::Value => {
-            quote! {
-                #prettyless_path::PrettyPrint::pretty_print(#field_ref, doc)
-            }
+            let attribute = Attribute::of(field).expect("attribute field");
+            let ty = attribute.ty;
+            let adapter = attribute.adapter();
+            quote! { <#adapter as #prettyless_path::PrintField<#ty>>::print(#field_ref, doc) }
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => quote! { doc.print_digraph(#field_ref) },
@@ -488,61 +490,6 @@ pub fn construct_from_name_and_type(
             #extra_fields
         }
     })
-}
-
-/// Collects Value field types that contain type parameters.
-pub fn collect_value_types_needing_bounds(
-    input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    generics: &syn::Generics,
-) -> Vec<syn::Type> {
-    let type_param_names: Vec<String> = generics
-        .params
-        .iter()
-        .filter_map(|p| {
-            if let syn::GenericParam::Type(tp) = p {
-                Some(tp.ident.to_string())
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    if type_param_names.is_empty() {
-        return Vec::new();
-    }
-
-    let mut types = Vec::new();
-    let mut seen = HashSet::new();
-
-    let statements: Vec<&kirin_derive_toolkit::ir::Statement<ChumskyLayout>> = match &input.data {
-        kirin_derive_toolkit::ir::Data::Struct(data) => vec![&data.0],
-        kirin_derive_toolkit::ir::Data::Enum(data) => data.variants.iter().collect(),
-    };
-
-    for stmt in statements {
-        let fields = stmt.collect_fields();
-        for field in &fields {
-            if field.category() != FieldCategory::Value {
-                continue;
-            }
-            if let Some(ty) = field.value_type() {
-                if field.has_default() {
-                    continue;
-                }
-                for param_name in &type_param_names {
-                    if is_type(ty, param_name) || is_type_in_generic(ty, param_name) {
-                        let key = quote!(#ty).to_string();
-                        if seen.insert(key) {
-                            types.push(ty.clone());
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    types
 }
 
 /// Returns the set of field indices that are mentioned in the format string.
