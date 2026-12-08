@@ -1,7 +1,7 @@
 use kirin_ir::walk::WalkResult;
 use kirin_ir::{
-    Dialect, GetInfo, InsertionPoint, RewriteError, Rewriter, SSAValue, StageInfo, Statement,
-    StatementParent,
+    Block, Dialect, GetInfo, InsertionPoint, RewriteError, Rewriter, SSAValue, StageInfo,
+    Statement, StatementParent,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -70,7 +70,8 @@ impl Match {
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
                     PatternLanguage::Stmt(pattern_stmt) => {
-                        let definition = self.built(rule, patterns, rewriter, pattern_stmt)?;
+                        let definition =
+                            self.built(rule, patterns, rewriter, root, pattern_stmt)?;
                         let at = insertion_point(rewriter.stage(), root);
                         rewriter.create(at, definition).map_err(failed)?;
                     }
@@ -97,22 +98,29 @@ impl Match {
     }
 
     /// Build the IR statement for the statement `pattern_stmt` of the
-    /// rewrite body, without inserting it.
+    /// rewrite body, or of one of its blocks, without inserting it. `root` is
+    /// the root of the match, for errors.
     ///
     /// Each operand is replaced by the value the match bound it to. Each
     /// result is replaced by a fresh value of the pattern result's type, and
     /// bound so later steps can read it. For a `#[rewrite_rule]`, that type
     /// is the placeholder. Each symbol is replaced by the
     /// stage's symbol of the same name; a name the stage does not have fails
-    /// with [`DriverError::UnknownSymbol`].
+    /// with [`DriverError::UnknownSymbol`]. Each block is replaced by a new
+    /// block built with [`Self::built_block`], which the statement owns once
+    /// it is inserted.
     fn built<L: Dialect>(
         &mut self,
         rule: &CheckedRule<L>,
         patterns: &StageInfo<PatternLanguage<L>>,
         rewriter: &mut Rewriter<'_, L>,
+        root: Statement,
         pattern_stmt: &L,
     ) -> Result<L, DriverError> {
         let mut definition = pattern_stmt.clone();
+        for block in definition.blocks_mut() {
+            *block = self.built_block(rule, patterns, rewriter, root, *block)?;
+        }
         for operand in definition.arguments_mut() {
             *operand = self.ssa(rule, *operand)?;
         }
@@ -137,6 +145,69 @@ impl Match {
                 })?;
         }
         Ok(definition)
+    }
+
+    /// Build a new block, owned by nothing yet, for the block `pattern_block`
+    /// of a statement the rewrite body builds.
+    ///
+    /// Its arguments get the types of the pattern block's arguments, and each
+    /// pattern block argument is bound to the new one, so the block's
+    /// statements can read it. Each statement of the pattern block is then
+    /// built with [`Self::built`] and inserted in order: the last one, a
+    /// terminator of `L`, as the block's terminator, and the others before
+    /// it. In the pattern, `PatternLanguage` reports no statement of `L` as a
+    /// terminator, so the pattern block holds its terminator as its last
+    /// ordinary statement.
+    fn built_block<L: Dialect>(
+        &mut self,
+        rule: &CheckedRule<L>,
+        patterns: &StageInfo<PatternLanguage<L>>,
+        rewriter: &mut Rewriter<'_, L>,
+        root: Statement,
+        pattern_block: Block,
+    ) -> Result<Block, DriverError> {
+        let pattern_args: Vec<SSAValue> = pattern_block
+            .expect_info(patterns)
+            .arguments()
+            .iter()
+            .map(|&arg| arg.into())
+            .collect();
+        let block = rewriter.new_block(
+            pattern_args
+                .iter()
+                .map(|arg| arg.expect_info(patterns).ty().clone()),
+        );
+        let args: Vec<SSAValue> = block
+            .expect_info(rewriter.stage())
+            .arguments()
+            .iter()
+            .map(|&arg| arg.into())
+            .collect();
+        for (pattern, arg) in pattern_args.into_iter().zip(args) {
+            self.bind(pattern, arg);
+        }
+        for stmt in pattern_block.statements(patterns) {
+            let PatternLanguage::Stmt(pattern_stmt) = stmt.expect_info(patterns).definition()
+            else {
+                unreachable!(
+                    "CheckedRule::new checks that a built block holds only statements of the language"
+                )
+            };
+            let definition = self.built(rule, patterns, rewriter, root, pattern_stmt)?;
+            let at = if definition.is_terminator() {
+                InsertionPoint::Terminator(block)
+            } else {
+                InsertionPoint::BeforeTerminator(block)
+            };
+            rewriter
+                .create(at, definition)
+                .map_err(|error| DriverError::Rewrite {
+                    rule: rule.name().to_string(),
+                    stmt: root,
+                    error,
+                })?;
+        }
+        Ok(block)
     }
 
     /// The SSA value pattern value `value` is bound to.

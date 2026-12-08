@@ -1025,8 +1025,17 @@ There is no intermediate plan between the match and the IR: each step is one
   a result without `#[kirin(type = ..)]`, and its symbols to the stage's symbols
   of the same name. `create` inserts it just before the root, or as a new member
   of the root's graph if the root is in one. Later steps can read its results.
-  Statements with bodies or successors, and terminators, which neither insertion
-  point can hold, are rejected when the rule is built. A built statement may
+  Each block of the statement, written in `create![..]` as a closure or a
+  braced block, is built as a new block (`new_block`) with arguments of the
+  pattern block's argument types. Its statements are built the same way and
+  inserted in order, the last one, a terminator, with
+  `InsertionPoint::Terminator` and the others with
+  `InsertionPoint::BeforeTerminator`; each records `CreatedStatement`, and the
+  outer statement's `CreatedStatement` covers adopting its blocks. A statement
+  in a block may read the block's arguments, values of enclosing blocks, and
+  anything a top-level statement may read. Statements with CFGs, graphs or
+  successors, top-level terminators, and blocks that do not end in exactly one
+  terminator are rejected when the rule is built. A built statement may
   read a result of the root only if the root is in a graph, where order does not
   matter; elsewhere the statement would come before the value it reads, and the
   driver fails the match before any edit (`DriverError::BuiltReadsRoot`). In a
@@ -2995,9 +3004,9 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   skips the pattern rules whose root statement has another `kind()`, comparing
   kinds rule by rule in rule order; there is no hashed root-statement index.
 - Rewrite bodies support `replace`, `erase`, native actions, and building
-  statements without bodies or successors that are not terminators
-  (`create![..]`); building statements with bodies, such as `scf.if`, is not yet
-  supported.
+  statements (`create![..]`) that are not terminators, whose bodies are blocks,
+  such as `scf.if` and `scf.for`; building statements with CFGs, graphs or
+  successors is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty table
   of the expressions seen so far. It therefore cannot reuse a value computed in
