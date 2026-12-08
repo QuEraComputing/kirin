@@ -1337,6 +1337,16 @@ follow, such as erasures and CFG edits, are seen by the next sweep, which
 starts from every statement again; correctness never depends on the worklist
 being complete.
 
+Limitation, to be fixed: statements created inside the body of a new
+statement are not enqueued in the sweep that creates them, only the new
+statement is. A body built the way `new_block` documents is filled before its
+owner is created, so its statements record `CreatedStatement` before their
+owner does, while the worklist counts a created statement as under the root
+only if its owner already is. This holds for the blocks `create![..]` builds
+and for native rules alike; the next sweep visits those statements. The fix is
+for the worklist to count the statements nested in a created statement's
+bodies as under the root when it counts the statement.
+
 ### Equality Saturation
 
 Equality saturation can help with pure equational rewrite ordering, but it is
@@ -3006,7 +3016,9 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 - Rewrite bodies support `replace`, `erase`, native actions, and building
   statements (`create![..]`) that are not terminators, whose bodies are blocks,
   such as `scf.if` and `scf.for`; building statements with CFGs, graphs or
-  successors is not yet supported.
+  successors is not yet supported. The statements in the blocks of a built
+  statement are visited from the next sweep, not the one that builds them (see
+  the limitation under [Mutation-aware Worklist](#mutation-aware-worklist)).
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty table
   of the expressions seen so far. It therefore cannot reuse a value computed in

@@ -52,6 +52,9 @@ impl std::ops::AddAssign for RewriteSummary {
 /// a rule moves the statement it is visiting out of the tree, the rules after
 /// it are not tried there. A statement still in the queue keeps its place, so
 /// it is visited once, after the edit; one already visited goes to the back.
+/// A limitation, to be fixed: the statements in the bodies of a created
+/// statement, such as the blocks a `create![..]` builds, are not added, only
+/// the created statement is; the next sweep visits them.
 /// Other edits, such as erasing a statement or changing a `CFG`, add
 /// nothing: the next sweep, which starts from every statement again, sees
 /// them.
