@@ -215,8 +215,9 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | built statements in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
 | a block holds only builds and ends in one, and its names are visible only inside it | macro |
 | statement arguments are all $\textsf{ir}$ (no match-time native results) | macro |
-| a built statement owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
-| a built statement's operands are bound: a hole a matched statement reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
+| a built statement owns no CFGs, graphs or successors (blocks it may), and is not a terminator unless it ends a block | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
+| each block of a built statement ends in a terminator and has no other | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BlockWithoutTerminator`, `TerminatorInBlock`) |
+| a built statement's operands are bound: a hole a matched statement reads, a matched result, an earlier result of the rewrite body or of an enclosing block, or an argument of an enclosing block | macro (unread holes, in its verification pass; names in a block are visible only inside it); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro
 | erasing a statement whose results are still used | not checked statically: kirin-ir's [`Rewriter::erase_statement`](../crates/kirin-ir/src/rewrite/rewriter.rs#L451-L458) rejects it ([`StatementResultsInUse`](../crates/kirin-ir/src/rewrite/rewriter.rs#L109-L111)) and the pass quarantines the stage |

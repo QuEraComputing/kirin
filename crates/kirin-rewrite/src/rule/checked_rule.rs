@@ -246,9 +246,7 @@ impl<L: Dialect> CheckedRule<L> {
     /// root, and whether a statement it builds reads a result of the root.
     /// Rejects a `replace` that does not redirect a matched result, an
     /// `erase` that does not name a matched statement, and a statement it
-    /// builds that owns bodies or successors, is a terminator, or reads a
-    /// value that neither the match binds nor an earlier statement of the
-    /// body provides.
+    /// builds that is a terminator or fails [`Scope::check_built`].
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -266,27 +264,20 @@ impl<L: Dialect> CheckedRule<L> {
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
                 PatternLanguage::Stmt(definition) => {
-                    if owns_bodies(definition) {
-                        return Err(RuleErrorKind::BuiltStmtWithBodies { position });
-                    }
                     if definition.is_terminator() {
                         return Err(RuleErrorKind::BuiltTerminator { position });
                     }
-                    for &operand in definition.arguments() {
-                        // The operand must be bound when the statement is
-                        // built: the statement producing it is a matched
-                        // statement, a hole a matched statement reads, or a
-                        // built statement or native call earlier in the
-                        // rewrite body.
-                        let producer = producer(stage, operand);
-                        let bound = producer.is_some_and(|p| {
-                            matched.contains(&p) || bound_holes.contains(&p) || earlier.contains(&p)
-                        });
-                        if !bound {
-                            return Err(RuleErrorKind::UnboundOperand { position });
-                        }
-                        builds_from_root |= producer == Some(root);
-                    }
+                    let scope = Scope {
+                        stage,
+                        root,
+                        matched,
+                        bound_holes,
+                        earlier: earlier.clone(),
+                        blocks: HashSet::new(),
+                    };
+                    builds_from_root |= scope
+                        .check_built(definition)
+                        .map_err(|error| error.at(position))?;
                     earlier.insert(stmt);
                     actions.push(Step::Other(stmt));
                 }
@@ -358,13 +349,139 @@ impl<L: Dialect> CheckedRule<L> {
     }
 }
 
+/// The values a built statement may read. Its operands must each be one of:
+/// - a result of a `matched` statement;
+/// - a hole a matched statement reads (`bound_holes`);
+/// - a result of an `earlier` statement, in the rewrite body or in an
+///   enclosing block;
+/// - an argument of an enclosing block (`blocks`).
+struct Scope<'a, L: Dialect> {
+    stage: &'a StageInfo<PatternLanguage<L>>,
+    root: Statement,
+    matched: &'a HashSet<Statement>,
+    bound_holes: &'a HashSet<Statement>,
+    earlier: HashSet<Statement>,
+    blocks: HashSet<Block>,
+}
+
+/// Why a built statement, or one in its blocks, is rejected. The rewrite
+/// body's check adds the position of the statement it built with
+/// [`BuildError::at`].
+enum BuildError {
+    WithBodies,
+    UnboundOperand,
+    UnexpectedStatement,
+    BlockWithoutTerminator,
+    TerminatorInBlock,
+}
+
+impl BuildError {
+    /// The rule error for this, for the statement at `position` of the
+    /// rewrite body.
+    fn at(self, position: usize) -> RuleErrorKind {
+        match self {
+            Self::WithBodies => RuleErrorKind::BuiltStmtWithBodies { position },
+            Self::UnboundOperand => RuleErrorKind::UnboundOperand { position },
+            Self::UnexpectedStatement => RuleErrorKind::UnexpectedAction { position },
+            Self::BlockWithoutTerminator => RuleErrorKind::BlockWithoutTerminator { position },
+            Self::TerminatorInBlock => RuleErrorKind::TerminatorInBlock { position },
+        }
+    }
+}
+
+impl<L: Dialect> Scope<'_, L> {
+    /// Check the built statement `definition` and, recursively, the blocks it
+    /// owns, returning whether it or a statement in its blocks reads a result
+    /// of the root. Rejects one that owns CFGs, graphs or successors, or
+    /// reads a value not bound here.
+    fn check_built(&self, definition: &L) -> Result<bool, BuildError> {
+        if owns_unbuildable_bodies(definition) {
+            return Err(BuildError::WithBodies);
+        }
+        let mut builds_from_root = false;
+        for &operand in definition.arguments() {
+            let producer = producer(self.stage, operand);
+            let bound = match producer {
+                Some(p) => {
+                    self.matched.contains(&p)
+                        || self.bound_holes.contains(&p)
+                        || self.earlier.contains(&p)
+                }
+                None => block_of_argument(self.stage, operand)
+                    .is_some_and(|block| self.blocks.contains(&block)),
+            };
+            if !bound {
+                return Err(BuildError::UnboundOperand);
+            }
+            builds_from_root |= producer == Some(self.root);
+        }
+        for &block in definition.blocks() {
+            builds_from_root |= self.check_block(block)?;
+        }
+        Ok(builds_from_root)
+    }
+
+    /// Check a block of a built statement: it holds only statements of the
+    /// language, the last of them a terminator and no other, each checked
+    /// with [`Self::check_built`] in a scope that adds the block's arguments
+    /// and the statements before it. In the pattern, `PatternLanguage`
+    /// reports every statement of `L` as a non-terminator, so the `yield`
+    /// ending a block is its last ordinary statement and the block's
+    /// terminator slot is empty.
+    fn check_block(&self, block: Block) -> Result<bool, BuildError> {
+        if block.terminator(self.stage).is_some() {
+            return Err(BuildError::UnexpectedStatement);
+        }
+        let stmts: Vec<_> = block.statements(self.stage).collect();
+        let mut inner = Scope {
+            earlier: self.earlier.clone(),
+            blocks: self.blocks.clone(),
+            ..*self
+        };
+        inner.blocks.insert(block);
+        let mut builds_from_root = false;
+        for (index, &stmt) in stmts.iter().enumerate() {
+            let PatternLanguage::Stmt(definition) = stmt.expect_info(self.stage).definition()
+            else {
+                return Err(BuildError::UnexpectedStatement);
+            };
+            let last = index + 1 == stmts.len();
+            match (definition.is_terminator(), last) {
+                (false, true) => return Err(BuildError::BlockWithoutTerminator),
+                (true, false) => return Err(BuildError::TerminatorInBlock),
+                _ => {}
+            }
+            builds_from_root |= inner.check_built(definition)?;
+            inner.earlier.insert(stmt);
+        }
+        if stmts.is_empty() {
+            return Err(BuildError::BlockWithoutTerminator);
+        }
+        Ok(builds_from_root)
+    }
+}
+
 /// Whether `stmt` owns blocks, CFGs, graphs or successors.
 fn owns_bodies<L: Dialect>(stmt: &L) -> bool {
-    stmt.blocks().next().is_some()
-        || stmt.cfgs().next().is_some()
+    stmt.blocks().next().is_some() || owns_unbuildable_bodies(stmt)
+}
+
+/// Whether `stmt` owns CFGs, graphs or successors, which the driver cannot
+/// build. Blocks it can.
+fn owns_unbuildable_bodies<L: Dialect>(stmt: &L) -> bool {
+    stmt.cfgs().next().is_some()
         || stmt.digraphs().next().is_some()
         || stmt.ungraphs().next().is_some()
         || stmt.successors().next().is_some()
+}
+
+/// The block `value` is an argument of, or `None` if it is not a block
+/// argument.
+fn block_of_argument<L: Dialect>(stage: &StageInfo<L>, value: SSAValue) -> Option<Block> {
+    match value.get_info(stage)?.kind() {
+        SSAKind::BlockArgument(block, _) => Some(*block),
+        _ => None,
+    }
 }
 
 /// The `native_call` a [`Step::Native`] runs.
