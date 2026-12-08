@@ -202,8 +202,8 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | `match_stmt!` only before `rewrite!`, `create!` only in its body | macro |
 | built ops in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
 | op arguments are all $\textsf{ir}$ (no match-time native results) | macro |
-| a built op owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltOpWithBodies`, `BuiltTerminator`) |
-| a built op's operands are bound: a hole a matched op reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
+| a built statement owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
+| a built statement's operands are bound: a hole a matched statement reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro
 | erasing an op whose results are still used | not checked statically: kirin-ir's [`Rewriter::erase_statement`](../crates/kirin-ir/src/rewrite/rewriter.rs#L451-L458) rejects it ([`StatementResultsInUse`](../crates/kirin-ir/src/rewrite/rewriter.rs#L109-L111)) and the pass quarantines the stage |
