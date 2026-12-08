@@ -4,7 +4,9 @@
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
 use kirin_ir::{BuilderSSAKind, Placeholder};
-use kirin_rewrite::{DriverError, PatternRule, RewriteDriver, RuleErrorKind, RuleSet};
+use kirin_rewrite::{
+    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleErrorKind, RuleSet,
+};
 use kirin_scf::{For, If, Yield};
 use kirin_test_languages::ScfFunctionLanguage as L;
 use kirin_wildcard::{Hole, Pattern, PatternLanguage, Replace, Rewrite, rewrite_rule};
@@ -23,6 +25,35 @@ fn neg_to_loop() {
             create![Yield::r#yield([t])]
         })];
         replace!(r, s);
+    })
+}
+
+/// Replaces an `add` with a loop whose body holds an `scf.if`, like
+/// [`neg_to_loop`], where the then arm yields `-(-i)`, as a lowering leaves
+/// for [`double_neg`] to clean up. Neither rule builds an `add`.
+#[rewrite_rule(language = L)]
+fn add_to_loop() {
+    let r = match_stmt![Arith::add(x, y)];
+    rewrite!(r, {
+        let [s] = create![For::r#for(x, x, x, [y], |i, acc| {
+            let m = create![Arith::neg(i)];
+            let n = create![Arith::neg(m)];
+            let [t] = create![If::r#if(i, { create![Yield::r#yield([n])] }, {
+                create![Yield::r#yield([acc])]
+            },)];
+            create![Yield::r#yield([t])]
+        })];
+        replace!(r, s);
+    })
+}
+
+/// `-(-x)` is `x`.
+#[rewrite_rule(language = L)]
+fn double_neg() {
+    let n = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(n)];
+    rewrite!(r, {
+        replace!(r, x);
     })
 }
 
@@ -132,9 +163,9 @@ fn a_block_reading_a_result_of_a_sibling_block_rejects_the_rule() {
     assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
 }
 
-/// Run `rules` over `source`, a program of stage `@s`: the printed result,
-/// or the error.
-fn run(rules: &RuleSet<L>, source: &str) -> Result<String, DriverError> {
+/// Run `rules` over `source`, a program of stage `@s`: the printed result and
+/// the summary of the run, or the error.
+fn run(rules: &RuleSet<L>, source: &str) -> Result<(String, RewriteSummary), DriverError> {
     let mut program: Program<StageInfo<L>> = Program::new();
     program.parse(source).expect("the program parses");
     let stage = program.stage_by_name("s").expect("the stage exists");
@@ -145,8 +176,8 @@ fn run(rules: &RuleSet<L>, source: &str) -> Result<String, DriverError> {
         outcome = Some(result.clone());
         result
     });
-    outcome.expect("the pass ran")?;
-    Ok(program.sprint())
+    let summary = outcome.expect("the pass ran")?;
+    Ok((program.sprint(), summary))
 }
 
 #[test]
@@ -159,9 +190,10 @@ specialize @s fn @f(i64) -> i64 cfg {
     ret %r;
   }
 }
+
 ";
     assert_eq!(
-        run(&rules, source).unwrap(),
+        run(&rules, source).unwrap().0,
         "stage @s fn @f(i64) -> i64;
 specialize @s fn @f (i64) -> i64 {
   ^entry(%x: i64) {
@@ -178,6 +210,41 @@ specialize @s fn @f (i64) -> i64 {
   }
 }"
     );
+}
+
+/// A rule matching statements in a block another rule builds applies in the
+/// sweep that builds it: the first sweep builds the loop and turns its
+/// `-(-i)` into `i`, and the second changes nothing.
+#[test]
+fn statements_in_built_blocks_are_visited_in_the_sweep_that_builds_them() {
+    let rules = RuleSet::build(|stage| vec![add_to_loop(stage), double_neg(stage)]).unwrap();
+    let source = "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %r = add %x, %y -> i64;
+    ret %r;
+  }
+}
+";
+    let (printed, summary) = run(&rules, source).unwrap();
+    assert_eq!(
+        printed,
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f (i64, i64) -> i64 {
+  ^entry(%x: i64, %y: i64) {
+    %8 = for %x .. %x step %x iter_args (%y) do block ^2(%3: i64, %4: i64) {
+      %7 = if %3 then block ^3 {
+        yield %3;
+      } else block ^4 {
+        yield %4;
+      } -> i64;
+      yield %7;
+    } -> i64;
+    ret %8;
+  }
+}"
+    );
+    assert_eq!(summary.sweeps, 2);
 }
 
 /// A rule built by hand: `%r = neg %x` rewritten to `%s = if %x`, whose then
