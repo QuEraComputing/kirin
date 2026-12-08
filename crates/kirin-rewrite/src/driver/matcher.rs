@@ -118,7 +118,7 @@ impl Match {
             return false;
         };
         let concrete = info.definition();
-        let PatternLanguage::Op(definition) = pattern.expect_info(patterns).definition() else {
+        let PatternLanguage::Stmt(definition) = pattern.expect_info(patterns).definition() else {
             return false;
         };
 
@@ -157,7 +157,7 @@ impl Match {
                         return false;
                     }
                 }
-                PatternLanguage::Op(_) => {
+                PatternLanguage::Stmt(_) => {
                     // The operand must be the same result of the IR statement
                     // matching `producer`, which binds it.
                     let (Some(SSAKind::Result(_, want)), Some(SSAKind::Result(defining, index))) = (

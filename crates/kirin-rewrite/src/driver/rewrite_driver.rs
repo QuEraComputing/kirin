@@ -344,7 +344,7 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
     fn new(patterns: &StageInfo<PatternLanguage<L>>, rule: &'r Rule<L>) -> Self {
         match rule {
             Rule::Pattern(rule) => {
-                let PatternLanguage::Op(root) = rule.root().expect_info(patterns).definition()
+                let PatternLanguage::Stmt(root) = rule.root().expect_info(patterns).definition()
                 else {
                     unreachable!(
                         "CheckedRule::new checks that the root is a statement of the language"

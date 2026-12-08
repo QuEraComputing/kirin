@@ -2506,7 +2506,7 @@ Owns one frozen rule arena, a validated `PatternStatement` root, and an ordered
 replacement partition. The LHS pattern is the root's transitive ordinary-
 producer closure; the root's `L::Kind` is also the rule-index key, so no separate
 root-op metadata exists. A smart constructor checks once that the root is live
-and a `PatternLanguage::Op`, then freezes the arena. Declarative rules therefore
+and a `PatternLanguage::Stmt`, then freezes the arena. Declarative rules therefore
 always have a concrete root kind; only native rules may request the unindexed
 `any` bucket.
 
@@ -2565,7 +2565,7 @@ pub struct Match {
 `RewriteRule::root` is instead a `PatternStatement`; the distinct wrapper is
 load-bearing because both arenas otherwise use the same raw `Statement(Id)`
 type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
-lockstep. The `PatternLanguage` layer handles wildcard producers; an `Op(l)` arm
+lockstep. The `PatternLanguage` layer handles wildcard producers; a `Stmt(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
 [Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
@@ -3110,7 +3110,7 @@ with the wildcard ops is a generic wrapper in `kirin-wildcard`:
 
 ```rust,ignore
 pub enum PatternLanguage<L: Dialect> {
-    Op(L),                 // reuse the real dialect ops as-is
+    Stmt(L),               // reuse the real dialect statements as-is
     Wildcard(WildcardOp),  // ?_ (anonymous) / ?x (named) hole producers
 }
 ```
@@ -3122,7 +3122,7 @@ none of which exist for wildcard ops. Required property answers are
 unreachable-by-construction defaults, not semantic facts optimizers may rely
 on. The prototype must also add a stage-level SSA sigil mode: shared rendering
 and parsing currently hard-code `%`, while pattern stages require `?` on
-ordinary `Op(L)` operands and results as well as wildcard producers.
+ordinary `Stmt(L)` operands and results as well as wildcard producers.
 
 The design side is settled and the two documents are reconciled (the
 "Wildcard and Pattern Dialect" section now describes the `WildcardOp` producer

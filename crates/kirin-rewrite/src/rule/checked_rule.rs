@@ -168,7 +168,7 @@ impl<L: Dialect> CheckedRule<L> {
             if !matched.insert(stmt) {
                 continue;
             }
-            let PatternLanguage::Op(definition) = stmt.expect_info(stage).definition() else {
+            let PatternLanguage::Stmt(definition) = stmt.expect_info(stage).definition() else {
                 return Err(RuleErrorKind::RootNotInLanguage);
             };
             if owns_bodies(definition) {
@@ -181,7 +181,7 @@ impl<L: Dialect> CheckedRule<L> {
                     Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
                         holes.insert(hole);
                     }
-                    Some((producer, PatternLanguage::Op(_))) => pending.push(producer),
+                    Some((producer, PatternLanguage::Stmt(_))) => pending.push(producer),
                     _ => {
                         return Err(RuleErrorKind::UnsupportedOperand {
                             position: position(stmt),
@@ -206,8 +206,8 @@ impl<L: Dialect> CheckedRule<L> {
         let mut checks = Vec::new();
         for (position, &stmt) in body.iter().enumerate() {
             match stmt.expect_info(stage).definition() {
-                PatternLanguage::Op(_) if matched.contains(&stmt) => {}
-                PatternLanguage::Op(_) => {
+                PatternLanguage::Stmt(_) if matched.contains(&stmt) => {}
+                PatternLanguage::Stmt(_) => {
                     return Err(RuleErrorKind::UnmatchedStmt { position });
                 }
                 PatternLanguage::Wildcard(PatternStatement::Hole(_)) => {}
@@ -265,7 +265,7 @@ impl<L: Dialect> CheckedRule<L> {
         let mut earlier = HashSet::new();
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
-                PatternLanguage::Op(definition) => {
+                PatternLanguage::Stmt(definition) => {
                     if owns_bodies(definition) {
                         return Err(RuleErrorKind::BuiltStmtWithBodies { position });
                     }

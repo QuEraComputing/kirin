@@ -30,7 +30,7 @@ fn op(
         .into();
     stage
         .statement()
-        .definition(PatternLanguage::Op(make(result)))
+        .definition(PatternLanguage::Stmt(make(result)))
         .new();
     (statement, result)
 }
@@ -103,7 +103,7 @@ fn add_zero_built_on_generic_pattern_language() {
     };
     assert_eq!(pattern.root(&stage), Some(add_zero.root));
 
-    let PatternLanguage::Op(L::Arith(Arith::Add { lhs, rhs, .. })) =
+    let PatternLanguage::Stmt(L::Arith(Arith::Add { lhs, rhs, .. })) =
         add_zero.root.expect_info(&stage).definition()
     else {
         panic!("the root should be `L`'s own `add`");
@@ -150,13 +150,13 @@ fn op_built_with_generated_constructor() {
         .into();
     stage
         .statement()
-        .definition(PatternLanguage::Op(<L as From<_>>::from(Arith::new_add(
+        .definition(PatternLanguage::Stmt(<L as From<_>>::from(Arith::new_add(
             x.result, y.result, r,
         ))))
         .new();
     let stage = stage.finalize().expect("pattern should finalize");
 
-    let PatternLanguage::Op(L::Arith(Arith::Add { lhs, rhs, result })) =
+    let PatternLanguage::Stmt(L::Arith(Arith::Add { lhs, rhs, result })) =
         statement.expect_info(&stage).definition()
     else {
         panic!("expected `L`'s own `add`");

@@ -459,14 +459,14 @@ fn hand_built_double_neg_of_argument(
     let a = next_result(stage);
     let neg_x = stage
         .statement()
-        .definition(PatternLanguage::Op(
+        .definition(PatternLanguage::Stmt(
             Arith::new_neg(SSAValue::from(x), a).into(),
         ))
         .new();
     let r = next_result(stage);
     let neg_a = stage
         .statement()
-        .definition(PatternLanguage::Op(
+        .definition(PatternLanguage::Stmt(
             Arith::new_neg(SSAValue::from(a), r).into(),
         ))
         .new();

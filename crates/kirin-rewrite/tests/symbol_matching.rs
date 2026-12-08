@@ -24,7 +24,7 @@ fn matches_call(symbols: &[&str], target: usize) -> usize {
         let target = stage.symbol_table_mut().intern("foo".to_string());
         let call = stage
             .statement()
-            .definition(PatternLanguage::Op(named_call(target)))
+            .definition(PatternLanguage::Stmt(named_call(target)))
             .new();
         let action = NativeCall::<ArithType>::new(stage, 0, "record".to_string(), vec![]);
         let actions = stage.block().stmt(action.id).new();
