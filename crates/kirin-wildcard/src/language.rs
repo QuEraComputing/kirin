@@ -45,7 +45,7 @@ use crate::PatternStatement;
 #[wraps]
 #[kirin(type = L::Type)]
 pub enum PatternLanguage<L: Dialect> {
-    Op(L),
+    Stmt(L),
     Wildcard(PatternStatement<L::Type>),
 }
 
@@ -56,7 +56,7 @@ impl<L: Dialect> PatternLanguage<L> {
     where
         Stmt: kirin::ir::Embed<L, Route>,
     {
-        Self::Op(stmt.embed())
+        Self::Stmt(stmt.embed())
     }
 
     /// The wildcard statement `stmt` as a statement of the pattern, such as
@@ -77,7 +77,7 @@ impl<L: Dialect> Dialect for PatternLanguage<L> {
 impl<L: Dialect> IsTerminator for PatternLanguage<L> {
     fn is_terminator(&self) -> bool {
         match self {
-            Self::Op(_) => false,
+            Self::Stmt(_) => false,
             Self::Wildcard(statement) => statement.is_terminator(),
         }
     }
@@ -87,14 +87,14 @@ impl<L: Dialect> IsTerminator for PatternLanguage<L> {
 impl<L: Dialect> BranchOp for PatternLanguage<L> {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match self {
-            Self::Op(op) => op.successor_operands(index),
+            Self::Stmt(stmt) => stmt.successor_operands(index),
             Self::Wildcard(statement) => statement.successor_operands(index),
         }
     }
 
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
         match self {
-            Self::Op(op) => op.successor_operands_mut(index),
+            Self::Stmt(stmt) => stmt.successor_operands_mut(index),
             Self::Wildcard(statement) => statement.successor_operands_mut(index),
         }
     }

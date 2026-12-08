@@ -86,7 +86,7 @@ fn deciding(stage: &mut Stage, decision: NativeValue) -> PatternRule<L> {
     let a = result(stage, stage.statement_arena().next_id());
     let neg_x = stage
         .statement()
-        .definition(PatternLanguage::<L>::Op(L::from(Arith::new_neg(
+        .definition(PatternLanguage::<L>::Stmt(L::from(Arith::new_neg(
             SSAValue::from(x),
             a,
         ))))
@@ -94,7 +94,7 @@ fn deciding(stage: &mut Stage, decision: NativeValue) -> PatternRule<L> {
     let r = result(stage, stage.statement_arena().next_id());
     let neg_a = stage
         .statement()
-        .definition(PatternLanguage::<L>::Op(L::from(Arith::new_neg(
+        .definition(PatternLanguage::<L>::Stmt(L::from(Arith::new_neg(
             SSAValue::from(a),
             r,
         ))))
@@ -143,7 +143,7 @@ fn neg_pattern_ending_in(
     let r = result(stage, stage.statement_arena().next_id());
     let neg = stage
         .statement()
-        .definition(PatternLanguage::<L>::Op(L::from(Arith::new_neg(
+        .definition(PatternLanguage::<L>::Stmt(L::from(Arith::new_neg(
             SSAValue::from(x),
             r,
         ))))

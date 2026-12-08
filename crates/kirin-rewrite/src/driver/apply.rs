@@ -69,7 +69,7 @@ impl Match {
                             .expect("CheckedRule::new checked `erase` names a matched statement");
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
-                    PatternLanguage::Op(pattern_stmt) => {
+                    PatternLanguage::Stmt(pattern_stmt) => {
                         let definition = self.built(rule, patterns, rewriter, pattern_stmt)?;
                         let at = insertion_point(rewriter.stage(), root);
                         rewriter.create(at, definition).map_err(failed)?;
