@@ -25,8 +25,8 @@ pub(super) fn first_child<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> 
 /// statement, or is not live.
 ///
 /// O(1) within a block or graph. Leaving a body rescans the parent's bodies
-/// to find the next one, which costs O(number of bodies); ops own only a
-/// few, so this is effectively constant.
+/// to find the next one, which costs O(number of bodies); statements own
+/// only a few, so this is effectively constant.
 pub(super) fn next_sibling<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> Option<Statement> {
     match stmt.get_info(stage)?.parent? {
         StatementParent::Block(block) => {
