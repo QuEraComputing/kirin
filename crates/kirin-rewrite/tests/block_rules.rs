@@ -199,11 +199,12 @@ impl StatementRule<L> for PruneArms {
         rewriter: &mut Rewriter<'_, L>,
         stmt: Statement,
     ) -> Result<WalkResult, RewriteError> {
-        let L::Scf(StructuredControlFlow::If(op)) = stmt.expect_info(rewriter.stage()).definition()
+        let L::Scf(StructuredControlFlow::If(if_stmt)) =
+            stmt.expect_info(rewriter.stage()).definition()
         else {
             return Ok(WalkResult::Advance);
         };
-        for arm in [op.then_block(), op.else_block()] {
+        for arm in [if_stmt.then_block(), if_stmt.else_block()] {
             let stmts: Vec<Statement> = arm.statements(rewriter.stage()).collect();
             for stmt in stmts {
                 if unused(rewriter.stage(), stmt) {

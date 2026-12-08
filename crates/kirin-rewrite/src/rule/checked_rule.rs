@@ -16,7 +16,7 @@ use super::{RuleError, RuleErrorKind};
 /// its one function here, so the driver never looks a function up.
 pub struct CheckedRule<L: Dialect> {
     name: String,
-    /// The op the match is rooted at.
+    /// The statement the match is rooted at.
     root: Statement,
     /// The `native_call`s and `constraint`s of the pattern body, in order.
     checks: Vec<Step<CheckFn<L>>>,
@@ -24,7 +24,8 @@ pub struct CheckedRule<L: Dialect> {
     actions: Actions<L>,
     /// Whether the rewrite body erases the root.
     erases_root: bool,
-    /// Whether an op the rewrite body builds reads a result of the root.
+    /// Whether a statement the rewrite body builds reads a result of the
+    /// root.
     builds_from_root: bool,
     /// The rewrite body's terminator, saying how the driver goes on walking.
     /// `None` advances.
@@ -39,8 +40,8 @@ type Actions<L> = Vec<Step<ActionFn<L>>>;
 pub(crate) enum Step<F> {
     /// A `native_call`, with the function it calls.
     Native { stmt: Statement, function: F },
-    /// Any other statement: a `constraint`, `replace`, `erase`, or an op the
-    /// rewrite body builds.
+    /// Any other statement: a `constraint`, `replace`, `erase`, or a
+    /// statement the rewrite body builds.
     Other(Statement),
 }
 
@@ -50,7 +51,7 @@ impl<L: Dialect> CheckedRule<L> {
         &self.name
     }
 
-    /// The pattern op the match is rooted at.
+    /// The pattern statement the match is rooted at.
     pub fn root(&self) -> Statement {
         self.root
     }
@@ -74,22 +75,25 @@ impl<L: Dialect> CheckedRule<L> {
         self.erases_root
     }
 
-    /// Whether an op the rewrite body builds reads a result of the root.
-    /// A built op goes just before the root when the root is in a block, so
-    /// the driver rejects such a match; in a graph, order does not matter.
+    /// Whether a statement the rewrite body builds reads a result of the
+    /// root. A built statement goes just before the root when the root is in
+    /// a block, so the driver rejects such a match; in a graph, order does
+    /// not matter.
     pub fn builds_from_root(&self) -> bool {
         self.builds_from_root
     }
 
     /// Check `rule`'s pattern and record its parts.
     ///
-    /// The matched ops are the root and, through their operands, the ops
-    /// producing them, stopping at holes. Every other op of the pattern body
-    /// is rejected, as is anything the driver cannot run yet.
+    /// The matched statements are the root and, through their operands, the
+    /// statements producing them, stopping at holes. Every other statement
+    /// of the language in the pattern body is rejected, as is anything the
+    /// driver cannot run yet.
     ///
     /// A rule may erase its root, which is recorded so the driver can check
-    /// it against the walk order (see [`kirin_ir::walk`]). The other ops a
-    /// rule may erase are producers of the root. Matched ops own no bodies,
+    /// it against the walk order (see [`kirin_ir::walk`]). The other
+    /// statements a rule may erase are producers of the root. Matched
+    /// statements own no bodies,
     /// so a producer is never an ancestor of the root, and no other erase can
     /// break the walk in any order.
     pub(crate) fn new(
@@ -121,7 +125,7 @@ impl<L: Dialect> CheckedRule<L> {
         if !body.contains(&root) {
             return Err(error(RuleErrorKind::RootNotInBody));
         }
-        let (matched, bound_holes) = Self::matched_ops(stage, root, &body).map_err(error)?;
+        let (matched, bound_holes) = Self::matched_stmts(stage, root, &body).map_err(error)?;
         let checks = Self::pattern_checks(stage, &natives, &body, &matched).map_err(error)?;
         let (actions, erases_root, builds_from_root) = Self::rewrite_actions(
             stage,
@@ -146,12 +150,12 @@ impl<L: Dialect> CheckedRule<L> {
         })
     }
 
-    /// Collect the matched ops: the root and, through their operands, the ops
-    /// producing them, stopping at holes. Also returns those holes, which
-    /// matching binds. Rejects a matched statement that is not an op, owns
-    /// bodies or successors, or reads an operand that is neither a hole nor
-    /// the result of an op.
-    fn matched_ops(
+    /// Collect the matched statements: the root and, through their operands,
+    /// the statements producing them, stopping at holes. Also returns those
+    /// holes, which matching binds. Rejects a matched statement that is not
+    /// one of the language, owns bodies or successors, or reads an operand
+    /// that is neither a hole nor the result of a statement of the language.
+    fn matched_stmts(
         stage: &StageInfo<PatternLanguage<L>>,
         root: Statement,
         body: &[Statement],
@@ -164,15 +168,15 @@ impl<L: Dialect> CheckedRule<L> {
             if !matched.insert(stmt) {
                 continue;
             }
-            let PatternLanguage::Op(op) = stmt.expect_info(stage).definition() else {
-                return Err(RuleErrorKind::RootNotAnOp);
+            let PatternLanguage::Op(definition) = stmt.expect_info(stage).definition() else {
+                return Err(RuleErrorKind::RootNotInLanguage);
             };
-            if owns_bodies(op) {
-                return Err(RuleErrorKind::OpWithBodies {
+            if owns_bodies(definition) {
+                return Err(RuleErrorKind::MatchedStmtWithBodies {
                     position: position(stmt),
                 });
             }
-            for &operand in op.arguments() {
+            for &operand in definition.arguments() {
                 match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
                     Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
                         holes.insert(hole);
@@ -191,7 +195,8 @@ impl<L: Dialect> CheckedRule<L> {
 
     /// Check the pattern body and return its `native_call`s and
     /// `constraint`s in order, each `native_call` with its one check
-    /// function. Rejects an op of the body that is not matched.
+    /// function. Rejects a statement of the language in the body that is not
+    /// matched.
     fn pattern_checks(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -203,7 +208,7 @@ impl<L: Dialect> CheckedRule<L> {
             match stmt.expect_info(stage).definition() {
                 PatternLanguage::Op(_) if matched.contains(&stmt) => {}
                 PatternLanguage::Op(_) => {
-                    return Err(RuleErrorKind::UnmatchedOp { position });
+                    return Err(RuleErrorKind::UnmatchedStmt { position });
                 }
                 PatternLanguage::Wildcard(PatternStatement::Hole(_)) => {}
                 PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => {
@@ -238,11 +243,12 @@ impl<L: Dialect> CheckedRule<L> {
 
     /// Check the rewrite body and return its steps in order, each
     /// `native_call` with its one action function, whether it erases the
-    /// root, and whether an op it builds reads a result of the root. Rejects
-    /// a `replace` that does not redirect a matched result, an `erase` that
-    /// does not name a matched op, and an op it builds that owns bodies or
-    /// successors, is a terminator, or reads a value that neither the match
-    /// binds nor an earlier statement of the body provides.
+    /// root, and whether a statement it builds reads a result of the root.
+    /// Rejects a `replace` that does not redirect a matched result, an
+    /// `erase` that does not name a matched statement, and a statement it
+    /// builds that owns bodies or successors, is a terminator, or reads a
+    /// value that neither the match binds nor an earlier statement of the
+    /// body provides.
     fn rewrite_actions(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: &PatternRule<L>,
@@ -254,23 +260,24 @@ impl<L: Dialect> CheckedRule<L> {
         let mut actions = Vec::new();
         let mut erases_root = false;
         let mut builds_from_root = false;
-        // The ops and native calls of the body so far, whose results a later
-        // op may read.
+        // The built statements and native calls of the body so far, whose
+        // results a later built statement may read.
         let mut earlier = HashSet::new();
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
-                PatternLanguage::Op(op) => {
-                    if owns_bodies(op) {
-                        return Err(RuleErrorKind::BuiltOpWithBodies { position });
+                PatternLanguage::Op(definition) => {
+                    if owns_bodies(definition) {
+                        return Err(RuleErrorKind::BuiltStmtWithBodies { position });
                     }
-                    if op.is_terminator() {
+                    if definition.is_terminator() {
                         return Err(RuleErrorKind::BuiltTerminator { position });
                     }
-                    for &operand in op.arguments() {
-                        // The operand must be bound when the op is built: the
-                        // statement producing it is a matched op, a hole a
-                        // matched op reads, or an op or native call earlier
-                        // in the rewrite body.
+                    for &operand in definition.arguments() {
+                        // The operand must be bound when the statement is
+                        // built: the statement producing it is a matched
+                        // statement, a hole a matched statement reads, or a
+                        // built statement or native call earlier in the
+                        // rewrite body.
                         let producer = producer(stage, operand);
                         let bound = producer.is_some_and(|p| {
                             matched.contains(&p) || bound_holes.contains(&p) || earlier.contains(&p)
@@ -351,13 +358,13 @@ impl<L: Dialect> CheckedRule<L> {
     }
 }
 
-/// Whether `op` owns blocks, CFGs, graphs or successors.
-fn owns_bodies<L: Dialect>(op: &L) -> bool {
-    op.blocks().next().is_some()
-        || op.cfgs().next().is_some()
-        || op.digraphs().next().is_some()
-        || op.ungraphs().next().is_some()
-        || op.successors().next().is_some()
+/// Whether `stmt` owns blocks, CFGs, graphs or successors.
+fn owns_bodies<L: Dialect>(stmt: &L) -> bool {
+    stmt.blocks().next().is_some()
+        || stmt.cfgs().next().is_some()
+        || stmt.digraphs().next().is_some()
+        || stmt.ungraphs().next().is_some()
+        || stmt.successors().next().is_some()
 }
 
 /// The `native_call` a [`Step::Native`] runs.

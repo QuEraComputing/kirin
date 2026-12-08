@@ -1,4 +1,4 @@
-//! Ops a rewrite body builds with `create![..]`: which rules [`RuleSet`]
+//! Statements a rewrite body builds with `create![..]`: which rules [`RuleSet`]
 //! accepts, and what the driver builds.
 
 use kirin::prelude::*;
@@ -100,14 +100,14 @@ fn rejection(build: impl FnOnce(&mut Stage) -> Statement) -> RuleErrorKind {
 }
 
 #[test]
-fn rules_building_ops_are_accepted() {
+fn rules_building_statements_are_accepted() {
     let rules = RuleSet::build(|stage| vec![sub_of_neg(stage), sub_of_neg_through_a_native(stage)]);
     assert!(rules.is_ok(), "{:?}", rules.err());
 }
 
 #[test]
-fn a_built_operand_read_before_its_op_is_built_rejects_the_rule() {
-    // A result of an op the body builds after it.
+fn a_built_operand_read_before_its_statement_is_built_rejects_the_rule() {
+    // A result of a statement the body builds after it.
     let kind = rejection(|stage| {
         neg_rewritten_by(stage, |stage, x, r| {
             // `second` is built first in the arena, but listed after
@@ -121,8 +121,8 @@ fn a_built_operand_read_before_its_op_is_built_rejects_the_rule() {
 }
 
 #[test]
-fn a_built_operand_no_matched_op_reads_rejects_the_rule() {
-    // A built op reading a hole no matched op reads, which the match never
+fn a_built_operand_no_matched_statement_reads_rejects_the_rule() {
+    // A built statement reading a hole no matched statement reads, which the match never
     // binds. `#[rewrite_rule]` rejects this; a rule built by hand can have it.
     let kind = rejection(|stage| {
         neg_rewritten_by(stage, |stage, _, r| {
@@ -151,7 +151,7 @@ fn a_built_terminator_rejects_the_rule() {
 }
 
 #[test]
-fn a_built_op_with_a_body_rejects_the_rule() {
+fn a_built_statement_with_a_cfg_rejects_the_rule() {
     let kind = rejection(|stage| {
         neg_rewritten_by(stage, |stage, x, r| {
             let entry = stage.block().new();
@@ -166,7 +166,7 @@ fn a_built_op_with_a_body_rejects_the_rule() {
             vec![function, Replace::<ArithType>::new(stage, r, x).id]
         })
     });
-    assert_eq!(kind, RuleErrorKind::BuiltOpWithBodies { position: 0 });
+    assert_eq!(kind, RuleErrorKind::BuiltStmtWithBodies { position: 0 });
 }
 
 /// Run `rules` over `source`, a program of stage `@s`: the printed result,
@@ -198,7 +198,7 @@ specialize @s fn @f(i64, i64) -> i64 cfg {
 ";
 
 #[test]
-fn a_built_op_replaces_the_root() {
+fn a_built_statement_replaces_the_root() {
     let rules = RuleSet::build(|stage| vec![sub_of_neg(stage)]).unwrap();
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
@@ -212,7 +212,7 @@ specialize @s fn @f (i64, i64) -> i64 {
     );
 }
 
-/// `x - (-y)` is `x + (-(-y))`: each built op reads the one built before it.
+/// `x - (-y)` is `x + (-(-y))`: each built statement reads the one built before it.
 #[rewrite_rule(language = L)]
 fn sub_of_neg_through_two_negs() {
     let n = match_stmt![Arith::neg(y)];
@@ -226,7 +226,7 @@ fn sub_of_neg_through_two_negs() {
 }
 
 #[test]
-fn a_built_op_reads_an_op_built_before_it() {
+fn a_built_statement_reads_a_statement_built_before_it() {
     let rules = RuleSet::build(|stage| vec![sub_of_neg_through_two_negs(stage)]).unwrap();
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
@@ -243,7 +243,7 @@ specialize @s fn @f (i64, i64) -> i64 {
 }
 
 #[test]
-fn a_built_op_reads_a_native_result() {
+fn a_built_statement_reads_a_native_result() {
     let rules = RuleSet::build(|stage| vec![sub_of_neg_through_a_native(stage)]).unwrap();
     assert_eq!(
         run(&rules, SUB_OF_NEG).unwrap(),
@@ -269,7 +269,7 @@ fn graph_sub_of_neg() {
 }
 
 #[test]
-fn a_built_op_joins_the_graph_of_its_root() {
+fn a_built_statement_joins_the_graph_of_its_root() {
     let rules = RuleSet::build(|stage| vec![graph_sub_of_neg(stage)]).unwrap();
     let mut program: Program<StageInfo<G>> = Program::new();
     program
@@ -300,7 +300,7 @@ specialize @s fn @f (i64, i64) -> i64 {
     );
 }
 
-/// `x - (-y)` is `x + d` where `d = -(x + d)`: a built op reads the root's
+/// `x - (-y)` is `x + d` where `d = -(x + d)`: a built statement reads the root's
 /// result, and replacing it closes a cycle.
 #[rewrite_rule(language = L)]
 fn sub_of_neg_reading_the_root() {
@@ -314,7 +314,7 @@ fn sub_of_neg_reading_the_root() {
 }
 
 #[test]
-fn a_built_op_reading_the_root_in_a_block_fails_the_run() {
+fn a_built_statement_reading_the_root_in_a_block_fails_the_run() {
     let rules = RuleSet::build(|stage| vec![sub_of_neg_reading_the_root(stage)]).unwrap();
     let error = run(&rules, SUB_OF_NEG).unwrap_err();
     assert!(
@@ -336,7 +336,7 @@ fn graph_sub_of_neg_reading_the_root() {
 }
 
 #[test]
-fn a_built_op_reading_the_root_in_a_graph_closes_a_cycle() {
+fn a_built_statement_reading_the_root_in_a_graph_closes_a_cycle() {
     let rules = RuleSet::build(|stage| vec![graph_sub_of_neg_reading_the_root(stage)]).unwrap();
     let mut program: Program<StageInfo<G>> = Program::new();
     program
@@ -376,7 +376,7 @@ fn named_call(target: Symbol) -> G {
 }
 
 #[test]
-fn a_built_op_naming_a_symbol_the_stage_lacks_fails_the_run() {
+fn a_built_statement_naming_a_symbol_the_stage_lacks_fails_the_run() {
     // `create!` takes no symbols, so the rule is built by hand: at a call
     // to `@foo`, build a call to `@bar`.
     let rules = RuleSet::build(|stage| {

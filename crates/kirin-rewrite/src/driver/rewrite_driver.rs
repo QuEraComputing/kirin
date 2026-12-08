@@ -272,8 +272,8 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// Try `sweep_rules` at `stmt`, in order, adding to `applied` each
     /// application that edited the IR, and return how the walk goes on.
     ///
-    /// A pattern rule whose root is an op of another kind than `stmt`'s is
-    /// skipped, as it cannot match. After a `skip`, the remaining rules
+    /// A pattern rule whose root is a statement of another kind than `stmt`'s
+    /// is skipped, as it cannot match. After a `skip`, the remaining rules
     /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
     /// trying rules at once. A rule erasing `stmt`, or moving it or an
     /// ancestor out of the root's tree, ends the visit, since the later rules
@@ -313,7 +313,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             ) {
                 break;
             }
-            // A rule may have replaced `stmt`'s op with another.
+            // A rule may have replaced `stmt`'s definition with another.
             if rewriter.events().len() != num_prior_events {
                 kind = kind_of(rewriter);
             }
@@ -329,7 +329,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
 enum SweepRule<'r, L: OpEquivalence> {
     Pattern {
         rule: &'r CheckedRule<L>,
-        /// The kind of the rule's root op: the rule can only match a
+        /// The kind of the rule's root: the rule can only match a
         /// statement of this kind.
         kind: L::Kind,
     },
@@ -346,7 +346,9 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
             Rule::Pattern(rule) => {
                 let PatternLanguage::Op(root) = rule.root().expect_info(patterns).definition()
                 else {
-                    unreachable!("CheckedRule::new checks that the root is an op")
+                    unreachable!(
+                        "CheckedRule::new checks that the root is a statement of the language"
+                    )
                 };
                 SweepRule::Pattern {
                     rule,

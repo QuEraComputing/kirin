@@ -319,11 +319,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
             stmt: Statement,
         ) -> Result<WalkResult, RewriteError> {
             let stage = rewriter.stage();
-            let L::Scf(StructuredControlFlow::For(op)) = stmt.expect_info(stage).definition()
+            let L::Scf(StructuredControlFlow::For(for_stmt)) = stmt.expect_info(stage).definition()
             else {
                 return Ok(WalkResult::Advance);
             };
-            let body = op.body();
+            let body = for_stmt.body();
             let Some(first) = body.statements(stage).next() else {
                 return Ok(WalkResult::Advance);
             };
@@ -674,11 +674,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
             let Some(next) = *owner.next(stage) else {
                 return Ok(WalkResult::Advance);
             };
-            let L::Scf(StructuredControlFlow::For(op)) = next.expect_info(stage).definition()
+            let L::Scf(StructuredControlFlow::For(for_stmt)) = next.expect_info(stage).definition()
             else {
                 return Ok(WalkResult::Advance);
             };
-            let yield_stmt = op.body().terminator(stage).expect("`B` has a yield");
+            let yield_stmt = for_stmt.body().terminator(stage).expect("`B` has a yield");
             rewriter.move_before(next, stmt)?;
             rewriter.move_before(stmt, yield_stmt)?;
             Ok(WalkResult::Advance)
@@ -815,11 +815,12 @@ specialize @arith fn @h(i64) -> i64 cfg {
             let Some(StatementParent::Block(block)) = *stmt.parent(stage) else {
                 return Ok(WalkResult::Advance);
             };
-            let L::Scf(StructuredControlFlow::For(op)) = self.x.expect_info(stage).definition()
+            let L::Scf(StructuredControlFlow::For(for_stmt)) =
+                self.x.expect_info(stage).definition()
             else {
                 panic!("`x` is a loop");
             };
-            let yield_stmt = op.body().terminator(stage).expect("`x` has a yield");
+            let yield_stmt = for_stmt.body().terminator(stage).expect("`x` has a yield");
             rewriter.splice_cfg_after(self.source, block)?;
             rewriter.move_before(stmt, yield_stmt)?;
             Ok(WalkResult::Advance)
@@ -952,11 +953,12 @@ specialize @arith fn @h(i64) -> i64 cfg {
             let Some(StatementParent::Block(block)) = *stmt.parent(stage) else {
                 return Ok(WalkResult::Advance);
             };
-            let L::Scf(StructuredControlFlow::For(op)) = self.x.expect_info(stage).definition()
+            let L::Scf(StructuredControlFlow::For(for_stmt)) =
+                self.x.expect_info(stage).definition()
             else {
                 panic!("`x` is a loop");
             };
-            let yield_stmt = op.body().terminator(stage).expect("`x` has a yield");
+            let yield_stmt = for_stmt.body().terminator(stage).expect("`x` has a yield");
             rewriter.splice_cfg_after(self.source, block)?;
             rewriter.move_before(self.moved, yield_stmt)?;
             Ok(WalkResult::Advance)

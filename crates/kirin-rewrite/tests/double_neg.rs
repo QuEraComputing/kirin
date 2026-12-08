@@ -422,7 +422,7 @@ fn add_any() {
     })
 }
 
-/// Matches `-x + -y` only to exercise two ops that could match the same
+/// Matches `-x + -y` only to exercise two statements that could match the same
 /// statement; replacing it with `x` is not a valid rewrite.
 #[rewrite_rule(language = L)]
 fn add_of_negs() {
@@ -698,7 +698,7 @@ fn two_holes_may_bind_the_same_value() {
 }
 
 #[test]
-fn two_ops_never_match_the_same_statement() {
+fn two_statements_never_match_the_same_statement() {
     let rules = RuleSet::build(|stage| vec![add_of_negs(stage)]).unwrap();
     let same = program("    %n = neg %x -> i64;\n    %a = add %n, %n -> i64;", "%a");
     assert_rewrites(&rules, &same, &same);

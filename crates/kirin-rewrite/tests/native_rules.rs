@@ -118,7 +118,7 @@ impl StatementRule<L> for EraseUsedNeg {
 }
 
 /// Rewrites `%r = add %a, %n` with `%n = neg %y` to `%r = sub %a, %y` in
-/// place, so `%r`'s statement becomes an op of another kind.
+/// place, so `%r`'s statement becomes a statement of another kind.
 struct AddOfNegToSub;
 
 impl StatementRule<L> for AddOfNegToSub {
@@ -271,7 +271,7 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
 /// finds `%r` unused. Trying rules by the kind `%r` had when the visit began
 /// would skip `add_then_sub` and fail the run at `erase_used_sub`.
 #[test]
-fn a_pattern_rule_matches_an_op_replaced_earlier_in_the_visit() {
+fn a_pattern_rule_matches_a_statement_replaced_earlier_in_the_visit() {
     let mut stage = BuilderStageInfo::<PatternLanguage<L>>::default();
     let rule = add_then_sub(&mut stage);
     let stage = stage.finalize().expect("the patterns finalize");

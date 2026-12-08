@@ -13,10 +13,10 @@ impl Match {
     /// Run `rule`'s rewrite body, in order, for this match rooted at `root`,
     /// and return how its walk result says the driver goes on walking.
     ///
-    /// A rule building an op that reads a result of `root` fails with
+    /// A rule building a statement that reads a result of `root` fails with
     /// [`DriverError::BuiltReadsRoot`] before any edit unless `root` is in a
-    /// graph: elsewhere the op would go before `root`, ahead of the value it
-    /// reads.
+    /// graph: elsewhere the built statement would go before `root`, ahead of
+    /// the value it reads.
     pub(crate) fn apply<L: Dialect>(
         mut self,
         rules: &RuleSet<L>,
@@ -66,11 +66,11 @@ impl Match {
                     PatternLanguage::Wildcard(PatternStatement::Erase(erase)) => {
                         let target = self
                             .statement(erase.target())
-                            .expect("CheckedRule::new checked `erase` names a matched op");
+                            .expect("CheckedRule::new checked `erase` names a matched statement");
                         rewriter.erase_statement(target).map_err(failed)?;
                     }
-                    PatternLanguage::Op(op) => {
-                        let definition = self.built(rule, patterns, rewriter, op)?;
+                    PatternLanguage::Op(pattern_stmt) => {
+                        let definition = self.built(rule, patterns, rewriter, pattern_stmt)?;
                         let at = insertion_point(rewriter.stage(), root);
                         rewriter.create(at, definition).map_err(failed)?;
                     }
@@ -96,7 +96,8 @@ impl Match {
         }
     }
 
-    /// Build the IR op for the rewrite-body op `op`, without inserting it.
+    /// Build the IR statement for the statement `pattern_stmt` of the
+    /// rewrite body, without inserting it.
     ///
     /// Each operand is replaced by the value the match bound it to. Each
     /// result is replaced by a fresh value of the pattern result's type, and
@@ -109,9 +110,9 @@ impl Match {
         rule: &CheckedRule<L>,
         patterns: &StageInfo<PatternLanguage<L>>,
         rewriter: &mut Rewriter<'_, L>,
-        op: &L,
+        pattern_stmt: &L,
     ) -> Result<L, DriverError> {
-        let mut definition = op.clone();
+        let mut definition = pattern_stmt.clone();
         for operand in definition.arguments_mut() {
             *operand = self.ssa(rule, *operand)?;
         }
@@ -152,7 +153,7 @@ impl Match {
     }
 }
 
-/// Where an op the rewrite body builds goes: a new member of the graph
+/// Where a statement the rewrite body builds goes: a new member of the graph
 /// `root` is in, or else just before `root`, which `create` rejects unless
 /// `root` is in a block.
 fn insertion_point<L: Dialect>(stage: &StageInfo<L>, root: Statement) -> InsertionPoint {
