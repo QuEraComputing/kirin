@@ -354,8 +354,8 @@ impl RuleParser {
     }
 
     /// Resolve an argument, which must be a plain name, alongside its span
-    /// so errors can point to the use. `_` is only allowed as
-    /// an operand of `match_stmt![..]`, see [`Self::parse_operand`].
+    /// so errors can point to the use. `_` is only allowed as an operand of
+    /// `match_stmt![..]`, see [`Self::parse_operand`].
     pub(super) fn parse_use(&mut self, arg: &syn::Expr) -> syn::Result<Use> {
         if let syn::Expr::Infer(infer) = arg {
             return Err(syn::Error::new_spanned(

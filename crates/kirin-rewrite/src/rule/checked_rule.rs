@@ -93,9 +93,8 @@ impl<L: Dialect> CheckedRule<L> {
     /// A rule may erase its root, which is recorded so the driver can check
     /// it against the walk order (see [`kirin_ir::walk`]). The other
     /// statements a rule may erase are producers of the root. Matched
-    /// statements own no bodies,
-    /// so a producer is never an ancestor of the root, and no other erase can
-    /// break the walk in any order.
+    /// statements own no bodies, so a producer is never an ancestor of the
+    /// root, and no other erase can break the walk in any order.
     pub(crate) fn new(
         stage: &StageInfo<PatternLanguage<L>>,
         natives: PatternRule<L>,

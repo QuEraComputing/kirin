@@ -101,14 +101,14 @@ impl Match {
     /// rewrite body, or of one of its blocks, without inserting it. `root` is
     /// the root of the match, for errors.
     ///
-    /// Each operand is replaced by the value the match bound it to. Each
-    /// result is replaced by a fresh value of the pattern result's type, and
-    /// bound so later steps can read it. For a `#[rewrite_rule]`, that type
-    /// is the placeholder. Each symbol is replaced by the
-    /// stage's symbol of the same name; a name the stage does not have fails
-    /// with [`DriverError::UnknownSymbol`]. Each block is replaced by a new
-    /// block built with [`Self::built_block`], which the statement owns once
-    /// it is inserted.
+    /// Each operand is replaced by the value the match bound it to. Each result
+    /// is replaced by a fresh value of the pattern result's type, and bound so
+    /// later steps can read it. For a `#[rewrite_rule]`, that type is the
+    /// placeholder. Each symbol is replaced by the stage's symbol of the same
+    /// name; a name the stage does not have fails with
+    /// [`DriverError::UnknownSymbol`]. Each block is replaced by a new block
+    /// built with [`Self::built_block`], which the statement owns once it is
+    /// inserted.
     fn built<L: Dialect>(
         &mut self,
         rule: &CheckedRule<L>,
