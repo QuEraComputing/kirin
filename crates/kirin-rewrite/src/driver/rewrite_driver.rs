@@ -4,7 +4,6 @@ use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_ir::{
     Block, BlockParent, Dialect, GetInfo, Rewriter, StageInfo, Statement, StmtEquivalence,
 };
-use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
 use crate::rule::{NativeRule, Rule};
@@ -241,13 +240,8 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     ) -> Result<usize, DriverError> {
         let mut applied = 0;
         worklist.seed::<O, L>(rewriter.stage(), root, self.rules.has_native_rules());
-        let patterns = self.rules.patterns();
-        let mut sweep_rules: Vec<SweepRule<'_, L>> = self
-            .rules
-            .rules()
-            .iter()
-            .map(|rule| SweepRule::new(patterns, rule))
-            .collect();
+        let mut sweep_rules: Vec<SweepRule<'_, L>> =
+            self.rules.rules().iter().map(SweepRule::new).collect();
         while let Some(stmt) = worklist.pop() {
             // An earlier visit erased it, or moved it out of the root's tree.
             // Without a move, every queued statement is still under the root.
@@ -273,15 +267,19 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         Ok(applied)
     }
 
-    /// Try `sweep_rules` at `stmt`, in order, adding to `applied` each
+    /// Try the rules of `sweep_rules` for `stmt`'s kind (see
+    /// [`RuleSet::rules_for`]) at `stmt`, in order, adding to `applied` each
     /// application that edited the IR, and return how the walk goes on.
     ///
-    /// A pattern rule whose root is a statement of another kind than `stmt`'s
-    /// is skipped, as it cannot match. After a `skip`, the remaining rules
-    /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
-    /// trying rules at once. A rule erasing `stmt`, or moving it or an
-    /// ancestor out of the root's tree, ends the visit, since the later rules
-    /// must not see it.
+    /// A rule replacing `stmt`'s definition with one of another kind moves the
+    /// visit on to the rules of the new kind that come after it in the set;
+    /// pattern rules of the old kind are no longer tried, nor earlier ones of
+    /// the new kind. Going back could loop without end within one visit, as two
+    /// rules turning a statement into each other's root kind would. After a
+    /// `skip`, the remaining rules still run at `stmt`, and the result is
+    /// `Skip`. An `interrupt` stops trying rules at once. A rule erasing
+    /// `stmt`, or moving it or an ancestor out of the root's tree, ends the
+    /// visit, since the later rules must not see it.
     fn visit(
         &self,
         sweep_rules: &mut [SweepRule<'r, L>],
@@ -293,16 +291,14 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         let kind_of =
             |rewriter: &Rewriter<'_, L>| stmt.expect_info(rewriter.stage()).definition().kind();
         let mut kind = kind_of(rewriter);
+        let mut order = self.rules.rules_for(kind);
+        // The index in `order` of the next rule to try.
+        let mut next = 0;
         let mut walk_result = WalkResult::Advance;
-        for rule in sweep_rules {
-            if let SweepRule::Pattern {
-                kind: root_kind, ..
-            } = rule
-                && *root_kind != kind
-            {
-                continue;
-            }
+        while let Some(&position) = order.get(next) {
+            next += 1;
             let num_prior_events = rewriter.events().len();
+            let rule = &mut sweep_rules[position];
             match rule.apply(self.rules, rewriter, worklist, stmt, applied)? {
                 WalkResult::Advance => {}
                 WalkResult::Skip => walk_result = WalkResult::Skip,
@@ -317,9 +313,13 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             ) {
                 break;
             }
-            // A rule may have replaced `stmt`'s definition with another.
-            if rewriter.events().len() != num_prior_events {
+            // A rule may have replaced `stmt`'s definition with one of
+            // another kind: go on with that kind's rules after this one. The
+            // lists are in set order, so a binary search finds the place.
+            if rewriter.events().len() != num_prior_events && kind_of(rewriter) != kind {
                 kind = kind_of(rewriter);
+                order = self.rules.rules_for(kind);
+                next = order.partition_point(|&p| p <= position);
             }
         }
         Ok(walk_result)
@@ -331,12 +331,7 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
 /// builds it at the start and keeps it; a block rule one per block, so the
 /// sweep keeps its recipe and builds a copy at each block.
 enum SweepRule<'r, L: StmtEquivalence> {
-    Pattern {
-        rule: &'r CheckedRule<L>,
-        /// The kind of the rule's root: the rule can only match a
-        /// statement of this kind.
-        kind: L::Kind,
-    },
+    Pattern(&'r CheckedRule<L>),
     Statement {
         name: &'r str,
         rule: Box<dyn StatementRule<L>>,
@@ -345,20 +340,9 @@ enum SweepRule<'r, L: StmtEquivalence> {
 }
 
 impl<'r, L: StmtEquivalence> SweepRule<'r, L> {
-    fn new(patterns: &StageInfo<PatternLanguage<L>>, rule: &'r Rule<L>) -> Self {
+    fn new(rule: &'r Rule<L>) -> Self {
         match rule {
-            Rule::Pattern(rule) => {
-                let PatternLanguage::Stmt(root) = rule.root().expect_info(patterns).definition()
-                else {
-                    unreachable!(
-                        "CheckedRule::new checks that the root is a statement of the language"
-                    )
-                };
-                SweepRule::Pattern {
-                    rule,
-                    kind: root.kind(),
-                }
-            }
+            Rule::Pattern(rule) => SweepRule::Pattern(rule),
             Rule::Statement(native) => SweepRule::Statement {
                 name: native.name(),
                 rule: native.build(),
@@ -390,7 +374,7 @@ impl<'r, L: StmtEquivalence> SweepRule<'r, L> {
         };
         let before = rewriter.events().len();
         let walk_result = match self {
-            SweepRule::Pattern { rule, .. } => {
+            SweepRule::Pattern(rule) => {
                 let Some(found) = Match::find(rules, rule, rewriter.stage(), stmt)? else {
                     return Ok(WalkResult::Advance);
                 };

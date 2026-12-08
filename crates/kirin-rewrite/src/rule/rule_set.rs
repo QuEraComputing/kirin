@@ -1,4 +1,6 @@
-use kirin_ir::{BuilderStageInfo, Dialect, StageInfo};
+use std::collections::HashMap;
+
+use kirin_ir::{BuilderStageInfo, Dialect, GetInfo, StageInfo, StmtEquivalence};
 use kirin_wildcard::{PatternLanguage, PatternRule};
 
 use super::{BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, StatementRule};
@@ -17,19 +19,29 @@ pub(crate) enum Rule<L: Dialect> {
 /// [`StatementRule`] and [`BlockRule`]) share one list: the order rules are
 /// added in, of either kind, is the order the driver tries them at each
 /// statement. A pattern rule is only tried at a statement of its root's
-/// kind.
-pub struct RuleSet<L: Dialect> {
+/// kind: the set keeps, for each kind, the rules to try at a statement of
+/// that kind, so the driver never looks at the others.
+pub struct RuleSet<L: StmtEquivalence> {
     patterns: StageInfo<PatternLanguage<L>>,
     rules: Vec<Rule<L>>,
+    /// For each root kind of a pattern rule, the positions in `rules` of the
+    /// rules to try at a statement of that kind, in order: the pattern rules
+    /// of that kind and every native rule.
+    by_kind: HashMap<L::Kind, Vec<usize>>,
+    /// The positions in `rules` of the native rules, in order: the rules to
+    /// try at a statement of a kind no pattern rule has.
+    natives: Vec<usize>,
 }
 
-impl<L: Dialect> RuleSet<L> {
+impl<L: StmtEquivalence> RuleSet<L> {
     /// A rule set over the patterns in `patterns`. Add its rules with
     /// [`RuleSet::add_pattern_rule`].
     pub fn new(patterns: StageInfo<PatternLanguage<L>>) -> Self {
         Self {
             patterns,
             rules: Vec::new(),
+            by_kind: HashMap::new(),
+            natives: Vec::new(),
         }
     }
 
@@ -60,6 +72,16 @@ impl<L: Dialect> RuleSet<L> {
         rule: impl Into<PatternRule<L>>,
     ) -> Result<&mut Self, RuleError> {
         let rule = CheckedRule::new(&self.patterns, rule.into())?;
+        let PatternLanguage::Stmt(root) = rule.root().expect_info(&self.patterns).definition()
+        else {
+            unreachable!("CheckedRule::new checks that the root is a statement of the language")
+        };
+        // A kind's list starts with the native rules added before it.
+        let natives = &self.natives;
+        self.by_kind
+            .entry(root.kind())
+            .or_insert_with(|| natives.clone())
+            .push(self.rules.len());
         self.rules.push(Rule::Pattern(rule));
         Ok(self)
     }
@@ -72,7 +94,7 @@ impl<L: Dialect> RuleSet<L> {
         name: impl Into<String>,
         build: impl Fn() -> R + 'static,
     ) -> &mut Self {
-        self.rules.push(Rule::Statement(NativeRule::new(
+        self.push_native(Rule::Statement(NativeRule::new(
             name.into(),
             Box::new(move || Box::new(build())),
         )));
@@ -87,11 +109,24 @@ impl<L: Dialect> RuleSet<L> {
         name: impl Into<String>,
         build: impl Fn() -> R + 'static,
     ) -> &mut Self {
-        self.rules.push(Rule::Block(NativeRule::new(
+        self.push_native(Rule::Block(NativeRule::new(
             name.into(),
             Box::new(move || Box::new(build())),
         )));
         self
+    }
+
+    /// Add the native `rule` as the last rule to try, at a statement of any
+    /// kind.
+    fn push_native(&mut self, rule: Rule<L>) {
+        let position = self.rules.len();
+        self.natives.push(position);
+        // A native rule runs at a statement of any kind, so every kind's list
+        // gets it, in set order, and a visit walks just one list.
+        for rules in self.by_kind.values_mut() {
+            rules.push(position);
+        }
+        self.rules.push(rule);
     }
 
     /// The rules, in the order they are tried.
@@ -99,11 +134,15 @@ impl<L: Dialect> RuleSet<L> {
         &self.rules
     }
 
+    /// The positions in [`Self::rules`] of the rules to try at a statement
+    /// of kind `kind`, in order.
+    pub(crate) fn rules_for(&self, kind: L::Kind) -> &[usize] {
+        self.by_kind.get(&kind).unwrap_or(&self.natives)
+    }
+
     /// Whether any rule is a native statement or block rule.
     pub(crate) fn has_native_rules(&self) -> bool {
-        self.rules
-            .iter()
-            .any(|rule| !matches!(rule, Rule::Pattern(_)))
+        !self.natives.is_empty()
     }
 
     /// The stage the rules' patterns live in.

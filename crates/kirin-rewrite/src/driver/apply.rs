@@ -1,7 +1,7 @@
 use kirin_ir::walk::WalkResult;
 use kirin_ir::{
     Block, Dialect, GetInfo, InsertionPoint, RewriteError, Rewriter, SSAValue, StageInfo,
-    Statement, StatementParent,
+    Statement, StatementParent, StmtEquivalence,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -17,7 +17,7 @@ impl Match {
     /// [`DriverError::BuiltReadsRoot`] before any edit unless `root` is in a
     /// graph: elsewhere the built statement would go before `root`, ahead of
     /// the value it reads.
-    pub(crate) fn apply<L: Dialect>(
+    pub(crate) fn apply<L: StmtEquivalence>(
         mut self,
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,
