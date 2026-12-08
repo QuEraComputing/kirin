@@ -5,7 +5,7 @@ use super::super::{
 };
 use darling::{FromDeriveInput, FromField, FromVariant};
 
-/// A single IR operation — either a struct body or one enum variant.
+/// A single IR statement — either a struct body or one enum variant.
 ///
 /// Each statement has a name, parsed `#[kirin(...)]` options, and a list of
 /// classified [`FieldInfo`] entries. If the variant uses `#[wraps]`, the

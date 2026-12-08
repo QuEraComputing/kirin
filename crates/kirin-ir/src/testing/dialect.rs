@@ -2,11 +2,11 @@
 //!
 //! Deliberately smaller than `tests/common.rs`'s `BuilderDialect`: it carries
 //! only what the in-crate tests need — operands, so values have uses, and a
-//! terminator, so blocks have a body to summarize, and a result-producing op
-//! and an edge op, so graph mirrors have edges to forge, and one op owning a
-//! block, so a statement can enclose others. Successors and the other bodies
-//! are covered by the integration tests, which reach the same code through the
-//! public API.
+//! terminator, so blocks have a body to summarize, and a result-producing
+//! statement and an edge statement, so graph mirrors have edges to forge, and
+//! one statement owning a block, so a statement can enclose others. Successors
+//! and the other bodies are covered by the integration tests, which reach the
+//! same code through the public API.
 
 use crate::{
     Block, BranchStmt, BuilderStageInfo, CFG, DiGraph, Dialect, HasArguments, HasArgumentsMut,

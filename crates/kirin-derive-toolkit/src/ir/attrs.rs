@@ -165,18 +165,18 @@ pub struct GlobalOptions {
     pub ir_type: syn::Path,
     /// Builder function configuration from `#[kirin(builders)]` or `#[kirin(builders = name)]`.
     pub builder: Option<BuilderOptions>,
-    /// Whether the operation is marked `#[kirin(constant)]`.
+    /// Whether the statement is marked `#[kirin(constant)]`.
     pub constant: bool,
-    /// Whether the operation is marked `#[kirin(pure)]`.
+    /// Whether the statement is marked `#[kirin(pure)]`.
     pub pure: bool,
-    /// Whether the operation is marked `#[kirin(speculatable)]`.
+    /// Whether the statement is marked `#[kirin(speculatable)]`.
     pub speculatable: bool,
-    /// Whether the operation is a block terminator.
+    /// Whether the statement is a block terminator.
     pub terminator: bool,
-    /// Whether the operation is an edge.
+    /// Whether the statement is an edge.
     pub edge: bool,
-    /// Whether the type implements `BranchStmt` by hand (`#[kirin(branch_stmt)]`),
-    /// so `#[derive(Dialect)]` must not generate it.
+    /// Whether the type implements `BranchStmt` by hand
+    /// (`#[kirin(branch_stmt)]`), so `#[derive(Dialect)]` must not generate it.
     pub branch_stmt: bool,
     /// Whether `#[derive(Dialect)]` skips the `StmtEquivalence` implementation.
     pub no_stmt_equivalence: bool,
