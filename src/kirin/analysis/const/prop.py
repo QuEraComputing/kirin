@@ -142,6 +142,8 @@ class Propagate(ForwardExtra[Frame, Result]):
 
     def recursion_limit_reached(self) -> Result:
         self._cutoffs += 1
+        # The skipped body may have effects even though no statements were evaluated.
+        self.state.current_frame.frame_is_not_pure = True
         return super().recursion_limit_reached()
 
     def initialize_frame(

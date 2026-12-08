@@ -1,7 +1,11 @@
+import pytest
+
 from kirin import types, interp
 from kirin.prelude import basic, basic_no_opt
 from kirin.analysis import TypeInference, const
 from kirin.dialects import func
+from kirin.passes.fold import Fold
+from kirin.passes.aggressive.fold import Fold as AggressiveFold
 
 
 @basic_no_opt
@@ -174,3 +178,51 @@ def second_of_nest_pairs(n: int):
 
 def test_a_cached_recursive_call_still_reaches_the_fixpoint():
     assert second_of_nest_pairs(3) == (1, (1, (1, 2)))
+
+
+@pytest.mark.parametrize("cache_calls", [False, True])
+@pytest.mark.parametrize("max_depth", [1, 2])
+def test_a_depth_cutoff_cannot_prove_purity(cache_calls, max_depth):
+    @basic_no_opt
+    def check():
+        assert False, "skipped assertion"
+
+    @basic_no_opt
+    def run():
+        check()
+        return 42
+
+    propagate = const.Propagate(
+        basic_no_opt, cache_calls=cache_calls, max_depth=max_depth
+    )
+    frame, _ = propagate.run(run)
+
+    assert frame.frame_is_not_pure
+    call = next(stmt for stmt in run.code.walk() if isinstance(stmt, func.Invoke))
+    assert call not in frame.should_be_pure
+
+
+@pytest.mark.parametrize("fold", [Fold, AggressiveFold], ids=["fold", "aggressive"])
+def test_folding_preserves_assertion_beyond_analysis_depth_limit(fold):
+    @basic_no_opt
+    def descend(n: int):
+        if n == 0:
+            assert False, "deep failure"
+        else:
+            descend(n - 1)
+        return 0
+
+    depth = const.Propagate(basic_no_opt).max_depth + 2
+
+    @basic_no_opt
+    def run():
+        descend(depth)
+        return 42
+
+    with pytest.raises(AssertionError, match="deep failure"):
+        run()
+
+    fold(basic_no_opt, no_raise=False).fixpoint(run)
+
+    with pytest.raises(AssertionError, match="deep failure"):
+        run()
