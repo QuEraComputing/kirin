@@ -77,7 +77,7 @@ fn double_neg_then_decide() {
     })
 }
 
-/// An op without results, named with `@ ()`, as the root and erased.
+/// A statement without results, named with `@ ()`, as the root and erased.
 #[rewrite_rule(language = EffectLanguage)]
 fn drop_effect_of_neg() {
     let n = match_stmt![Arith::neg(x)];
@@ -258,7 +258,7 @@ fn rewrite_rule_erases_without_replacing() {
 }
 
 #[test]
-fn rewrite_rule_roots_and_erases_an_op_without_results() {
+fn rewrite_rule_roots_and_erases_a_statement_without_results() {
     let (stage, pattern) = build(drop_effect_of_neg);
     let (name_, statements, rewrite) = pattern_parts(&stage, pattern);
     assert_eq!(name_, "drop_effect_of_neg");

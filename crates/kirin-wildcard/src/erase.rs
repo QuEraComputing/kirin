@@ -1,13 +1,13 @@
 use kirin::prelude::*;
 
-use crate::OpRef;
+use crate::StmtRef;
 
-/// Erases a matched op.
+/// Erases a matched statement.
 ///
-/// The op is held as an [`OpRef`] rather than through one of its results, so
-/// an op without results can be erased too.
+/// The statement is held as a [`StmtRef`] rather than through one of its
+/// results, so a statement without results can be erased too.
 ///
-/// The op's results must have no remaining uses when the erase runs:
+/// The statement's results must have no remaining uses when the erase runs:
 /// preceding [`Replace`](crate::Replace)s should redirect them, or the pattern
 /// should check they are unused. If a result is still used, the rewrite will
 /// fail and the pass will quarantine the stage (see
@@ -17,13 +17,13 @@ use crate::OpRef;
 #[kirin(builders, type = T)]
 pub struct Erase<T: CompileTimeValue> {
     #[kirin(into)]
-    target: OpRef,
+    target: StmtRef,
     #[kirin(default)]
     marker: std::marker::PhantomData<T>,
 }
 
 impl<T: CompileTimeValue> Erase<T> {
-    /// The matched op to erase, a statement of the pattern body.
+    /// The matched statement to erase, a statement of the pattern body.
     pub fn target(&self) -> Statement {
         self.target.0
     }
