@@ -1,5 +1,5 @@
 use kirin::ir::{
-    Block, BranchOp, HasArguments, HasBlocks, HasCFG, HasResults, HasSuccessors, IsConstant,
+    Block, BranchStmt, HasArguments, HasBlocks, HasCFG, HasResults, HasSuccessors, IsConstant,
     IsPure, IsSpeculatable, IsTerminator, Successor, TestSSAValue,
 };
 use kirin_test_types::UnitType;

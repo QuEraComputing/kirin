@@ -17,7 +17,7 @@ fn generate(input: syn::DeriveInput) -> String {
 fn derive_a_leaf_enum() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = UnitType)]
-        pub enum Ops {
+        pub enum Stmts {
             Neg { x: SSAValue, result: ResultValue },
             Scale { x: SSAValue, factor: i64, result: ResultValue },
             Pack { xs: Vec<SSAValue>, result: ResultValue },
@@ -46,18 +46,18 @@ fn derive_a_wrapper_struct() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = UnitType)]
         #[wraps]
-        pub struct Wrapped(Ops);
+        pub struct Wrapped(Stmts);
     };
     insta::assert_snapshot!(generate(input));
 }
 
 #[test]
-fn derive_an_enum_mixing_wrappers_and_operations() {
+fn derive_an_enum_mixing_wrappers_and_statements() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = UnitType)]
         pub enum Language {
             #[wraps]
-            Ops(Ops),
+            Stmts(Stmts),
             Tagged {
                 #[wraps]
                 inner: Constant,
@@ -86,7 +86,7 @@ fn derive_a_generic_wrapper_enum() {
 fn derive_skips_hidden_variants() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = T)]
-        pub enum Ops<T: CompileTimeValue> {
+        pub enum Stmts<T: CompileTimeValue> {
             Neg { x: SSAValue, result: ResultValue },
             #[doc(hidden)]
             __Phantom(std::marker::PhantomData<T>),
@@ -105,7 +105,7 @@ fn derive_uses_the_given_crate_path() {
     };
     let code = generate(input);
     assert!(
-        code.contains("impl my_ir::OpEquivalence for Constant"),
+        code.contains("impl my_ir::StmtEquivalence for Constant"),
         "{code}"
     );
     assert!(!code.contains("::kirin::ir"), "{code}");

@@ -1,4 +1,4 @@
-//! `#[derive(Dialect)]`: the generated `Kind` types and `same_op`.
+//! `#[derive(Dialect)]`: the generated `Kind` types and `same_stmt`.
 
 use std::{collections::HashMap, fmt::Debug};
 
@@ -6,10 +6,10 @@ use kirin::prelude::*;
 use kirin_test_languages::SimpleType;
 use kirin_test_utils::UnitType;
 
-/// A leaf dialect with one operation per kind of field `same_op` handles.
+/// A leaf dialect with one statement per kind of field `same_stmt` handles.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
-enum Ops {
+enum Stmts {
     Neg {
         x: SSAValue,
         result: ResultValue,
@@ -36,7 +36,7 @@ enum Ops {
     },
 }
 
-/// A one-operation dialect.
+/// A one-statement dialect.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 struct Constant {
@@ -48,15 +48,15 @@ struct Constant {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 #[wraps]
-struct Wrapped(Ops);
+struct Wrapped(Stmts);
 
-/// A language mixing wrapped dialects, a wrapper with a side field, and an
-/// operation of its own.
+/// A language mixing wrapped dialects, a wrapper with a side field, and a
+/// statement of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = UnitType)]
 enum Language {
     #[wraps]
-    Ops(Ops),
+    Stmts(Stmts),
     #[wraps]
     Constant(Constant),
     Tagged {
@@ -88,7 +88,7 @@ enum GenericLanguage<T: CompileTimeValue> {
     Cast(Cast<T>),
 }
 
-/// A generic language with a wrapped dialect, an operation of its own, and
+/// A generic language with a wrapped dialect, a statement of its own, and
 /// a hidden variant, which has no kind.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = T)]
@@ -132,15 +132,15 @@ fn result(id: usize) -> ResultValue {
     TestSSAValue(id).into()
 }
 
-fn neg(x: usize, r: usize) -> Ops {
-    Ops::Neg {
+fn neg(x: usize, r: usize) -> Stmts {
+    Stmts::Neg {
         x: ssa(x),
         result: result(r),
     }
 }
 
-fn scale(factor: i64) -> Ops {
-    Ops::Scale {
+fn scale(factor: i64) -> Stmts {
+    Stmts::Scale {
         x: ssa(0),
         factor,
         result: result(1),
@@ -154,30 +154,30 @@ fn constant(value: i64) -> Constant {
     }
 }
 
-/// `same_op` with symbols compared by `==`.
-fn same<L: OpEquivalence>(a: &L, b: &L) -> bool {
-    a.same_op(b, &mut |a, b| a == b)
+/// `same_stmt` with symbols compared by `==`.
+fn same<L: StmtEquivalence>(a: &L, b: &L) -> bool {
+    a.same_stmt(b, &mut |a, b| a == b)
 }
 
 #[test]
-fn kind_names_the_operation_and_ignores_its_fields() {
-    assert_eq!(neg(0, 1).kind(), OpsKind::Neg);
+fn kind_names_the_statement_kind_and_ignores_its_fields() {
+    assert_eq!(neg(0, 1).kind(), StmtsKind::Neg);
     assert_eq!(neg(0, 1).kind(), neg(2, 3).kind());
-    assert_eq!(scale(2).kind(), OpsKind::Scale);
+    assert_eq!(scale(2).kind(), StmtsKind::Scale);
     assert_ne!(neg(0, 1).kind(), scale(2).kind());
     assert_eq!(constant(1).kind(), ConstantKind);
 }
 
 #[test]
 fn a_wrapper_kind_holds_the_wrapped_kind() {
-    assert_eq!(Wrapped(neg(0, 1)).kind(), OpsKind::Neg);
+    assert_eq!(Wrapped(neg(0, 1)).kind(), StmtsKind::Neg);
     assert_eq!(
-        Language::Ops(neg(0, 1)).kind(),
-        LanguageKind::Ops(OpsKind::Neg)
+        Language::Stmts(neg(0, 1)).kind(),
+        LanguageKind::Stmts(StmtsKind::Neg)
     );
     assert_ne!(
-        Language::Ops(neg(0, 1)).kind(),
-        Language::Ops(scale(2)).kind()
+        Language::Stmts(neg(0, 1)).kind(),
+        Language::Stmts(scale(2)).kind()
     );
     assert_eq!(
         Language::Constant(constant(1)).kind(),
@@ -196,13 +196,16 @@ fn a_wrapper_kind_holds_the_wrapped_kind() {
 #[test]
 fn kinds_key_a_hash_map_and_print_their_path() {
     let mut rules: HashMap<LanguageKind, &str> = HashMap::new();
-    rules.insert(LanguageKind::Ops(OpsKind::Neg), "double_neg");
+    rules.insert(LanguageKind::Stmts(StmtsKind::Neg), "double_neg");
     rules.insert(LanguageKind::Nop, "drop_nop");
-    assert_eq!(rules[&Language::Ops(neg(4, 5)).kind()], "double_neg");
+    assert_eq!(rules[&Language::Stmts(neg(4, 5)).kind()], "double_neg");
     assert_eq!(rules[&Language::Nop.kind()], "drop_nop");
-    assert!(!rules.contains_key(&Language::Ops(scale(2)).kind()));
+    assert!(!rules.contains_key(&Language::Stmts(scale(2)).kind()));
 
-    assert_eq!(format!("{:?}", LanguageKind::Ops(OpsKind::Neg)), "Ops(Neg)");
+    assert_eq!(
+        format!("{:?}", LanguageKind::Stmts(StmtsKind::Neg)),
+        "Stmts(Neg)"
+    );
     assert_eq!(format!("{:?}", LanguageKind::Nop), "Nop");
 }
 
@@ -211,45 +214,45 @@ fn a_generic_kind_is_copy_without_its_parameter_being_copy() {
     fn copy<K: Copy>(kind: K) -> (K, K) {
         (kind, kind)
     }
-    let op = GenericLanguage::Cast(Cast::To {
+    let stmt = GenericLanguage::Cast(Cast::To {
         x: ssa(0),
         ty: SimpleType::I64,
         result: result(1),
     });
-    let (a, b) = copy(op.kind());
+    let (a, b) = copy(stmt.kind());
     assert_eq!(a, GenericLanguageKind::Cast(CastKind::To));
     assert_eq!(a, b);
 }
 
 #[test]
-fn same_op_ignores_operand_and_result_ids() {
+fn same_stmt_ignores_operand_and_result_ids() {
     assert!(same(&neg(0, 1), &neg(2, 3)));
     assert!(same(&constant(1), &constant(1)));
 }
 
 #[test]
-fn same_op_rejects_another_operation() {
+fn same_stmt_rejects_another_kind_of_statement() {
     assert!(!same(&neg(0, 1), &scale(2)));
-    assert!(!same(&Language::Ops(neg(0, 1)), &Language::Nop));
+    assert!(!same(&Language::Stmts(neg(0, 1)), &Language::Nop));
 }
 
 #[test]
-fn same_op_compares_values_with_eq() {
+fn same_stmt_compares_values_with_eq() {
     assert!(same(&scale(2), &scale(2)));
     assert!(!same(&scale(2), &scale(3)));
     assert!(!same(&constant(1), &constant(2)));
 }
 
 #[test]
-fn same_op_compares_how_many_ids_a_field_holds() {
-    let pack = |ids: &[usize]| Ops::Pack {
+fn same_stmt_compares_how_many_ids_a_field_holds() {
+    let pack = |ids: &[usize]| Stmts::Pack {
         xs: ids.iter().copied().map(ssa).collect(),
         result: result(9),
     };
     assert!(same(&pack(&[0, 1]), &pack(&[2, 3])));
     assert!(!same(&pack(&[0, 1]), &pack(&[0, 1, 2])));
 
-    let maybe = |x: Option<usize>| Ops::Maybe {
+    let maybe = |x: Option<usize>| Stmts::Maybe {
         name: None,
         x: x.map(ssa),
     };
@@ -258,36 +261,36 @@ fn same_op_compares_how_many_ids_a_field_holds() {
 }
 
 #[test]
-fn same_op_compares_symbols_through_the_callback() {
+fn same_stmt_compares_symbols_through_the_callback() {
     // Symbols 1 and 2 stand for the same name in two symbol tables.
     let names = HashMap::from([(1, "f"), (2, "f"), (3, "g")]);
     let mut by_name = |a: Symbol, b: Symbol| names[&usize::from(a)] == names[&usize::from(b)];
-    let global = |id: usize| Ops::Global {
+    let global = |id: usize| Stmts::Global {
         name: Symbol::from(id),
         result: result(0),
     };
-    assert!(global(1).same_op(&global(2), &mut by_name));
-    assert!(!global(1).same_op(&global(3), &mut by_name));
+    assert!(global(1).same_stmt(&global(2), &mut by_name));
+    assert!(!global(1).same_stmt(&global(3), &mut by_name));
 
-    let maybe = |id: Option<usize>| Ops::Maybe {
+    let maybe = |id: Option<usize>| Stmts::Maybe {
         name: id.map(Symbol::from),
         x: None,
     };
-    assert!(maybe(Some(1)).same_op(&maybe(Some(2)), &mut by_name));
-    assert!(!maybe(Some(1)).same_op(&maybe(Some(3)), &mut by_name));
-    assert!(!maybe(Some(1)).same_op(&maybe(None), &mut by_name));
-    assert!(maybe(None).same_op(&maybe(None), &mut by_name));
+    assert!(maybe(Some(1)).same_stmt(&maybe(Some(2)), &mut by_name));
+    assert!(!maybe(Some(1)).same_stmt(&maybe(Some(3)), &mut by_name));
+    assert!(!maybe(Some(1)).same_stmt(&maybe(None), &mut by_name));
+    assert!(maybe(None).same_stmt(&maybe(None), &mut by_name));
 
-    let list = |ids: &[usize]| Ops::Names {
+    let list = |ids: &[usize]| Stmts::Names {
         names: ids.iter().copied().map(Symbol::from).collect(),
     };
-    assert!(list(&[1, 3]).same_op(&list(&[2, 3]), &mut by_name));
-    assert!(!list(&[1, 3]).same_op(&list(&[3, 1]), &mut by_name));
-    assert!(!list(&[1]).same_op(&list(&[1, 3]), &mut by_name));
+    assert!(list(&[1, 3]).same_stmt(&list(&[2, 3]), &mut by_name));
+    assert!(!list(&[1, 3]).same_stmt(&list(&[3, 1]), &mut by_name));
+    assert!(!list(&[1]).same_stmt(&list(&[1, 3]), &mut by_name));
 }
 
 #[test]
-fn same_op_delegates_through_wrappers() {
+fn same_stmt_delegates_through_wrappers() {
     assert!(same(&Wrapped(neg(0, 1)), &Wrapped(neg(2, 3))));
     assert!(!same(&Wrapped(scale(2)), &Wrapped(scale(3))));
     assert!(same(
@@ -301,7 +304,7 @@ fn same_op_delegates_through_wrappers() {
 }
 
 #[test]
-fn same_op_compares_a_wrappers_side_fields() {
+fn same_stmt_compares_a_wrappers_side_fields() {
     let tagged = |value: i64, tag: u8| Language::Tagged {
         inner: constant(value),
         tag,

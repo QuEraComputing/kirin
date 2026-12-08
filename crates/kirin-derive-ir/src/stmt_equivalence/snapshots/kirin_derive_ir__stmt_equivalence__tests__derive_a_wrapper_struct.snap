@@ -1,0 +1,32 @@
+---
+source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
+expression: generate(input)
+---
+#[automatically_derived]
+impl ::kirin::ir::StmtEquivalence for Wrapped
+where
+    Stmts: ::kirin::ir::StmtEquivalence,
+    Wrapped: ::kirin::ir::Dialect,
+{
+    type Kind = <Stmts as ::kirin::ir::StmtEquivalence>::Kind;
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+        let Self { 0: __self_0, .. } = self;
+        <Stmts as ::kirin::ir::StmtEquivalence>::kind(__self_0)
+    }
+    #[allow(unused_variables)]
+    fn same_stmt(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (Self { 0: __self_0, .. }, Self { 0: __other_0, .. }) => {
+                (<Stmts as ::kirin::ir::StmtEquivalence>::same_stmt(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
+            }
+        }
+    }
+}

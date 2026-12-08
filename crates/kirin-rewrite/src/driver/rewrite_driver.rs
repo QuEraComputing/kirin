@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_ir::{
-    Block, BlockParent, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement,
+    Block, BlockParent, Dialect, GetInfo, Rewriter, StageInfo, Statement, StmtEquivalence,
 };
 use kirin_wildcard::PatternLanguage;
 
@@ -133,7 +133,7 @@ impl std::ops::AddAssign for RewriteSummary {
 ///     RewriteDriver::new(&rules).with_cache(cache).run(rewriter)
 /// })?;
 /// ```
-pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
+pub struct RewriteDriver<'r, L: StmtEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
     cache: &'r AnalysisCache,
     max_sweeps: usize,
@@ -141,7 +141,7 @@ pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     order: PhantomData<O>,
 }
 
-impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
+impl<'r, L: StmtEquivalence> RewriteDriver<'r, L> {
     /// A driver applying `rules` in [`PreOrder`], with the default limits.
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
@@ -154,7 +154,7 @@ impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     }
 }
 
-impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
+impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// The sweep limit of a new driver.
     pub const DEFAULT_MAX_SWEEPS: usize = 10_000;
 
@@ -380,7 +380,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
 /// copies, at different times: a statement rule one per sweep, so the sweep
 /// builds it at the start and keeps it; a block rule one per block, so the
 /// sweep keeps its recipe and builds a copy at each block.
-enum SweepRule<'r, L: OpEquivalence> {
+enum SweepRule<'r, L: StmtEquivalence> {
     Pattern {
         rule: &'r CheckedRule<L>,
         /// The kind of the rule's root: the rule can only match a
@@ -394,7 +394,7 @@ enum SweepRule<'r, L: OpEquivalence> {
     Block(&'r NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
-impl<'r, L: OpEquivalence> SweepRule<'r, L> {
+impl<'r, L: StmtEquivalence> SweepRule<'r, L> {
     fn new(
         patterns: &StageInfo<PatternLanguage<L>>,
         rule: &'r Rule<L>,
