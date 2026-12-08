@@ -10,6 +10,7 @@ use crate::field_kind;
 use crate::format::{Format, FormatElement};
 
 use crate::codegen::generate_enum_match;
+use crate::codegen::spacing::{tokens_need_trailing_space, tokens_to_string_with_spacing};
 
 use super::GeneratePrettyPrint;
 
@@ -25,49 +26,6 @@ fn build_field_map(
         }
     }
     map
-}
-
-fn tokens_to_string_with_spacing(
-    tokens: &[Token],
-    add_leading_space: bool,
-    add_trailing_space: bool,
-) -> String {
-    let mut result = String::new();
-
-    if add_leading_space && !tokens.is_empty() {
-        let needs_leading_space = !matches!(
-            tokens.first(),
-            Some(Token::Comma) | Some(Token::RBrace) | Some(Token::RParen) | Some(Token::RBracket)
-        );
-        if needs_leading_space {
-            result.push(' ');
-        }
-    }
-
-    for (i, token) in tokens.iter().enumerate() {
-        if i > 0 {
-            result.push(' ');
-        }
-        match token {
-            Token::EscapedLBrace => result.push('{'),
-            Token::EscapedRBrace => result.push('}'),
-            Token::EscapedLBracket => result.push('['),
-            Token::EscapedRBracket => result.push(']'),
-            other => result.push_str(&other.to_string()),
-        }
-    }
-
-    if add_trailing_space && tokens_need_trailing_space(tokens) {
-        result.push(' ');
-    }
-
-    result
-}
-
-fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
-    tokens
-        .last()
-        .is_some_and(|token| !matches!(token, Token::LBrace | Token::LParen | Token::LBracket))
 }
 
 impl GeneratePrettyPrint {

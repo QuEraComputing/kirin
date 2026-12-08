@@ -1,0 +1,96 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
+expression: generate_type_enum_code(input)
+---
+#[automatically_derived]
+impl ::core::fmt::Display for Shape
+where
+    Inner: ::core::fmt::Display,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Shape::Unit => f.write_str("unit"),
+            Shape::BoxedNone => f.write_str("Boxed[none]"),
+            Shape::Boxed(__field0) => {
+                f.write_str("Boxed[")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str("]")
+            }
+            Shape::Pair(__field0, __field1) => {
+                f.write_str("Pair[")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str(", ")?;
+                ::core::write!(f, "{}", __field1)?;
+                f.write_str("]")
+            }
+            Shape::Named {
+                first: __field0,
+                second: __field1,
+            } => {
+                f.write_str("Named{")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str(" -> ")?;
+                ::core::write!(f, "{}", __field1)?;
+                f.write_str("}")
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<'t> ::kirin::parsers::HasParser<'t> for Shape
+where
+    Inner: ::kirin::parsers::HasParser<'t, Output = Inner>,
+{
+    type Output = Shape;
+    fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
+    where
+        __I: ::kirin::parsers::TokenInput<'t>,
+    {
+        use kirin::parsers::chumsky::prelude::*;
+        choice([
+            just(::kirin::parsers::Token::Identifier("Pair"))
+                .ignored()
+                .then(just(::kirin::parsers::Token::LBracket).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::Comma).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RBracket).ignored())
+                .map(|(((((_, _), __field0), _), __field1), _)| Shape::Pair(__field0, __field1))
+                .boxed(),
+            just(::kirin::parsers::Token::Identifier("Named"))
+                .ignored()
+                .then(just(::kirin::parsers::Token::LBrace).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::Arrow).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RBrace).ignored())
+                .map(|(((((_, _), __field0), _), __field1), _)| Shape::Named {
+                    first: __field0,
+                    second: __field1,
+                })
+                .boxed(),
+            just(::kirin::parsers::Token::Identifier("Boxed"))
+                .ignored()
+                .then(just(::kirin::parsers::Token::LBracket).ignored())
+                .then(just(::kirin::parsers::Token::Identifier("none")).ignored())
+                .then(just(::kirin::parsers::Token::RBracket).ignored())
+                .to(Shape::BoxedNone)
+                .boxed(),
+            just(::kirin::parsers::Token::Identifier("Boxed"))
+                .ignored()
+                .then(just(::kirin::parsers::Token::LBracket).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RBracket).ignored())
+                .map(|(((_, _), __field0), _)| Shape::Boxed(__field0))
+                .boxed(),
+            just(::kirin::parsers::Token::Identifier("unit"))
+                .ignored()
+                .to(Shape::Unit)
+                .boxed(),
+        ])
+        .labelled("shape")
+        .boxed()
+    }
+}
+#[automatically_derived]
+impl ::kirin::parsers::DirectlyParsable for Shape {}

@@ -1,6 +1,5 @@
 ---
-source: crates/kirin-derive-chumsky/src/codegen/type_enum.rs
-assertion_line: 261
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
 expression: generate_type_enum_code(input)
 ---
 #[automatically_derived]
