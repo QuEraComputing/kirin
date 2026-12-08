@@ -81,7 +81,7 @@ fn a_block_not_ending_in_a_terminator_rejects_the_rule() {
                 .definition(PatternLanguage::<L>::stmt(Arith::new_neg(x, t)))
                 .new();
             stage.attach_statements_to_block(block, &[neg], None);
-            block
+            (block, arm(stage, x))
         })
     });
     assert_eq!(kind, RuleErrorKind::BlockWithoutTerminator { position: 0 });
@@ -93,7 +93,7 @@ fn a_block_not_ending_in_a_terminator_rejects_the_rule() {
 #[test]
 fn a_block_reading_an_argument_of_another_block_rejects_the_rule() {
     let kind = rejection(|stage| {
-        neg_rewritten_to_if(stage, |stage, _| {
+        neg_rewritten_to_if(stage, |stage, x| {
             let other = stage.block().argument(ArithType::placeholder()).new();
             let foreign: SSAValue = stage
                 .block_arena()
@@ -101,7 +101,32 @@ fn a_block_reading_an_argument_of_another_block_rejects_the_rule() {
                 .expect("the block was just built")
                 .arguments()[0]
                 .into();
-            arm(stage, foreign)
+            (arm(stage, foreign), arm(stage, x))
+        })
+    });
+    assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
+}
+
+/// A statement in a block reading a result built in a sibling block: the
+/// else arm yields a value the then arm computes. `#[rewrite_rule]` cannot
+/// write this, since a block's names are visible only inside it; a rule built
+/// by hand can.
+#[test]
+fn a_block_reading_a_result_of_a_sibling_block_rejects_the_rule() {
+    let kind = rejection(|stage| {
+        neg_rewritten_to_if(stage, |stage, x| {
+            let then_body = stage.block().new();
+            let n = result(stage, stage.statement_arena().next_id());
+            let neg = stage
+                .statement()
+                .definition(PatternLanguage::<L>::stmt(Arith::new_neg(x, n)))
+                .new();
+            let r#yield = stage
+                .statement()
+                .definition(PatternLanguage::<L>::stmt(Yield::new_yield(vec![n.into()])))
+                .new();
+            stage.attach_statements_to_block(then_body, &[neg, r#yield], None);
+            (then_body, arm(stage, n.into()))
         })
     });
     assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
@@ -156,10 +181,10 @@ specialize @s fn @f (i64) -> i64 {
 }
 
 /// A rule built by hand: `%r = neg %x` rewritten to `%s = if %x`, whose then
-/// arm `then_body` builds from `%x`, and whose else arm yields `%x`.
+/// and else arms `arms` builds from `%x`.
 fn neg_rewritten_to_if(
     stage: &mut BuilderStageInfo<PatternLanguage<L>>,
-    then_body: impl FnOnce(&mut BuilderStageInfo<PatternLanguage<L>>, SSAValue) -> Block,
+    arms: impl FnOnce(&mut BuilderStageInfo<PatternLanguage<L>>, SSAValue) -> (Block, Block),
 ) -> PatternRule<L> {
     let hole = Hole::<ArithType>::new(stage);
     let x = SSAValue::from(hole.result);
@@ -168,8 +193,7 @@ fn neg_rewritten_to_if(
         .statement()
         .definition(PatternLanguage::<L>::stmt(Arith::new_neg(x, r)))
         .new();
-    let then_body = then_body(stage, x);
-    let else_body = arm(stage, x);
+    let (then_body, else_body) = arms(stage, x);
     let s = result(stage, stage.statement_arena().next_id());
     let r#if = stage
         .statement()
