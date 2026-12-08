@@ -1,10 +1,10 @@
 //! Statements a rewrite body builds with blocks, written in `create![..]`:
-//! which rules [`RuleSet`] accepts.
+//! which rules [`RuleSet`] accepts, and what the driver builds.
 
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
 use kirin_ir::{BuilderSSAKind, Placeholder};
-use kirin_rewrite::{PatternRule, RuleErrorKind, RuleSet};
+use kirin_rewrite::{DriverError, PatternRule, RewriteDriver, RuleErrorKind, RuleSet};
 use kirin_scf::{For, If, Yield};
 use kirin_test_languages::ScfFunctionLanguage as L;
 use kirin_wildcard::{Hole, Pattern, PatternLanguage, Replace, Rewrite, rewrite_rule};
@@ -105,6 +105,54 @@ fn a_block_reading_an_argument_of_another_block_rejects_the_rule() {
         })
     });
     assert_eq!(kind, RuleErrorKind::UnboundOperand { position: 0 });
+}
+
+/// Run `rules` over `source`, a program of stage `@s`: the printed result,
+/// or the error.
+fn run(rules: &RuleSet<L>, source: &str) -> Result<String, DriverError> {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(source).expect("the program parses");
+    let stage = program.stage_by_name("s").expect("the stage exists");
+    let driver = RewriteDriver::new(rules);
+    let mut outcome = None;
+    let _ = program.run_pass(stage, |rewriter| {
+        let result = driver.run(rewriter);
+        outcome = Some(result.clone());
+        result
+    });
+    outcome.expect("the pass ran")?;
+    Ok(program.sprint())
+}
+
+#[test]
+fn the_driver_builds_the_blocks_of_a_built_statement() {
+    let rules = RuleSet::build(|stage| vec![neg_to_loop(stage)]).unwrap();
+    let source = "stage @s fn @f(i64) -> i64;
+specialize @s fn @f(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %r = neg %x -> i64;
+    ret %r;
+  }
+}
+";
+    assert_eq!(
+        run(&rules, source).unwrap(),
+        "stage @s fn @f(i64) -> i64;
+specialize @s fn @f (i64) -> i64 {
+  ^entry(%x: i64) {
+    %6 = for %x .. %x step %x iter_args (%x) do block ^2(%2: i64, %3: i64) {
+      %4 = add %3, %2 -> i64;
+      %5 = if %2 then block ^3 {
+        yield %4;
+      } else block ^4 {
+        yield %3;
+      } -> i64;
+      yield %5;
+    } -> i64;
+    ret %6;
+  }
+}"
+    );
 }
 
 /// A rule built by hand: `%r = neg %x` rewritten to `%s = if %x`, whose then
