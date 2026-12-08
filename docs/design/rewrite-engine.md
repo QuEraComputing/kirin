@@ -1025,22 +1025,22 @@ There is no intermediate plan between the match and the IR: each step is one
   a result without `#[kirin(type = ..)]`, and its symbols to the stage's symbols
   of the same name. `create` inserts it just before the root, or as a new member
   of the root's graph if the root is in one. Later steps can read its results.
-  Each block of the statement, written in `create![..]` as a closure or a
-  braced block, is built as a new block (`new_block`) with arguments of the
-  pattern block's argument types. Its statements are built the same way and
-  inserted in order, the last one, a terminator, with
-  `InsertionPoint::Terminator` and the others with
-  `InsertionPoint::BeforeTerminator`; each records `CreatedStatement`, and the
-  outer statement's `CreatedStatement` covers adopting its blocks. A statement
-  in a block may read the block's arguments, values of enclosing blocks, and
-  anything a top-level statement may read. Statements with CFGs, graphs or
-  successors, top-level terminators, and blocks that do not end in exactly one
-  terminator are rejected when the rule is built. A built statement may
-  read a result of the root only if the root is in a graph, where order does not
-  matter; elsewhere the statement would come before the value it reads, and the
-  driver fails the match before any edit (`DriverError::BuiltReadsRoot`). In a
-  graph, `replace!`-ing the root's result by such a statement closes a cycle, as
-  in a feedback loop.
+  Each block of the statement, written in `create![..]` as a closure or a braced
+  block, is built as a new block (`new_block`) with arguments of the pattern
+  block's argument types. Its statements are built the same way and inserted in
+  order, the last one, a terminator, with `InsertionPoint::Terminator` and the
+  others with `InsertionPoint::BeforeTerminator`. Each records
+  `CreatedStatement`, and the terminator also `ChangedTerminator`; the outer
+  statement's `CreatedStatement` covers adopting its blocks. A statement in a
+  block may read the block's arguments, values of enclosing blocks, and anything
+  a top-level statement may read. Statements with CFGs, graphs or successors,
+  top-level terminators, and blocks that do not end in exactly one terminator
+  are rejected when the rule is built. A built statement may read a result of
+  the root only if the root is in a graph, where order does not matter;
+  elsewhere the statement would come before the value it reads, and the driver
+  fails the match before any edit (`DriverError::BuiltReadsRoot`). In a graph,
+  `replace!`-ing the root's result by such a statement closes a cycle, as in a
+  feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -3038,23 +3038,27 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 
 ### M4: Wildcard IR MVP
 
-- Add anonymous SSA value hole `?_` and named SSA value holes such as
+- [x] Add anonymous SSA value hole `?_` and named SSA value holes such as
   `?x` in `kirin-wildcard`.
-- Defer statement, block, value-field, type, and graph wildcards until concrete
-  use cases establish their matching semantics.
-- Represent rules as inspectable `RewriteRule` data.
-- Parse/print basic rewrite rules.
-- Match single-statement patterns.
-- Index by root statement.
-- Run the replacement partition's steps in order through `Rewriter` right
+- [x] Defer statement, block, value-field, type, and graph wildcards until
+  concrete use cases establish their matching semantics.
+- [x] Represent rules as inspectable `RewriteRule` data (`PatternRule` over a
+  `Pattern` in a `PatternLanguage` stage).
+- [ ] Parse/print basic rewrite rules. Printing works (`PrettyPrint`); parsing
+  does not.
+- [x] Match single-statement patterns.
+- [ ] Index by root statement. The driver compares root kinds rule by rule;
+  there is no hashed index.
+- [x] Run the replacement partition's steps in order through `Rewriter` right
   after each match, then push the owner, producers, and users of each
   rewritten statement onto the worklist.
-- Generate a CSE-specific typed equality/hash projection covering statement
+- [ ] Generate a CSE-specific typed equality/hash projection covering statement
   kind, typed value fields, operands, and result signature; exclude result ids
-  and explicitly non-semantic location/debug metadata.
-- Accept only rules whose applicability is completely described by the
+  and explicitly non-semantic location/debug metadata. `StmtEquivalence` gives
+  a hashable `Kind` and field-wise `same_stmt`, but no hash over the fields.
+- [ ] Accept only rules whose applicability is completely described by the
   structural pattern. Treat their semantic correctness as trusted compiler
-  code.
+  code. Superseded: rules already take native constraints (`constraint`).
 
 ### M5: Rooted Producer DAG Patterns
 
