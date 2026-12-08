@@ -1,6 +1,6 @@
-//! Every mistake in the match is reported at once: an op that doesn't feed
-//! the root, and two holes no op reads. The hole `z` is unbound only
-//! because its op is unreachable, so it isn't reported again.
+//! Every mistake in the match is reported at once: a statement that doesn't
+//! feed the root, and two holes no statement reads. The hole `z` is unbound
+//! only because its statement is unreachable, so it isn't reported again.
 //!
 //! The macro then emits only the errors, so the imports go unused.
 #![allow(unused_imports)]

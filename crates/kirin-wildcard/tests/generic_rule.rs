@@ -50,8 +50,9 @@ fn result<Lang: Dialect>(stage: &StageInfo<PatternLanguage<Lang>>, stmt: Stateme
     result
 }
 
-/// Build `double_neg` for `Lang` and check that each `neg` is the op
-/// `Lang` would hold for it: the `Arith` op, wrapped by `Lang`'s `From`.
+/// Build `double_neg` for `Lang` and check that each `neg` is the statement
+/// `Lang` would hold for it: the `Arith` statement, wrapped by `Lang`'s
+/// `From`.
 fn check_double_neg<Lang>()
 where
     Lang: Dialect<Type = ArithType> + From<Arith<ArithType>> + Debug + 'static,
@@ -61,8 +62,8 @@ where
         panic!("expected the hole and both `neg`s, got {body:?}");
     };
     let neg = |operand: Statement, stmt: Statement| {
-        let op = Arith::new_neg(result(&stage, operand), result(&stage, stmt));
-        PatternLanguage::Stmt(Lang::from(op))
+        let neg = Arith::new_neg(result(&stage, operand), result(&stage, stmt));
+        PatternLanguage::Stmt(Lang::from(neg))
     };
     assert_eq!(a.expect_info(&stage).definition(), &neg(x, a));
     assert_eq!(r.expect_info(&stage).definition(), &neg(a, r));
@@ -72,7 +73,7 @@ where
 fn generic_rule_builds_for_every_language_containing_its_dialect() {
     // `Arith` itself, through `From<T> for T`.
     check_double_neg::<Arith<ArithType>>();
-    // A direct `#[wraps]` variant, among non-wrapper ops.
+    // A direct `#[wraps]` variant, among non-wrapper statements.
     check_double_neg::<EffectLanguage>();
     // A direct `#[wraps]` variant, among other dialects.
     check_double_neg::<GraphFunctionLanguage>();

@@ -14,7 +14,7 @@ type P = PatternLanguage<L>;
 /// `L`'s generated builders (`Arith::op_add`, ...) cannot target
 /// `PatternLanguage<L>`, so the result is allocated before the statement it
 /// belongs to, the same way those builders do it internally.
-fn op(
+fn stmt(
     stage: &mut BuilderStageInfo<P>,
     name: &str,
     ty: ArithType,
@@ -50,14 +50,14 @@ fn add_zero() -> (StageInfo<P>, AddZero) {
 
     // Match: a hole, the zero constant, and the root `add`.
     let x = Hole::<ArithType>::new(&mut stage);
-    let (zero_stmt, zero) = op(&mut stage, "zero", ArithType::I64, |result| {
+    let (zero_stmt, zero) = stmt(&mut stage, "zero", ArithType::I64, |result| {
         L::Constant(Constant {
             value: ArithValue::I64(0),
             result,
             marker: std::marker::PhantomData,
         })
     });
-    let (r_stmt, r) = op(&mut stage, "r", ArithType::I64, |result| {
+    let (r_stmt, r) = stmt(&mut stage, "r", ArithType::I64, |result| {
         L::Arith(Arith::Add {
             lhs: x.result.into(),
             rhs: zero.into(),
@@ -112,7 +112,7 @@ fn add_zero_built_on_generic_pattern_language() {
     assert_eq!(*rhs, SSAValue::from(add_zero.zero));
 }
 
-/// `rewrite` and `erase` print the root op by its result.
+/// `rewrite` and `erase` print the root statement by its result.
 #[test]
 fn add_zero_prints_the_root_by_its_result() {
     let (stage, add_zero) = add_zero();
@@ -135,7 +135,7 @@ wildcard.pattern @add_zero block ^bb {
 /// `PatternLanguage<L>` through `L`'s own `From<Arith<_>>`, which also infers
 /// `Arith`'s type parameter. This is the shape `#[rewrite_rule]` generates.
 #[test]
-fn op_built_with_generated_constructor() {
+fn stmt_built_with_generated_constructor() {
     let mut stage = BuilderStageInfo::<P>::default();
     let x = Hole::<ArithType>::new(&mut stage);
     let y = Hole::<ArithType>::new(&mut stage);

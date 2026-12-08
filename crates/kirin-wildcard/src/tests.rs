@@ -177,10 +177,10 @@ fn replace_arguments_are_matched_then_replacement() {
 
 // --- Erase ---
 
-/// The target is the op's statement, not an operand, so erase uses no
+/// The target is the statement itself, not an operand, so erase uses no
 /// value.
 #[test]
-fn erase_names_its_target_op() {
+fn erase_names_its_target_statement() {
     let erase = make_erase();
     assert_eq!(erase.target(), statement(3));
     assert_eq!(erase.arguments().count(), 0);
@@ -189,9 +189,9 @@ fn erase_names_its_target_op() {
 
 // --- Rewrite ---
 
-/// The root is the op's statement, not an operand.
+/// The root is the statement itself, not an operand.
 #[test]
-fn rewrite_has_root_op_and_body() {
+fn rewrite_has_root_statement_and_body() {
     let rewrite = make_rewrite();
     assert_eq!(rewrite.root(), statement(3));
     assert_eq!(rewrite.arguments().count(), 0);

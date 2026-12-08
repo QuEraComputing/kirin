@@ -1,5 +1,5 @@
 error[E0277]: the language `OnlyConstants` does not hold the statement `Arith<_>`
-  --> tests/compile-fail/op_not_in_language.rs:17:32
+  --> tests/compile-fail/stmt_not_in_language.rs:17:32
    |
 15 | #[rewrite_rule(language = OnlyConstants)]
    | -----------------------------------------

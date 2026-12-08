@@ -5,8 +5,8 @@ use crate::{
     Rewrite, Skip, WalkResultOf,
 };
 
-/// The language a pattern is written in: the ops of `L`, reused as-is, plus
-/// the [`PatternStatement`]s.
+/// The language a pattern is written in: the statements of `L`, reused
+/// as-is, plus the [`PatternStatement`]s.
 ///
 /// Derives every property in Dialect except [`IsTerminator`]: a pattern body
 /// is ended by its [`Rewrite`], so a matched terminator of `L` is an ordinary
