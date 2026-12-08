@@ -86,6 +86,31 @@
 //! "fn {:name}{sig} ({body:args}) {{ {body:body} }}"
 //! ```
 //!
+//! # Type Enums
+//!
+//! An enum whose variants hold only plain value fields without defaults, and
+//! whose formats contain only literals and `{field}` interpolations, is derived
+//! as a type enum rather than a dialect: it needs no `Dialect` implementation,
+//! and its `Display` prints the format with each field's own `Display`. Every
+//! field must appear exactly once in its variant's format, and each field type
+//! must implement `HasParser` (with itself as output) and `Display`. Statement
+//! syntax such as `$keyword`, `{:name}` and projections is not allowed.
+//!
+//! The parser matches a format token by token, so whitespace between tokens
+//! is ignored, and it tries longer formats first, so variants may share a
+//! prefix. Type enums nest: a field may be another type enum.
+//!
+//! ```text
+//! // Unit variants: a single word, or several tokens.
+//! "real"
+//! "Boxed[[none]]"
+//!
+//! // Tuple and named fields, printed and parsed by their own type:
+//! "Boxed[[{0}]]"
+//! "Pair[[{0}, {1}]]"
+//! "Map{{ {from} -> {to} }}"
+//! ```
+//!
 //! # Escaping
 //!
 //! To include a literal `{` character in the format string, use `{{`:

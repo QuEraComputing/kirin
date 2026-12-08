@@ -1,37 +1,8 @@
 //! Round trips of derived type enums whose variants have fields or
-//! multi-token formats.
+//! multi-token formats, using the types in `kirin-test-types`.
 
-use kirin::parsers::{HasParser, PrettyPrint, parse_ast};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, HasParser, PrettyPrint)]
-enum Inner {
-    #[chumsky(format = "small")]
-    Small,
-    #[chumsky(format = "large")]
-    Large,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, HasParser, PrettyPrint)]
-enum Shape {
-    #[chumsky(format = "unit")]
-    Unit,
-    #[chumsky(format = "point")]
-    Point,
-    #[chumsky(format = "Boxed[[none]]")]
-    BoxedNone,
-    #[chumsky(format = "Boxed[[{0}]]")]
-    Boxed(Inner),
-    #[chumsky(format = "Pair[[{0}, {1}]]")]
-    Pair(Inner, Inner),
-    #[chumsky(format = "Map{{ {from} -> {to} }}")]
-    Map { from: Inner, to: Inner },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, HasParser, PrettyPrint)]
-enum Outer {
-    #[chumsky(format = "Wrap[[{0}]]")]
-    Wrap(Shape),
-}
+use kirin::parsers::{HasParser, parse_ast};
+use kirin_test_types::{Shape, Size, Wrapper};
 
 fn assert_roundtrip<T>(value: T, text: &str)
 where
@@ -49,16 +20,13 @@ fn every_variant_prints_the_text_it_parses() {
         (Shape::Unit, "unit"),
         (Shape::Point, "point"),
         (Shape::BoxedNone, "Boxed[none]"),
-        (Shape::Boxed(Inner::Small), "Boxed[small]"),
-        (Shape::Boxed(Inner::Large), "Boxed[large]"),
-        (
-            Shape::Pair(Inner::Small, Inner::Large),
-            "Pair[small, large]",
-        ),
+        (Shape::Boxed(Size::Small), "Boxed[small]"),
+        (Shape::Boxed(Size::Large), "Boxed[large]"),
+        (Shape::Pair(Size::Small, Size::Large), "Pair[small, large]"),
         (
             Shape::Map {
-                from: Inner::Large,
-                to: Inner::Small,
+                from: Size::Large,
+                to: Size::Small,
             },
             "Map{large -> small}",
         ),
@@ -72,7 +40,7 @@ fn every_variant_prints_the_text_it_parses() {
 fn parsing_ignores_whitespace_between_tokens() {
     assert_eq!(
         parse_ast::<Shape>(" Pair [ small ,large ] ").unwrap(),
-        Shape::Pair(Inner::Small, Inner::Large)
+        Shape::Pair(Size::Small, Size::Large)
     );
     assert_eq!(
         parse_ast::<Shape>("Boxed [none]").unwrap(),
@@ -83,10 +51,10 @@ fn parsing_ignores_whitespace_between_tokens() {
 #[test]
 fn nested_type_enums_round_trip_through_doubled_brackets() {
     assert_roundtrip(
-        Outer::Wrap(Shape::Boxed(Inner::Small)),
+        Wrapper::Wrap(Shape::Boxed(Size::Small)),
         "Wrap[Boxed[small]]",
     );
-    assert_roundtrip(Outer::Wrap(Shape::Unit), "Wrap[unit]");
+    assert_roundtrip(Wrapper::Wrap(Shape::Unit), "Wrap[unit]");
 }
 
 #[test]
@@ -106,7 +74,7 @@ fn malformed_input_is_rejected() {
         assert!(parse_ast::<Shape>(text).is_err(), "accepted {text:?}");
     }
     for text in ["Wrap[small]", "Wrap[Boxed[small]", "Wrap Boxed[small]"] {
-        assert!(parse_ast::<Outer>(text).is_err(), "accepted {text:?}");
+        assert!(parse_ast::<Wrapper>(text).is_err(), "accepted {text:?}");
     }
 }
 
@@ -114,5 +82,5 @@ fn malformed_input_is_rejected() {
 fn derived_pretty_print_uses_display() {
     fn assert_via_display<T: kirin::pretty::PrettyPrintViaDisplay>() {}
     assert_via_display::<Shape>();
-    assert_via_display::<Outer>();
+    assert_via_display::<Wrapper>();
 }

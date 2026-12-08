@@ -719,6 +719,7 @@ dependencies = [
  "kirin-prettyless",
  "kirin-scf",
  "kirin-test-languages",
+ "kirin-test-types",
  "kirin-test-utils",
  "kirin-tuple",
  "serde",
@@ -1051,6 +1052,7 @@ name = "kirin-test-types"
 version = "0.1.0"
 dependencies = [
  "kirin-chumsky",
+ "kirin-derive-chumsky",
  "kirin-ir",
  "kirin-lexer",
  "kirin-prettyless",
