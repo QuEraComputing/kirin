@@ -62,6 +62,7 @@ impl HasTypeSig<IntSort, TestCon> for If {
                 universal(vec![], vec![b], vec![], vec![tau]),
                 universal(vec![], vec![not_b], vec![], vec![tau]),
             ],
+            implicit: vec![],
         })
     }
 }
@@ -107,6 +108,7 @@ impl HasTypeSig<IntSort, TestCon> for For {
         Ok(StatementSig {
             sig,
             blocks: vec![body],
+            implicit: vec![],
         })
     }
 }
@@ -125,6 +127,7 @@ impl HasTypeSig<IntSort, TestCon> for Constant {
         Ok(StatementSig {
             sig: universal(vec![], vec![], vec![], vec![int_value]),
             blocks: vec![],
+            implicit: vec![],
         })
     }
 }
@@ -184,6 +187,7 @@ fn blocks_do_not_see_the_existentials() {
             ..universal(vec![], vec![], vec![], vec![])
         },
         blocks: vec![universal(vec![], vec![b], vec![], vec![])],
+        implicit: vec![],
     };
     assert_eq!(
         f.statics.check_statement_sig(&sig),
@@ -202,6 +206,7 @@ fn block_entries_are_checked_like_statement_entries() {
     let statement = |blocks| StatementSig {
         sig: universal(vec![], vec![], vec![], vec![]),
         blocks,
+        implicit: vec![],
     };
 
     let sig = statement(vec![universal(vec![], vec![], vec![], vec![one])]);

@@ -358,6 +358,7 @@ impl HasTypeSig<IntSort, InferCon> for InferLanguage {
         Ok(StatementSig {
             sig,
             blocks: vec![],
+            implicit: vec![],
         })
     }
 

@@ -69,6 +69,10 @@ pub struct StatementSig<S> {
     /// - The guards are what the body may assume: the statement establishes
     ///   them whenever it enters the block.
     pub blocks: Vec<TypeSig<S>>,
+    /// The quantifiers the statement leaves to its surrounding function.
+    /// Used by call statements, to "flow-up" the implicit quantifiers of
+    /// the function being called.
+    pub implicit: Vec<Implicit>,
 }
 
 /// The type signature of a statement, implemented by a dialect for each of
@@ -278,6 +282,7 @@ impl<'a, S: IndexSort, C> SigContext<'a, S, C> {
                 results: vec![results],
             },
             blocks: vec![],
+            implicit: self.callee(callee)?.implicit.clone(),
         })
     }
 }

@@ -52,6 +52,8 @@ fn a_call_packs_the_arguments_and_results_into_one_entry_each() {
         .call_sig(Callee::Function(g))
         .unwrap();
     assert!(call.blocks.is_empty());
+    // a callee with no implicit quantifiers leaves no choice to its caller
+    assert!(call.implicit.is_empty());
     assert_eq!(f.statics.check_statement_sig(&call), Ok(()));
     assert_eq!(
         f.statics.display_sig(&call.sig).to_string(),
@@ -61,7 +63,7 @@ fn a_call_packs_the_arguments_and_results_into_one_entry_each() {
 }
 
 #[test]
-fn an_implicit_quantifier_does_not_change_the_call() {
+fn a_call_carries_the_callees_implicit_quantifiers_but_no_argument_for_them() {
     // pick : ∀n:int. [] ⇒ [int(n)], with `n` implicit: callers choose it
     // and write no argument for it
     let mut f = Fixture::new();
@@ -93,6 +95,10 @@ fn an_implicit_quantifier_does_not_change_the_call() {
         f.statics.display_sig(&call.sig).to_string(),
         "∀a0: int. [[]] ⇒ [[int(a0)]]"
     );
+    // the caller inherits the choice of `n`: the call carries `pick`'s
+    // implicit quantifiers, under the same quantifiers
+    assert_eq!(call.implicit, pick_sig.implicit);
+    assert_eq!(call.sig.quantifiers, pick_sig.sig.quantifiers);
 
     // the realized `fn pick(%u)` takes the implicit value as its parameter
     assert_eq!(pick_sig.realized_args(), vec![int_n]);
@@ -124,6 +130,26 @@ fn implicit_parameters_come_after_the_ordinary_ones() {
     };
     assert_eq!(f.statics.check_sig(&shift.sig), Ok(()));
     assert_eq!(shift.realized_args(), vec![int_a, int_b]);
+
+    // a call keeps the quantifiers in order, so the implicit one is still
+    // the second, and its type still refers to it as `Bound(0)`
+    let (g, _) = functions();
+    let signatures = HashMap::from([(g, shift)]);
+    let resolve = |_: Symbol| None;
+    let call = SigContext::new(&mut f.statics, &signatures, &resolve)
+        .call_sig(Callee::Function(g))
+        .unwrap();
+    assert_eq!(
+        call.implicit,
+        vec![Implicit {
+            quantifier: 1,
+            ty: int_b,
+        }]
+    );
+    assert_eq!(
+        f.statics.display_sig(&call.sig).to_string(),
+        "∀a0: int, a1: int. [[int(a0)]] ⇒ [[int(+(a0, a1))]]"
+    );
 }
 
 #[test]
