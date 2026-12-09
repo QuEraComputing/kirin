@@ -1203,7 +1203,10 @@ for two calls to share an environment through a common key.
 `SparseForwardAnalysis<V>` defines a bounded `SummaryKey` for one analysis.
 The separate `WideningStrategy<V>` contract defines entry merging. The solver
 resolves calls before asking for a key. It merges the original arguments into
-the selected entry and records the dependency on its return summary.
+the selected entry and records the dependency on its return summary. A call
+with a bottom argument is not reached yet: the solver selects no summary for it,
+leaves its results at bottom, and runs it again when the argument rises, so no
+call's key contains bottom.
 
 Constprop keys by the resolved target and the full abstract argument tuple.
 That includes unknown values and partial aggregates. It admits up to 64
