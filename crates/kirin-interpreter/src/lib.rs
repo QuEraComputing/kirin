@@ -132,12 +132,12 @@ pub use kirin_derive_interpreter::{Frame, InterpDispatch, Interpretable};
 /// (`impl SemanticKey for MyKey { type Shape = ...; }`).
 pub mod dialect {
     pub use crate::{
-        AnalysisShape, Body, BranchCondition, CallEffect, Callee, ClassicLiveness,
-        ClassicLivenessInterp, DemandInterp, DenseBackwardEffect, DenseBackwardInterp,
-        DenseBackwardShape, DenseForwardShape, Edge, ForwardEval, HasProductValue, Interp,
-        Interpretable, InterpreterError, PointFacts, SemanticKey, SparseBackwardEffect,
-        SparseBackwardInterp, SparseBackwardShape, SparseForwardEffect, SparseForwardInterp,
-        SparseForwardShape, StrongDemand, SuccessorEdge,
+        AbstractInterpreter, AnalysisShape, Body, BranchCondition, CallEffect, Callee,
+        ClassicLiveness, ClassicLivenessInterp, DemandInterp, DenseBackwardEffect,
+        DenseBackwardInterp, DenseBackwardShape, DenseForwardShape, Edge, ForwardEval,
+        HasProductValue, Interp, Interpretable, InterpreterError, PointFacts, SemanticKey,
+        SparseBackwardEffect, SparseBackwardInterp, SparseBackwardShape, SparseForwardEffect,
+        SparseForwardInterp, SparseForwardShape, StrongDemand, SuccessorEdge,
     };
 }
 
