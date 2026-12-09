@@ -186,15 +186,22 @@ without adding variants to `SparseForwardEffect`.
 
 A dialect whose semantics are not modeled yet can use the **conservative
 fallback** `interp.conservative_fallback(self)`: each result is ⊥ if any
-operand is ⊥, and ⊤ otherwise. ⊤ is always sound, and ⊥ is sound because a ⊥
-operand means no run reaches the statement. The method requires
+operand is ⊥, and ⊤ otherwise. ⊤ is always sound. ⊥ is sound only when the
+value domain's ⊥ denotes no concrete value (unreached), because a ⊥ operand
+then means no run reaches the statement. `HasBottom` promises only a least
+element, so a domain whose ⊥ is a reachable value must not use the fallback
+(see [Abstract Domain Requirements](../formalism/type-system-and-abstract-interpretation.md#iv3-abstract-domain-requirements)).
+The method requires
 `I: AbstractInterpreter` and a value with `HasTop + HasBottom + PartialEq`, so
 a language whose rule uses it does not compile under `ConcreteInterpreter`,
 and no fake value appears at run time. The fallback occupies the statement's
 one `ForwardEval` rule: concrete semantics replace it rather than sit beside
 it. It never walks a body or takes an edge, so it returns
 `InterpreterError::UnsupportedFallback` for terminators and for statements with
-successors or bodies. When ⊤ is the exact answer (for example, a runtime-only
+successors or bodies. A call passes those checks, because its callee is a
+symbol rather than an owned body, but the fallback never analyzes the callee,
+whose facts would then read as never called; a statement that transfers
+control to another callable needs its own rule. When ⊤ is the exact answer (for example, a runtime-only
 handle), that answer belongs to the value domain's operation, not to this
 fallback.
 

@@ -55,6 +55,17 @@ the interpreter engine.
 - `V: Clone + PartialEq + Widen + HasBottom`
 - `E: From<InterpreterError>`
 
+`HasBottom` promises only a least element; it does not say what ⊥ means. The
+engines need no more: they read an absent fact as ⊥ and raise facts from
+there, which is sound for any monotone, sound transfer. A rule that is strict
+in ⊥ (a ⊥ operand gives a ⊥ result) needs more: ⊥ must denote no concrete
+value (γ(⊥) = ∅, "unreached"). The in-tree domains (`kirin-constprop`,
+`kirin-interval`) satisfy this and make their own operations ⊥-strict, and
+`SparseForwardInterp::conservative_fallback` assumes it for any domain it runs
+on. A domain whose ⊥ is a reachable value (for example `Untainted` in a
+two-point taint lattice `Untainted ⊑ Tainted`) is still a valid domain, but it
+must not use the fallback.
+
 Analysis parameter (`P`) controls:
 
 - context abstraction / summary keying (`CallContext`)
@@ -165,6 +176,7 @@ rather than diverging.
 Any new domain should document:
 
 1. partial order and join/widen behavior
-2. `bottom` meaning and unbound-read interpretation
+2. `bottom` meaning (whether ⊥ denotes no concrete value; see IV.3) and
+   unbound-read interpretation
 3. branch/loop decision semantics (`Option<bool>`-style traits)
 4. convergence argument under configured analysis context/merge behavior

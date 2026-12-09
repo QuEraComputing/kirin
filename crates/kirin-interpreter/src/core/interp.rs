@@ -123,15 +123,22 @@ pub trait SparseForwardInterp:
     /// Conservative rule for a statement whose semantics this engine does not
     /// model: each result is ⊥ if any operand is ⊥, and ⊤ otherwise.
     ///
-    /// ⊤ is always sound. ⊥ is sound because every operand is computed before
-    /// the statement runs, so a ⊥ operand means no run reaches the statement.
-    /// Operand values are never inspected, so a rule that can say more than ⊤
-    /// should not use this.
+    /// ⊤ is always sound. ⊥ is sound only when the value domain's ⊥ denotes no
+    /// concrete value (unreached): every operand is computed before the
+    /// statement runs, so a ⊥ operand then means no run reaches the statement.
+    /// [`HasBottom`] promises only a least element, so a domain whose ⊥ is a
+    /// reachable value (for example `Untainted` in a two-point taint lattice)
+    /// must not use this. Operand values are never inspected, so a rule that
+    /// can say more than ⊤ should not use this either.
     ///
     /// Only abstract engines can call it: a concrete engine has no unknown
     /// value to write. It continues to the next statement and walks no body,
     /// so it rejects terminators and statements with successors or bodies with
-    /// [`InterpreterError::UnsupportedFallback`].
+    /// [`InterpreterError::UnsupportedFallback`]. A call passes these checks,
+    /// because its callee is a symbol, not an owned body: the fallback would
+    /// make its results ⊤ without analyzing the callee, whose facts would then
+    /// read as never called. A statement that transfers control to another
+    /// callable needs its own rule.
     fn conservative_fallback<T: Dialect>(&mut self, stmt: &T) -> Result<Self::Effect, Self::Error>
     where
         Self: AbstractInterpreter,
