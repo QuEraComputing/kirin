@@ -8,7 +8,9 @@ use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
 use crate::rule::{NativeRule, Recipe, Rule};
-use crate::{AnalysisCache, BlockRule, CheckedRule, RuleSet, StatementRule};
+use kirin_database::AnalysisCache;
+
+use crate::{BlockRule, CheckedRule, RuleSet, StatementRule};
 
 /// What a driver run did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

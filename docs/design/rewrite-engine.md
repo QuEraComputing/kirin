@@ -105,6 +105,9 @@ flowchart TB
     RD["RewriteDriver<br/>Walk · Chain · Fixpoint"]:::partial
     WM["WildcardMatcher"]:::planned
     RI["RuleIndex<br/>root-op indexing"]:::planned
+  end
+
+  subgraph LDB["kirin-database — analysis caching"]
     AM["Database<br/>caches analysis results · drops them after an edit"]:::done
   end
 
@@ -125,6 +128,8 @@ flowchart TB
 
   LF -.->|gates rule applicability, later| L3
   L3 -->|depends on| L2
+  L3 -->|depends on| LDB
+  LDB -->|depends on| L1
   L2 -->|depends on| L1
   RW -.maintains.-> UES
   RW -->|edits StageInfo in place| IR
@@ -249,12 +254,15 @@ kirin-ir
 kirin-wildcard
   Wildcards, match/replacement fragments, RewriteRule data, printing/diffing
        ^
+kirin-database
+  Analysis caching: Database, Analysis, Requirement
+       ^
 kirin-rewrite
-  Matching, RuleIndex, scheduling, fixpoints, analysis integration
+  Matching, RuleIndex, scheduling, fixpoints
 ```
 
-The arrows mean "depends on": `kirin-wildcard` depends on `kirin-ir`, and
-`kirin-rewrite` depends on both lower layers. Dependencies must never point in
+The arrows mean "depends on": `kirin-wildcard` and `kirin-database` depend on
+`kirin-ir`, and `kirin-rewrite` depends on all three. Dependencies must never point in
 the other direction.
 
 ### `kirin-ir`
@@ -288,6 +296,14 @@ structural rule representation is working.
 This crate builds on `kirin-ir`, but concrete IR does not know wildcard
 semantics.
 
+### `kirin-database`
+
+Owns analysis caching: the `Database`, which holds the program, computes the
+analysis results a pass requires, caches them per analysis and key, and drops
+them once a pass edits the IR. See [Analysis Manager](analysis-manager.md).
+It builds on `kirin-ir` only, so an analysis crate can implement `Analysis`
+without depending on rewrite rules.
+
 ### `kirin-rewrite`
 
 Owns execution of rewrite rules:
@@ -295,7 +311,7 @@ Owns execution of rewrite rules:
 - root-operation indexing and matching;
 - native-rule escape hatches;
 - walk, chain, worklist, and fixpoint scheduling;
-- analysis acquisition and conservative cache invalidation;
+- reading the analysis results a rule declares from `kirin-database`;
 - ownership of the pass boundary and application of `RewriteRule` actions
   through `kirin_ir::Rewriter`.
 
@@ -330,7 +346,7 @@ on the interpreter or the rewrite scheduler.
 | **semantic preservation** | Preservation of observable program meaning under the compiler's declared equivalence or refinement relation, including values, effects, control behavior, memory/concurrency, and domain protocols. |
 | **verification condition** | A logical obligation generated from a proposed rewrite and discharged before mutation by a future solver or proof checker. Structural IR verification is a different concern. |
 | **scheduler** | The driver that decides which rules to try, where, in what order, and when to stop. |
-| **analysis manager** | A component that runs, caches, and invalidates typed analyses: the `Database` in `kirin-rewrite`. |
+| **analysis manager** | A component that runs, caches, and invalidates typed analyses: the `Database` in `kirin-database`. |
 | **action contract** | What must still hold between two `Rewriter` calls, so the next call can traverse and edit the stage. Weaker than whole-IR validity by design. |
 | **authoritative IR** | Arena fields that directly express program structure and semantics. Derived structures must be reproducible from them. |
 | **derived mirror** | An incrementally maintained query representation of authoritative IR, such as reverse uses, block summaries, or petgraph topology. |
@@ -2489,15 +2505,16 @@ kirin-rewrite
   rule
     NativeRule
     RuleSet
-  analysis
-    Database
-    Analysis, AnalysisKind
-    AnalysisCache
-    Requirement
   schedule
     RewriteDriver
     Worklist
     Fixpoint
+
+kirin-database
+  Database
+  Analysis, AnalysisKind
+  AnalysisCache
+  Requirement
 ```
 
 This module layout is illustrative. Keep `mod.rs` files declarative and split
@@ -2750,8 +2767,8 @@ have.
   `DiGraph`, `UnGraph`).
 - [x] Keep the low-level `Rewriter` in `kirin-ir`.
 - [x] Put wildcard IR and `RewriteRule` data in `kirin-wildcard`.
-- [x] Put matching, scheduling, fixpoints, and analysis integration in
-  `kirin-rewrite`.
+- [x] Put matching, scheduling, and fixpoints in `kirin-rewrite`, and
+  analysis caching in `kirin-database`.
 - [x] Defer applicability constraints, semantic proof APIs, and SMT integration
   until after the first structural rewrite engine works.
 

@@ -8,11 +8,9 @@ use kirin::prelude::*;
 use kirin_arith::{ArithType, ArithValue};
 use kirin_constant::Constant;
 use kirin_constprop::{CallCtx, ConstPropValue};
+use kirin_database::{Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database};
 use kirin_interpreter::{AnalysisResults, Callee, CrossStageLinker, ForwardEval, LinkTarget};
-use kirin_rewrite::{
-    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, NativeRule, PatternRule,
-    RewriteDriver, RuleSet, StatementRule,
-};
+use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
 use rustc_hash::FxHashMap;
 
 use super::common::{helper_result, new_database, printed, roots};

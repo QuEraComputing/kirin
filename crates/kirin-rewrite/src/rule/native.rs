@@ -1,7 +1,7 @@
 use kirin_ir::walk::WalkResult;
 use kirin_ir::{Block, Dialect, RewriteError, Rewriter, Statement};
 
-use crate::{AnalysisCache, AnalysisKind, Requirement};
+use kirin_database::{AnalysisCache, AnalysisKind, Requirement};
 
 /// A rule written in Rust, with no pattern, that the driver hands each
 /// statement it visits.

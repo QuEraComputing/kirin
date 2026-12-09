@@ -32,7 +32,7 @@ pub struct AnalysisCache {
 
 impl AnalysisCache {
     /// The cache holding no results, shared by every user that has none.
-    pub(crate) fn empty() -> &'static AnalysisCache {
+    pub fn empty() -> &'static AnalysisCache {
         static EMPTY: LazyLock<AnalysisCache> = LazyLock::new(AnalysisCache::default);
         &EMPTY
     }

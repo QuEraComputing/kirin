@@ -3,7 +3,7 @@ use kirin_wildcard::{PatternLanguage, PatternRule};
 
 use super::native::Recipe;
 use super::{BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, StatementRule};
-use crate::{AnalysisCache, Requirement};
+use kirin_database::{AnalysisCache, Requirement};
 
 /// A rule of a [`RuleSet`]: a checked pattern or a native rule's recipe.
 pub(crate) enum Rule<L: Dialect> {

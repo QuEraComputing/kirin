@@ -1,8 +1,8 @@
 //! Test helpers shared by the analysis clients.
 
 use kirin::prelude::*;
+use kirin_database::Database;
 use kirin_interpreter::{Body, Callee, Linker, SameStageLinker};
-use kirin_rewrite::Database;
 
 use crate::language::LowLevel;
 use crate::stage::Stage;
