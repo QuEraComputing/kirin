@@ -406,7 +406,7 @@ fn program_unique_live_specialization_rejects_ambiguous_live_set() {
             let definition = b.statement().definition(BuilderDialect::Return).new();
             b.specialize()
                 .staged_func(sf)
-                .signature(Signature::new(vec![ty], TestType::Any, ()))
+                .signature(Signature::new().takes([ty]).returns(TestType::Any))
                 .definition(definition)
                 .new()
                 .unwrap();

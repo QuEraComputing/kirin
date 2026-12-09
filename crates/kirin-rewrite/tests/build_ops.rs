@@ -160,7 +160,7 @@ fn a_built_op_with_a_body_rejects_the_rule() {
                 .statement()
                 .definition(PatternLanguage::<L>::Op(L::Function {
                     body,
-                    sig: Signature::new(vec![], ArithType::placeholder(), ()),
+                    sig: Signature::new().returns(ArithType::placeholder()),
                 }))
                 .new();
             vec![function, Replace::<ArithType>::new(stage, r, x).id]
