@@ -5,89 +5,24 @@ use kirin::ir::walk::WalkResult;
 use kirin::prelude::*;
 use kirin_arith::{ArithType, ArithValue};
 use kirin_constant::Constant;
-use kirin_database::{Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database};
-use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
-use kirin_interpreter::{AnalysisResults, Callee, InterpreterError, LinkTarget, StrongDemand};
+use kirin_database::{AnalysisCache, Database};
+use kirin_demand::{Demand, DemandAnalysis, DemandedValues, StageDemand};
+use kirin_interpreter::{Callee, InterpreterError};
 use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
-use rustc_hash::FxHashSet;
 
-use super::common::{helper_result, new_database, printed, roots};
+use super::common::{helper_result, new_database, printed};
 use crate::language::LowLevel;
 use crate::stage::Stage;
-
-/// One function's demand result.
-type DemandResults = AnalysisResults<(LinkTarget, DemandCallCtx), SSAValue, Demand, StrongDemand>;
-
-/// Demand over a whole stage, rooting every function with all its outputs
-/// demanded, so every function counts as an entry point.
-struct DemandFacts;
-
-/// The values of a stage that some function's demand result demands,
-/// collected when the analysis finishes, so a read is one lookup.
-struct StageDemand(FxHashSet<SSAValue>);
-
-impl StageDemand {
-    /// Add the values `results` demands at `stage`.
-    fn add(&mut self, stage: CompileStage, results: &DemandResults) {
-        for context in results.contexts() {
-            // Keep only `stage`'s contexts: SSA ids are per stage.
-            if results
-                .callable_of(context)
-                .is_none_or(|target| target.stage != stage)
-            {
-                continue;
-            }
-            // A value is demanded if any root or context demands it.
-            self.0.extend(
-                results
-                    .facts(context)
-                    .filter(|(_, fact)| **fact == Demand::Live)
-                    .map(|(value, _)| value),
-            );
-        }
-    }
-
-    /// Whether any function's result demands `value`. `Dead` is the lattice's
-    /// bottom and is not stored, so a value the analysis saw but nothing
-    /// demands has no fact.
-    fn is_demanded(&self, value: SSAValue) -> bool {
-        self.0.contains(&value)
-    }
-}
-
-impl AnalysisKind for DemandFacts {
-    type Key = CompileStage;
-    type Output = StageDemand;
-}
-
-impl Analysis<Stage> for DemandFacts {
-    fn run(db: &Database<Stage>, stage: &CompileStage) -> Result<StageDemand, AnalysisError> {
-        let program = db.program();
-        let roots = match program.stage(*stage).ok_or(AnalysisError::UnknownStage)? {
-            Stage::Source(info) => roots(info),
-            Stage::Lowered(info) => roots(info),
-        };
-        let mut demanded = StageDemand(FxHashSet::default());
-        for (specialization, _) in roots {
-            // Toy functions return one value.
-            let analyzed = DemandAnalysis::<Stage, InterpreterError>::new(program)
-                .analyze(*stage, Callee::Specialized(specialization), [Demand::Live])
-                .map_err(AnalysisError::failed::<Self>)?;
-            demanded.add(*stage, &analyzed);
-        }
-        Ok(demanded)
-    }
-}
 
 /// Moves the uses of an `i64` `arith` result that nothing demands onto a new
 /// `constant 0`, so the result has no uses and the driver's dead-code cleanup
 /// erases the statement. An undemanded value never reaches a demanded output,
 /// so the value passed in its place does not change one.
 ///
-/// Every `arith` statement existed when [`DemandFacts`] ran, since this pass
+/// Every `arith` statement existed when [`StageDemand`] ran, since this pass
 /// creates none, so a missing fact means not demanded.
 struct FreeUndemanded {
-    demand: Arc<StageDemand>,
+    demand: Arc<DemandedValues>,
 }
 
 impl StatementRule<LowLevel> for FreeUndemanded {
@@ -123,7 +58,7 @@ impl StatementRule<LowLevel> for FreeUndemanded {
     }
 }
 
-/// A rule set with `free_undemanded`, which reads [`DemandFacts`] for
+/// A rule set with `free_undemanded`, which reads [`StageDemand`] for
 /// `stage`.
 fn free_undemanded(stage: CompileStage) -> RuleSet<LowLevel> {
     let mut rules = RuleSet::build(|_| Vec::<PatternRule<LowLevel>>::new())
@@ -131,10 +66,12 @@ fn free_undemanded(stage: CompileStage) -> RuleSet<LowLevel> {
     rules.add_statement_rule(
         NativeRule::new("free_undemanded", move |cache: &AnalysisCache| {
             FreeUndemanded {
-                demand: cache.get::<DemandFacts>(&stage).expect("declared"),
+                demand: cache
+                    .get::<StageDemand<LowLevel>>(&stage)
+                    .expect("declared"),
             }
         })
-        .requires::<DemandFacts>(stage),
+        .requires::<StageDemand<LowLevel>>(stage),
     );
     rules
 }
@@ -150,7 +87,7 @@ fn free(db: &mut Database<Stage>, stage: CompileStage) {
 
 fn demand_database(input: &str) -> (Database<Stage>, CompileStage) {
     let (mut db, stage) = new_database(input);
-    db.register::<DemandFacts>();
+    db.register::<StageDemand<LowLevel>>();
     (db, stage)
 }
 
