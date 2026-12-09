@@ -207,13 +207,13 @@ impl<S: IndexKind, C> Statics<S, C> {
         self.terms.alloc(term)
     }
 
-    /// A new free variable of kind `kind`, with an optional name for
+    /// A new free static variable of kind `kind`, with an optional name for
     /// diagnostics.
     pub fn fresh_var(&mut self, kind: Kind<S>, name: Option<String>) -> StaticVarId {
         self.vars.alloc(StaticVar { kind, name })
     }
 
-    /// Whether the free variable `var` occurs in `term`.
+    /// Whether the free static variable `var` occurs in `term`.
     pub fn mentions(&self, term: StaticTermId, var: StaticVarId) -> bool {
         use StaticTerm::*;
         match &*self.terms[term] {

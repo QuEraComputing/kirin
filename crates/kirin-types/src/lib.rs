@@ -1,9 +1,11 @@
 mod display;
 mod error;
+mod infer;
 mod kinds;
 mod statics;
 
 pub use error::{KindError, SigError, TypeExprError};
+pub use infer::{Constraint, FunctionTyping, IndexRole, IndexVar};
 pub use kinds::{BoolStaticCon, FnStaticCon, IntKind, IntKindT, IntStaticCon, UnitStaticCon};
 pub use statics::{
     BaseKind, Callee, FunctionSig, HasTypeSig, Implicit, IndexKind, Kind, KindValue, Project,
