@@ -27,7 +27,7 @@ concrete API references for the current `AbstractInterpreter` implementation.
 | Forward abstract engine | `SparseForwardInterpreter<...>` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
 | Analysis entrypoint | `SparseForwardInterpreter::analyze_by_name` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
 | CFG fixpoint kernel | `SparseForwardInterpreter::eval_cfg` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| Constprop analysis crate | `kirin-constprop` | [`crates/kirin-constprop/src/lib.rs`](../../../crates/kirin-constprop/src/lib.rs) |
+| Constprop analysis crate | `kirin-constprop` | [`crates/kirin-analyses/kirin-constprop/src/lib.rs`](../../../crates/kirin-analyses/kirin-constprop/src/lib.rs) |
 | Interval analysis crate | `kirin-interval` | [`crates/kirin-interval/src/lib.rs`](../../../crates/kirin-interval/src/lib.rs) |
 
 ## IV.1 Separation of Concerns
