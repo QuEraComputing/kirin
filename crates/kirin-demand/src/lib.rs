@@ -24,11 +24,10 @@
 mod summary;
 mod value;
 
-pub use summary::DemandSummaryKey;
+pub use summary::{DemandSummaryKey, OutputDemandAnalysis};
 pub use value::Demand;
 
 use kirin_interpreter::{InterpreterError, SameStageLinker, SparseBackwardInterpreter};
-use summary::OutputDemandAnalysis;
 
 /// Strong liveness over the [`Demand`] lattice.
 ///

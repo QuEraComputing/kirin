@@ -1,23 +1,21 @@
 //! Bounded call-summary identity for constant propagation.
 
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use kirin_interpreter::{
-    InterpreterError, JoinThenWiden, LinkTarget, SparseForwardAnalysis, WideningStrategy,
+    InterpreterError, JoinThenWiden, LinkTarget, SparseForwardAnalysis, SummaryBudget,
+    WideningStrategy,
 };
 use kirin_ir::Product;
 
 use crate::ConstPropValue;
-
-const MAX_SUMMARIES_PER_TARGET: usize = 64;
 
 /// Identifies a reached constant-propagation summary.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ConstPropSummaryKey<C> {
     target: LinkTarget,
     /// None denotes the shared summary for tuples beyond the budget.
-    arguments: Option<Vec<ConstPropValue<C>>>,
+    arguments: Option<Product<ConstPropValue<C>>>,
 }
 
 impl<C> ConstPropSummaryKey<C> {
@@ -25,20 +23,24 @@ impl<C> ConstPropSummaryKey<C> {
     pub fn target(&self) -> LinkTarget {
         self.target
     }
-}
 
-type Arguments<C> = Vec<ConstPropValue<C>>;
+    /// The argument facts this summary was entered with, or `None` for the
+    /// shared summary of tuples beyond the budget.
+    pub fn arguments(&self) -> Option<&[ConstPropValue<C>]> {
+        self.arguments.as_ref().map(Product::as_slice)
+    }
+}
 
 /// Constant propagation's analysis definition for the sparse-forward solver.
 pub struct ConstPropAnalysis<C> {
-    admitted: HashMap<LinkTarget, HashSet<Arguments<C>>>,
+    budget: SummaryBudget<Product<ConstPropValue<C>>>,
     widening: JoinThenWiden,
 }
 
 impl<C> Default for ConstPropAnalysis<C> {
     fn default() -> Self {
         Self {
-            admitted: HashMap::new(),
+            budget: SummaryBudget::default(),
             widening: JoinThenWiden::default(),
         }
     }
@@ -52,17 +54,10 @@ impl<C: Clone + Eq + Hash> SparseForwardAnalysis<ConstPropValue<C>> for ConstPro
         target: LinkTarget,
         args: &Product<ConstPropValue<C>>,
     ) -> Self::SummaryKey {
-        let admitted = self.admitted.entry(target).or_default();
-        let arguments = if let Some(tuple) = admitted.get(args.as_slice()) {
-            Some(tuple.clone())
-        } else if admitted.len() < MAX_SUMMARIES_PER_TARGET {
-            let tuple = args.as_slice().to_vec();
-            admitted.insert(tuple.clone());
-            Some(tuple)
-        } else {
-            None
-        };
-        ConstPropSummaryKey { target, arguments }
+        ConstPropSummaryKey {
+            target,
+            arguments: self.budget.admit(target, args),
+        }
     }
 }
 

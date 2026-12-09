@@ -573,8 +573,9 @@ identity from the resolved `LinkTarget` and the `Product<V>` of requested
 output facts. Public entry points collect the supplied iterator into that
 product.
 
-`DemandAnalysis` uses `DemandSummaryKey` to admit up to 64 distinct output
-requests per target. Later unadmitted requests merge into one shared summary.
+`DemandAnalysis` uses `DemandSummaryKey` and the shared `SummaryBudget` to
+admit up to 64 distinct output requests per target. Later unadmitted requests
+merge into one shared summary.
 Admitted requests retain their keys, and parameter-to-caller dependencies
 remain registered as a caller's request changes. An analysis must select stable
 keys from a bounded space, with each key identifying one callable. Facts live
@@ -1209,9 +1210,9 @@ leaves its results at bottom, and runs it again when the argument rises, so no
 call's key contains bottom.
 
 Constprop keys by the resolved target and the full abstract argument tuple.
-That includes unknown values and partial aggregates. It admits up to 64
-distinct tuples per target and merges later, unadmitted tuples into one
-overflow summary. Existing keys stay stable for the duration of the analysis.
+That includes unknown values and partial aggregates. Through the same
+`SummaryBudget` as demand, it admits up to 64 distinct tuples per target and
+merges later, unadmitted tuples into one overflow summary. Existing keys stay stable for the duration of the analysis.
 This keeps recursive constant calls precise while there is budget to admit
 their tuples. Factorial and Fibonacci are runnable examples in
 `example/toy-lang/programs/`.

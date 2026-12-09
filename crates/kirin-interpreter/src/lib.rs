@@ -95,6 +95,8 @@ pub use engines::sparse_backward::{
 };
 // The owned result of a converged analysis, returned by every abstract engine.
 pub use engines::AnalysisResults;
+// The per-callable request budget shared by the sparse analyses' summary keys.
+pub use engines::SummaryBudget;
 // Dense backward engine (`Sem = ClassicLiveness`) + the dense standard frames.
 pub use engines::dense_backward::{
     ClassicLivenessInterp, DenseBackwardCompletion, DenseBackwardDriver, DenseBackwardEffect,
@@ -154,6 +156,7 @@ pub mod engine {
         InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker, SSABinding,
         SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp, SparseBackwardInterpreter,
         SparseForwardAnalysis, SparseForwardInterp, SparseForwardInterpreter,
-        StandardAbstractFrame, StatementDispatch, WideningStrategy, drive_frames, expect_single,
+        StandardAbstractFrame, StatementDispatch, SummaryBudget, WideningStrategy, drive_frames,
+        expect_single,
     };
 }
