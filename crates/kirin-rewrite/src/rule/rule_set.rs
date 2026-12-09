@@ -1,7 +1,6 @@
-use std::collections::HashMap;
-
 use kirin_ir::{BuilderStageInfo, Dialect, GetInfo, StageInfo, StmtEquivalence};
 use kirin_wildcard::{PatternLanguage, PatternRule};
+use rustc_hash::FxHashMap;
 
 use super::{BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, StatementRule};
 
@@ -27,9 +26,11 @@ pub struct RuleSet<L: StmtEquivalence> {
     /// For each root kind of a pattern rule, the positions in `rules` of the
     /// rules to try at a statement of that kind, in order: the pattern rules
     /// of that kind and every native rule.
-    by_kind: HashMap<L::Kind, Vec<usize>>,
-    /// The positions in `rules` of the native rules, in order: the rules to
-    /// try at a statement of a kind no pattern rule has.
+    by_kind: FxHashMap<L::Kind, Vec<usize>>,
+    /// The positions in `rules` of the native rules, in order. Native rules
+    /// apply to every statement, so they are also in each kind's list; for a
+    /// statement whose kind no pattern rule has, this is the whole list to
+    /// try.
     natives: Vec<usize>,
 }
 
@@ -40,7 +41,7 @@ impl<L: StmtEquivalence> RuleSet<L> {
         Self {
             patterns,
             rules: Vec::new(),
-            by_kind: HashMap::new(),
+            by_kind: FxHashMap::default(),
             natives: Vec::new(),
         }
     }

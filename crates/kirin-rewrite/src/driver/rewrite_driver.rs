@@ -316,10 +316,13 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             // A rule may have replaced `stmt`'s definition with one of
             // another kind: go on with that kind's rules after this one. The
             // lists are in set order, so a binary search finds the place.
-            if rewriter.events().len() != num_prior_events && kind_of(rewriter) != kind {
-                kind = kind_of(rewriter);
-                order = self.rules.rules_for(kind);
-                next = order.partition_point(|&p| p <= position);
+            if rewriter.events().len() != num_prior_events {
+                let new_kind = kind_of(rewriter);
+                if new_kind != kind {
+                    kind = new_kind;
+                    order = self.rules.rules_for(kind);
+                    next = order.partition_point(|&p| p <= position);
+                }
             }
         }
         Ok(walk_result)
