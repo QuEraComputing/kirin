@@ -123,7 +123,7 @@ impl std::ops::AddAssign for RewriteSummary {
 ///
 /// The driver edits through the [`Rewriter`] a pass is given, so it runs
 /// inside [`Program::run_pass`](kirin_ir::Program::run_pass), or inside
-/// [`Database::run_pass`](crate::Database::run_pass), which also hands the
+/// [`Database::run_pass`](kirin_database::Database::run_pass), which also hands the
 /// pass the analysis results its rules require:
 ///
 /// ```ignore
@@ -172,7 +172,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     }
 
     /// Build native rules from the analysis results in `cache`, such as the
-    /// cache [`Database::run_pass`](crate::Database::run_pass) hands a pass.
+    /// cache [`Database::run_pass`](kirin_database::Database::run_pass) hands a pass.
     pub fn with_cache(mut self, cache: &'r AnalysisCache) -> Self {
         self.cache = cache;
         self
