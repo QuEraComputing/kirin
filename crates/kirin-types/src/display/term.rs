@@ -2,7 +2,7 @@ use std::fmt::{self, Display};
 
 use kirin_ir::Id;
 
-use crate::{BaseSort, IndexSort, Sort, SortValue, StaticTerm, StaticTermId, Statics};
+use crate::{BaseSort, IndexSort, Sort, SortValue, StaticTerm, StaticTermId, StaticVarId, Statics};
 
 impl<B: IndexSort> Display for BaseSort<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -28,6 +28,17 @@ impl<V: Display> Display for SortValue<V> {
         match self {
             Self::Bool(value) => value.fmt(f),
             Self::Index(value) => value.fmt(f),
+        }
+    }
+}
+
+impl<B: IndexSort, C> Statics<B, C> {
+    /// Writes the free variable `var`: its name hint, or else `x` followed
+    /// by its id.
+    pub(crate) fn write_var(&self, f: &mut fmt::Formatter<'_>, var: StaticVarId) -> fmt::Result {
+        match &self.vars[var].name {
+            Some(name) => f.write_str(name),
+            None => write!(f, "x{}", Id::from(var).raw()),
         }
     }
 }
@@ -93,10 +104,7 @@ impl<B: IndexSort, C: Display> Display for TermDisplay<'_, B, C> {
                 Some(level) => write!(f, "a{level}")?,
                 None => write!(f, "?{i}")?,
             },
-            StaticTerm::Free(var) => match &self.statics.vars[*var].name {
-                Some(name) => f.write_str(name)?,
-                None => write!(f, "x{}", Id::from(*var).raw())?,
-            },
+            StaticTerm::Free(var) => self.statics.write_var(f, *var)?,
             StaticTerm::Lit(value) => write!(f, "{value:?}")?,
             StaticTerm::Constructor(constructor, args) if args.is_empty() => {
                 write!(f, "{constructor}")?

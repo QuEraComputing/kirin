@@ -207,13 +207,13 @@ impl<S: IndexSort, C> Statics<S, C> {
         self.terms.alloc(term)
     }
 
-    /// A new free variable of sort `sort`, with an optional name for
+    /// A new free static variable of sort `sort`, with an optional name for
     /// diagnostics.
     pub fn fresh_var(&mut self, sort: Sort<S>, name: Option<String>) -> StaticVarId {
         self.vars.alloc(StaticVar { sort, name })
     }
 
-    /// Whether the free variable `var` occurs in `term`.
+    /// Whether the free static variable `var` occurs in `term`.
     pub fn mentions(&self, term: StaticTermId, var: StaticVarId) -> bool {
         use StaticTerm::*;
         match &*self.terms[term] {

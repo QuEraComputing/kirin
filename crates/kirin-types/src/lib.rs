@@ -1,9 +1,11 @@
 mod display;
 mod error;
+mod infer;
 mod sorts;
 mod statics;
 
 pub use error::{SigError, SortError, TypeExprError};
+pub use infer::{Constraint, FunctionTyping, IndexKind, IndexVar};
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{
     BaseSort, Callee, FunctionSig, HasTypeSig, Implicit, IndexSort, Project, SigContext, Sort,
