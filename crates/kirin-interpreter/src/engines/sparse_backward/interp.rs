@@ -63,10 +63,10 @@ use kirin_ir::{
 use super::DemandFrame;
 use crate::core::query;
 use crate::{
-    AbstractInterpreter, AnalysisResults, Body, CallEffect, Callee, ContextInsensitive, EnvIndex,
-    EnvStore, FixpointProfile, Interp, InterpDispatch, InterpLocation, InterpreterError,
-    LinkTarget, Linker, SameStageLinker, SparseBackwardSemantic, StageQuery,
-    StandardFixpointInterpreter, StrongDemand, TerminatorArgs, WorkAnalysis,
+    AbstractInterpreter, AnalysisResults, Body, CallEffect, Callee, EnvIndex, EnvStore,
+    FixpointProfile, Interp, InterpDispatch, InterpLocation, InterpreterError, LinkTarget, Linker,
+    SameStageLinker, SparseBackwardSemantic, StageQuery, StandardFixpointInterpreter, StrongDemand,
+    TerminatorArgs, WorkAnalysis,
 };
 
 // ===========================================================================
@@ -85,7 +85,18 @@ pub trait DemandContext<V> {
     fn key(&mut self, target: &LinkTarget, outputs: &Product<V>) -> Self::Key;
 }
 
-/// One context per resolved callable, regardless of output request.
+/// One demand context per resolved callable, regardless of output request.
+#[derive(Clone, Copy, Debug)]
+pub struct ContextInsensitive {
+    pub widen_after: usize,
+}
+
+impl Default for ContextInsensitive {
+    fn default() -> Self {
+        Self { widen_after: 3 }
+    }
+}
+
 impl<V> DemandContext<V> for ContextInsensitive {
     type Key = LinkTarget;
 

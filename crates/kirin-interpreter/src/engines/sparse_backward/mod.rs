@@ -7,6 +7,6 @@ pub(crate) mod interp;
 
 pub use frames::DemandFrame;
 pub use interp::{
-    DemandContext, DemandInterp, SparseBackwardDriver, SparseBackwardEffect, SparseBackwardInterp,
-    SparseBackwardInterpreter, SparseBackwardProfile, SparseBackwardTransfer,
+    ContextInsensitive, DemandContext, DemandInterp, SparseBackwardDriver, SparseBackwardEffect,
+    SparseBackwardInterp, SparseBackwardInterpreter, SparseBackwardProfile, SparseBackwardTransfer,
 };

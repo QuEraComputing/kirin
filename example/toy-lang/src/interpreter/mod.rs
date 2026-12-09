@@ -19,7 +19,7 @@ use frame::ToyFrame;
 use std::hash::Hash;
 
 use kirin::prelude::{CFG, CompileStage, Program, SSAValue};
-use kirin_constprop::{ConstPropContext, ConstPropValue};
+use kirin_constprop::{ConstPropAnalysis, ConstPropValue};
 use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
 use kirin_interpreter::engine::{
     AnalysisResults, ConcreteInterpreterCore, CrossStageLinker, LinkTarget, Linker,
@@ -81,8 +81,8 @@ pub type ToyConstProp<'ir, C, Lk = CrossStageLinker> = SparseForwardInterpreter<
     Stage,
     ConstPropValue<C>,
     ToyError,
+    ConstPropAnalysis<C>,
     Lk,
-    ConstPropContext<C>,
     ToyAbstractFrame<ConstPropValue<C>, ToyError>,
 >;
 
@@ -159,8 +159,8 @@ where
             Stage,
             ConstPropValue<C>,
             ToyError,
+            ConstPropAnalysis<C>,
             CrossStageLinker,
-            ConstPropContext<C>,
             ToyAbstractFrame<ConstPropValue<C>, ToyError>,
         >,
     >,

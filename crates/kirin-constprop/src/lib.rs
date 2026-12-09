@@ -22,19 +22,18 @@
 //! let result = analyzed.response(analyzed.root());
 //! ```
 
-mod context;
+mod summary;
 mod value;
 
-pub use context::{CallCtx, ConstPropContext};
+pub use summary::{ConstPropAnalysis, ConstPropSummaryKey};
 pub use value::{ConstPropValue, PartialStruct, PartialTuple};
 
 /// Constant propagation as a
 /// [`SparseForwardInterpreter`](kirin_interpreter::SparseForwardInterpreter)
 /// — the forward dataflow / forward abstract-interpretation engine — instantiated
-/// at the [`ConstPropValue`] lattice, with bounded arg-tuple context sensitivity
-/// ([`ConstPropContext`]) so recursion over distinct constants stays precise (e.g.
-/// `factorial(Const(5)) → Const(120)`) while remaining sound and terminating on
-/// unknown/over-budget arguments.
+/// at the [`ConstPropValue`] lattice. It gives each distinct abstract argument
+/// tuple its own summary up to a per-target budget, then merges new tuples into
+/// a shared summary.
 ///
 /// The constant type `C` supplies the scalar semantics. Addition, subtraction,
 /// multiplication, and negation require `num_traits` checked-operation traits;
@@ -45,6 +44,6 @@ pub type ConstProp<'ir, S, C, E, Lk = kirin_interpreter::SameStageLinker> =
         S,
         ConstPropValue<C>,
         E,
+        ConstPropAnalysis<C>,
         Lk,
-        ConstPropContext<C>,
     >;

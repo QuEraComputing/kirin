@@ -621,34 +621,18 @@ fn constprop_lowered_unknown_cf_branch_joins_matching_returns() {
     assert_eq!(result, ConstProp::Const(1));
 }
 
-/// Analysis-author surface for a custom abstract policy budget.
-mod advanced {
-    use kirin_constprop::ConstPropContext;
-    use kirin_interpreter::{SameStageLinker, engine::expect_single};
-
-    use super::{ConstProp, build_program};
-
-    use crate::interpreter::ToyError;
-
-    // --- A capped custom abstract policy -----------------------------------
-
-    #[test]
-    fn constprop_context_budget_overflow_falls_back_to_top() {
-        // Budget 2 admits the [5] and [4] contexts; [3]/[2]/[1] overflow to the
-        // shared `Unknown` context (joined → Top). The result is soundly `Top`
-        // (capping degrades precision, not soundness) — and it terminates,
-        // which exercises the same-key self-dependency convergence.
-        let program = build_program(include_str!("../../programs/factorial.kirin"));
-        let analysis = crate::interpreter::ToyConstProp::new(&program)
-            .with_policy(ConstPropContext::with_budget(2))
-            .with_linker(SameStageLinker);
-        let analyzed = analysis
-            .analyze_by_name("source", "factorial", [ConstProp::Const(5)])
-            .unwrap();
-        let ret = analyzed.response(analyzed.root()).unwrap();
-        let result = expect_single::<ConstProp, ToyError>(ret).unwrap();
-        assert_eq!(result, ConstProp::Top);
-    }
+#[test]
+fn constprop_recursive_summary_budget_overflow_converges() {
+    let program = build_program(include_str!("../../programs/factorial.kirin"));
+    let analyzed = ToyConstProp::new(&program)
+        .analyze_by_name("source", "factorial", [ConstProp::Const(65)])
+        .unwrap();
+    let target = analyzed.root().target();
+    assert_eq!(analyzed.contexts_of(target).count(), 65);
+    assert_eq!(
+        analyzed.response(analyzed.root()).unwrap().as_slice(),
+        &[ConstProp::Top]
+    );
 }
 
 // ===========================================================================

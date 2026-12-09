@@ -33,14 +33,14 @@ use kirin_arith::{
 };
 use kirin_cmp::Cmp;
 use kirin_constant::Constant;
-use kirin_constprop::{ConstPropContext, ConstPropValue};
+use kirin_constprop::{ConstPropAnalysis, ConstPropValue};
 use kirin_function::Lexical;
 use kirin_interpreter::{
     AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame, BlockFrame,
     Body, CFGFrame, CallFrame, CallRequest, Callee, Completion, ConcreteInterpreter,
-    ConcreteInterpreterCore, ContextInsensitive, DefaultCallBodyTraversal, DiGraphFrame, Frame,
-    FrameEffect, FrameEngine, Interpretable, InterpreterError, SameStageLinker,
-    SparseForwardInterpreter, expect_single,
+    ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame, Frame, FrameEffect,
+    FrameEngine, Interpretable, InterpreterError, SameStageLinker, SparseForwardInterpreter,
+    expect_single,
 };
 use kirin_scf::{ScfForFrame, ScfIfFrame, StructuredControlFlow};
 use kirin_test_languages::GraphFunctionLanguage;
@@ -682,8 +682,8 @@ type AbstractEngine<'ir> = SparseForwardInterpreter<
     L,
     TestValue,
     TestError,
+    ConstPropAnalysis<i64>,
     SameStageLinker,
-    ConstPropContext<i64>,
     GraphAbstractFrame<TestValue, TestError>,
 >;
 
@@ -698,32 +698,7 @@ fn analyze(
     function: &str,
     args: &[TestValue],
 ) -> Result<TestValue, TestError> {
-    let analysis: AbstractEngine<'_> =
-        SparseForwardInterpreter::new(program).with_linker(SameStageLinker);
-    let analyzed = analysis.analyze_by_name("test", function, args.iter().cloned())?;
-    expect_single(analyzed.response(analyzed.root()).unwrap_or_default())
-}
-
-type InsensitiveEngine<'ir> = SparseForwardInterpreter<
-    'ir,
-    L,
-    TestValue,
-    TestError,
-    SameStageLinker,
-    ContextInsensitive,
-    GraphAbstractFrame<TestValue, TestError>,
->;
-
-/// The same analysis under [`ContextInsensitive`] keying: distinct call sites
-/// collapse onto one owner, so entry arguments must join and the owner must be
-/// re-analyzed when they rise.
-fn analyze_insensitive(
-    program: &Program<L>,
-    function: &str,
-    args: &[TestValue],
-) -> Result<TestValue, TestError> {
-    let analysis: InsensitiveEngine<'_> =
-        SparseForwardInterpreter::new(program).with_linker(SameStageLinker);
+    let analysis = AbstractEngine::new(program);
     let analyzed = analysis.analyze_by_name("test", function, args.iter().cloned())?;
     expect_single(analyzed.response(analyzed.root()).unwrap_or_default())
 }
@@ -761,18 +736,18 @@ fn sparse_forward_symbol_entry_matches_name_and_direct_callee() {
     let (stage, symbol) = local_function_symbol(&program, "test", "gadd");
     let args = || [ConstPropValue::Const(2), ConstPropValue::Const(3)];
 
-    let by_name: AbstractEngine<'_> = SparseForwardInterpreter::new(&program);
+    let by_name: AbstractEngine<'_> = AbstractEngine::new(&program);
     let by_name = by_name.analyze_by_name("test", "gadd", args()).unwrap();
     let by_name =
         expect_single::<TestValue, TestError>(by_name.response(by_name.root()).unwrap()).unwrap();
 
-    let by_symbol: AbstractEngine<'_> = SparseForwardInterpreter::new(&program);
+    let by_symbol: AbstractEngine<'_> = AbstractEngine::new(&program);
     let by_symbol = by_symbol.analyze_by_symbol(stage, symbol, args()).unwrap();
     let by_symbol =
         expect_single::<TestValue, TestError>(by_symbol.response(by_symbol.root()).unwrap())
             .unwrap();
 
-    let by_callee: AbstractEngine<'_> = SparseForwardInterpreter::new(&program);
+    let by_callee: AbstractEngine<'_> = AbstractEngine::new(&program);
     let by_callee = by_callee
         .analyze(stage, Callee::Named(symbol), args())
         .unwrap();
@@ -1099,30 +1074,34 @@ specialize @test fn @twocalls() -> i64 cfg {
 }
 "#;
 
-/// The convergence behaviour of a graph owner, pinned from both sides by
-/// running the same program under both keying policies.
-///
-/// Under [`ContextInsensitive`] the two call sites share one owner, so its
-/// entry product must **join** (`Const(1) ⊔ Const(2)` = `Top`) and the graph
-/// must be **re-analyzed** with the wider entry — an owner seeded once and
-/// never re-run would leave the second call site reading a stale `Const(4)`.
-/// Under `ConstPropContext` the sites key separately and each stays exact.
-/// Together these show a graph owner participates in entry widening exactly
-/// like a block owner, which is where all of its convergence pressure comes
-/// from (one dependency-ordered pass is exact, so nothing widens *inside* the
-/// graph).
 #[test]
-fn abstract_digraph_owner_joins_two_call_sites() {
+fn abstract_digraph_owner_keeps_distinct_summaries_within_the_budget() {
     let program = parse(DIGRAPH_TWO_CALLERS_PROGRAM);
-    // Shared owner: entry joins to Top, the graph re-runs, both results are Top.
-    assert_eq!(
-        analyze_insensitive(&program, "twocalls", &[]).unwrap(),
-        ConstPropValue::Top
-    );
-    // Distinct keys: 1+1 = 2 and 2+2 = 4, so 2 + 4 = 6.
     assert_eq!(
         analyze(&program, "twocalls", &[]).unwrap(),
         ConstPropValue::Const(6)
+    );
+}
+
+#[test]
+fn abstract_digraph_owner_joins_call_sites_that_overflow_the_summary_budget() {
+    use std::fmt::Write as _;
+
+    let mut calls = String::new();
+    for value in 3..67 {
+        writeln!(calls, "    %k{value} = constant {value} -> i64;").unwrap();
+        writeln!(
+            calls,
+            "    %r{value} = call.named @gdouble(%k{value}) -> i64;"
+        )
+        .unwrap();
+    }
+    let source =
+        DIGRAPH_TWO_CALLERS_PROGRAM.replacen("^entry() {", &format!("^entry() {{\n{calls}"), 1);
+    let program = parse(&source);
+    assert_eq!(
+        analyze(&program, "twocalls", &[]).unwrap(),
+        ConstPropValue::Top
     );
 }
 

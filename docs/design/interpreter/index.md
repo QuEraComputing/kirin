@@ -22,11 +22,10 @@ The design is organized as a **two-persona contract**:
 - **Compiler authors** compose languages into programs and *select*
   components: an engine, a value domain, an error type, and a linker. When they
   need more control, the same compiler-author surface also includes opt-in
-  traversal and analysis components: a private concrete continuation
-  composition behind a language-owned wrapper over `ConcreteInterpreterCore`,
-  custom forward-dataflow frames
-  (`SparseForwardInterpreter<.., P, F>`), and abstract policies `P`
-  (`CallContext` + `WideningStrategy`). A language that uses a structured-control
+  traversal components: a private concrete continuation composition behind a
+  language-owned wrapper over `ConcreteInterpreterCore` and custom forward-dataflow
+  frames. Analysis authors define summary identity through `SparseForwardAnalysis`.
+  Entry merging uses `WideningStrategy`. A language that uses a structured-control
   dialect explicitly lists the framework and dialect continuations that may
   coexist in its private frame-stack-item enum. Ordinary dialects never name
   that enum.
@@ -515,7 +514,7 @@ therefore converts its own frame into the opaque child type, while `BlockFrame`,
 `CFGFrame`, `DiGraphFrame`, and `CallFrame` remain unaware of the language that
 composed them. See [Custom traversal and policies](#custom-traversal-and-policies).
 
-### `SparseForwardInterpreter<'ir, S, V, E, Lk, P = ContextInsensitive, F = StandardAbstractFrame<..>>`
+### `SparseForwardInterpreter<'ir, S, V, E, A, Lk, F = StandardAbstractFrame<..>>`
 
 The **forward dataflow** engine — a lattice-based forward abstract interpreter,
 and one *specialization* of the shared framework in the forward direction (it sets
@@ -537,22 +536,20 @@ worklist, branch exploration, scope fixpoints, and call summarization — and th
 engine just runs the stack (`run_frames`). A custom `F`
 ([Custom traversal and policies](#custom-traversal-and-policies))
 customizes/observes abstract traversal without forking the engine. The
-*orthogonal* analysis policy `P` (`CallContext` for summary keys +
-`WideningStrategy` for join/widen, default `ContextInsensitive`) controls
-keying and merge; the interprocedural protocol (summary tables, caller
-recording) stays atomic in the engine. Three nested fixpoints, expressed as
-frames:
+analysis `A: SparseForwardAnalysis<V>` defines summary identity. Entry merging
+uses its `WideningStrategy` implementation. The engine owns the interprocedural
+protocol, including the summary tables and caller dependencies. It runs three
+nested fixpoints:
 
 - **CFG**: each function-body CFG is a block worklist; block parameters
-  join across incoming edges and widen after `widen_after` visits — `cf`
-  back-edge loops converge.
+  merge across incoming edges. Constprop joins the first three merges and
+  widens on later visits.
 - **Pushed loop frames**: a dialect loop frame (e.g. `scf.for`'s
   `AbstractScfForFrame`) re-runs its body with joined/widened entry arguments
   until stable — `scf.for` loops converge. The fixpoint is the dialect frame's,
   using the engine's `analysis_merge`.
 - **Functions**: each resolved call target is summarized under a key chosen by
-  the `CallContext` strategy (`ContextInsensitive` → the resolved `LinkTarget`), with an
-  entry/return `Product<V>` summary. Calls join arguments into the callee's
+  the analysis, with an entry/return `Product<V>` summary. Calls join arguments into the callee's
   entry (enqueueing it on change) and read its current return summary
   (`bottom` until it converges); return-summary changes re-enqueue recorded
   callers — *including same-key (self-)recursion*, so a recursive function's
@@ -560,11 +557,9 @@ frames:
   sees only the base case). Recursion converges by monotone iteration from
   `bottom`.
 
-Analysis crates stay small: `kirin-constprop` is the `ConstPropValue` lattice, a
-`ConstPropContext` strategy (bounded arg-tuple context sensitivity), and
-`pub type ConstProp<..> = SparseForwardInterpreter<.., ConstPropValue, .., ConstPropContext>`
-— constant propagation is a forward dataflow / forward abstract-interpretation
-specialization.
+`kirin-constprop` supplies the `ConstPropValue` lattice and the
+`ConstPropAnalysis` definition. The `ConstProp` entry point binds both to the
+sparse-forward solver.
 
 ### `SparseBackwardInterpreter<'ir, S, V, E, Lk, P = ContextInsensitive, Sem = StrongDemand>`
 
@@ -699,8 +694,7 @@ impl<K, A, V, Sem> AnalysisResults<K, A, V, Sem> {
 }
 ```
 
-`K` is the context key (the policy key for the sparse engines, `LinkTarget`
-for liveness) and `A` the anchor (`SSAValue` or `ProgramPoint`).
+`K` is the context key and `A` is the anchor (`SSAValue` or `ProgramPoint`).
 
 A **context** is one analyzed copy of a callable under specific boundary
 facts. Facts are read at three levels: per context, per callable (the join
@@ -711,7 +705,7 @@ root's callable can have other contexts (recursion).
 
 | | Constprop | Demand | Liveness |
 |---|---|---|---|
-| `K` | `CallContext::Key` | `DemandContext::Key` | `LinkTarget` |
+| `K` | `ConstPropSummaryKey` | `DemandContext::Key` | `LinkTarget` |
 | `contexts()` | selected contexts | discovered contexts | the root |
 | `callable_of` | recorded target | recorded target | the context itself |
 | `fact` / `facts` | the context's environment | the context's environment | the root's environment |
@@ -785,8 +779,7 @@ Two mechanisms keep engines generic over stage enums:
 ## Custom traversal and policies
 
 Both engines are frame-stack drivers over one **shared protocol**. Compiler
-authors can customize *how* an engine traverses or *how precisely* an abstract
-analysis summarizes (a custom policy `P`) without forking the mechanism. In the
+authors can customize engine traversal without forking the mechanism. In the
 concrete engine, the compiler author defines a private `FrameStackItem` enum, narrow
 child conversions, and a public language-level wrapper
 over `ConcreteInterpreterCore`. `SparseForwardEffect::Push` carries the private
@@ -1191,7 +1184,7 @@ them onto `EnvStore<LinkTarget, _, _>` is the remaining work.
 
 | layer | decides |
 |---|---|
-| analysis policy (`CallContext`) | context identity — the key `K` from a resolved target plus abstract arguments. Context-*insensitive* means `K = LinkTarget`: one environment and one summary per resolved target, shared across its call sites |
+| sparse-forward analysis | summary identity — the key `K` from a resolved target and abstract arguments |
 | `EnvStore<K, A, V>` | mapping that identity to a live environment, and holding its facts |
 | `Env` | what an access *means* for this engine (unbound-is-an-error vs. bottom, assign vs. join), at its `Env::Anchor` family |
 | `CallServices` | activation lifetime (`alloc_env`/`free_env`) plus callable resolution (`resolve_callee`/`discover_body`) — a sibling of `Env`, not a subtrait |
@@ -1200,35 +1193,25 @@ them onto `EnvStore<LinkTarget, _, _>` is the remaining work.
 
 Keyed allocation never reaches a shared engine surface: `CallServices` exposes
 only the unkeyed `alloc_env`/`free_env`, and the sparse-forward engine calls
-`get_or_allocate` internally, because only it has a context policy.
+`get_or_allocate` internally with the key selected by the analysis.
 Concrete execution has no context identity at all — its container is
 `EnvStore<Infallible, SSAValue, V>`, whose uninhabited key type makes it *impossible*
 for two calls to share an environment through a common key.
 
-### Abstract policies — `CallContext` and `WideningStrategy`
+### Sparse-forward analysis definitions
 
-`SparseForwardInterpreter` is generic over an analysis parameter `P` providing two decisions:
+`SparseForwardAnalysis<V>` defines a bounded `SummaryKey` for one analysis.
+The separate `WideningStrategy<V>` contract defines entry merging. The solver
+resolves calls before asking for a key. It merges the original arguments into
+the selected entry and records the dependency on its return summary.
 
-```rust
-pub trait CallContext<V>     { type Key: Eq + Hash + Clone;
-                               fn key(&mut self, stage, function, args: &Product<V>) -> Self::Key; }
-pub trait WideningStrategy<V> { fn merge(&self, current, incoming, visits) -> Result<Product<V>, _>; }
-```
-
-`ContextInsensitive` keys by the resolved `LinkTarget` — every call site of a
-target shares one summary — and joins-then-widens after `widen_after` visits.
-The target already *is* that identity, so the key does not re-spell it as a
-tuple, and a context-sensitive policy *adds* to it rather than replacing it:
-`kirin-constprop`'s
-`ConstPropContext` keys `(LinkTarget, CallCtx)`, mapping distinct fully-constant
-argument tuples to distinct summaries — bounded by a per-target budget, with overflow and non-constant
-arguments collapsing to one shared `Unknown` context (joined → sound `Top`).
-That is what makes recursive constant propagation precise on both linear
-recursion (`factorial(Const(5)) → Const(120)`) and overlapping-subproblem
-recursion, where per-constant summaries memoize each call so the analysis stays
-precise *and* non-explosive (`fib(Const(10)) → Const(55)`) — while still sound
-and terminating on unknown inputs (both fold to `Top`). Runnable as
-`example/toy-lang/programs/{factorial,fibonacci}.kirin`.
+Constprop keys by the resolved target and the full abstract argument tuple.
+That includes unknown values and partial aggregates. It admits up to 64
+distinct tuples per target and merges later, unadmitted tuples into one
+overflow summary. Existing keys stay stable for the duration of the analysis.
+This keeps recursive constant calls precise while there is budget to admit
+their tuples. Factorial and Fibonacci are runnable examples in
+`example/toy-lang/programs/`.
 
 ## Design rules
 
@@ -1238,10 +1221,9 @@ and terminating on unknown inputs (both fold to `Top`). Runnable as
    frame. One `Interpretable` impl serves every engine; a control dialect's
    *frames* may have separate concrete/abstract forms, built per-engine through a
    dialect dispatch trait.
-2. **Policy is a component, not an impl.** Anything a compiler author might
-   swap (linkers, widening thresholds) is a value passed to the engine.
-   Blanket impls on engine types are forbidden as extension points because
-   coherence makes them unoverridable.
+2. **Linkers are components.** A compiler author can supply a linker by
+   value. Each sparse-forward analysis defines its own summary identity. Its
+   entry merging uses `WideningStrategy`.
 3. **Fixpoints live in engines.** Dialects contribute one-step transfer
    relations; joins, widening, summaries, and convergence are engine code.
 4. **Derives are named after traits.** A new derive name is a new concept;
@@ -1298,11 +1280,8 @@ and terminating on unknown inputs (both fold to `Top`). Runnable as
   a value can be live at a point through a faint use while its demand comes
   from another use. Because the `Semantics` parameter distinguishes impls, one dialect
   carries all three rules at once, as every shipped dialect demonstrates.
-- Function-summary context sensitivity is a pluggable `CallContext` strategy.
-  `ContextInsensitive` is the context-insensitive baseline; `ConstPropContext` provides bounded
-  arg-tuple keys (precise recursion; sound, terminating cap to `Unknown`).
-  Unbounded call-string (k-CFA) policies remain future work — another
-  `CallContext` impl, no engine change.
+- Constprop uses bounded abstract argument tuples for call summaries. Summary
+  identity belongs to the analysis and the solver manages the fixpoint.
 - First-class function values (`Lambda`/`Bind` as values, `Callee` from an
   SSA value) are not yet supported by either engine.
 - Custom-linker targets are checked during body discovery: an absent record

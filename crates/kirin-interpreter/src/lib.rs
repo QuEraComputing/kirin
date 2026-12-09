@@ -84,14 +84,15 @@ pub use engines::concrete::{
 pub use kirin_ir::Body;
 // Sparse forward engine (`Sem = ForwardEval`) + the abstract standard frames.
 pub use engines::sparse_forward::{
-    AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame, CallContext,
-    ContextInsensitive, SparseForwardInterpreter, SparseForwardTransfer, StandardAbstractFrame,
+    AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame, JoinThenWiden,
+    SparseForwardAnalysis, SparseForwardInterpreter, SparseForwardTransfer, StandardAbstractFrame,
     WideningStrategy,
 };
 // Sparse backward engine (`Sem = StrongDemand`).
 pub use engines::sparse_backward::{
-    DemandContext, DemandFrame, DemandInterp, SparseBackwardDriver, SparseBackwardEffect,
-    SparseBackwardInterp, SparseBackwardInterpreter, SparseBackwardProfile, SparseBackwardTransfer,
+    ContextInsensitive, DemandContext, DemandFrame, DemandInterp, SparseBackwardDriver,
+    SparseBackwardEffect, SparseBackwardInterp, SparseBackwardInterpreter, SparseBackwardProfile,
+    SparseBackwardTransfer,
 };
 // The owned result of a converged analysis, returned by every abstract engine.
 pub use engines::AnalysisResults;
@@ -146,14 +147,14 @@ pub mod engine {
     pub use crate::{
         AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame,
         AbstractInterpreter, AnalysisResults, BlockFrame, BlockQueries, BodyFrameEntry, CFGFrame,
-        CFGQueries, CallBodyTraversal, CallContext, CallFrame, CallRequest, CallServices, Callee,
-        Completion, ConcreteInterpreter, ConcreteInterpreterCore, ContextInsensitive,
-        CrossStageLinker, DefaultCallBodyTraversal, DemandContext, DenseBackwardCompletion,
-        DenseBackwardFrameEngine, DenseBackwardInterp, DenseBackwardInterpreter, DenseBlockFrame,
-        DiGraphFrame, DiGraphQueries, Env, ForwardDataflowFrameEngine, ForwardFrameEngine, Frame,
-        FrameEffect, FrameEngine, Interp, InterpDispatch, InterpreterError, LinkTarget, Linker,
+        CFGQueries, CallBodyTraversal, CallFrame, CallRequest, CallServices, Callee, Completion,
+        ConcreteInterpreter, ConcreteInterpreterCore, ContextInsensitive, CrossStageLinker,
+        DefaultCallBodyTraversal, DemandContext, DenseBackwardCompletion, DenseBackwardFrameEngine,
+        DenseBackwardInterp, DenseBackwardInterpreter, DenseBlockFrame, DiGraphFrame,
+        DiGraphQueries, Env, ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect,
+        FrameEngine, Interp, InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker,
         SSABinding, SameStageLinker, SparseBackwardInterp, SparseBackwardInterpreter,
-        SparseForwardInterp, SparseForwardInterpreter, StandardAbstractFrame, StatementDispatch,
-        WideningStrategy, drive_frames, expect_single,
+        SparseForwardAnalysis, SparseForwardInterp, SparseForwardInterpreter,
+        StandardAbstractFrame, StatementDispatch, WideningStrategy, drive_frames, expect_single,
     };
 }
