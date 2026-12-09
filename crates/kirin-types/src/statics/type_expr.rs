@@ -3,15 +3,16 @@ use std::{collections::HashMap, fmt};
 use kirin_ir::{Placeholder, TypeResolution};
 
 use super::{BaseSort, IndexSort, Sort, SortValue, StaticSig, StaticTerm, StaticTermId, Statics};
-use crate::{InternError, StaticVarId};
+use crate::{StaticVarId, TypeExprError};
 
 /// A type written out as an expression tree, the way it appears in the IR:
 /// self-contained, with no arena and no binders. It is used to annotate the
 /// IR's SSA values with a type without having to point into any [`Statics`].
 /// For example, `%s: int(add(a, 1))`.
 ///
-/// [`Statics::intern`] turns it into a [`StaticTerm`], the form inference
-/// works on, and [`Statics::extract`] turns a solved term back into one.
+/// [`Statics::term_from_expr`] turns it into a [`StaticTerm`], the form
+/// inference works on, and [`Statics::expr_from_term`] turns a solved term
+/// back into one.
 ///
 /// Equality and hashing are structural, so two annotations of the same type
 /// are equal wherever they come from.
@@ -99,22 +100,22 @@ impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
     ///
     /// The placeholder is an error: what an unknown type means is the
     /// caller's decision.
-    pub fn intern(
+    pub fn term_from_expr(
         &mut self,
         expr: &TypeExpr<S, C>,
         vars: &mut HashMap<String, StaticVarId>,
-    ) -> Result<StaticTermId, InternError<S>> {
-        self.intern_at(expr, BaseSort::Type.into(), vars)
+    ) -> Result<StaticTermId, TypeExprError<S>> {
+        self.term_from_expr_at(expr, BaseSort::Type.into(), vars)
     }
 
-    /// [`intern`](Self::intern) at a position that expects sort `expected`.
-    fn intern_at(
+    /// [`term_from_expr`](Self::term_from_expr) at a position that expects sort `expected`.
+    fn term_from_expr_at(
         &mut self,
         expr: &TypeExpr<S, C>,
         expected: Sort<S>,
         vars: &mut HashMap<String, StaticVarId>,
-    ) -> Result<StaticTermId, InternError<S>> {
-        let mismatch = |found: Sort<S>| InternError::SortMismatch {
+    ) -> Result<StaticTermId, TypeExprError<S>> {
+        let mismatch = |found: Sort<S>| TypeExprError::SortMismatch {
             shown: expr.shape(),
             expected,
             found,
@@ -149,7 +150,7 @@ impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
                     return Err(mismatch(found));
                 }
                 if args.len() != sig.args.len() {
-                    return Err(InternError::ArityMismatch {
+                    return Err(TypeExprError::ArityMismatch {
                         shown: expr.shape(),
                         expected: sig.args.len(),
                         found: args.len(),
@@ -158,24 +159,24 @@ impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
                 let args = args
                     .iter()
                     .zip(sig.args)
-                    .map(|(arg, sort)| self.intern_at(arg, sort, vars))
+                    .map(|(arg, sort)| self.term_from_expr_at(arg, sort, vars))
                     .collect::<Result<_, _>>()?;
                 StaticTerm::Constructor(con.clone(), args)
             }
             TypeExpr::Seq(items) => {
                 let Sort::Seq(element) = expected else {
-                    return Err(InternError::UnexpectedList {
+                    return Err(TypeExprError::UnexpectedList {
                         shown: expr.shape(),
                         expected,
                     });
                 };
                 let items = items
                     .iter()
-                    .map(|item| self.intern_at(item, Sort::Base(element), vars))
+                    .map(|item| self.term_from_expr_at(item, Sort::Base(element), vars))
                     .collect::<Result<_, _>>()?;
                 StaticTerm::Seq(element, items)
             }
-            TypeExpr::Placeholder => return Err(InternError::Placeholder),
+            TypeExpr::Placeholder => return Err(TypeExprError::Placeholder),
         };
         Ok(self.alloc(node))
     }
@@ -183,14 +184,17 @@ impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
 
 impl<S: IndexSort, C: Clone> Statics<S, C> {
     /// The type expression for the static term `term`, the inverse of
-    /// [`intern`](Self::intern): a free variable becomes [`TypeExpr::Var`]
+    /// [`term_from_expr`](Self::term_from_expr): a free variable becomes [`TypeExpr::Var`]
     /// of its name, or of `x` followed by its id if it has none.
     ///
     /// `None` if `term` has a bound variable, a binder or a proposition
     /// (`∀`, `∃`, `⊃`, `∧`), none of which a type expression can hold.
-    pub fn extract(&self, term: StaticTermId) -> Option<TypeExpr<S, C>> {
+    pub fn expr_from_term(&self, term: StaticTermId) -> Option<TypeExpr<S, C>> {
         let all = |terms: &[StaticTermId]| -> Option<Vec<_>> {
-            terms.iter().map(|term| self.extract(*term)).collect()
+            terms
+                .iter()
+                .map(|term| self.expr_from_term(*term))
+                .collect()
         };
         Some(match &*self.terms[term] {
             StaticTerm::Free(var) => TypeExpr::Var(match &self.vars[*var].name {

@@ -3,7 +3,7 @@ mod error;
 mod sorts;
 mod statics;
 
-pub use error::{InternError, SigError, SortError};
+pub use error::{SigError, SortError, TypeExprError};
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{
     BaseSort, Callee, FunctionSig, HasTypeSig, Implicit, IndexSort, Project, SigContext, Sort,

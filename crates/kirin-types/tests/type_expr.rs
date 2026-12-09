@@ -2,8 +2,8 @@ use std::{collections::HashMap, fmt};
 
 use kirin_ir::TypeResolution;
 use kirin_types::{
-    BaseSort, IntSort, IntSortT, InternError, Sort, SortValue, StaticCon, StaticSig, StaticTerm,
-    Statics, TypeExpr,
+    BaseSort, IntSort, IntSortT, Sort, SortValue, StaticCon, StaticSig, StaticTerm, Statics,
+    TypeExpr, TypeExprError,
 };
 
 /// A language's constructors, spelled the same by `Display` and the parser:
@@ -76,11 +76,13 @@ fn sample() -> Expr {
 }
 
 #[test]
-fn interning_then_extracting_gives_back_the_annotation() {
+fn a_term_from_an_expr_gives_back_the_expr() {
     let mut statics = Statics::<IntSort, Con>::default();
-    let id = statics.intern(&sample(), &mut HashMap::new()).unwrap();
+    let id = statics
+        .term_from_expr(&sample(), &mut HashMap::new())
+        .unwrap();
     assert_eq!(statics.check_sort(id), Ok(BaseSort::Type.into()));
-    assert_eq!(statics.extract(id), Some(sample()));
+    assert_eq!(statics.expr_from_term(id), Some(sample()));
 }
 
 #[test]
@@ -94,13 +96,13 @@ fn a_name_is_one_variable_per_map() {
 
     // one function: `%x: int(a)` and `%y: int(a)` share `a`
     let mut vars = HashMap::new();
-    let x = statics.intern(&int_a, &mut vars).unwrap();
-    let y = statics.intern(&int_a, &mut vars).unwrap();
+    let x = statics.term_from_expr(&int_a, &mut vars).unwrap();
+    let y = statics.term_from_expr(&int_a, &mut vars).unwrap();
     assert_eq!(free(&statics, x), free(&statics, y));
     assert_eq!(vars.len(), 1);
 
     // another function's `a` is another variable
-    let z = statics.intern(&int_a, &mut HashMap::new()).unwrap();
+    let z = statics.term_from_expr(&int_a, &mut HashMap::new()).unwrap();
     assert_ne!(free(&statics, x), free(&statics, z));
 
     let StaticTerm::Free(a) = free(&statics, x) else {
@@ -115,39 +117,39 @@ fn a_plain_type_has_no_variables() {
     let mut statics = Statics::<IntSort, Con>::default();
     let mut vars = HashMap::new();
     let float = con(Con::Float, vec![]);
-    let id = statics.intern(&float, &mut vars).unwrap();
+    let id = statics.term_from_expr(&float, &mut vars).unwrap();
     assert!(vars.is_empty());
-    assert_eq!(statics.extract(id), Some(float));
+    assert_eq!(statics.expr_from_term(id), Some(float));
 }
 
 #[test]
-fn interning_checks_sorts() {
+fn a_term_from_an_expr_has_its_sorts_checked() {
     let mut statics = Statics::<IntSort, Con>::default();
-    let mut intern = |term: Expr| statics.intern(&term, &mut HashMap::new());
+    let mut term = |term: Expr| statics.term_from_expr(&term, &mut HashMap::new());
 
     // an annotation is a type, not an index
     assert!(matches!(
-        intern(lit(3)),
-        Err(InternError::SortMismatch { .. })
+        term(lit(3)),
+        Err(TypeExprError::SortMismatch { .. })
     ));
     // `int` takes an int, not a bool
     assert!(matches!(
-        intern(con(Con::Int, vec![Expr::Lit(SortValue::Bool(true))])),
-        Err(InternError::SortMismatch { .. })
+        term(con(Con::Int, vec![Expr::Lit(SortValue::Bool(true))])),
+        Err(TypeExprError::SortMismatch { .. })
     ));
     assert!(matches!(
-        intern(con(Con::Int, vec![])),
-        Err(InternError::ArityMismatch {
+        term(con(Con::Int, vec![])),
+        Err(TypeExprError::ArityMismatch {
             expected: 1,
             found: 0,
             ..
         })
     ));
     assert!(matches!(
-        intern(con(Con::Int, vec![Expr::Seq(vec![])])),
-        Err(InternError::UnexpectedList { .. })
+        term(con(Con::Int, vec![Expr::Seq(vec![])])),
+        Err(TypeExprError::UnexpectedList { .. })
     ));
-    assert_eq!(intern(Expr::Placeholder), Err(InternError::Placeholder));
+    assert_eq!(term(Expr::Placeholder), Err(TypeExprError::Placeholder));
 }
 
 #[test]
@@ -156,35 +158,38 @@ fn a_variable_keeps_the_sort_of_its_first_use() {
     let mut statics = Statics::<IntSort, Con>::default();
     let mut vars = HashMap::new();
     statics
-        .intern(&con(Con::Int, vec![var("a")]), &mut vars)
+        .term_from_expr(&con(Con::Int, vec![var("a")]), &mut vars)
         .unwrap();
     let tuple = con(Con::Tuple, vec![Expr::Seq(vec![var("a")])]);
     assert!(matches!(
-        statics.intern(&tuple, &mut vars),
-        Err(InternError::SortMismatch { .. })
+        statics.term_from_expr(&tuple, &mut vars),
+        Err(TypeExprError::SortMismatch { .. })
     ));
 }
 
 #[test]
-fn extracting_refuses_what_an_annotation_cannot_hold() {
+fn no_expr_holds_a_binder_or_a_proposition() {
     let mut statics = Statics::<IntSort, Con>::default();
     let bound = statics.alloc(StaticTerm::Bound(0));
     let int_bound = statics.alloc(StaticTerm::Constructor(Con::Int, vec![bound]));
-    assert_eq!(statics.extract(int_bound), None);
+    assert_eq!(statics.expr_from_term(int_bound), None);
 
     let yes = statics.alloc(StaticTerm::Lit(SortValue::Bool(true)));
     let float = statics.alloc(StaticTerm::Constructor(Con::Float, vec![]));
     let guarded = statics.alloc(StaticTerm::Guard(yes, float));
-    assert_eq!(statics.extract(guarded), None);
+    assert_eq!(statics.expr_from_term(guarded), None);
 }
 
 #[test]
-fn an_unnamed_variable_is_extracted_with_a_generated_name() {
+fn an_unnamed_variable_gets_a_generated_name_in_an_expr() {
     let mut statics = Statics::<IntSort, Con>::default();
     let n = statics.fresh_var(Sort::Base(BaseSort::Index(IntSort)), None);
     let n = statics.alloc(StaticTerm::Free(n));
     let int_n = statics.alloc(StaticTerm::Constructor(Con::Int, vec![n]));
-    assert_eq!(statics.extract(int_n), Some(con(Con::Int, vec![var("x0")])));
+    assert_eq!(
+        statics.expr_from_term(int_n),
+        Some(con(Con::Int, vec![var("x0")]))
+    );
 }
 
 #[test]

@@ -60,10 +60,10 @@ pub enum SortError<B> {
 }
 
 /// An annotation that is not a well-sorted type, from
-/// [`Statics::intern`](crate::Statics::intern). `shown` names the offending
+/// [`Statics::term_from_expr`](crate::Statics::term_from_expr). `shown` names the offending
 /// part of the annotation.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
-pub enum InternError<B> {
+pub enum TypeExprError<B> {
     #[error("`{shown}` has sort `{found}`, but `{expected}` was expected")]
     SortMismatch {
         shown: String,
