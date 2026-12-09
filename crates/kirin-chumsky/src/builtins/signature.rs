@@ -33,10 +33,13 @@ where
 /// The result types of a signature, as written after its parameters: nothing
 /// for no results, `-> T` for one, and `-> (T, T, ..)` for two or more.
 ///
-/// A single type is tried before a list, so `-> ()` is one result in a
-/// language whose type is written `()`, and an error in any other. No result
-/// is written as no arrow, so no result list is ever written `()`.
-/// [`Signature::display_results`] prints the same forms.
+/// A single type is tried before a list, so any type whose text starts with
+/// `(` takes precedence: `-> ()` is one result in a language whose type is
+/// written `()`, and an error in any other. No result is written as no arrow,
+/// so no result list is ever written `()`. A type written as a parenthesized
+/// list, such as a tuple `(A, B)`, would read `-> (A, B)` as one result, so
+/// two results would not read back; no type in this workspace is written
+/// that way. [`Signature::display_results`] prints the same forms.
 pub struct SignatureResults<T>(PhantomData<T>);
 
 impl<T> SignatureResults<T> {

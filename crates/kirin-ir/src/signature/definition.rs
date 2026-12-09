@@ -35,7 +35,8 @@ impl<T, C> Signature<T, C> {
     /// The result types as written after the parameters: nothing for no
     /// results, ` -> T` for one, and ` -> (T, T, ..)` for two or more. No
     /// result list is written `()`, so a type written `()` reads back as one
-    /// result.
+    /// result. Two results print the same as one type written `(A, B)`, so a
+    /// language with such a type cannot read several results back.
     pub fn display_results(&self) -> impl std::fmt::Display + '_
     where
         T: std::fmt::Display,
