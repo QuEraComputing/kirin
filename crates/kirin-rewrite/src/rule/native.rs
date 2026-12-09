@@ -2,10 +2,12 @@ use kirin_ir::walk::WalkResult;
 use kirin_ir::{Block, Dialect, RewriteError, Rewriter, Statement};
 
 /// A rule written in Rust, with no pattern, that the driver hands each
-/// statement it visits.
+/// statement it visits, or each one of the kinds it was added for.
 ///
 /// Add one with [`RuleSet::add_statement_rule`](crate::RuleSet::add_statement_rule),
-/// which takes a recipe building the rule. The driver builds a fresh rule
+/// or with [`RuleSet::add_statement_rule_for`](crate::RuleSet::add_statement_rule_for)
+/// to run it only at statements of some kinds. Both take a recipe building
+/// the rule. The driver builds a fresh rule
 /// every sweep, so anything the rule stores is gone by the next sweep.
 /// Within a sweep, the rule may be handed the same statement more than once,
 /// when an edit adds it back to the driver's worklist, and anything it
@@ -21,10 +23,13 @@ pub trait StatementRule<L: Dialect> {
 }
 
 /// A rule written in Rust, with no pattern, that the driver hands each block
-/// owned by a statement it visits, such as common-subexpression elimination.
+/// owned by a statement it visits, or by one of the kinds it was added for,
+/// such as common-subexpression elimination.
 ///
 /// Add one with [`RuleSet::add_block_rule`](crate::RuleSet::add_block_rule),
-/// which takes a recipe building the rule. The driver builds a fresh rule for
+/// or with [`RuleSet::add_block_rule_for`](crate::RuleSet::add_block_rule_for)
+/// to run it only on the blocks of statements of some kinds. Both take a
+/// recipe building the rule. The driver builds a fresh rule for
 /// every block, so anything the rule stores, such as a table of the
 /// expressions seen so far, is gone by the next block.
 ///

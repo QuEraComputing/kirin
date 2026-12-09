@@ -2,11 +2,11 @@
 //! tried in list order with pattern rules.
 
 use kirin::prelude::*;
-use kirin_arith::Arith;
-use kirin_ir::SSAKind;
+use kirin_arith::{Arith, ArithKind};
 use kirin_ir::walk::WalkResult;
+use kirin_ir::{SSAKind, StmtEquivalence};
 use kirin_rewrite::{
-    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
+    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleErrorKind, RuleSet, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::{PatternLanguage, rewrite_rule};
@@ -353,4 +353,51 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
             .expect("the program parses");
         program.sprint()
     });
+}
+
+/// The kind of `L`'s statements, which its crate does not export by name.
+type Kind = <L as StmtEquivalence>::Kind;
+
+/// The program [`ADD_OF_NEG`] parses to, unchanged.
+fn add_of_neg() -> String {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(ADD_OF_NEG).expect("the program parses");
+    program.sprint()
+}
+
+/// A native rule declared for `add` runs at `%r`'s `add`, turning it into a
+/// `sub`; declared for `neg` only, it is never tried there, and the program
+/// is unchanged.
+#[test]
+fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for("add_of_neg_to_sub", [Kind::Arith(ArithKind::Add)], || {
+            AddOfNegToSub
+        })
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_ne!(output, add_of_neg());
+    assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
+
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for("add_of_neg_to_sub", [Kind::Arith(ArithKind::Neg)], || {
+            AddOfNegToSub
+        })
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_eq!(output, add_of_neg());
+}
+
+/// A native rule declaring an empty list of kinds is rejected, naming it.
+#[test]
+fn a_native_rule_declaring_no_kinds_is_rejected() {
+    let mut rules = no_patterns();
+    let error = rules
+        .add_statement_rule_for("add_of_neg_to_sub", [], || AddOfNegToSub)
+        .err()
+        .expect("the rule is rejected");
+    assert_eq!(error.rule.as_deref(), Some("add_of_neg_to_sub"));
+    assert_eq!(error.kind, RuleErrorKind::NoRootKinds);
 }
