@@ -12,12 +12,12 @@
 //!
 //! A rule may also be written in Rust: a [`StatementRule`] is handed each
 //! statement the driver visits, and a [`BlockRule`] each block a visited
-//! statement owns, or only those of the root kinds they are added for, for
-//! work a pattern can't express, such as
-//! common-subexpression elimination. The rule set holds a recipe for each,
-//! and the driver builds a fresh copy every sweep for a statement rule and
-//! every block for a block rule. Rules of all kinds share one list and are
-//! tried in its order.
+//! statement owns, for work a pattern can't express, such as
+//! common-subexpression elimination. Added with declared root kinds, a native
+//! rule runs only at statements of those kinds. The rule set holds a recipe
+//! for each, and the driver builds a fresh copy every sweep for a statement
+//! rule and every block for a block rule. Rules of all kinds share one list
+//! and are tried in its order.
 //!
 //! A rule may read analysis results, such as constant propagation, from the
 //! [`AnalysisCache`](kirin_database::AnalysisCache) of a
