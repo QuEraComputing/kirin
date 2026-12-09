@@ -31,6 +31,30 @@ fn add_then_sub() {
     })
 }
 
+/// `a - b` is `a + (-b)`, erasing the `sub`. The opposite of
+/// `AddOfNegToSub`: the two undo each other.
+#[rewrite_rule(language = L)]
+fn sub_to_add_of_neg() {
+    let r = match_stmt![Arith::sub(a, b)];
+    rewrite!(r, {
+        let n = create![Arith::neg(b)];
+        let s = create![Arith::add(a, n)];
+        replace!(r, s);
+        erase!(r);
+    })
+}
+
+/// `(x + y) - y` is `x`, erasing the `sub`.
+#[rewrite_rule(language = L)]
+fn add_then_sub_erased() {
+    let a = match_stmt![Arith::add(x, y)];
+    let r = match_stmt![Arith::sub(a, y)];
+    rewrite!(r, {
+        replace!(r, x);
+        erase!(r);
+    })
+}
+
 /// `-(-(-(-x)))`: two double negations, the second only once the first is
 /// gone.
 const FOUR_NEGS: &str = "stage @arith fn @f(i64) -> i64;
@@ -279,6 +303,40 @@ fn a_pattern_rule_matches_a_statement_replaced_earlier_in_the_visit() {
     rules.add_statement_rule("add_of_neg_to_sub", || AddOfNegToSub);
     rules.add_pattern_rule(rule).unwrap();
     rules.add_statement_rule("erase_used_sub", || EraseUsedSub);
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_eq!(output, {
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program
+            .parse(
+                "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    ret %x;
+  }
+}
+",
+            )
+            .expect("the program parses");
+        program.sprint()
+    });
+}
+
+/// Once `add_of_neg_to_sub` turns `%r`'s `add` into a `sub`, the visit goes
+/// on with the `sub` rules after it, so `add_then_sub_erased` folds `%r`;
+/// `sub_to_add_of_neg`, added before it, is not tried. Going back to it would
+/// turn the `sub` into an `add` that `add_of_neg_to_sub` turns back, without
+/// end. Both pattern rules erase `%r`, so it is gone before its next visit,
+/// where every `sub` rule would run.
+#[test]
+fn a_kind_change_does_not_go_back_to_earlier_rules_of_the_new_kind() {
+    let mut stage = BuilderStageInfo::<PatternLanguage<L>>::default();
+    let before = sub_to_add_of_neg(&mut stage);
+    let after = add_then_sub_erased(&mut stage);
+    let stage = stage.finalize().expect("the patterns finalize");
+    let mut rules = RuleSet::new(stage);
+    rules.add_pattern_rule(before).unwrap();
+    rules.add_statement_rule("add_of_neg_to_sub", || AddOfNegToSub);
+    rules.add_pattern_rule(after).unwrap();
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
     assert_eq!(output, {
         let mut program: Program<StageInfo<L>> = Program::new();
