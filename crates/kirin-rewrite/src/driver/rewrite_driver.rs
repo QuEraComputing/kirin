@@ -103,9 +103,9 @@ impl std::ops::AddAssign for RewriteSummary {
 /// listed block an earlier copy erased or moved out of the statement is
 /// skipped, and a copy erasing the statement or moving it out of the root's
 /// tree leaves the remaining blocks unrun. For every block, the driver builds a
-/// fresh copy of the rule with the recipe given to [`RuleSet::add_block_rule`],
-/// and each block whose run edits the IR counts as one application. An
-/// `interrupt` ends the sweep at once, leaving the remaining blocks unrun.
+/// fresh copy of the rule with the recipe it was added with, and each block
+/// whose run edits the IR counts as one application. An `interrupt` ends the
+/// sweep at once, leaving the remaining blocks unrun.
 ///
 /// Rules that keep undoing each other never reach a fixpoint. As safety
 /// nets, a run still changing after [`max_sweeps`](Self::max_sweeps) sweeps

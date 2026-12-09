@@ -1,6 +1,9 @@
 //! Native statement rules in the driver's sweeps: a fresh copy each sweep,
 //! tried in list order with pattern rules.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithKind};
 use kirin_ir::walk::WalkResult;
@@ -181,6 +184,24 @@ impl StatementRule<L> for EraseUsedSub {
         if let L::Arith(Arith::Sub { .. }) = stmt.expect_info(rewriter.stage()).definition() {
             rewriter.erase_statement(stmt)?;
         }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Records its name in a shared log at every statement it is tried at,
+/// editing nothing.
+struct Record {
+    name: &'static str,
+    log: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl StatementRule<L> for Record {
+    fn apply(
+        &mut self,
+        _rewriter: &mut Rewriter<'_, L>,
+        _stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        self.log.borrow_mut().push(self.name);
         Ok(WalkResult::Advance)
     }
 }
@@ -377,7 +398,6 @@ fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
         })
         .unwrap();
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
-    assert_ne!(output, add_of_neg());
     assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
 
     let mut rules = no_patterns();
@@ -388,6 +408,41 @@ fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
         .unwrap();
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
     assert_eq!(output, add_of_neg());
+}
+
+/// Rules declared for `add` and rules for every statement are tried at an
+/// `add` in the order they were added, and only the latter at the other
+/// statements. `any_first` comes before the `add` list exists and `any`
+/// after it; `c`, declaring `add` twice, is tried once.
+#[test]
+fn declared_native_rules_keep_their_place_in_the_rule_order() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let record = |name| {
+        let log = log.clone();
+        move || Record {
+            name,
+            log: log.clone(),
+        }
+    };
+    let add = Kind::Arith(ArithKind::Add);
+    let mut rules = no_patterns();
+    rules.add_statement_rule("any_first", record("any_first"));
+    rules
+        .add_statement_rule_for("a", [add], record("a"))
+        .unwrap();
+    rules
+        .add_statement_rule_for("b", [add], record("b"))
+        .unwrap();
+    rules.add_statement_rule("any", record("any"));
+    rules
+        .add_statement_rule_for("c", [add, add], record("c"))
+        .unwrap();
+    run_on(&rules, ADD_OF_NEG).unwrap();
+    let at_add = ["any_first", "a", "b", "any", "c"];
+    let elsewhere = ["any_first", "any"];
+    // The function, `%a`'s `add`, `%n`'s `neg`, `%r`'s `add`, then the `ret`.
+    let visits = [&elsewhere[..], &at_add, &elsewhere, &at_add, &elsewhere];
+    assert_eq!(*log.borrow(), visits.concat());
 }
 
 /// A native rule declaring an empty list of kinds is rejected, naming it.
