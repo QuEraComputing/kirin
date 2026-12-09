@@ -82,6 +82,9 @@ pub enum RuleErrorKind {
     TwoActions(String),
     /// The rewrite body ends in a terminator that is not a walk result.
     UnexpectedTerminator,
+    /// A native rule was added with declared root kinds, but the list is
+    /// empty. A rule tried at every statement is added without kinds.
+    NoRootKinds,
     /// The rewrite body's `walk_result` reads a value no `native_call` of
     /// the rewrite body computed.
     WalkResultWithoutNativeCall,
@@ -160,6 +163,10 @@ impl fmt::Display for RuleError {
             RuleErrorKind::WildcardInBlock { position } => write!(
                 f,
                 "a block of the statement built at position {position} of the rewrite body holds a wildcard statement"
+            ),
+            RuleErrorKind::NoRootKinds => write!(
+                f,
+                "the native rule declares no root kinds; add it without kinds to try it at every statement"
             ),
             RuleErrorKind::BlockWithoutTerminator { position } => write!(
                 f,

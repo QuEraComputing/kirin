@@ -4,15 +4,17 @@ use kirin_ir::{Block, Dialect, RewriteError, Rewriter, Statement};
 use kirin_database::{AnalysisCache, AnalysisKind, Requirement};
 
 /// A rule written in Rust, with no pattern, that the driver hands each
-/// statement it visits.
+/// statement it visits, or each one of the kinds it was added for.
 ///
 /// Add one with [`RuleSet::add_statement_rule`](crate::RuleSet::add_statement_rule),
-/// as a [`NativeRule`] whose recipe builds the rule from the analysis results
-/// its pass was given. The driver builds a fresh rule every sweep, so
-/// anything the rule stores is gone by the next sweep. Within a sweep, the
-/// rule may be handed the same statement more than once, when an edit adds
-/// it back to the driver's worklist, and anything it stored about the IR may
-/// have changed in between.
+/// or with [`RuleSet::add_statement_rule_for`](crate::RuleSet::add_statement_rule_for)
+/// to run it only at statements of some kinds, as a [`NativeRule`] whose
+/// recipe builds the rule from the analysis results its pass was given. The
+/// driver builds a fresh rule every sweep, so anything the rule stores is
+/// gone by the next sweep. Within a sweep, the rule may be handed the same
+/// statement more than once, when an edit adds it back to the driver's
+/// worklist, and anything it stored about the IR may have changed in
+/// between.
 pub trait StatementRule<L: Dialect> {
     /// Try the rule at `stmt`, editing through `rewriter`, and say how the
     /// driver goes on: `Interrupt` ends the sweep. The driver ignores `Skip`.
@@ -24,11 +26,14 @@ pub trait StatementRule<L: Dialect> {
 }
 
 /// A rule written in Rust, with no pattern, that the driver hands each block
-/// owned by a statement it visits, such as common-subexpression elimination.
+/// owned by a statement it visits, or by one of the kinds it was added for,
+/// such as common-subexpression elimination.
 ///
 /// Add one with [`RuleSet::add_block_rule`](crate::RuleSet::add_block_rule),
-/// as a [`NativeRule`] whose recipe builds the rule from the analysis results
-/// its pass was given. The driver builds a fresh rule for every block, so
+/// or with [`RuleSet::add_block_rule_for`](crate::RuleSet::add_block_rule_for)
+/// to run it only on the blocks of statements of some kinds, as a
+/// [`NativeRule`] whose recipe builds the rule from the analysis results its
+/// pass was given. The driver builds a fresh rule for every block, so
 /// anything the rule stores, such as a table of the expressions seen so far,
 /// is gone by the next block.
 ///
@@ -65,7 +70,8 @@ pub(crate) type Recipe<R> = Box<dyn Fn(&AnalysisCache) -> Box<R>>;
 /// Whether it is a statement or a block rule depends on the trait the
 /// recipe's rule implements: add it with
 /// [`add_statement_rule`](crate::RuleSet::add_statement_rule) or
-/// [`add_block_rule`](crate::RuleSet::add_block_rule).
+/// [`add_block_rule`](crate::RuleSet::add_block_rule), or their `_for` forms
+/// to run it only at statements of some kinds.
 pub struct NativeRule<F> {
     name: String,
     build: F,

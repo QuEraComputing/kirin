@@ -40,20 +40,25 @@ impl<L: Dialect> Rule<L> {
 /// [`StatementRule`] and [`BlockRule`]) share one list: the order rules are
 /// added in, of either kind, is the order the driver tries them at each
 /// statement. A pattern rule is only tried at a statement of its root's
-/// kind: the set keeps, for each kind, the rules to try at a statement of
-/// that kind, so the driver never looks at the others.
+/// kind, and so is a native rule added with declared root kinds; a native
+/// rule added without them is tried at every statement. The set keeps, for
+/// each kind, the rules to try at a statement of that kind, so the driver
+/// never looks at the others.
 pub struct RuleSet<L: StatementEquivalence> {
     patterns: StageInfo<PatternLanguage<L>>,
     rules: Vec<Rule<L>>,
-    /// For each root kind of a pattern rule, the positions in `rules` of the
-    /// rules to try at a statement of that kind, in order: the pattern rules
-    /// of that kind and every native rule.
+    /// For each kind some rule is declared for, the positions in `rules` of
+    /// the rules to try at a statement of that kind, in order: the pattern
+    /// rules rooted at that kind, the native rules declaring it, and every
+    /// native rule without declared kinds.
     by_kind: FxHashMap<L::Kind, Vec<usize>>,
-    /// The positions in `rules` of the native rules, in order. Native rules
-    /// apply to every statement, so they are also in each kind's list; for a
-    /// statement whose kind no pattern rule has, this is the whole list to
-    /// try.
+    /// The positions in `rules` of the native rules without declared kinds,
+    /// in order. They apply to every statement, so they are also in each
+    /// kind's list; for a statement of a kind no rule is declared for, this
+    /// is the whole list to try.
     natives: Vec<usize>,
+    /// Whether any rule is a native rule, with declared kinds or without.
+    native_rules_present: bool,
 }
 
 impl<L: StatementEquivalence> RuleSet<L> {
@@ -65,6 +70,7 @@ impl<L: StatementEquivalence> RuleSet<L> {
             rules: Vec::new(),
             by_kind: FxHashMap::default(),
             natives: Vec::new(),
+            native_rules_present: false,
         }
     }
 
@@ -99,12 +105,8 @@ impl<L: StatementEquivalence> RuleSet<L> {
         else {
             unreachable!("CheckedRule::new checks that the root is a statement of the language")
         };
-        // A kind's list starts with the native rules added before it.
-        let natives = &self.natives;
-        self.by_kind
-            .entry(root.kind())
-            .or_insert_with(|| natives.clone())
-            .push(self.rules.len());
+        let position = self.rules.len();
+        self.file_under(root.kind(), position);
         self.rules.push(Rule::Pattern(rule));
         Ok(self)
     }
@@ -150,10 +152,91 @@ impl<L: StatementEquivalence> RuleSet<L> {
             .cloned()
     }
 
+    /// Add a native statement rule as the last rule to try, at statements of
+    /// the kinds in `kinds` only. Fails with [`RuleErrorKind::NoRootKinds`] if
+    /// `kinds` is empty: a rule for every statement is added with
+    /// [`Self::add_statement_rule`].
+    pub fn add_statement_rule_for<F, R>(
+        &mut self,
+        kinds: impl IntoIterator<Item = L::Kind>,
+        rule: NativeRule<F>,
+    ) -> Result<&mut Self, RuleError>
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: StatementRule<L> + 'static,
+    {
+        let rule = Rule::Statement(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn StatementRule<L>> {
+                Box::new(build(cache))
+            })
+        }));
+        self.push_native_for(kinds, rule)?;
+        Ok(self)
+    }
+
+    /// Add a native block rule as the last rule to try, at statements of the
+    /// kinds in `kinds` only, the owners of the blocks it is handed. Fails
+    /// with [`RuleErrorKind::NoRootKinds`] if `kinds` is empty: a rule for
+    /// every statement is added with [`Self::add_block_rule`].
+    pub fn add_block_rule_for<F, R>(
+        &mut self,
+        kinds: impl IntoIterator<Item = L::Kind>,
+        rule: NativeRule<F>,
+    ) -> Result<&mut Self, RuleError>
+    where
+        F: Fn(&AnalysisCache) -> R + 'static,
+        R: BlockRule<L> + 'static,
+    {
+        let rule = Rule::Block(rule.boxed(|build| {
+            Box::new(move |cache: &AnalysisCache| -> Box<dyn BlockRule<L>> {
+                Box::new(build(cache))
+            })
+        }));
+        self.push_native_for(kinds, rule)?;
+        Ok(self)
+    }
+
+    /// Add `position` to the list of `kind`.
+    fn file_under(&mut self, kind: L::Kind, position: usize) {
+        // A new list starts with the native rules without declared kinds
+        // added so far, which also run at statements of this kind.
+        let natives = &self.natives;
+        let rules = self.by_kind.entry(kind).or_insert_with(|| natives.clone());
+        // A kind declared twice for one rule is filed once.
+        if rules.last() != Some(&position) {
+            rules.push(position);
+        }
+    }
+
+    /// Add the native `rule` as the last rule to try, at statements of the
+    /// kinds in `kinds`.
+    fn push_native_for(
+        &mut self,
+        kinds: impl IntoIterator<Item = L::Kind>,
+        rule: Rule<L>,
+    ) -> Result<(), RuleError> {
+        let position = self.rules.len();
+        let mut declared = false;
+        for kind in kinds {
+            declared = true;
+            self.file_under(kind, position);
+        }
+        if !declared {
+            return Err(RuleError {
+                rule: Some(rule.name().to_string()),
+                kind: RuleErrorKind::NoRootKinds,
+            });
+        }
+        self.native_rules_present = true;
+        self.rules.push(rule);
+        Ok(())
+    }
+
     /// Add the native `rule` as the last rule to try, at a statement of any
     /// kind.
     fn push_native(&mut self, rule: Rule<L>) {
         let position = self.rules.len();
+        self.native_rules_present = true;
         self.natives.push(position);
         // A native rule runs at a statement of any kind, so every kind's list
         // gets it, in set order, and a visit walks just one list.
@@ -176,7 +259,7 @@ impl<L: StatementEquivalence> RuleSet<L> {
 
     /// Whether any rule is a native statement or block rule.
     pub(crate) fn has_native_rules(&self) -> bool {
-        !self.natives.is_empty()
+        self.native_rules_present
     }
 
     /// The stage the rules' patterns live in.
