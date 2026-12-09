@@ -207,7 +207,7 @@ fn classic_sets_filtered_by_demand_drop_unneeded_values() {
         .analyze(caller_stage, callee, [Demand::Live])
         .expect("demand analysis succeeds");
     let root = dense.root();
-    assert_eq!(*root, demand.root().0);
+    assert_eq!(demand.callable_of(demand.root()), Some(*root));
     let Body::CFG(cfg) = root.body(&program).expect("@main has a body") else {
         panic!("@main resolves to a CFG body")
     };

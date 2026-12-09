@@ -20,7 +20,7 @@ use std::hash::Hash;
 
 use kirin::prelude::{CFG, CompileStage, Program, SSAValue};
 use kirin_constprop::{ConstPropAnalysis, ConstPropValue};
-use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
+use kirin_demand::{Demand, DemandAnalysis, DemandSummaryKey};
 use kirin_interpreter::engine::{
     AnalysisResults, ConcreteInterpreterCore, CrossStageLinker, LinkTarget, Linker,
     SameStageLinker, SparseForwardInterpreter, expect_single,
@@ -201,10 +201,7 @@ pub fn analyze_demand(
     program: &Program<Stage>,
     stage_name: &str,
     function_name: &str,
-) -> Result<
-    AnalysisResults<(LinkTarget, DemandCallCtx), SSAValue, Demand, StrongDemand>,
-    InterpreterError,
-> {
+) -> Result<AnalysisResults<DemandSummaryKey, SSAValue, Demand, StrongDemand>, InterpreterError> {
     let stage = program
         .stage_by_name(stage_name)
         .ok_or_else(|| InterpreterError::MissingStageName(stage_name.into()))?;

@@ -90,9 +90,8 @@ pub use engines::sparse_forward::{
 };
 // Sparse backward engine (`Sem = StrongDemand`).
 pub use engines::sparse_backward::{
-    ContextInsensitive, DemandContext, DemandFrame, DemandInterp, SparseBackwardDriver,
-    SparseBackwardEffect, SparseBackwardInterp, SparseBackwardInterpreter, SparseBackwardProfile,
-    SparseBackwardTransfer,
+    DemandFrame, DemandInterp, SparseBackwardAnalysis, SparseBackwardDriver, SparseBackwardEffect,
+    SparseBackwardInterp, SparseBackwardInterpreter, SparseBackwardProfile, SparseBackwardTransfer,
 };
 // The owned result of a converged analysis, returned by every abstract engine.
 pub use engines::AnalysisResults;
@@ -148,12 +147,12 @@ pub mod engine {
         AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame,
         AbstractInterpreter, AnalysisResults, BlockFrame, BlockQueries, BodyFrameEntry, CFGFrame,
         CFGQueries, CallBodyTraversal, CallFrame, CallRequest, CallServices, Callee, Completion,
-        ConcreteInterpreter, ConcreteInterpreterCore, ContextInsensitive, CrossStageLinker,
-        DefaultCallBodyTraversal, DemandContext, DenseBackwardCompletion, DenseBackwardFrameEngine,
-        DenseBackwardInterp, DenseBackwardInterpreter, DenseBlockFrame, DiGraphFrame,
-        DiGraphQueries, Env, ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect,
-        FrameEngine, Interp, InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker,
-        SSABinding, SameStageLinker, SparseBackwardInterp, SparseBackwardInterpreter,
+        ConcreteInterpreter, ConcreteInterpreterCore, CrossStageLinker, DefaultCallBodyTraversal,
+        DenseBackwardCompletion, DenseBackwardFrameEngine, DenseBackwardInterp,
+        DenseBackwardInterpreter, DenseBlockFrame, DiGraphFrame, DiGraphQueries, Env,
+        ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect, FrameEngine, Interp,
+        InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker, SSABinding,
+        SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp, SparseBackwardInterpreter,
         SparseForwardAnalysis, SparseForwardInterp, SparseForwardInterpreter,
         StandardAbstractFrame, StatementDispatch, WideningStrategy, drive_frames, expect_single,
     };

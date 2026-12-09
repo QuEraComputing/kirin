@@ -1,8 +1,7 @@
 //! Backward boundary packets and context-specific inspection.
 use kirin::prelude::*;
-use kirin_demand::OutputDemandContext;
 use kirin_demand::{Demand, DemandAnalysis};
-use kirin_interpreter::InterpreterError;
+use kirin_interpreter::{InterpreterError, LinkTarget};
 use kirin_test_languages::GraphFunctionLanguage;
 
 type TestStage = StageInfo<GraphFunctionLanguage>;
@@ -15,6 +14,7 @@ stage @test fn @main(i64, i64, i64) -> i64;
 stage @test fn @branch(i64, i64) -> i64;
 stage @test fn @inner(i64, i64) -> i64;
 stage @test fn @swap(i64, i64) -> i64;
+stage @test fn @split(i64, i64, i64) -> i64;
 
 specialize @test fn @triple(i64, i64, i64) -> i64 cfg {
   ^entry(%a: i64, %b: i64, %c: i64) {
@@ -44,6 +44,13 @@ specialize @test fn @swap(i64, i64) -> i64 cfg {
     %x = call.named @inner(%a, %b) -> i64;
     %y = call.named @inner(%b, %a) -> i64;
     ret %x, %y;
+  }
+}
+specialize @test fn @split(i64, i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64, %c: i64) {
+    %first, %unused_a, %unused_b = call.named @triple(%a, %b, %c) -> i64, i64, i64;
+    %unused_c, %second, %unused_d = call.named @triple(%a, %b, %c) -> i64, i64, i64;
+    ret %first, %second;
   }
 }
 "#;
@@ -103,7 +110,6 @@ fn root_arity_errors_are_reported() {
     let wrong: Product<Demand> = Product::new();
     assert_eq!(
         DemandAnalysis::<TestStage>::new(&program)
-            .with_policy(OutputDemandContext::with_budget(0))
             .analyze_by_name("test", "branch", wrong)
             .err(),
         Some(InterpreterError::ProductArityMismatch {
@@ -127,4 +133,42 @@ fn call_sites_map_one_callee_parameter_to_different_arguments() {
         let actual = analyzed.response(analyzed.root()).unwrap();
         assert_eq!(actual.as_slice(), &inputs, "outputs {outputs:?}");
     }
+}
+
+#[test]
+fn distinct_output_requests_have_separate_callee_summaries() {
+    use Demand::{Dead, Live};
+
+    let program = program();
+    let stage = program.stage_by_name("test").unwrap();
+    let function = program.lookup_function_by_name("triple").unwrap();
+    let target = LinkTarget {
+        stage,
+        specialization: program
+            .unique_live_specialization::<GraphFunctionLanguage>(function, stage)
+            .unwrap(),
+    };
+    let analyzed = DemandAnalysis::<TestStage>::new(&program)
+        .analyze_by_name("test", "split", [Live, Live])
+        .unwrap();
+
+    assert_eq!(
+        analyzed.response(analyzed.root()).unwrap().as_slice(),
+        &[Live, Dead, Live],
+    );
+    let summaries: Vec<_> = analyzed
+        .contexts_of(target)
+        .map(|key| analyzed.response(key).unwrap())
+        .collect();
+    assert_eq!(summaries.len(), 2);
+    assert!(
+        summaries
+            .iter()
+            .any(|facts| facts.as_slice() == [Dead, Dead, Live])
+    );
+    assert!(
+        summaries
+            .iter()
+            .any(|facts| facts.as_slice() == [Live, Dead, Dead])
+    );
 }

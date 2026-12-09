@@ -561,26 +561,27 @@ nested fixpoints:
 `ConstPropAnalysis` definition. The `ConstProp` entry point binds both to the
 sparse-forward solver.
 
-### `SparseBackwardInterpreter<'ir, S, V, E, Lk, P = ContextInsensitive, Sem = StrongDemand>`
+### `SparseBackwardInterpreter<'ir, S, V, E, A, Lk, Sem = StrongDemand>`
 
 #### Interprocedural demand
 
 The sparse backward engine keys facts by `(EnvIndex, SSAValue)`: demand on a
 local SSA value in the environment of callable context `K`. Its one worklist
 holds `(EnvIndex, Statement)` work items: rerun one statement's rule in one
-context. `K` comes from the `DemandContext<V>` policy `P`, fed the
-resolved `LinkTarget` and `Product<V>` of result lattice values. Public entry
-points accept an iterator and collect it into this product internally.
-The generic engine defaults to `ContextInsensitive`, selecting the target itself.
-The shipped `DemandAnalysis` engine instead uses `OutputDemandContext`, with
-`Key = (LinkTarget, DemandCallCtx)`: result-demand products or a `Shared` fallback
-after 64 admitted requests per target. Changing demand selects a new context; existing
-parameter-to-caller dependencies remain registered. A policy must select stable keys from a bounded
-space; a key naming two targets is an error. Facts live in the transfer's
-`EnvStore`, one environment per selected context, and merge with
-`EnvStore::join`; the driver holds only the worklist and the call-boundary
-callers. Selecting a context allocates
-its environment at once, so a caller can register on its parameters before the
+context. The analysis type `A: SparseBackwardAnalysis<V>` defines summary
+identity from the resolved `LinkTarget` and the `Product<V>` of requested
+output facts. Public entry points collect the supplied iterator into that
+product.
+
+`DemandAnalysis` uses `DemandSummaryKey` to admit up to 64 distinct output
+requests per target. Later unadmitted requests merge into one shared summary.
+Admitted requests retain their keys, and parameter-to-caller dependencies
+remain registered as a caller's request changes. An analysis must select stable
+keys from a bounded space, with each key identifying one callable. Facts live
+in the transfer's `EnvStore`, one environment per selected context, and merge
+with `EnvStore::join`. The driver holds the worklist and the call-boundary
+callers. Selecting a context allocates its environment at once, so a caller can
+register on its parameters before the
 deferred discovery scan runs. The per-context metadata (target, entry
 parameters read from the IR at discovery, and the return operands per output)
 lives on the transfer, keyed by `EnvIndex`.
@@ -653,7 +654,7 @@ and closures are unsupported: like their forward rules, the `Lambda`/`Bind`
 demand rules return errors.
 Each `analyze` is one fresh analysis: it consumes the engine, and the
 `AnalysisResults` it returns cannot run again. Within that analysis shared
-callees are discovered and solved once, and a request whose policy key matches
+callees are discovered and solved once, and a request whose summary key matches
 an earlier context of the same analysis joins into it. An error drops the
 engine, so a failed discovery is never reused.
 
@@ -705,7 +706,7 @@ root's callable can have other contexts (recursion).
 
 | | Constprop | Demand | Liveness |
 |---|---|---|---|
-| `K` | `ConstPropSummaryKey` | `DemandContext::Key` | `LinkTarget` |
+| `K` | `ConstPropSummaryKey` | `DemandSummaryKey` | `LinkTarget` |
 | `contexts()` | selected contexts | discovered contexts | the root |
 | `callable_of` | recorded target | recorded target | the context itself |
 | `fact` / `facts` | the context's environment | the context's environment | the root's environment |
@@ -757,9 +758,8 @@ The program may be edited or dropped while results remain readable. These
 are facts about the analyzed program, not automatically valid facts about
 edited IR; clients are responsible for invalidation.
 
-The analysis crates add no result types: `kirin-constprop`, `kirin-demand`
-and `kirin-liveness` export a lattice, a policy, and an engine alias
-(`ConstProp`, `DemandAnalysis`, `DenseLiveness`).
+The named entry points `ConstProp`, `DemandAnalysis`, and `DenseLiveness`
+all return `AnalysisResults`.
 
 ### Engine internals: stage dispatch and IR queries
 
