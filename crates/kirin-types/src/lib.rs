@@ -4,7 +4,7 @@ mod infer;
 mod sorts;
 mod statics;
 
-pub use error::{SigError, SortError, TypeExprError};
+pub use error::{InferError, SigError, SortError, TypeExprError};
 pub use infer::{Constraint, FunctionTyping, IndexKind, IndexVar};
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{

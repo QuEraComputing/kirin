@@ -1091,6 +1091,7 @@ dependencies = [
  "indexmap",
  "kirin-chumsky",
  "kirin-ir",
+ "kirin-test-languages",
  "kirin-test-utils",
  "serde",
  "thiserror 2.0.18",

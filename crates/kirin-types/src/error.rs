@@ -1,6 +1,6 @@
 //! Errors from checking terms and building statement signatures.
 
-use kirin_ir::{Function, Symbol};
+use kirin_ir::{Block, Function, SSAValue, Statement, Symbol};
 use thiserror::Error;
 
 use crate::{BaseSort, Sort, StaticTermId};
@@ -80,4 +80,65 @@ pub enum TypeExprError<B> {
     UnexpectedList { shown: String, expected: Sort<B> },
     #[error("the type is a placeholder, not yet known")]
     Placeholder,
+}
+
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+pub enum InferError<S> {
+    /// Elaboration was given a statement that has no callable body, such as
+    /// an `add` instead of a function definition.
+    #[error("{statement:?} is not a callable definition")]
+    NotCallable { statement: Statement },
+    #[error("{statement:?}: {reason}")]
+    UnsupportedBody {
+        statement: Statement,
+        reason: &'static str,
+    },
+    #[error("{statement:?} has signature `{shown}`: {reason}")]
+    UnsupportedSig {
+        statement: Statement,
+        shown: String,
+        reason: &'static str,
+    },
+    #[error("block {block:?} has no terminator")]
+    MissingTerminator { block: Block },
+    #[error("{statement:?} has {found} {side} fields, but its signature has {expected} entries")]
+    FieldCount {
+        statement: Statement,
+        side: &'static str,
+        expected: usize,
+        found: usize,
+    },
+    #[error("{statement:?}: {side} field {field} cannot take the entry `{entry}`")]
+    FieldMismatch {
+        statement: Statement,
+        side: &'static str,
+        field: usize,
+        entry: String,
+    },
+    #[error("{statement:?}: `{left}` does not match `{right}`")]
+    Clash {
+        statement: Statement,
+        left: String,
+        right: String,
+    },
+    #[error("parameter {value:?} has no type annotation")]
+    MissingAnnotation { value: SSAValue },
+    #[error("the annotation of {value:?} is not a type")]
+    Annotation {
+        value: SSAValue,
+        #[source]
+        source: TypeExprError<S>,
+    },
+    #[error("{statement:?} has an ill-formed signature")]
+    IllFormedSig {
+        statement: Statement,
+        #[source]
+        source: SortError<S>,
+    },
+    #[error("{statement:?} has no signature yet")]
+    Signature {
+        statement: Statement,
+        #[source]
+        source: SigError,
+    },
 }

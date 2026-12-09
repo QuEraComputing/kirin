@@ -12,6 +12,8 @@ serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+kirin-chumsky = { workspace = true }
+kirin-test-languages = { workspace = true, features = ["infer-language"] }
 kirin-test-utils = { workspace = true, features = ["types", "parser"] }
 
 [features]
