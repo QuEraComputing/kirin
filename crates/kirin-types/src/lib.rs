@@ -4,7 +4,7 @@ mod infer;
 mod kinds;
 mod statics;
 
-pub use error::{KindError, SigError, TypeExprError};
+pub use error::{InferError, KindError, SigError, TypeExprError};
 pub use infer::{Constraint, FunctionTyping, IndexRole, IndexVar};
 pub use kinds::{BoolStaticCon, FnStaticCon, IntKind, IntKindT, IntStaticCon, UnitStaticCon};
 pub use statics::{
