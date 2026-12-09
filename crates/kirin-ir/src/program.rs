@@ -540,13 +540,17 @@ impl<S> Program<S> {
         // The definition statement owns the signature. With a single
         // specialization, the interface the function exposes at this stage
         // starts out as that signature.
-        let signature = self
+        let definition_info = self
             .stages
             .get(Id::from(stage).raw())
             .and_then(StageSlot::stage)
             .and_then(|s| HasStageInfo::<L>::try_stage_info(s))
             .and_then(|info| crate::arena::GetInfo::get_info(&definition, info))
-            .and_then(|info| info.definition().signature())
+            .ok_or(SpecializeError::UnknownDefinition(definition))?;
+
+        let signature = definition_info
+            .definition()
+            .signature()
             .cloned()
             .ok_or(SpecializeError::MissingSignature(definition))?;
 
