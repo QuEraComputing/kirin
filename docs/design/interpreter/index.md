@@ -184,6 +184,20 @@ The backward engine traits chose their own helper APIs and effects the same way
 point states for `DenseBackwardInterp` (with `ClassicLivenessInterp` sugar) —
 without adding variants to `SparseForwardEffect`.
 
+A dialect whose semantics are not modeled yet can use the **conservative
+fallback** `interp.conservative_fallback(self)`: each result is ⊥ if any
+operand is ⊥, and ⊤ otherwise. ⊤ is always sound, and ⊥ is sound because a ⊥
+operand means no run reaches the statement. The method requires
+`I: AbstractInterpreter` and a value with `HasTop + HasBottom + PartialEq`, so
+a language whose rule uses it does not compile under `ConcreteInterpreter`,
+and no fake value appears at run time. The fallback occupies the statement's
+one `ForwardEval` rule: concrete semantics replace it rather than sit beside
+it. It never walks a body or takes an edge, so it returns
+`InterpreterError::UnsupportedFallback` for terminators and for statements with
+successors or bodies. When ⊤ is the exact answer (for example, a runtime-only
+handle), that answer belongs to the value domain's operation, not to this
+fallback.
+
 ### `SparseForwardEffect` — the forward control algebra
 
 This is the `Effect` for the *forward* mode (`SparseForwardInterp::Effect`). It is **one
