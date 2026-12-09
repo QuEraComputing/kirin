@@ -655,14 +655,15 @@ Rules can be filed under their root statement:
 ```text
 arith.add -> [add_zero, fold_add_constants, reassociate_add]
 arith.mul -> [mul_one, mul_zero, strength_reduce]
-func.call -> [call_to_invoke]
+func.call -> [call_to_invoke, inline_call (native, declared for func.call)]
 any       -> [dce_not_demanded (native)]
 ```
 
 When the scheduler visits an `arith.mul`, it only tries `arith.mul` rules plus
-the native-only `any` bucket. Declarative rules always derive a concrete root
-kind from their validated pattern root. Kirin-python cannot generally do this
-because the root statement is hidden inside the rule's Python code.
+the `any` bucket of native rules declaring no kinds. Declarative rules always
+derive a concrete root kind from their validated pattern root. Kirin-python
+cannot generally do this because the root statement is hidden inside the
+rule's Python code. A native rule may instead declare the kinds it runs at.
 
 ### Print and Diff
 
@@ -2530,8 +2531,9 @@ replacement partition. The LHS pattern is the root's transitive ordinary-
 producer closure; the root's `L::Kind` is also the rule-index key, so no
 separate root-statement metadata exists. A smart constructor checks once that
 the root is live and a `PatternLanguage::Stmt`, then freezes the arena.
-Declarative rules therefore always have a concrete root kind; native rules are
-in the unindexed `any` bucket, tried at every statement.
+Declarative rules therefore always have a concrete root kind. A native rule
+is filed under the kinds it declares, or, declaring none, tried at every
+statement.
 
 A later version may add applicability constraints and analysis requirements.
 
@@ -2566,9 +2568,10 @@ rule sets; v1 has no dynamic global rule discovery.
 
 `RuleSet` is not the same as Kirin-python's executable `Chain` combinator. It
 indexes its rules by root statement kind as they are added, which requires
-`L: StmtEquivalence`: for each kind, the positions of that kind's pattern rules
-and of every native rule, in set order. The driver tries the list for a
-statement's kind, under a walk, worklist, or fixpoint scheduling policy.
+`L: StmtEquivalence`: for each kind, the positions of that kind's pattern rules,
+the native rules declaring it, and the native rules declaring no kinds, in set
+order. The driver tries the list for a statement's kind, under a walk,
+worklist, or fixpoint scheduling policy.
 
 ### `WildcardMatcher`
 
@@ -3014,9 +3017,9 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   Statements with bodies or successors are rejected; types are not compared
   (macro-built patterns use placeholder types). At each statement the driver
   tries only the rules `RuleSet` files under the statement's `kind()`: that
-  kind's pattern rules and the native rules, in set order. A rule replacing
-  the statement's definition with one of another kind moves the visit on to
-  the new kind's rules after it.
+  kind's pattern rules and the native rules for it, in set order. A rule
+  replacing the statement's definition with one of another kind moves the
+  visit on to the new kind's rules after it.
 - Rewrite bodies support `replace`, `erase`, native actions, and building
   statements (`create![..]`) that are not terminators, whose bodies are blocks,
   such as `scf.if` and `scf.for`; building statements with CFGs, graphs or
@@ -3061,7 +3064,8 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 - [ ] Parse/print basic rewrite rules. Printing works (`PrettyPrint`); parsing
   does not.
 - [x] Match single-statement patterns.
-- [x] Index by root statement.
+- [x] Index by root statement. Native rules may declare the root kinds they
+  run at.
 - [x] Run the replacement partition's steps in order through `Rewriter` right
   after each match, then push the owner, producers, and users of each
   rewritten statement onto the worklist.
@@ -3069,9 +3073,8 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
   kind, typed value fields, operands, and result signature; exclude result ids
   and explicitly non-semantic location/debug metadata. `StmtEquivalence` gives
   a hashable `Kind` and field-wise `same_stmt`, but no hash over the fields.
-- [ ] Accept only rules whose applicability is completely described by the
-  structural pattern. Treat their semantic correctness as trusted compiler
-  code. Superseded: rules already take native constraints (`constraint`).
+- [x] Decide applicability by the structural pattern plus native constraints
+  (`constraint`). Treat rules' semantic correctness as trusted compiler code.
 
 ### M5: Rooted Producer DAG Patterns
 
