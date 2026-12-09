@@ -1,7 +1,7 @@
 # Analysis Manager
 
 This document designs M3's analysis manager, the `Database` in
-`kirin-rewrite`: how rewrite passes get analysis results, such as constant
+`kirin-database`: how rewrite passes get analysis results, such as constant
 propagation, how those results are cached, and when they are thrown away.
 The database owns the program and the results computed from it, as a salsa
 database owns its inputs and its memoized queries. It computes results, runs
@@ -77,7 +77,7 @@ pass](#which-analyses-run-before-a-pass)).
 
 ## API
 
-All in `kirin-rewrite`, module `analysis`.
+All in `kirin-database`.
 
 ```rust
 /// Names an analysis, the key it is asked with, and the type of its result.
@@ -539,7 +539,7 @@ code:
 
 | Piece | Crate |
 |---|---|
-| `AnalysisKind`, `Analysis`, `AnalysisCache`, `Requirement`, `Database` | `kirin-rewrite` |
+| `AnalysisKind`, `Analysis`, `AnalysisCache`, `Requirement`, `Database` | `kirin-database` |
 | The result type, `AnalysisResults` | `kirin-interpreter` |
 | Lattices and engine aliases | `kirin-constprop`, `kirin-demand`, unchanged |
 | The analysis types (`ConstPropFacts`, `DemandFacts`) and their `Analysis<Stage>` impls | the language crate (`toy-lang`, which also holds the tests) |
@@ -548,7 +548,7 @@ The impls go in the language crate because only it knows how to run an
 analysis for its stages: the linker, the error type and its frame composition
 (`ToyAbstractFrame`), as `toy-lang`'s `analyze_constprop` does today. Each
 impl runs the analysis from every root in its key and keeps the resulting
-`AnalysisResults`. The analysis crates gain nothing, and `kirin-rewrite`
+`AnalysisResults`. The analysis crates gain nothing, and `kirin-database`
 depends on none of them. The tests live in `toy-lang` too: the test
 languages either lack `constant` and calls, or need a frame composition of
 their own before constprop can run on them.

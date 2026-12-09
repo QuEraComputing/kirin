@@ -44,7 +44,7 @@ impl Requirement {
     }
 
     /// Whether `cache` holds this requirement's result.
-    pub(crate) fn is_cached_in(&self, cache: &AnalysisCache) -> bool {
+    pub fn is_cached_in(&self, cache: &AnalysisCache) -> bool {
         (self.is_cached)(cache, self.key())
     }
 }

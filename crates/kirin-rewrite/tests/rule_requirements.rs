@@ -7,11 +7,13 @@ use std::sync::Arc;
 
 use kirin::prelude::*;
 use kirin_arith::Arith;
+use kirin_database::{
+    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, RunPassError,
+};
 use kirin_ir::SSAKind;
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_rewrite::{
-    Analysis, AnalysisCache, AnalysisError, AnalysisKind, BlockRule, Database, DriverError,
-    NativeRule, PatternRule, RewriteDriver, RuleSet, RunPassError, StatementRule,
+    BlockRule, DriverError, NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 

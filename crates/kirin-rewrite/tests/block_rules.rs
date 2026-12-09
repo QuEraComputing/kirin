@@ -8,10 +8,10 @@ use std::rc::Rc;
 use kirin::prelude::*;
 use kirin_arith::Arith;
 use kirin_cf::ControlFlow;
+use kirin_database::AnalysisCache;
 use kirin_ir::walk::{PreOrder, ReverseBFS, WalkOrder, WalkResult};
 use kirin_rewrite::{
-    AnalysisCache, BlockRule, DriverError, NativeRule, RewriteDriver, RewriteSummary, RuleSet,
-    StatementRule,
+    BlockRule, DriverError, NativeRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
 };
 use kirin_scf::StructuredControlFlow;
 use kirin_test_languages::ScfFunctionLanguage as L;

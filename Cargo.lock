@@ -844,6 +844,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-database"
+version = "0.1.0"
+dependencies = [
+ "kirin-ir",
+]
+
+[[package]]
 name = "kirin-demand"
 version = "0.1.0"
 dependencies = [
@@ -1029,6 +1036,7 @@ dependencies = [
  "kirin",
  "kirin-arith",
  "kirin-cf",
+ "kirin-database",
  "kirin-function",
  "kirin-ir",
  "kirin-scf",
@@ -2039,6 +2047,7 @@ dependencies = [
  "kirin-cmp",
  "kirin-constant",
  "kirin-constprop",
+ "kirin-database",
  "kirin-demand",
  "kirin-function",
  "kirin-interpreter",

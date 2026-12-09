@@ -7,10 +7,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use kirin::prelude::*;
 use kirin_arith::Arith;
-use kirin_rewrite::{
-    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, DriverError, Requirement,
-    RewriteDriver, RuleSet, RunPassError,
+use kirin_database::{
+    Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, Requirement, RunPassError,
 };
+use kirin_rewrite::{DriverError, RewriteDriver, RuleSet};
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::rewrite_rule;
 
