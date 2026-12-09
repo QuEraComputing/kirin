@@ -66,7 +66,8 @@ where
         self.text(format!("{}", info.ty()))
     }
 
-    /// Print a function signature as `(T, T) -> T`.
+    /// Print a function signature as `(T, T)` followed by its result types
+    /// (see [`Signature::display_results`]).
     ///
     /// Uses a generic type parameter `T: Display` so that the caller can pass
     /// `Signature<T>` where `T` is the struct's type parameter — the `Display`
@@ -85,12 +86,13 @@ where
         self.text(parts.join(", "))
     }
 
-    /// Print a signature's return type.
-    pub fn print_signature_return<T: std::fmt::Display>(
+    /// Print a signature's result types with their arrow, as
+    /// [`Signature::display_results`] writes them.
+    pub fn print_signature_results<T: std::fmt::Display>(
         &'a self,
         sig: &Signature<T>,
     ) -> ArenaDoc<'a> {
-        self.text(format!("{}", sig.ret()))
+        self.text(format!("{}", sig.display_results()))
     }
 
     /// Pretty print a statement by printing its definition.
@@ -378,9 +380,9 @@ where
         doc
     }
 
-    /// Print a standalone function header line: `fn @name(T0, T1) -> Ret`
+    /// Print a standalone function header line: `fn @name(T0, T1)` and the result types
     ///
-    /// Uses the given signature for parameter types and return type.
+    /// Uses the given signature for parameter types and result types.
     pub fn print_function_header(
         &'a self,
         name: Option<GlobalSymbol>,
@@ -406,7 +408,8 @@ where
             + self.text(";")
     }
 
-    /// Render `name(T0, T1) -> Ret` — shared by all header variants.
+    /// Render `name(T0, T1)` and the result types (see
+    /// [`Signature::display_results`]) — shared by all header variants.
     fn print_fn_signature(
         &'a self,
         name: Option<GlobalSymbol>,
@@ -415,8 +418,7 @@ where
         let params = self.list(sig.params().iter(), ", ", |p| self.text(format!("{}", p)));
         self.text(self.function_symbol_text(name))
             + params.enclose("(", ")")
-            + self.text(" -> ")
-            + self.text(format!("{}", sig.ret()))
+            + self.text(format!("{}", sig.display_results()))
     }
 
     fn function_symbol_text(&self, name: Option<GlobalSymbol>) -> String {

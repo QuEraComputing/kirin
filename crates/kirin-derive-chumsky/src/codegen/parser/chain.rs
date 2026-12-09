@@ -718,7 +718,8 @@ impl GenerateHasDialectParser {
         }
     }
 
-    /// Reconstruct a `Signature` from its `{sig:inputs}` and `{sig:return}` projection variables.
+    /// Reconstruct a `Signature` from its `{sig:inputs}` and `{sig:results}`
+    /// projection variables.
     fn build_projected_signature_value(&self, occs: &[&FieldOccurrence]) -> TokenStream {
         use crate::format::SignatureProjection;
         let ir_path = &self.config.ir_path;
@@ -729,9 +730,9 @@ impl GenerateHasDialectParser {
         };
         let inputs_var = find_sig_var(SignatureProjection::Inputs)
             .expect("validation ensures {sig:inputs} is present");
-        let return_var = find_sig_var(SignatureProjection::Return)
-            .expect("validation ensures {sig:return} is present");
-        quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
+        let results_var = find_sig_var(SignatureProjection::Results)
+            .expect("validation ensures {sig:results} is present");
+        quote! { #ir_path::Signature::new(#inputs_var, #results_var, ()) }
     }
 
     pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {

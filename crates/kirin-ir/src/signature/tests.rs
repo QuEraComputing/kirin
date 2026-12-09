@@ -23,12 +23,12 @@ impl std::fmt::Display for SimpleType {
 fn test_exact_applicable_match() {
     let call = Signature::new(
         vec![SimpleType::Int, SimpleType::Float],
-        SimpleType::Bool,
+        vec![SimpleType::Bool],
         (),
     );
     let cand = Signature::new(
         vec![SimpleType::Int, SimpleType::Float],
-        SimpleType::Bool,
+        vec![SimpleType::Bool],
         (),
     );
     assert!(ExactSemantics::applicable(&call, &cand).is_some());
@@ -36,14 +36,14 @@ fn test_exact_applicable_match() {
 
 #[test]
 fn test_exact_applicable_mismatch() {
-    let call = Signature::new(vec![SimpleType::Int], SimpleType::Bool, ());
-    let cand = Signature::new(vec![SimpleType::Float], SimpleType::Bool, ());
+    let call = Signature::new(vec![SimpleType::Int], vec![SimpleType::Bool], ());
+    let cand = Signature::new(vec![SimpleType::Float], vec![SimpleType::Bool], ());
     assert!(ExactSemantics::applicable(&call, &cand).is_none());
 }
 
 #[test]
 fn test_exact_cmp_equal() {
-    let a = Signature::new(vec![SimpleType::Int], SimpleType::Bool, ());
+    let a = Signature::new(vec![SimpleType::Int], vec![SimpleType::Bool], ());
     let b = a.clone();
     assert_eq!(
         ExactSemantics::cmp_candidate(&a, &(), &b, &()),
@@ -53,8 +53,8 @@ fn test_exact_cmp_equal() {
 
 #[test]
 fn test_exact_cmp_incomparable() {
-    let a = Signature::new(vec![SimpleType::Int], SimpleType::Bool, ());
-    let b = Signature::new(vec![SimpleType::Float], SimpleType::Bool, ());
+    let a = Signature::new(vec![SimpleType::Int], vec![SimpleType::Bool], ());
+    let b = Signature::new(vec![SimpleType::Float], vec![SimpleType::Bool], ());
     assert_eq!(
         ExactSemantics::cmp_candidate(&a, &(), &b, &()),
         SignatureCmp::Incomparable

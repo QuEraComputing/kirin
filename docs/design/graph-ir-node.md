@@ -331,7 +331,7 @@ specialize @quantum fn @bell_pair(Qubit, Qubit) -> (Qubit, Qubit) {
 
 - Function parameter count must equal `len(edge_args) + len(captures)`
 - Types must match positionally: `[edge_arg_types ++ capture_types] == [function_param_types]`
-- `yield` operand count must match the function's return type count
+- `yield` operand count must match the function's result type count
 
 ### Graph Body Inside a Block
 

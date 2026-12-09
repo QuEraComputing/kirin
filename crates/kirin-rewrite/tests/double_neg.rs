@@ -669,7 +669,7 @@ fn a_redefined_function_is_not_rewritten() {
             .signature(signature)
             .new()
             .expect_err("`@f` already holds this signature");
-        b.redefine_staged_function(conflict);
+        b.redefine_staged_function(*conflict);
     });
 
     let rules = neg_rules();

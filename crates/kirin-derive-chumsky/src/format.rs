@@ -34,18 +34,18 @@
 //! Not all projections are valid on every field category. The table below shows
 //! which projections are accepted for each [`FieldCategory`](kirin_derive_toolkit::ir::fields::FieldCategory).
 //!
-//! | Field Category | `(default)` | `:name` | `:type` | `:ports` | `:captures` | `:args` | `:body` | `:inputs` | `:return` |
-//! |----------------|:-----------:|:-------:|:-------:|:--------:|:-----------:|:-------:|:-------:|:---------:|:---------:|
-//! | Argument       | yes         | yes     | yes     |          |             |         |         |           |           |
-//! | Result         | --          | --      | yes     |          |             |         |         |           |           |
-//! | Block          | yes         |         |         |          |             | yes     | yes     |           |           |
-//! | Successor      | yes         |         |         |          |             |         |         |           |           |
-//! | CFG            | yes         |         |         |          |             |         | yes     |           |           |
-//! | Symbol         | yes         |         |         |          |             |         |         |           |           |
-//! | Value          | yes         |         |         |          |             |         |         |           |           |
-//! | DiGraph        | yes         |         |         | yes      | yes         |         | yes     |           |           |
-//! | UnGraph        | yes         |         |         | yes      | yes         |         | yes     |           |           |
-//! | Signature      | yes         |         |         |          |             |         |         | yes       | yes       |
+//! | Field Category | `(default)` | `:name` | `:type` | `:ports` | `:captures` | `:args` | `:body` | `:inputs` | `:results` |
+//! |----------------|:-----------:|:-------:|:-------:|:--------:|:-----------:|:-------:|:-------:|:---------:|:----------:|
+//! | Argument       | yes         | yes     | yes     |          |             |         |         |           |            |
+//! | Result         | --          | --      | yes     |          |             |         |         |           |            |
+//! | Block          | yes         |         |         |          |             | yes     | yes     |           |            |
+//! | Successor      | yes         |         |         |          |             |         |         |           |            |
+//! | CFG            | yes         |         |         |          |             |         | yes     |           |            |
+//! | Symbol         | yes         |         |         |          |             |         |         |           |            |
+//! | Value          | yes         |         |         |          |             |         |         |           |            |
+//! | DiGraph        | yes         |         |         | yes      | yes         |         | yes     |           |            |
+//! | UnGraph        | yes         |         |         | yes      | yes         |         | yes     |           |            |
+//! | Signature      | yes         |         |         |          |             |         |         | yes       | yes        |
 //!
 //! **Result fields**: Result names (`%name =`) are parsed generically by the
 //! framework. Only `:type` is valid in the format string. Using `{result}` or
@@ -108,7 +108,7 @@
 //! "$cnot {ctrl}, {tgt} -> {ctrl_out:type}, {tgt_out:type}"
 //!
 //! // Function definition with signature projections and context name:
-//! "fn {:name}({sig:inputs}) -> {sig:return} ({body:ports}) captures ({body:captures}) {{ {body:body} }}"
+//! "fn {:name}({sig:inputs}){sig:results} ({body:ports}) captures ({body:captures}) {{ {body:body} }}"
 //!
 //! // Block field with args/body projections:
 //! "$for ({body:args}) {{ {body:body} }}"
@@ -148,7 +148,7 @@ pub enum FormatElement<'src> {
 /// Context projections: `{:name}` — properties of the enclosing function.
 ///
 /// After RFC 0004, only `{:name}` remains. `{:return}` and `{:signature}` have been
-/// replaced by Signature field projections (`{sig:inputs}`, `{sig:return}`).
+/// replaced by Signature field projections (`{sig:inputs}`, `{sig:results}`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContextProjection {
     /// `{:name}` — the function's global symbol name (`@symbol`).
@@ -173,8 +173,9 @@ pub enum BodyProjection {
 pub enum SignatureProjection {
     /// `{sig:inputs}` — comma-separated input type list (`Type, Type`).
     Inputs,
-    /// `{sig:return}` — single return type (`Type`).
-    Return,
+    /// `{sig:results}` — the result types with their arrow: nothing for no
+    /// results, `-> Type` for one, `-> (Type, Type)` for several.
+    Results,
 }
 
 /// Options for field interpolation.
@@ -191,7 +192,7 @@ pub enum FormatOption {
     Body(BodyProjection),
     /// Whole callable body with an outer brace pair (`{field:callable}`).
     Callable,
-    /// Signature projection on a Signature field (`{sig:inputs}`, `{sig:return}`).
+    /// Signature projection on a Signature field (`{sig:inputs}`, `{sig:results}`).
     Signature(SignatureProjection),
 }
 
@@ -260,7 +261,7 @@ impl<'src> Format<'src> {
                             Token::Identifier("callable") => FormatOption::Callable,
                             Token::Identifier("body") => FormatOption::Body(BodyProjection::Body),
                             Token::Identifier("inputs") => FormatOption::Signature(SignatureProjection::Inputs),
-                            Token::Identifier("return") => FormatOption::Signature(SignatureProjection::Return),
+                            Token::Identifier("results") => FormatOption::Signature(SignatureProjection::Results),
                         })
                         .or_not(),
                 ),
@@ -443,7 +444,7 @@ mod tests {
 
     #[test]
     fn test_signature_projections() {
-        let input = "fn {:name}({sig:inputs}) -> {sig:return} {body}";
+        let input = "fn {:name}({sig:inputs}){sig:results} {body}";
         let format = Format::parse(input, None).expect("Failed to parse format");
 
         insta::assert_debug_snapshot!(format);
@@ -467,7 +468,7 @@ mod tests {
 
     #[test]
     fn test_body_captures_projection() {
-        let input = "fn {:name}({sig:inputs}) -> {sig:return} ({body:ports}) captures ({body:captures}) {{ {body:body} }}";
+        let input = "fn {:name}({sig:inputs}){sig:results} ({body:ports}) captures ({body:captures}) {{ {body:body} }}";
         let format = Format::parse(input, None).expect("Failed to parse format");
 
         insta::assert_debug_snapshot!(format);

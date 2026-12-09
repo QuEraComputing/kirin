@@ -39,7 +39,7 @@ fn create_test_function() -> (
         .name(test_func)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64],
-            SimpleType::I64,
+            vec![SimpleType::I64],
             (),
         ))
         .new()

@@ -173,7 +173,7 @@ specialize @target fn @f(i64) -> i64 cfg { ^entry(%x: i64) { ret %x; } }
             .signature(signature)
             .new()
             .expect_err("the existing staged function holds this signature");
-        b.redefine_staged_function(conflict);
+        b.redefine_staged_function(*conflict);
     });
     let restored = json_roundtrip(&ir);
     assert!(

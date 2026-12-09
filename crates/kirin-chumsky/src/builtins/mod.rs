@@ -17,6 +17,8 @@ mod integer;
 mod primitive;
 mod signature;
 
+pub use signature::SignatureResults;
+
 #[cfg(test)]
 mod tests;
 

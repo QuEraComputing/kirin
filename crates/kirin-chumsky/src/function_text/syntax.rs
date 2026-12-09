@@ -4,6 +4,7 @@ use kirin_ir::{Dialect, Signature};
 use kirin_lexer::{Token, lex_source};
 
 use crate::ast::SymbolName;
+use crate::builtins::SignatureResults;
 use crate::parsers::{identifier, symbol};
 use crate::traits::{HasParser, ParserError, TokenInput};
 
@@ -60,11 +61,10 @@ where
     identifier("fn")
         .ignore_then(symbol())
         .then(type_list_parser::<I, L>())
-        .then_ignore(just(Token::Arrow))
-        .then(L::Type::parser())
-        .map(|((function, params), ret)| ParsedFnSignature {
+        .then(SignatureResults::<L::Type>::parser())
+        .map(|((function, params), results)| ParsedFnSignature {
             function,
-            signature: Signature::new(params, ret, ()),
+            signature: Signature::new(params, results, ()),
         })
         .labelled("function signature")
 }

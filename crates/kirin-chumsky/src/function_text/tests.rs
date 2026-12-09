@@ -140,7 +140,7 @@ enum MixedStage {
 const BODY: &str = "cfg { ^0() {} }";
 
 fn unit_sig() -> Signature<UnitType> {
-    Signature::new(vec![UnitType], UnitType, ())
+    Signature::new(vec![UnitType], vec![UnitType], ())
 }
 
 fn function_name<S>(program: &Program<S>, function: Function) -> String {
@@ -293,7 +293,8 @@ fn test_program_roundtrip_print_parse_print() {
     program.stage_mut(stage_a).unwrap().with_builder(|b| {
         let block = b.block().new();
         let cfg = b.cfg().add_block(block).new();
-        let definition = FunctionDefinition::new(b, cfg, Signature::new(vec![], UnitType, ()));
+        let definition =
+            FunctionDefinition::new(b, cfg, Signature::new(vec![], vec![UnitType], ()));
         b.specialize()
             .staged_func(staged_function)
             .signature(unit_sig())
@@ -351,7 +352,36 @@ fn test_program_parse_uses_stage_language_dispatch() {
         .next()
         .unwrap()
         .signature();
-    assert_eq!(stage_b_sig, &Signature::new(vec![I32Type], I32Type, ()));
+    assert_eq!(
+        stage_b_sig,
+        &Signature::new(vec![I32Type], vec![I32Type], ())
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Result types
+// ---------------------------------------------------------------------------
+
+/// `UnitType` is written `()`, so `-> ()` is one `()` result, and printing it
+/// parses back the same.
+#[test]
+fn test_arrow_unit_is_one_unit_result() {
+    let input = format!("stage @A fn @foo(()) -> (); specialize @A fn @foo(()) -> () {BODY}");
+    let mut program: Program<StageInfo<FunctionDefinition>> = Program::new();
+    let parsed = program.parse(&input).unwrap();
+    let stage = program.stages().next().unwrap();
+    let signature = stage
+        .staged_function_arena()
+        .iter()
+        .next()
+        .unwrap()
+        .signature();
+    assert_eq!(signature.results(), [UnitType].as_slice());
+
+    let rendered = parsed[0].sprint(&program);
+    let mut reparsed: Program<StageInfo<FunctionDefinition>> = Program::new();
+    let reparsed_functions = reparsed.parse(&rendered).unwrap();
+    assert_eq!(rendered, reparsed_functions[0].sprint(&reparsed));
 }
 
 // ---------------------------------------------------------------------------

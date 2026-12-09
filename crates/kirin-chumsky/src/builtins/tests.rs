@@ -140,7 +140,7 @@ use kirin_ir::Signature;
 fn test_parse_signature_two_params() {
     assert_eq!(
         parse_with::<Signature<i32>>("(1, 2) -> 3"),
-        Ok(Signature::new(vec![1, 2], 3, ()))
+        Ok(Signature::new(vec![1, 2], vec![3], ()))
     );
 }
 
@@ -148,7 +148,7 @@ fn test_parse_signature_two_params() {
 fn test_parse_signature_zero_params() {
     assert_eq!(
         parse_with::<Signature<i32>>("() -> 42"),
-        Ok(Signature::new(vec![], 42, ()))
+        Ok(Signature::new(vec![], vec![42], ()))
     );
 }
 
@@ -156,18 +156,39 @@ fn test_parse_signature_zero_params() {
 fn test_parse_signature_single_param() {
     assert_eq!(
         parse_with::<Signature<i32>>("(1) -> 2"),
-        Ok(Signature::new(vec![1], 2, ()))
+        Ok(Signature::new(vec![1], vec![2], ()))
     );
 }
 
 #[test]
 fn test_signature_display() {
-    let sig = Signature::new(vec![1, 2], 3, ());
+    let sig = Signature::new(vec![1, 2], vec![3], ());
     assert_eq!(format!("{}", sig), "(1, 2) -> 3");
 }
 
 #[test]
 fn test_signature_display_empty_params() {
-    let sig: Signature<i32> = Signature::new(vec![], 42, ());
+    let sig: Signature<i32> = Signature::new(vec![], vec![42], ());
     assert_eq!(format!("{}", sig), "() -> 42");
+}
+
+#[test]
+fn test_parse_signature_no_results() {
+    assert_eq!(
+        parse_with::<Signature<i32>>("(1)"),
+        Ok(Signature::new(vec![1], vec![], ()))
+    );
+}
+
+#[test]
+fn test_parse_signature_several_results() {
+    assert_eq!(
+        parse_with::<Signature<i32>>("(1) -> (2, 3)"),
+        Ok(Signature::new(vec![1], vec![2, 3], ()))
+    );
+}
+
+#[test]
+fn test_parse_signature_rejects_empty_result_list() {
+    assert!(parse_with::<Signature<i32>>("(1) -> ()").is_err());
 }

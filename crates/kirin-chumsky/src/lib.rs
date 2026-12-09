@@ -65,6 +65,7 @@ pub use kirin_ir as ir;
 pub use kirin_lexer::Token;
 
 pub use ast::*;
+pub use builtins::SignatureResults;
 pub use function_text::*;
 pub use module_text::*;
 pub use parsers::*;

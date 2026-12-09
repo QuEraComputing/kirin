@@ -12,7 +12,7 @@ fn test_block() {
         .name(foo)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64],
-            SimpleType::I64,
+            vec![SimpleType::I64],
             (),
         ))
         .new()

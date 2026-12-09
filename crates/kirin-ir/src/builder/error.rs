@@ -37,7 +37,7 @@ pub enum ProgramStagedError<L: Dialect> {
     /// A program-level error (unknown function, invalid stage, etc.).
     Program(ProgramError),
     /// A stage-level conflict when creating the staged function.
-    StagedFunction(StagedFunctionError<L>),
+    StagedFunction(Box<StagedFunctionError<L>>),
 }
 
 impl<L: Dialect> std::fmt::Display for ProgramStagedError<L> {
@@ -57,8 +57,8 @@ impl<L: Dialect> From<ProgramError> for ProgramStagedError<L> {
     }
 }
 
-impl<L: Dialect> From<StagedFunctionError<L>> for ProgramStagedError<L> {
-    fn from(e: StagedFunctionError<L>) -> Self {
+impl<L: Dialect> From<Box<StagedFunctionError<L>>> for ProgramStagedError<L> {
+    fn from(e: Box<StagedFunctionError<L>>) -> Self {
         ProgramStagedError::StagedFunction(e)
     }
 }

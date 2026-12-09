@@ -195,7 +195,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         signature: Option<Signature<L::Type>>,
         specializations: Option<Vec<SpecializedFunctionInfo<L>>>,
         backedges: Option<Vec<StagedFunction>>,
-    ) -> Result<StagedFunction, StagedFunctionError<L>>
+    ) -> Result<StagedFunction, Box<StagedFunctionError<L>>>
     where
         L::Type: crate::Placeholder,
     {
@@ -219,14 +219,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
                 .collect();
 
             if !duplicate_signature.is_empty() {
-                return Err(StagedFunctionError {
+                return Err(Box::new(StagedFunctionError {
                     conflict_kind: StagedFunctionConflictKind::DuplicateSignature,
                     name,
                     signature: sig,
                     conflicting: duplicate_signature,
                     specializations: specializations.unwrap_or_default(),
                     backedges: backedges.unwrap_or_default(),
-                });
+                }));
             }
 
             if self.staged_name_policy == StagedNamePolicy::SingleInterface {
@@ -236,7 +236,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                     .collect();
 
                 if !signature_mismatch.is_empty() {
-                    return Err(StagedFunctionError {
+                    return Err(Box::new(StagedFunctionError {
                         conflict_kind:
                             StagedFunctionConflictKind::SignatureMismatchUnderSingleInterface,
                         name,
@@ -244,7 +244,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                         conflicting: signature_mismatch,
                         specializations: specializations.unwrap_or_default(),
                         backedges: backedges.unwrap_or_default(),
-                    });
+                    }));
                 }
             }
         }

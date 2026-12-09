@@ -7,7 +7,7 @@ use common::{BuilderDialect, TestType, new_stage};
 use kirin_ir::*;
 
 fn sig(ty: TestType) -> Signature<TestType> {
-    Signature::new(vec![ty.clone()], ty, ())
+    Signature::new(vec![ty.clone()], vec![ty], ())
 }
 
 // --- Staged function name policy tests ---
@@ -175,7 +175,7 @@ fn redefine_staged_function_invalidates_and_registers() {
         .new()
         .expect_err("duplicate signature");
 
-    let sf2 = stage.redefine_staged_function(err);
+    let sf2 = stage.redefine_staged_function(*err);
 
     let stage = stage.finalize().unwrap();
     let old_info = sf1.get_info(&stage).unwrap();
@@ -199,7 +199,7 @@ fn specialize_rejects_an_invalidated_staged_function() {
         .name(foo)
         .new()
         .expect_err("duplicate signature");
-    stage.redefine_staged_function(err);
+    stage.redefine_staged_function(*err);
 
     let definition = stage.statement().definition(BuilderDialect::Return).new();
     let result = stage
@@ -224,7 +224,7 @@ fn staged_function_all_matching_returns_most_specific() {
     let sf = stage.staged_function().new().unwrap();
 
     let definition1 = stage.statement().definition(BuilderDialect::Return).new();
-    let sig_i32 = Signature::new(vec![TestType::I32], TestType::Any, ());
+    let sig_i32 = Signature::new(vec![TestType::I32], vec![TestType::Any], ());
     let _spec1 = stage
         .specialize()
         .staged_func(sf)
@@ -234,7 +234,7 @@ fn staged_function_all_matching_returns_most_specific() {
         .unwrap();
 
     let definition2 = stage.statement().definition(BuilderDialect::Return).new();
-    let sig_i64 = Signature::new(vec![TestType::I64], TestType::Any, ());
+    let sig_i64 = Signature::new(vec![TestType::I64], vec![TestType::Any], ());
     let _spec2 = stage
         .specialize()
         .staged_func(sf)
@@ -312,7 +312,7 @@ fn staged_function_unique_live_specialization_rejects_ambiguous_live_set() {
     let sf = stage.staged_function().new().unwrap();
 
     let definition1 = stage.statement().definition(BuilderDialect::Return).new();
-    let sig_i32 = Signature::new(vec![TestType::I32], TestType::Any, ());
+    let sig_i32 = Signature::new(vec![TestType::I32], vec![TestType::Any], ());
     stage
         .specialize()
         .staged_func(sf)
@@ -322,7 +322,7 @@ fn staged_function_unique_live_specialization_rejects_ambiguous_live_set() {
         .unwrap();
 
     let definition2 = stage.statement().definition(BuilderDialect::Return).new();
-    let sig_i64 = Signature::new(vec![TestType::I64], TestType::Any, ());
+    let sig_i64 = Signature::new(vec![TestType::I64], vec![TestType::Any], ());
     stage
         .specialize()
         .staged_func(sf)
@@ -398,7 +398,7 @@ fn program_unique_live_specialization_rejects_ambiguous_live_set() {
             let definition = b.statement().definition(BuilderDialect::Return).new();
             b.specialize()
                 .staged_func(sf)
-                .signature(Signature::new(vec![ty], TestType::Any, ()))
+                .signature(Signature::new(vec![ty], vec![TestType::Any], ()))
                 .definition(definition)
                 .new()
                 .unwrap();

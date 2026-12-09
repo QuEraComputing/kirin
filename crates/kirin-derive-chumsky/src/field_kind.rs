@@ -222,7 +222,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         FieldCategory::Signature => match opt {
             FormatOption::Default => {
                 // Whole signature: inline the parser to avoid Output = T constraint.
-                // Parses "(T, T, ...) -> T" into Signature<T>.
+                // Parses "(T, T, ...)" and the result types into Signature<T>.
                 quote! {
                     <#ir_type as #crate_path::HasParser<'t>>::parser()
                         .separated_by(#crate_path::chumsky::prelude::just(#crate_path::Token::Comma))
@@ -231,9 +231,8 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                             #crate_path::chumsky::prelude::just(#crate_path::Token::LParen),
                             #crate_path::chumsky::prelude::just(#crate_path::Token::RParen),
                         )
-                        .then_ignore(#crate_path::chumsky::prelude::just(#crate_path::Token::Arrow))
-                        .then(<#ir_type as #crate_path::HasParser<'t>>::parser())
-                        .map(|(params, ret)| #crate_path::ir::Signature::new(params, ret, ()))
+                        .then(#crate_path::SignatureResults::<#ir_type>::parser())
+                        .map(|(params, results)| #crate_path::ir::Signature::new(params, results, ()))
                 }
             }
             FormatOption::Signature(crate::format::SignatureProjection::Inputs) => {
@@ -244,9 +243,9 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                         .collect::<::std::vec::Vec<_>>()
                 }
             }
-            FormatOption::Signature(crate::format::SignatureProjection::Return) => {
-                // Single type: T::parser()
-                quote! { <#ir_type as #crate_path::HasParser<'t>>::parser() }
+            FormatOption::Signature(crate::format::SignatureProjection::Results) => {
+                // The result types with their arrow, or nothing for no results
+                quote! { #crate_path::SignatureResults::<#ir_type>::parser() }
             }
             _ => unreachable!("validation prevents other options on Signature fields"),
         },
@@ -418,7 +417,7 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         },
         FieldCategory::Signature => match opt {
             FormatOption::Default => {
-                // Whole signature: print (T, T) -> T
+                // Whole signature: print (T, T) and the result types
                 // T: Display is guaranteed by CompileTimeValue.
                 quote! {
                     doc.text(::std::format!("{}", #field_ref))
@@ -430,9 +429,9 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                     doc.list(#field_ref.params().iter(), ", ", |p| doc.text(::std::format!("{}", p)))
                 }
             }
-            FormatOption::Signature(crate::format::SignatureProjection::Return) => {
-                // Single return type
-                quote! { doc.text(::std::format!("{}", #field_ref.ret())) }
+            FormatOption::Signature(crate::format::SignatureProjection::Results) => {
+                // The result types with their arrow, or nothing for no results
+                quote! { doc.text(::std::format!("{}", #field_ref.display_results())) }
             }
             _ => unreachable!("validation prevents other options on Signature fields"),
         },

@@ -61,7 +61,7 @@ fn branch(target: Block, args: Vec<SSAValue>) -> TestLang {
 type Builder = BuilderStageInfo<TestLang>;
 
 fn signature(arity: usize) -> Signature<ArithType> {
-    Signature::new(vec![ArithType::I64; arity], ArithType::I64, ())
+    Signature::new(vec![ArithType::I64; arity], vec![ArithType::I64], ())
 }
 
 /// Make `definition` the only specialization of a new staged function.

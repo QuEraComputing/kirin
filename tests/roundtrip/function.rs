@@ -6,14 +6,14 @@ use kirin_test_utils::roundtrip;
 
 // --- Split signature projection tests ---
 
-// Dialect using split signature projections: {sig:inputs} and {sig:return}
+// Dialect using split signature projections: {sig:inputs} and {sig:results}
 // separately parse and print the Signature's input types and return type.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[kirin(builders, type = SimpleType, crate = kirin::ir)]
 #[chumsky(crate = kirin::parsers)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum SplitSigLanguage {
-    #[chumsky(format = "fn {:name}({sig:inputs}) -> {sig:return} {body:callable}")]
+    #[chumsky(format = "fn {:name}({sig:inputs}){sig:results} {body:callable}")]
     Function {
         body: CFG,
         sig: Signature<SimpleType>,
@@ -236,6 +236,28 @@ stage @A fn @main(i32) -> i32;
 specialize @A fn @main(i32) -> i32 cfg {
   ^bb0(%x: i32) {
     ret %x;
+  }
+}
+"#;
+    roundtrip::assert_program_roundtrip::<SplitSigLanguage>(input);
+}
+
+#[test]
+fn test_split_sig_program_result_counts() {
+    // No results: no arrow in the header or in `{sig:results}`
+    let input = r#"
+stage @A fn @none(i32);
+stage @A fn @pair(i32, i64) -> (i32, i64);
+
+specialize @A fn @none(i32) cfg {
+  ^bb0(%x: i32) {
+    ret;
+  }
+}
+
+specialize @A fn @pair(i32, i64) -> (i32, i64) cfg {
+  ^bb0(%x: i32, %y: i64) {
+    ret %x, %y;
   }
 }
 "#;

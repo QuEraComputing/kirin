@@ -101,7 +101,7 @@ fn case_c() {
         .terminator(ret)
         .new();
     let body = b.cfg().add_block(entry).new();
-    let sig = Signature::new(vec![I64, I64], I64, ());
+    let sig = Signature::new(vec![I64, I64], vec![I64], ());
     let def = Function::new(&mut b, body, sig.clone());
     let stage = program
         .add_stage()

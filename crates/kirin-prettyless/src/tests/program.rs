@@ -15,7 +15,7 @@ fn test_program_function_print() {
         .stage(stage0_id)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64],
-            SimpleType::I64,
+            vec![SimpleType::I64],
             (),
         ))
         .new()
@@ -46,7 +46,7 @@ fn test_program_function_print() {
         .stage(stage1_id)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64],
-            SimpleType::I64,
+            vec![SimpleType::I64],
             (),
         ))
         .new()
@@ -88,7 +88,7 @@ fn test_program_unnamed_stage() {
         .stage(stage_id)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64, SimpleType::F64],
-            SimpleType::I64,
+            vec![SimpleType::I64],
             (),
         ))
         .new()
@@ -129,7 +129,7 @@ fn test_program_staged_function_no_specialization() {
         .stage(stage_id)
         .signature(kirin_ir::Signature::new(
             vec![SimpleType::I64],
-            SimpleType::F64,
+            vec![SimpleType::F64],
             (),
         ))
         .new()
@@ -161,7 +161,7 @@ fn test_program_marks_a_poisoned_stage_instead_of_dropping_it() {
                 .stage(stage_id)
                 .signature(kirin_ir::Signature::new(
                     vec![SimpleType::I64],
-                    SimpleType::I64,
+                    vec![SimpleType::I64],
                     (),
                 ))
                 .new()

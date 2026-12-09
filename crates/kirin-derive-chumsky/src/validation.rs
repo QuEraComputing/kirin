@@ -426,7 +426,7 @@ impl<'ir> ValidationVisitor<'ir> {
             FormatOption::Signature(proj) => {
                 let suffix = match proj {
                     crate::format::SignatureProjection::Inputs => format!("{}_inputs", field),
-                    crate::format::SignatureProjection::Return => format!("{}_return", field),
+                    crate::format::SignatureProjection::Results => format!("{}_results", field),
                 };
                 syn::Ident::new(&suffix, proc_macro2::Span::call_site())
             }
