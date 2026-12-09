@@ -144,7 +144,7 @@ fn redefine_specialization_invalidates_and_registers() {
         panic!("duplicate");
     };
 
-    let spec2 = stage.redefine_specialization(err);
+    let spec2 = stage.redefine_specialization(err).unwrap();
 
     let stage = stage.finalize().unwrap();
     let old = spec1.get_info(&stage).unwrap();
@@ -152,6 +152,37 @@ fn redefine_specialization_invalidates_and_registers() {
 
     let new = spec2.get_info(&stage).unwrap();
     assert!(!new.is_invalidated());
+}
+
+#[test]
+fn redefine_specialization_rejects_missing_signature_without_invalidating() {
+    let mut stage = new_stage();
+    let sf = stage.staged_function().signature(any_sig()).new().unwrap();
+    let definition = define(&mut stage, any_sig());
+    let spec = stage
+        .specialize()
+        .staged_func(sf)
+        .definition(definition)
+        .new()
+        .unwrap();
+    let Err(SpecializeError::Duplicate(mut error)) = stage
+        .specialize()
+        .staged_func(sf)
+        .definition(definition)
+        .new()
+    else {
+        panic!("duplicate");
+    };
+    let nop = stage.statement().definition(BuilderDialect::Nop).new();
+    error.definition = nop;
+
+    assert!(matches!(
+        stage.redefine_specialization(error),
+        Err(SpecializeError::MissingSignature(stmt)) if stmt == nop
+    ));
+    let stage = stage.finalize().unwrap();
+    assert!(!spec.get_info(&stage).unwrap().is_invalidated());
+    assert_eq!(sf.get_info(&stage).unwrap().specializations().len(), 1);
 }
 
 #[test]
@@ -521,7 +552,7 @@ fn staged_function_all_matching_excludes_invalidated() {
     else {
         panic!("duplicate");
     };
-    let _spec2 = stage.redefine_specialization(err);
+    let _spec2 = stage.redefine_specialization(err).unwrap();
 
     let stage = stage.finalize().unwrap();
     let sf_info = sf.get_info(&stage).unwrap();
