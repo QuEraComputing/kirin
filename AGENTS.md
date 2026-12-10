@@ -86,6 +86,7 @@ Named subsystem groupings for scoping implementation, review, and maintenance wo
 | `interpreter` | kirin-interpreter, kirin-derive-interpreter |
 | `derive` | kirin-derive-toolkit, kirin-derive-ir, kirin-derive-chumsky, kirin-derive-interpreter, kirin-derive-prettyless |
 | `dialects` | kirin-cf, kirin-scf, kirin-constant, kirin-arith, kirin-bitwise, kirin-cmp, kirin-function |
+| `rewrite` | kirin-rewrite, kirin-wildcard, kirin-derive-wildcard, kirin-database |
 
 ### Dialect Domain Context
 
@@ -124,6 +125,12 @@ For user-defined dialects not in this table, ask the user for domain context dur
 - `kirin-derive-ir` — `#[derive(Dialect, StageMeta)]` and IR property traits
 - `kirin-derive-interpreter` — `kirin-interpreter` derive proc macros (`#[derive(Interpretable)]`, `#[derive(InterpDispatch)]`)
 - `kirin-derive-prettyless` — `#[derive(RenderDispatch)]` (proc-macro)
+
+**Rewrite:**
+- `kirin-rewrite` — rule sets and the rewrite driver: matches pattern and native rules over the IR until a fixpoint
+- `kirin-wildcard` — wildcard pattern dialect: patterns are IR in the matched dialects plus `wildcard.*` holes
+- `kirin-derive-wildcard` — `#[rewrite_rule]` (proc-macro) building `PatternRule`s
+- `kirin-database` — analysis database: owns the program, caches analysis results per key, computes what a pass requires, drops all results when a pass edits the IR
 
 **Analysis:**
 - `kirin-interval` — Interval domain for abstract interpretation
