@@ -2,7 +2,8 @@ use smallvec::SmallVec;
 
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
-    Block, BlockArgument, Dialect, SSAKind, SSAValue, Statement, StatementParent, Successor,
+    Block, BlockArgument, BlockParent, Dialect, SSAKind, SSAValue, Statement, StatementParent,
+    Successor,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
@@ -152,25 +153,33 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         Ok(())
     }
 
-    /// Remove argument `index` of `block`, tombstoning it, and leave the
-    /// incoming edges as they are. The argument must have no uses.
+    /// Remove argument `index` of `block`, tombstoning it, and leave what
+    /// supplies the arguments as it is. The argument must have no uses.
     ///
-    /// Unlike [`Rewriter::erase_block_arg`], the edges into `block` keep the
-    /// operand they forward at `index`. Removing it is up to the caller, for
-    /// example with [`Rewriter::replace_statement`] on each predecessor's
-    /// terminator; until then those edges forward one operand more than
-    /// `block` takes.
+    /// `block` is a block of a CFG or a body owned by a statement. Unlike
+    /// [`Rewriter::erase_block_arg`], the edges into a CFG block keep the
+    /// operand they forward at `index`, and the owner of a body keeps the
+    /// value it binds there. Removing those is up to the caller, for example
+    /// with [`Rewriter::replace_statement`] on each predecessor's terminator
+    /// or on the owner; until then they supply one value more than `block`
+    /// takes.
     ///
-    /// Rejects, leaving the stage untouched, if `block` is not a block in a
-    /// CFG, `index` is out of range, or the argument is still used.
+    /// Rejects, leaving the stage untouched, if `block` has no parent
+    /// ([`RewriteError::BlockNotInCfg`]), `index` is out of range, or the
+    /// argument is still used.
     ///
-    /// Records [`MutationEvent::ChangedCfg`].
+    /// Records [`MutationEvent::ChangedCfg`] for a CFG block and
+    /// [`MutationEvent::ChangedBlockArguments`] for an owned body.
     pub fn erase_unused_block_arg(
         &mut self,
         block: Block,
         index: usize,
     ) -> Result<(), RewriteError> {
-        let cfg = self.owning_cfg(block)?;
+        let event = match self.live_block(block)?.parent {
+            Some(BlockParent::CFG(cfg)) => MutationEvent::ChangedCfg { cfg },
+            Some(BlockParent::Statement(_)) => MutationEvent::ChangedBlockArguments { block },
+            None => return Err(RewriteError::BlockNotInCfg(block)),
+        };
         let arg = self.unused_block_arg(block, index)?;
 
         if let Some(info) = block.get_info_mut(self.stage) {
@@ -179,7 +188,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let _ = self.stage.ssas.delete(arg);
         self.reindex_block_args(block, index);
 
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.events.push(event);
         Ok(())
     }
 
@@ -236,7 +245,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
                 edit(stmt, successor, operands)?;
             }
-            let prepared = self.prepare_replacement(stmt, &definition)?;
+            let prepared = self.prepare_replacement(stmt, &definition, &[])?;
             edges.push((stmt, prepared, definition));
         }
         Ok(edges)
