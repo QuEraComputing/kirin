@@ -19,8 +19,8 @@ pub(crate) enum Slot<T> {
 /// The results of one analysis, by key.
 pub(crate) type Table<A> = HashMap<<A as AnalysisKind>::Key, Slot<<A as AnalysisKind>::Output>>;
 
-/// Cached analysis results, read-only to everyone outside the database. A
-/// pass and its rules read them.
+/// Cached analysis results. Only the `Database` writes them (through
+/// crate-private methods); passes and their rules read them with [`get`](Self::get).
 #[derive(Default)]
 pub struct AnalysisCache {
     /// One [`Table`] per analysis, by the analysis's `TypeId`.
