@@ -69,6 +69,30 @@ impl fmt::Display for TestCon {
     }
 }
 
+/// `liar : () ⇒ int`, whose `eval` wrongly gives a `bool`: a dialect bug
+/// that `reduce` must report.
+#[derive(Clone, PartialEq)]
+pub struct Liar;
+
+impl StaticSig<IntSort> for Liar {
+    fn signature(&self) -> StaticCon<IntSort> {
+        StaticCon {
+            args: vec![],
+            result: BaseSort::Index(IntSort),
+        }
+    }
+
+    fn eval(&self, _: &[SortValue<IntSortT>]) -> Option<SortValue<IntSortT>> {
+        Some(SortValue::Bool(true))
+    }
+}
+
+impl fmt::Display for Liar {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("liar")
+    }
+}
+
 pub type TestSort = Sort<IntSort>;
 pub type TestTerm = StaticTerm<IntSort, TestCon>;
 

@@ -1,12 +1,7 @@
 mod common;
 
-use std::fmt;
-
-use common::{Fixture, int};
-use kirin_types::{
-    BaseSort, IntSort, IntSortT, IntStaticCon, SortError, SortValue, StaticCon, StaticSig,
-    StaticTerm, Statics,
-};
+use common::{Fixture, Liar, int};
+use kirin_types::{BaseSort, IntSort, IntStaticCon, SortError, StaticTerm, Statics};
 
 #[test]
 fn reduce_folds_constructors_applied_to_literals() {
@@ -68,29 +63,6 @@ fn reduce_checks_the_arity_before_evaluating() {
             ..
         })
     ));
-}
-
-/// `liar : () ⇒ int`, whose `eval` wrongly gives a `bool`.
-#[derive(Clone, PartialEq)]
-struct Liar;
-
-impl StaticSig<IntSort> for Liar {
-    fn signature(&self) -> StaticCon<IntSort> {
-        StaticCon {
-            args: vec![],
-            result: BaseSort::Index(IntSort),
-        }
-    }
-
-    fn eval(&self, _: &[SortValue<IntSortT>]) -> Option<SortValue<IntSortT>> {
-        Some(SortValue::Bool(true))
-    }
-}
-
-impl fmt::Display for Liar {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("liar")
-    }
 }
 
 #[test]
