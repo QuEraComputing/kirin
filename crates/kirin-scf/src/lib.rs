@@ -26,6 +26,7 @@
 //! - `Yield` ↔ `scf.yield`
 
 mod value;
+mod yields;
 pub use value::ForLoopValue;
 pub mod interpreter;
 pub use interpreter::{

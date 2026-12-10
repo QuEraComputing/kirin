@@ -141,6 +141,33 @@ pub trait BranchOp {
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
 }
 
+/// An operation whose result `i` is operand `i` of the yield ending each of
+/// its bodies, such as `scf.if` and `scf.for`.
+///
+/// Lets a pass drop results nothing needs without knowing the dialect: it
+/// rebuilds the operation with [`without_results`](Self::without_results), the
+/// yields with [`without_yielded`](Self::without_yielded), and removes the
+/// matching body arguments starting at
+/// [`first_carried_arg`](Self::first_carried_arg). Not derived: a language
+/// implements it by hand, delegating to the dialects that have such
+/// operations.
+pub trait YieldsIntoResults: Sized {
+    /// Return this operation without the results at `dropped` and what is
+    /// paired with them (for a loop, the initial values), or `None` if this is
+    /// not such an operation.
+    fn without_results(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return this yield without the values at `dropped`, or `None` if this is
+    /// not a yield.
+    fn without_yielded(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return the index, in each body's arguments, of the argument that
+    /// receives result 0's value on the next iteration: `None` if the bodies
+    /// receive no values back, as for `scf.if`, and `Some(1)` for `scf.for`,
+    /// whose first argument is the induction variable.
+    fn first_carried_arg(&self) -> Option<usize>;
+}
+
 /// The base trait that all dialects must implement.
 ///
 /// Every dialect carries the full set of IR accessor and property traits as
