@@ -8,7 +8,9 @@ concrete API references for the current `AbstractInterpreter` implementation.
 ## Reading Recipe
 
 - **Formal read:** Read lattice/order claims (`⊑`, join/widen, fixpoint) as obligations on abstract domains and merge behavior consumed by the interpreter.
-- **API read:** Inspect `crates/kirin-ir/src/{comptime.rs,lattice.rs}` for domain interfaces, then `crates/kirin-interpreter/src/forward_abstract_interp.rs` (`CallContext`, `WideningStrategy`, `with_analysis`, `analyze_by_name`, `eval_cfg`) and example domains in `crates/{kirin-constprop,kirin-interval}`.
+- **API read:** Inspect `crates/kirin-ir/src/{comptime.rs,lattice.rs}` for domain
+  interfaces, `SparseForwardAnalysis` for summary identity, and
+  `WideningStrategy` for entry merging.
 
 ## IV.0 Symbol-to-code mapping
 
@@ -21,12 +23,9 @@ concrete API references for the current `AbstractInterpreter` implementation.
 | Bottom element | `HasBottom` | [`crates/kirin-ir/src/lattice.rs`](../../../crates/kirin-ir/src/lattice.rs) |
 | Top element | `HasTop` | [`crates/kirin-ir/src/lattice.rs`](../../../crates/kirin-ir/src/lattice.rs) |
 | Widening operator | `Widen` | [`crates/kirin-ir/src/lattice.rs`](../../../crates/kirin-ir/src/lattice.rs) |
-| Context abstraction (summary-key strategy) | `CallContext<V>` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| Merge/widen behavior | `WideningStrategy<V>` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| Context-insensitive baseline (API name) | `ContextInsensitive` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| Forward abstract engine | `SparseForwardInterpreter<...>` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| Analysis entrypoint | `SparseForwardInterpreter::analyze_by_name` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
-| CFG fixpoint kernel | `SparseForwardInterpreter::eval_cfg` | [`crates/kirin-interpreter/src/forward_abstract_interp.rs`](../../../crates/kirin-interpreter/src/forward_abstract_interp.rs) |
+| Call-summary identity | `SparseForwardAnalysis::summary_key` | [Analysis contract](../../../crates/kirin-interpreter/src/engines/sparse_forward/analysis.rs) |
+| Entry merge and widening | `WideningStrategy::merge` | [Analysis contract](../../../crates/kirin-interpreter/src/engines/sparse_forward/analysis.rs) |
+| Forward abstract engine and entry point | `SparseForwardInterpreter::analyze_by_name` | [Sparse-forward engine](../../../crates/kirin-interpreter/src/engines/sparse_forward/interp.rs) |
 | Constprop analysis crate | `kirin-constprop` | [`crates/kirin-constprop/src/lib.rs`](../../../crates/kirin-constprop/src/lib.rs) |
 | Interval analysis crate | `kirin-interval` | [`crates/kirin-interval/src/lib.rs`](../../../crates/kirin-interval/src/lib.rs) |
 
@@ -66,27 +65,11 @@ on. A domain whose ⊥ is a reachable value (for example `Untainted` in a
 two-point taint lattice `Untainted ⊑ Tainted`) is still a valid domain, but it
 must not use the fallback.
 
-Analysis parameter (`P`) controls:
-
-- context abstraction / summary keying (`CallContext`)
-- merge/widen behavior (`WideningStrategy`, typically join then widen)
-
-API-level realization:
-
-- summary keying: `CallContext::key`
-- state merge: `WideningStrategy::merge`
-- analysis injection: `AbstractInterpreter::with_analysis(...)`
-
-The context-insensitive baseline keys summaries by `(stage, specialization)`
-with `widen_after` threshold.
-
-Strategy motivation:
-
-- Context abstraction and merge behavior are analysis-specific precision/cost knobs.
-- Keeping them in analysis parameter `P` avoids hard-coding one recursion/context strategy
-  in the engine.
-- `ContextInsensitive` gives the baseline behavior; analyses can opt into custom
-  context abstractions (for example constprop's bounded arg-tuple contexts).
+The sparse-forward analysis defines summary identity through
+`SparseForwardAnalysis` and supplies entry merging through `WideningStrategy`.
+Constprop uses `JoinThenWiden`, which joins the first three merges and widens
+on later visits. The engine allocates and schedules work using the keys the
+analysis supplies.
 
 ## IV.4 Soundness Shape
 
@@ -130,26 +113,13 @@ results. Precision depends on domain + merge behavior, not on dialect duplicatio
 - interval domain (`kirin-interval`)
 - test lattices (`kirin-test-types`)
 
-Constprop currently uses context-sensitive, value-based polyvariant summary keys
-(`ConstPropContext`):
+Constprop uses a distinct summary for each resolved target and abstract
+argument tuple, up to 64 tuples per target. New tuples beyond the budget
+merge into a shared summary for that target.
 
-- fully constant argument tuples get distinct contexts
-- unknown/non-constant or budget overflow collapse to shared `Unknown`
-- precision increases on recursive constants, while overflow degrades to sound
-  `Top` and still terminates
+### Recursive summaries
 
-### Why context sensitivity matters (worked recursion examples)
-
-The context-insensitive baseline (`ContextInsensitive`) keys every summary by
-`(stage, specialization)`, so all call sites of a function share one entry
-summary. Under that keying, a recursive function joins the arguments of *all* its
-self-calls into a single entry product. For `factorial(Const(5))` the recursive
-call `factorial(n-1)` would join `5 ⊔ 4 ⊔ 3 ⊔ … = Top` at the shared entry, and
-the analysis would only ever prove `factorial : Top → Top`. Context-insensitive
-keying is sound but imprecise on recursion over distinct constants.
-
-`ConstPropContext` keys each fully-constant argument tuple under its own summary,
-which makes two recursion shapes precise:
+Distinct argument tuples preserve precision for both recursion shapes:
 
 - **Linear recursion — factorial.** `factorial(Const(5))` unfolds
   `5 → 4 → 3 → 2 → 1` under five distinct keys; each level folds its callee's
@@ -165,13 +135,10 @@ which makes two recursion shapes precise:
   [`example/toy-lang/programs/fibonacci.kirin`](../../../example/toy-lang/programs/fibonacci.kirin)
   (test `constprop_source_recursive_fibonacci`).
 
-On unknown input both functions key the single shared `Unknown` context; every
-self-call lands on that same key, and the self-dependency re-enqueueing converges
-the rising return summary to sound `Top` (tests
-`constprop_source_recursive_{factorial,fibonacci}_unknown_is_top`). A
-per-function context budget (`max_contexts`) bounds the number of distinct
-constant contexts, so deep/wide constant recursion degrades to `Unknown`/`Top`
-rather than diverging.
+On unknown input, recursive calls with the same abstract arguments reuse the
+same key. A rise in that summary schedules its callers, including a recursive
+caller in the same summary. Overflow bounds the number of summaries even when
+recursion keeps producing new tuples.
 
 Any new domain should document:
 

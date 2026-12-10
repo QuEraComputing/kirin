@@ -18,8 +18,8 @@
 //! [`SparseBackwardTransfer`]:
 //!
 //! - **[`SparseBackwardTransfer`]** is the [`Interp`] delegate and the target
-//!   of rule dispatch: program access, the calling convention and context
-//!   policy, the demand facts (one [`EnvStore`] environment per selected
+//!   of rule dispatch: program access, the linker, the analysis, and
+//!   the demand facts (one [`EnvStore`] environment per selected
 //!   context), the discovered contexts' metadata, the dispatch location, the
 //!   facts that changed, and the pending call activations.
 //! - the **[`StandardFixpointInterpreter`]** driver owns the worklist and the
@@ -46,12 +46,11 @@
 //! environment at once), queues its discovery, and registers the one
 //! dependency topology does not imply: callee parameter facts → the caller's
 //! call statement. Discovery itself stays deferred until the work completes.
-//! Facts only rise in a finite-height lattice and the default context space
-//! is bounded, so one shared worklist converges — recursion included — with no
+//! Facts only rise in a finite-height lattice and the analysis selects summaries from
+//! a bounded space, so one shared worklist converges — recursion included — with no
 //! nested fixpoints, no widening, and no frames for structured control.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::hash::Hash;
 use std::marker::PhantomData;
 use std::mem;
 
@@ -60,39 +59,14 @@ use kirin_ir::{
     Program, SSAKind, SSAValue, StageMeta, Statement, Symbol,
 };
 
-use super::DemandFrame;
+use super::{DemandFrame, SparseBackwardAnalysis};
 use crate::core::query;
 use crate::{
-    AbstractInterpreter, AnalysisResults, Body, CallEffect, Callee, ContextInsensitive, EnvIndex,
-    EnvStore, FixpointProfile, Interp, InterpDispatch, InterpLocation, InterpreterError,
-    LinkTarget, Linker, SameStageLinker, SparseBackwardSemantic, StageQuery,
-    StandardFixpointInterpreter, StrongDemand, TerminatorArgs, WorkAnalysis,
+    AbstractInterpreter, AnalysisResults, Body, CallEffect, Callee, EnvIndex, EnvStore,
+    FixpointProfile, Interp, InterpDispatch, InterpLocation, InterpreterError, LinkTarget, Linker,
+    SameStageLinker, SparseBackwardSemantic, StageQuery, StandardFixpointInterpreter, StrongDemand,
+    TerminatorArgs, WorkAnalysis,
 };
-
-// ===========================================================================
-// Pluggable analysis seams (policy `P`)
-// ===========================================================================
-
-/// Context-selection policy for demand: which callable context tracks the
-/// demand of a resolved call target.
-///
-/// A policy must select stable instances from a bounded space. Equal keys
-/// must name the same target. Requests carry boundary facts, not a call-site
-/// identity.
-pub trait DemandContext<V> {
-    type Key: Clone + Eq + Hash;
-
-    fn key(&mut self, target: &LinkTarget, outputs: &Product<V>) -> Self::Key;
-}
-
-/// One context per resolved callable, regardless of output request.
-impl<V> DemandContext<V> for ContextInsensitive {
-    type Key = LinkTarget;
-
-    fn key(&mut self, target: &LinkTarget, _outputs: &Product<V>) -> LinkTarget {
-        *target
-    }
-}
 
 // ===========================================================================
 // Effect + dialect-facing trait
@@ -330,13 +304,13 @@ pub struct SparseBackwardProfile<V, E> {
     _marker: PhantomData<fn() -> (V, E)>,
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> FixpointProfile<SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>>
+impl<'ir, S, V, E, A, Lk, Sem> FixpointProfile<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>
     for SparseBackwardProfile<V, E>
 where
     S: StageMeta,
     V: Clone + PartialEq + Lattice,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     type Work = DemandWork;
@@ -347,26 +321,19 @@ where
 /// The sparse backward driver: a [`StandardFixpointInterpreter`] over
 /// [`SparseBackwardTransfer`] whose work items are statements in a context,
 /// with the call-boundary callers in its `store` slot.
-pub type SparseBackwardDriver<
-    'ir,
-    S,
-    V,
-    E,
-    Lk = SameStageLinker,
-    P = ContextInsensitive,
-    Sem = StrongDemand,
-> = StandardFixpointInterpreter<
-    SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>,
-    SparseBackwardProfile<V, E>,
-    DemandCallers,
->;
+pub type SparseBackwardDriver<'ir, S, V, E, A, Lk = SameStageLinker, Sem = StrongDemand> =
+    StandardFixpointInterpreter<
+        SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>,
+        SparseBackwardProfile<V, E>,
+        DemandCallers,
+    >;
 
 // ===========================================================================
 // SparseBackwardTransfer — facts, metadata, and rule dispatch
 // ===========================================================================
 
 /// The transfer of the sparse backward engine and the target of rule
-/// dispatch: program access, the calling convention and context policy, the
+/// dispatch: program access, the linker, the analysis, the
 /// demand facts of every context, the discovered contexts' metadata, the
 /// dispatch location, and the per-rule buffers.
 pub struct SparseBackwardTransfer<
@@ -374,18 +341,18 @@ pub struct SparseBackwardTransfer<
     S: StageMeta,
     V,
     E,
+    A,
     Lk = SameStageLinker,
-    P = ContextInsensitive,
     Sem = StrongDemand,
 > where
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
 {
     program: &'ir Program<S>,
     pub(super) linker: Lk,
-    pub(super) policy: P,
+    analysis: A,
     location: Option<InterpLocation>,
     /// Demand facts, one environment per selected context.
-    pub(super) env: EnvStore<P::Key, SSAValue, V>,
+    pub(super) env: EnvStore<A::SummaryKey, SSAValue, V>,
     /// Discovered contexts, by environment.
     pub(super) contexts: HashMap<EnvIndex, CallableContext<V>>,
     /// The environment of the rule being dispatched.
@@ -399,24 +366,15 @@ pub struct SparseBackwardTransfer<
     _marker: PhantomData<fn() -> (E, Sem)>,
 }
 
-impl<'ir, S: StageMeta, V, E, P, Sem> SparseBackwardTransfer<'ir, S, V, E, SameStageLinker, P, Sem>
+impl<'ir, S: StageMeta, V, E, A, Lk, Sem> SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
-    P: DemandContext<V> + Default,
+    A: SparseBackwardAnalysis<V>,
 {
-    pub(super) fn new(program: &'ir Program<S>) -> Self {
-        Self::with_parts(program, SameStageLinker, P::default())
-    }
-}
-
-impl<'ir, S: StageMeta, V, E, Lk, P, Sem> SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>
-where
-    P: DemandContext<V>,
-{
-    pub(super) fn with_parts(program: &'ir Program<S>, linker: Lk, policy: P) -> Self {
+    pub(super) fn with_parts(program: &'ir Program<S>, linker: Lk, analysis: A) -> Self {
         Self {
             program,
             linker,
-            policy,
+            analysis,
             location: None,
             env: EnvStore::new(),
             contexts: HashMap::new(),
@@ -427,8 +385,8 @@ where
         }
     }
 
-    pub(super) fn into_parts(self) -> (&'ir Program<S>, Lk, P) {
-        (self.program, self.linker, self.policy)
+    pub(super) fn into_parts(self) -> (&'ir Program<S>, Lk, A) {
+        (self.program, self.linker, self.analysis)
     }
 
     pub fn program(&self) -> &'ir Program<S> {
@@ -458,13 +416,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery + InterpDispatch<Self>,
     V: Clone + PartialEq + Lattice + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     /// Resolve a callable, select its demand context, allocate the context's
@@ -476,9 +434,9 @@ where
         lookup_stage: CompileStage,
         callee: &Callee,
         outputs: Product<V>,
-    ) -> Result<(LinkTarget, P::Key, EnvIndex), E> {
+    ) -> Result<(LinkTarget, A::SummaryKey, EnvIndex), E> {
         let target = self.linker.resolve(self.program, lookup_stage, callee)?;
-        let key = self.policy.key(&target, &outputs);
+        let key = self.analysis.summary_key(target, &outputs);
         let env = self.env.get_or_allocate(key.clone());
         self.activations.push((env, target, outputs));
         Ok((target, key, env))
@@ -562,12 +520,12 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> Interp for SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> Interp for SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta,
     V: Clone,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     type Value = V;
@@ -588,24 +546,24 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> AbstractInterpreter
-    for SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> AbstractInterpreter
+    for SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta,
     V: Clone,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> SparseBackwardInterp
-    for SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardInterp
+    for SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery,
     V: Clone + PartialEq + Lattice + HasBottom,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     fn fact(&self, value: impl Into<SSAValue>) -> Result<V, E> {
@@ -644,13 +602,13 @@ where
 // Driver: call-boundary dependencies and scheduling
 // ===========================================================================
 
-impl<'ir, S, V, E, Lk, P, Sem> SparseBackwardDriver<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>
 where
-    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>>,
+    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
     V: Clone + PartialEq + Lattice + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     /// Record a context once and enqueue its body and structured children,
@@ -767,20 +725,20 @@ where
 
 pub(super) struct SparseBackwardWorkAnalysis;
 
-impl<'ir, S, V, E, Lk, P, Sem>
-    WorkAnalysis<SparseBackwardDriver<'ir, S, V, E, Lk, P, Sem>, DemandWork, DemandFrame, (), E>
+impl<'ir, S, V, E, A, Lk, Sem>
+    WorkAnalysis<SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>, DemandWork, DemandFrame, (), E>
     for SparseBackwardWorkAnalysis
 where
-    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>>,
+    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
     V: Clone + PartialEq + Lattice + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     fn entry_frame(
         &mut self,
-        interp: &mut SparseBackwardDriver<'ir, S, V, E, Lk, P, Sem>,
+        interp: &mut SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>,
         &(env, statement): &DemandWork,
     ) -> Result<DemandFrame, E> {
         let stage = interp
@@ -795,7 +753,7 @@ where
 
     fn complete_work(
         &mut self,
-        interp: &mut SparseBackwardDriver<'ir, S, V, E, Lk, P, Sem>,
+        interp: &mut SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>,
         _: DemandWork,
         (): (),
     ) -> Result<(), E> {
@@ -815,15 +773,14 @@ where
 /// Demand crosses supported calls: a demanded call result demands the
 /// matching output of the callee's context, and demanded callee parameters
 /// demand the matching call arguments. Facts are qualified by the callable
-/// context the [`DemandContext`] policy `P` selects (default: one context per
-/// resolved [`LinkTarget`](crate::LinkTarget)).
+/// summary selected by the [`SparseBackwardAnalysis`] implementation for `A`.
 ///
 /// `analyze` consumes the engine and returns an owned [`AnalysisResults`].
 /// Each analysis is fresh: analyzing another root takes another engine.
 ///
 /// ```ignore
-/// let analyzed = SparseBackwardInterpreter::<Stage, Demand>::new(&program)
-///     .analyze(stage, callee, [Demand::Live])?;
+/// let analyzed = SparseBackwardInterpreter::<Stage, MyValue, MyError, MyAnalysis>::new(&program)
+///     .analyze(stage, callee, [requested_output])?;
 /// let params = analyzed.response(analyzed.root());
 /// let demand = analyzed.fact(analyzed.root(), value);
 /// ```
@@ -831,41 +788,54 @@ pub struct SparseBackwardInterpreter<
     'ir,
     S: StageMeta,
     V,
-    E = InterpreterError,
+    E,
+    A,
     Lk = SameStageLinker,
-    P = ContextInsensitive,
     Sem = StrongDemand,
 > where
     V: Clone + PartialEq + Lattice,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
-    pub(super) driver: SparseBackwardDriver<'ir, S, V, E, Lk, P, Sem>,
+    pub(super) driver: SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>,
 }
 
-impl<'ir, S, V, E, P, Sem> SparseBackwardInterpreter<'ir, S, V, E, SameStageLinker, P, Sem>
+impl<'ir, S, V, E, A, Sem> SparseBackwardInterpreter<'ir, S, V, E, A, SameStageLinker, Sem>
 where
     S: StageMeta,
     V: Clone + PartialEq + Lattice,
     E: From<InterpreterError>,
-    P: DemandContext<V> + Default,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
-    pub fn new(program: &'ir Program<S>) -> Self {
-        Self::from_transfer(SparseBackwardTransfer::new(program))
+    /// Create a fresh interpreter with the default value of its analysis type.
+    pub fn new(program: &'ir Program<S>) -> Self
+    where
+        A: Default,
+    {
+        Self::new_with_analysis(program, A::default())
+    }
+
+    /// Create a fresh interpreter with a configured analysis.
+    pub fn new_with_analysis(program: &'ir Program<S>, analysis: A) -> Self {
+        Self::from_transfer(SparseBackwardTransfer::with_parts(
+            program,
+            SameStageLinker,
+            analysis,
+        ))
     }
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> SparseBackwardInterpreter<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardInterpreter<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta,
     V: Clone + PartialEq + Lattice,
     E: From<InterpreterError>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
-    fn from_transfer(transfer: SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>) -> Self {
+    fn from_transfer(transfer: SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>) -> Self {
         Self {
             driver: StandardFixpointInterpreter::new(transfer, DemandCallers::new()),
         }
@@ -876,22 +846,10 @@ where
     pub fn with_linker<Lk2>(
         self,
         linker: Lk2,
-    ) -> SparseBackwardInterpreter<'ir, S, V, E, Lk2, P, Sem> {
-        let (program, _, policy) = self.driver.into_inner().into_parts();
+    ) -> SparseBackwardInterpreter<'ir, S, V, E, A, Lk2, Sem> {
+        let (program, _, analysis) = self.driver.into_inner().into_parts();
         SparseBackwardInterpreter::from_transfer(SparseBackwardTransfer::with_parts(
-            program, linker, policy,
-        ))
-    }
-
-    /// Replace the context-selection policy (and so the context key type).
-    /// Resets the analysis state.
-    pub fn with_policy<P2: DemandContext<V>>(
-        self,
-        policy: P2,
-    ) -> SparseBackwardInterpreter<'ir, S, V, E, Lk, P2, Sem> {
-        let (program, linker, _) = self.driver.into_inner().into_parts();
-        SparseBackwardInterpreter::from_transfer(SparseBackwardTransfer::with_parts(
-            program, linker, policy,
+            program, linker, analysis,
         ))
     }
 
@@ -900,13 +858,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, Sem> SparseBackwardInterpreter<'ir, S, V, E, Lk, P, Sem>
+impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardInterpreter<'ir, S, V, E, A, Lk, Sem>
 where
-    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, Lk, P, Sem>>,
+    S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
     V: Clone + PartialEq + Lattice + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: DemandContext<V>,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     /// Resolve a stage and function by name and infer parameter facts from
@@ -916,7 +874,7 @@ where
         stage_name: &str,
         function_name: &str,
         result_values: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         let stage = self
             .program()
             .stage_by_name(stage_name)
@@ -935,7 +893,7 @@ where
         stage: CompileStage,
         symbol: Symbol,
         result_values: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         self.analyze(stage, symbol.into(), result_values)
     }
 
@@ -952,7 +910,7 @@ where
         stage: CompileStage,
         callee: Callee,
         result_values: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         let outputs: Product<V> = result_values.into_iter().collect();
         let (_, root, _) = self
             .driver

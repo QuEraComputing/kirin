@@ -30,9 +30,9 @@ use kirin_interpreter::dialect::{
     SparseForwardInterp, StrongDemand,
 };
 use kirin_interpreter::{
-    AbstractBlockFrame, AbstractCompletion, BlockFrame, CallContext, Completion,
-    ConcreteInterpreterCore, DenseBackwardCompletion, DenseBackwardFrameEngine, DenseBlockFrame,
-    Env, EnvIndex, ForwardDataflowFrameEngine, Frame, FrameEffect, FrameEngine, PointFacts,
+    AbstractBlockFrame, AbstractCompletion, BlockFrame, Completion, ConcreteInterpreterCore,
+    DenseBackwardCompletion, DenseBackwardFrameEngine, DenseBlockFrame, Env, EnvIndex,
+    ForwardDataflowFrameEngine, Frame, FrameEffect, FrameEngine, PointFacts, SparseForwardAnalysis,
     SparseForwardTransfer, TerminatorArgs,
 };
 
@@ -519,12 +519,12 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F> ScfForDispatch for SparseForwardTransfer<'ir, S, V, E, Lk, P, F>
+impl<'ir, S, V, E, A, Lk, F> ScfForDispatch for SparseForwardTransfer<'ir, S, V, E, A, Lk, F>
 where
     S: kirin::prelude::StageMeta,
     V: Clone + PartialEq + ForLoopValue + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     F: From<AbstractScfForFrame<V, E>>,
 {
     fn scf_for_frame(
@@ -577,12 +577,12 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F> ScfIfDispatch for SparseForwardTransfer<'ir, S, V, E, Lk, P, F>
+impl<'ir, S, V, E, A, Lk, F> ScfIfDispatch for SparseForwardTransfer<'ir, S, V, E, A, Lk, F>
 where
     S: kirin::prelude::StageMeta,
     V: Clone + PartialEq + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     F: From<AbstractScfIfFrame<V, E>>,
 {
     fn scf_if_frame(

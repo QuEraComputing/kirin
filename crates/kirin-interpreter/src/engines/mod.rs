@@ -9,5 +9,7 @@ pub(crate) mod sparse_backward;
 pub(crate) mod sparse_forward;
 
 mod results;
+mod summary_budget;
 
 pub use results::AnalysisResults;
+pub use summary_budget::SummaryBudget;
