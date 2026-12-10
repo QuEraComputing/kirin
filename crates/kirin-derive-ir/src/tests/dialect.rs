@@ -437,6 +437,36 @@ fn test_lift_project_derive_rejects_non_wrapper_enum() {
 }
 
 #[test]
+fn test_dialect_derive_struct_with_body_field() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        struct FuncOp {
+            auxiliary: Block,
+            #[kirin(callable_body)]
+            implementation: Body,
+        }
+    };
+    insta::assert_snapshot!(generate_dialect_code(input));
+}
+
+#[test]
+fn test_dialect_derive_rejects_option_body_field() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        struct FuncOp {
+            implementation: Option<Body>,
+        }
+    };
+    let error = generate_dialect(&input).expect_err("Option<Body> should be rejected");
+    assert!(
+        error
+            .to_string()
+            .contains("a Body field must be a single Body"),
+        "{error}"
+    );
+}
+
+#[test]
 fn test_dialect_derive_struct_with_callable_body() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = SimpleType)]

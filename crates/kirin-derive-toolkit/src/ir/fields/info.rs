@@ -50,6 +50,7 @@ impl<L: Layout> FieldInfo<L> {
             FieldData::CFG => FieldCategory::CFG,
             FieldData::DiGraph => FieldCategory::DiGraph,
             FieldData::UnGraph => FieldCategory::UnGraph,
+            FieldData::Body => FieldCategory::Body,
             FieldData::Signature => FieldCategory::Signature,
             FieldData::Symbol => FieldCategory::Symbol,
             FieldData::Value { .. } => FieldCategory::Value,
@@ -66,6 +67,7 @@ impl<L: Layout> FieldInfo<L> {
             FieldCategory::CFG => "cfg",
             FieldCategory::DiGraph => "digraph",
             FieldCategory::UnGraph => "ungraph",
+            FieldCategory::Body => "body",
             FieldCategory::Signature => "signature",
             FieldCategory::Symbol => "symbol",
             FieldCategory::Value => "value",
@@ -235,6 +237,7 @@ mod tests {
             (FieldData::Block, "block"),
             (FieldData::Successor, "successor"),
             (FieldData::CFG, "cfg"),
+            (FieldData::Body, "body"),
             (FieldData::Signature, "signature"),
             (FieldData::Symbol, "symbol"),
             (

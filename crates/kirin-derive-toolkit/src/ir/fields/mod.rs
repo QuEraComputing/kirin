@@ -9,6 +9,9 @@
 //! | `Block` | [`Block`](FieldCategory::Block) | Basic block reference |
 //! | `Successor` | [`Successor`](FieldCategory::Successor) | Control-flow successor |
 //! | `CFG` / `CFG<T>` | [`CFG`](FieldCategory::CFG) | Nested CFG |
+//! | `DiGraph` | [`DiGraph`](FieldCategory::DiGraph) | Directed graph body |
+//! | `UnGraph` | [`UnGraph`](FieldCategory::UnGraph) | Undirected graph body |
+//! | `Body` | [`Body`](FieldCategory::Body) | Body of any of the four kinds |
 //! | `Symbol` | [`Symbol`](FieldCategory::Symbol) | Symbol reference |
 //! | anything else | [`Value`](FieldCategory::Value) | Plain Rust value |
 //!

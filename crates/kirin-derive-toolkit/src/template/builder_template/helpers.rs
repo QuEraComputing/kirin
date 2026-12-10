@@ -136,6 +136,7 @@ pub(super) fn field_param(
         | FieldCategory::CFG
         | FieldCategory::DiGraph
         | FieldCategory::UnGraph
+        | FieldCategory::Body
         | FieldCategory::Symbol => {
             let ty = field_type_for_category(&field.collection, field.category());
             let name = field.name_ident(ty.span());
@@ -184,6 +185,7 @@ pub(super) fn build_fn_let_inputs(
             | FieldCategory::CFG
             | FieldCategory::DiGraph
             | FieldCategory::UnGraph
+            | FieldCategory::Body
             | FieldCategory::Symbol => {
                 let ty = field_type_for_category(&field.collection, field.category());
                 let name = field.name_ident(ty.span());
@@ -203,6 +205,7 @@ fn field_type_for_category(collection: &Collection, category: FieldCategory) -> 
         FieldCategory::CFG => "CFG",
         FieldCategory::DiGraph => "DiGraph",
         FieldCategory::UnGraph => "UnGraph",
+        FieldCategory::Body => "Body",
         FieldCategory::Symbol => "Symbol",
         FieldCategory::Signature => {
             unreachable!("use field_type_for_signature for Signature fields")

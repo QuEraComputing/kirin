@@ -1,6 +1,6 @@
 use kirin_ir::{
-    Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
-    SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
+    Block, Body, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port,
+    SSAInfo, SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
 };
 use prettyless::DocAllocator;
 
@@ -296,6 +296,30 @@ where
 
         let inner = self.print_ungraph_body_only(ungraph);
         header + self.text(" {") + self.block_indent(inner) + self.line_() + self.text("}")
+    }
+
+    /// Pretty print a body of any kind with its kind keyword.
+    ///
+    /// Each variant prints as its own printer does: `block ...`, `cfg { ... }`,
+    /// `digraph ...` or `ungraph ...`.
+    pub fn print_body(&'a self, body: &Body) -> ArenaDoc<'a> {
+        match body {
+            Body::Block(block) => self.print_block(block),
+            Body::CFG(cfg) => self.print_cfg(cfg),
+            Body::DiGraph(graph) => self.print_digraph(graph),
+            Body::UnGraph(graph) => self.print_ungraph(graph),
+        }
+    }
+
+    /// Pretty print a body of any kind in the callable position.
+    ///
+    /// A CFG prints as [`Document::print_callable_cfg`] does. Any other kind
+    /// prints its tagged form inside the callable's outer braces.
+    pub fn print_callable_any_body(&'a self, body: &Body) -> ArenaDoc<'a> {
+        match body {
+            Body::CFG(cfg) => self.print_callable_cfg(cfg),
+            _ => self.print_callable_body(self.print_body(body)),
+        }
     }
 
     /// Pretty print a specialized function with its full header.

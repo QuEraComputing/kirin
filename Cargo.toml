@@ -140,6 +140,7 @@ kirin-test-languages = { workspace = true, features = [
   "graph-function-language",
   "interpreter",
   "bitwise-function-language",
+  "body-field-language",
   "callable-language",
   "field-container-language",
   "namespaced-language",

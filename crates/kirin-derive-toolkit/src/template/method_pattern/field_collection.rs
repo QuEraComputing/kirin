@@ -80,7 +80,49 @@ impl FieldCollection {
         }
     }
 
+    /// Return the name of the `Body` variant whose handle this iterator
+    /// yields, or `None` if the category has no `Body` variant.
+    fn body_variant(&self) -> Option<&'static str> {
+        match self.field_kind {
+            FieldIterKind::Blocks => Some("Block"),
+            FieldIterKind::CFG => Some("CFG"),
+            FieldIterKind::Digraphs => Some("DiGraph"),
+            FieldIterKind::Ungraphs => Some("UnGraph"),
+            FieldIterKind::Arguments
+            | FieldIterKind::Results
+            | FieldIterKind::Symbols
+            | FieldIterKind::Successors => None,
+        }
+    }
+
+    /// Collect the fields that this iterator visits, in declaration order.
+    ///
+    /// A `Body` field joins the iterator of every body kind and yields its
+    /// handle only when it holds that kind.
     fn fields_for_kind<'a>(
+        &self,
+        ctx: &DeriveContext<'_, StandardLayout>,
+        statement: &'a ir::Statement<StandardLayout>,
+    ) -> Vec<FieldAccess<'a>> {
+        let mut fields = self.direct_fields_for_kind(statement);
+        if let Some(variant) = self.body_variant() {
+            let variant = format_ident!("{}", variant);
+            let body = ctx
+                .meta
+                .path_builder(&self.default_crate_path)
+                .full_path(&syn::parse_quote!(Body));
+            fields.extend(statement.bodies().map(|field| {
+                let mut access = FieldAccess::from_field_info(field);
+                access.body_variant = Some(quote! { #body::#variant });
+                access
+            }));
+            fields.sort_by_key(|field| field.index);
+        }
+        fields
+    }
+
+    /// Collect the fields whose own type matches the category of this iterator.
+    fn direct_fields_for_kind<'a>(
         &self,
         statement: &'a ir::Statement<StandardLayout>,
     ) -> Vec<FieldAccess<'a>> {
@@ -163,7 +205,7 @@ impl FieldCollection {
             let wrapper_expr = self.wrapper_expr(ctx, stmt_ctx);
             let wrapper_type = self.wrapper_type(ctx, stmt_ctx);
             if matches!(self.field_kind, FieldIterKind::Symbols) {
-                let fields = self.fields_for_kind(stmt_ctx.stmt);
+                let fields = self.fields_for_kind(ctx, stmt_ctx.stmt);
                 if !fields.is_empty() {
                     let iter_expr = self.iter_expr(&fields, &matching_item);
                     let iter_type = self.iter_type(ctx, &fields, &matching_item);
@@ -175,7 +217,7 @@ impl FieldCollection {
             }
             (wrapper_expr, wrapper_type)
         } else {
-            let fields = self.fields_for_kind(stmt_ctx.stmt);
+            let fields = self.fields_for_kind(ctx, stmt_ctx.stmt);
             let iter_expr = self.iter_expr(&fields, &matching_item);
             let inner_type = self.iter_type(ctx, &fields, &matching_item);
             (iter_expr, inner_type)
@@ -294,6 +336,11 @@ pub struct FieldAccess<'a> {
     pub name: TokenStream,
     /// Whether the field is a single value, `Vec`, or `Option`.
     pub collection: Collection,
+    /// Zero-based position of the field, used to keep declaration order.
+    pub index: usize,
+    /// For a `Body` field, the path of the `Body` variant to yield, such as
+    /// `::kirin::ir::Body::CFG`. `None` for every other field.
+    pub body_variant: Option<TokenStream>,
     _phantom: std::marker::PhantomData<&'a ()>,
 }
 
@@ -311,6 +358,8 @@ impl<'a> FieldAccess<'a> {
         Self {
             name,
             collection: field.collection.clone(),
+            index: field.index,
+            body_variant: None,
             _phantom: std::marker::PhantomData,
         }
     }
@@ -318,6 +367,15 @@ impl<'a> FieldAccess<'a> {
     /// Generate the iterator expression for this field (`once(f)`, `f.iter()`, or `f.iter_mut()`).
     pub fn iter_expr(&self, mutable: bool) -> TokenStream {
         let name = &self.name;
+        if let Some(variant) = &self.body_variant {
+            return quote! {
+                match #name {
+                    #variant(inner) => ::core::option::Option::Some(inner),
+                    _ => ::core::option::Option::None,
+                }
+                .into_iter()
+            };
+        }
         match self.collection {
             Collection::Single => quote! { std::iter::once(#name) },
             Collection::Vec | Collection::Option => {
@@ -339,6 +397,9 @@ impl<'a> FieldAccess<'a> {
         matching_type: &syn::Path,
         matching_item: &TokenStream,
     ) -> TokenStream {
+        if self.body_variant.is_some() {
+            return quote! { std::option::IntoIter<#matching_item> };
+        }
         match self.collection {
             Collection::Single => quote! { std::iter::Once<#matching_item> },
             Collection::Vec => {
