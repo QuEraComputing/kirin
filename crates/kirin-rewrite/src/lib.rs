@@ -18,8 +18,13 @@
 //! every block for a block rule. Rules of all kinds share one list and are
 //! tried in its order.
 //!
-//! Concrete IR mutation stays in `kirin-ir`, and the rule data in
-//! `kirin-wildcard`.
+//! A rule may read analysis results, such as constant propagation, from the
+//! [`AnalysisCache`](kirin_database::AnalysisCache) of a
+//! `kirin-database` [`Database`](kirin_database::Database), which runs the
+//! pass.
+//!
+//! Concrete IR mutation stays in `kirin-ir`, the rule data in
+//! `kirin-wildcard`, and analysis caching in `kirin-database`.
 #![forbid(unsafe_code)]
 
 mod driver;
@@ -27,4 +32,6 @@ mod rule;
 
 pub use driver::{DriverError, RewriteDriver, RewriteSummary};
 pub use kirin_wildcard::{ActionFn, CheckFn, NativeError, NativeFailure, NativeValue, PatternRule};
-pub use rule::{BlockRule, CheckedRule, RuleError, RuleErrorKind, RuleSet, StatementRule};
+pub use rule::{
+    BlockRule, CheckedRule, NativeRule, RuleError, RuleErrorKind, RuleSet, StatementRule,
+};
