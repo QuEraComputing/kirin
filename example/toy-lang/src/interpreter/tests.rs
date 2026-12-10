@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use kirin::prelude::{ParseProgramText, Program, SSAValue, Signature};
 use kirin_arith::ArithType;
 use kirin_function::{Call, Function, Return};
-use kirin_interpreter::CrossStageLinker;
+use kirin_interpreter::{Body, CrossStageLinker};
 
 use crate::interpreter::{ToyConstProp, analyze_constprop, run_i64, run_source_i64};
 use crate::language::LowLevel;
@@ -625,13 +625,36 @@ fn constprop_lowered_unknown_cf_branch_joins_matching_returns() {
 fn constprop_recursive_summary_budget_overflow_converges() {
     let program = build_program(include_str!("../../programs/factorial.kirin"));
     let analyzed = ToyConstProp::new(&program)
-        .analyze_by_name("source", "factorial", [ConstProp::Const(65)])
+        .analyze_by_name("source", "factorial", [ConstProp::Const(66)])
         .unwrap();
     let target = analyzed.root().target();
     assert_eq!(analyzed.contexts_of(target).count(), 65);
+    let overflow = analyzed
+        .contexts_of(target)
+        .find(|key| key.arguments().is_none())
+        .expect("factorial exceeds the default summary budget");
+    let Body::CFG(cfg) = target.body(&program).unwrap() else {
+        panic!("factorial has a CFG body");
+    };
+    let parameter = demand::entry_params(&program, cfg)[0];
+    assert_eq!(analyzed.fact(overflow, parameter), Some(&ConstProp::Top));
     assert_eq!(
-        analyzed.response(analyzed.root()).unwrap().as_slice(),
+        analyzed.response(overflow).unwrap().as_slice(),
         &[ConstProp::Top]
+    );
+
+    let analyzed = ToyConstProp::new_with_analysis(
+        &program,
+        kirin_constprop::ConstPropAnalysis::with_budget(66),
+    )
+    .with_linker(CrossStageLinker)
+    .analyze_by_name("source", "factorial", [ConstProp::Const(66)])
+    .unwrap();
+    assert_eq!(analyzed.contexts_of(target).count(), 66);
+    assert!(
+        analyzed
+            .contexts_of(target)
+            .all(|key| key.arguments().is_some())
     );
 }
 

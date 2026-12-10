@@ -549,13 +549,13 @@ nested fixpoints:
   until stable — `scf.for` loops converge. The fixpoint is the dialect frame's,
   using the engine's `analysis_merge`.
 - **Functions**: each resolved call target is summarized under a key chosen by
-  the analysis, with an entry/return `Product<V>` summary. Calls join arguments into the callee's
-  entry (enqueueing it on change) and read its current return summary
-  (`bottom` until it converges); return-summary changes re-enqueue recorded
-  callers — *including same-key (self-)recursion*, so a recursive function's
-  rising return propagates back to its own call site (without this, recursion
-  sees only the base case). Recursion converges by monotone iteration from
-  `bottom`.
+  the analysis, with an entry/return `Product<V>` summary. Calls join arguments
+  into the callee's entry (enqueueing it on change) and read its current return
+  summary (`bottom` until it converges); return-summary changes re-enqueue
+  recorded callers — *including same-key (self-)recursion*, so a recursive
+  function's rising return propagates back to its own call site (without this,
+  recursion sees only the base case). Recursion converges by monotone iteration
+  from `bottom`.
 
 `kirin-constprop` supplies the `ConstPropValue` lattice and the
 `ConstPropAnalysis` definition. The `ConstProp` entry point binds both to the
@@ -573,9 +573,10 @@ identity from the resolved `LinkTarget` and the `Product<V>` of requested
 output facts. Public entry points collect the supplied iterator into that
 product.
 
-`DemandAnalysis` uses `DemandSummaryKey` and the shared `SummaryBudget` to
-admit up to 64 distinct output requests per target. Later unadmitted requests
-merge into one shared summary.
+`DemandAnalysis` uses `DemandSummaryKey` and `SummaryBudget` to admit up to 64
+distinct output requests per target by default. Later unadmitted requests
+merge into one shared summary. To override the limit, pass
+`OutputDemandAnalysis::with_budget(limit)` to `DemandAnalysis::new_with_analysis`.
 Admitted requests retain their keys, and parameter-to-caller dependencies
 remain registered as a caller's request changes. An analysis must select stable
 keys from a bounded space, with each key identifying one callable. Facts live
@@ -1211,8 +1212,11 @@ call's key contains bottom.
 
 Constprop keys by the resolved target and the full abstract argument tuple.
 That includes unknown values and partial aggregates. Through the same
-`SummaryBudget` as demand, it admits up to 64 distinct tuples per target and
-merges later, unadmitted tuples into one overflow summary. Existing keys stay stable for the duration of the analysis.
+`SummaryBudget` as demand, it admits up to 64 distinct tuples per target by
+default and merges later, unadmitted tuples into one overflow summary. To
+override the limit, pass `ConstPropAnalysis::with_budget(limit)` to
+`ConstProp::new_with_analysis`. Existing keys stay stable for the duration of
+the analysis.
 This keeps recursive constant calls precise while there is budget to admit
 their tuples. Factorial and Fibonacci are runnable examples in
 `example/toy-lang/programs/`.

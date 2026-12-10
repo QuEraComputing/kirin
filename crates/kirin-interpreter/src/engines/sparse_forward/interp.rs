@@ -143,17 +143,6 @@ pub struct SparseForwardTransfer<
     _marker: PhantomData<fn() -> (E, F, Sem)>,
 }
 
-impl<'ir, S: StageMeta, V, E, A, F, Sem>
-    SparseForwardTransfer<'ir, S, V, E, A, SameStageLinker, F, Sem>
-where
-    A: SparseForwardAnalysis<V> + Default,
-    Sem: SparseForwardSemantic,
-{
-    fn new(program: &'ir Program<S>) -> Self {
-        Self::with_parts(program, SameStageLinker, A::default())
-    }
-}
-
 impl<'ir, S: StageMeta, V, E, A, Lk, F, Sem> SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     A: SparseForwardAnalysis<V>,
@@ -932,13 +921,24 @@ impl<'ir, S: StageMeta, V, E, A, F, Sem>
 where
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    A: SparseForwardAnalysis<V> + Default,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     /// Create a fresh interpreter with the default value of its analysis type.
-    pub fn new(program: &'ir Program<S>) -> Self {
+    pub fn new(program: &'ir Program<S>) -> Self
+    where
+        A: Default,
+    {
+        Self::new_with_analysis(program, A::default())
+    }
+
+    /// Create a fresh interpreter with a configured analysis.
+    pub fn new_with_analysis(program: &'ir Program<S>, analysis: A) -> Self {
         Self {
-            driver: StandardFixpointInterpreter::new(SparseForwardTransfer::new(program), ()),
+            driver: StandardFixpointInterpreter::new(
+                SparseForwardTransfer::with_parts(program, SameStageLinker, analysis),
+                (),
+            ),
         }
     }
 }

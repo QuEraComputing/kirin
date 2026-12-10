@@ -32,6 +32,15 @@ pub struct OutputDemandAnalysis {
     budget: SummaryBudget<Product<Demand>>,
 }
 
+impl OutputDemandAnalysis {
+    /// Set the number of dedicated summaries per resolved callable.
+    pub fn with_budget(limit: usize) -> Self {
+        Self {
+            budget: SummaryBudget::with_budget(limit),
+        }
+    }
+}
+
 impl SparseBackwardAnalysis<Demand> for OutputDemandAnalysis {
     type SummaryKey = DemandSummaryKey;
 

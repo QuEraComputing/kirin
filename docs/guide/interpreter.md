@@ -585,7 +585,7 @@ rules.
 
 Constprop uses the full abstract argument tuple to identify a call summary
 for a resolved callee. Calls with different known arguments or different
-partial structs can preserve distinct results. Each callee has a budget of
-64 distinct tuples and a shared summary for unadmitted tuples.
+partial structs can preserve distinct results. Each callee defaults to 64
+dedicated summaries and has a shared summary for unadmitted tuples.
 
 For further details, take a look at the [ConstProp Framework documentation](../design/constprop-framework.md).

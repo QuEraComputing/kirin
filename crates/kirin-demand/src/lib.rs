@@ -32,6 +32,8 @@ use kirin_interpreter::{InterpreterError, SameStageLinker, SparseBackwardInterpr
 /// Strong liveness over the [`Demand`] lattice.
 ///
 /// Each resolved callee gets a summary per distinct output request, up to 64
-/// requests. New requests beyond that budget merge into a shared summary.
+/// requests by default. New requests beyond that budget merge into a shared
+/// summary. To set the limit, pass [`OutputDemandAnalysis::with_budget`] to
+/// [`Self::new_with_analysis`].
 pub type DemandAnalysis<'ir, S, E = InterpreterError, Lk = SameStageLinker> =
     SparseBackwardInterpreter<'ir, S, Demand, E, OutputDemandAnalysis, Lk>;

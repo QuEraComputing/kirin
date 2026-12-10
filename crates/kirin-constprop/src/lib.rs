@@ -32,8 +32,9 @@ pub use value::{ConstPropValue, PartialStruct, PartialTuple};
 /// [`SparseForwardInterpreter`](kirin_interpreter::SparseForwardInterpreter)
 /// — the forward dataflow / forward abstract-interpretation engine — instantiated
 /// at the [`ConstPropValue`] lattice. It gives each distinct abstract argument
-/// tuple its own summary up to a per-target budget, then merges new tuples into
-/// a shared summary.
+/// tuple its own summary up to a per-target budget of 64 by default, then merges
+/// new tuples into a shared summary. To set the limit, pass
+/// [`ConstPropAnalysis::with_budget`] to [`Self::new_with_analysis`].
 ///
 /// The constant type `C` supplies the scalar semantics. Addition, subtraction,
 /// multiplication, and negation require `num_traits` checked-operation traits;

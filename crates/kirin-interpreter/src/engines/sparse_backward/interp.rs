@@ -366,15 +366,6 @@ pub struct SparseBackwardTransfer<
     _marker: PhantomData<fn() -> (E, Sem)>,
 }
 
-impl<'ir, S: StageMeta, V, E, A, Sem> SparseBackwardTransfer<'ir, S, V, E, A, SameStageLinker, Sem>
-where
-    A: SparseBackwardAnalysis<V> + Default,
-{
-    pub(super) fn new(program: &'ir Program<S>) -> Self {
-        Self::with_parts(program, SameStageLinker, A::default())
-    }
-}
-
 impl<'ir, S: StageMeta, V, E, A, Lk, Sem> SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
 where
     A: SparseBackwardAnalysis<V>,
@@ -815,12 +806,24 @@ where
     S: StageMeta,
     V: Clone + PartialEq + Lattice,
     E: From<InterpreterError>,
-    A: SparseBackwardAnalysis<V> + Default,
+    A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
     /// Create a fresh interpreter with the default value of its analysis type.
-    pub fn new(program: &'ir Program<S>) -> Self {
-        Self::from_transfer(SparseBackwardTransfer::new(program))
+    pub fn new(program: &'ir Program<S>) -> Self
+    where
+        A: Default,
+    {
+        Self::new_with_analysis(program, A::default())
+    }
+
+    /// Create a fresh interpreter with a configured analysis.
+    pub fn new_with_analysis(program: &'ir Program<S>, analysis: A) -> Self {
+        Self::from_transfer(SparseBackwardTransfer::with_parts(
+            program,
+            SameStageLinker,
+            analysis,
+        ))
     }
 }
 

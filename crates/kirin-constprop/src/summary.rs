@@ -46,6 +46,16 @@ impl<C> Default for ConstPropAnalysis<C> {
     }
 }
 
+impl<C> ConstPropAnalysis<C> {
+    /// Set the number of dedicated summaries per resolved callable.
+    pub fn with_budget(limit: usize) -> Self {
+        Self {
+            budget: SummaryBudget::with_budget(limit),
+            ..Self::default()
+        }
+    }
+}
+
 impl<C: Clone + Eq + Hash> SparseForwardAnalysis<ConstPropValue<C>> for ConstPropAnalysis<C> {
     type SummaryKey = ConstPropSummaryKey<C>;
 

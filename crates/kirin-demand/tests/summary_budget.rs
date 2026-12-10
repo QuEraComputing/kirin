@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use kirin::prelude::*;
-use kirin_demand::{Demand, DemandAnalysis};
+use kirin_demand::{Demand, DemandAnalysis, OutputDemandAnalysis};
 use kirin_interpreter::LinkTarget;
 use kirin_test_languages::GraphFunctionLanguage;
 
@@ -81,4 +81,17 @@ fn requests_beyond_the_budget_join_one_shared_summary() {
     assert_eq!(live_counts.len(), 65);
     assert_eq!(live_counts.iter().filter(|&&count| count == 3).count(), 64);
     assert_eq!(live_counts.iter().filter(|&&count| count > 3).count(), 1);
+
+    let analyzed = DemandAnalysis::<_>::new_with_analysis(
+        &program,
+        OutputDemandAnalysis::with_budget(REQUESTS),
+    )
+    .analyze_by_name("test", "main", [Demand::Live; REQUESTS * 3])
+    .unwrap();
+    assert_eq!(analyzed.contexts_of(target).count(), REQUESTS);
+    assert!(
+        analyzed
+            .contexts_of(target)
+            .all(|key| key.outputs().is_some())
+    );
 }
