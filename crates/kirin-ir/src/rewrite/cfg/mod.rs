@@ -29,7 +29,8 @@
 //! Every block-level method requires its blocks to be members of a `CFG`
 //! block list; statement-owned single-block bodies are rejected with
 //! [`RewriteError::BlockNotInCfg`](super::RewriteError::BlockNotInCfg).
-//! Blocks are erased with
+//! [`Rewriter::erase_unused_block_arg`](super::Rewriter::erase_unused_block_arg)
+//! also accepts them. Blocks are erased with
 //! [`Rewriter::erase_body`](super::Rewriter::erase_body).
 
 mod blocks;
