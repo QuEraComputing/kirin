@@ -1,0 +1,307 @@
+//! Dead-code elimination: each test runs the pass on a program and compares
+//! the printed result with the expected program.
+
+use kirin::prelude::*;
+use kirin_database::Database;
+use kirin_demand::StageDemand;
+use kirin_test_languages::{GraphFunctionLanguage, ScfFunctionLanguage};
+use kirin_transforms::{DeadCodeElimination, Pass};
+
+/// Define `$name(input, expected)` for language `$lang`: run the pass on
+/// stage `@test` of `input` and check that the result prints as `expected`
+/// does.
+macro_rules! dce_on {
+    ($name:ident, $lang:ty) => {
+        fn $name(input: &str, expected: &str) {
+            let mut program: Program<StageInfo<$lang>> = Program::new();
+            program.parse(input).expect("the input parses");
+            let stage = program.stage_by_name("test").expect("stage @test exists");
+            let mut db = Database::new(program);
+            db.register::<StageDemand<$lang>>();
+            DeadCodeElimination::<$lang>::new()
+                .run_on(&mut db, stage)
+                .expect("the pass runs");
+
+            let mut want: Program<StageInfo<$lang>> = Program::new();
+            want.parse(expected).expect("the expected program parses");
+            assert_eq!(db.program().sprint(), want.sprint());
+        }
+    };
+}
+
+dce_on!(dce, GraphFunctionLanguage);
+dce_on!(dce_scf, ScfFunctionLanguage);
+
+#[test]
+fn an_undemanded_chain_is_erased() {
+    dce(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %s = add %a, %b -> i64;
+    %t = mul %s, %a -> i64;
+    %u = sub %a, %b -> i64;
+    ret %u;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    %u = sub %a, %b -> i64;
+    ret %u;
+  }
+}
+",
+    );
+}
+
+/// A call is not pure, so it stays although nothing demands its result, and
+/// so does `%y`, which nothing demands but the call uses.
+#[test]
+fn an_impure_statement_and_what_it_uses_are_kept() {
+    dce(
+        "stage @test fn @g(i64) -> i64;
+stage @test fn @main(i64) -> i64;
+specialize @test fn @g(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+}
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %y = neg %x -> i64;
+    %r = call.named @g(%y) -> i64;
+    %s = neg %r -> i64;
+    ret %x;
+  }
+}
+",
+        "stage @test fn @g(i64) -> i64;
+stage @test fn @main(i64) -> i64;
+specialize @test fn @g(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+}
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %y = neg %x -> i64;
+    %r = call.named @g(%y) -> i64;
+    ret %x;
+  }
+}
+",
+    );
+}
+
+#[test]
+fn an_undemanded_statement_in_a_nested_body_is_erased() {
+    dce_scf(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %r = if %c then block ^then() {
+      %d = neg %x -> i64;
+      yield %x;
+    } else block ^else() {
+      yield %x;
+    } -> i64;
+    ret %r;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %r = if %c then block ^then() {
+      yield %x;
+    } else block ^else() {
+      yield %x;
+    } -> i64;
+    ret %r;
+  }
+}
+",
+    );
+}
+
+/// Nothing demands `^exit`'s argument, so it goes, and with it the operand
+/// the branch passes and `%d`.
+#[test]
+fn an_undemanded_block_argument_is_removed() {
+    dce(
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %d = neg %x -> i64;
+    br ^exit(%d);
+  }
+  ^exit(%y: i64) {
+    ret %x;
+  }
+}
+",
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    br ^exit();
+  }
+  ^exit() {
+    ret %x;
+  }
+}
+",
+    );
+}
+
+/// `%i` only feeds `%i2`, which only feeds `%i` on the next iteration, so
+/// both go. `%k` reaches the return, so it stays.
+#[test]
+fn an_undemanded_loop_carried_value_is_removed() {
+    dce(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%n: i64, %c: i64) {
+    br ^loop(%n, %n);
+  }
+  ^loop(%i: i64, %k: i64) {
+    %i2 = add %i, %n -> i64;
+    cond_br %c then=^loop(%i2, %k) else=^exit(%k);
+  }
+  ^exit(%r: i64) {
+    ret %r;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%n: i64, %c: i64) {
+    br ^loop(%n);
+  }
+  ^loop(%k: i64) {
+    cond_br %c then=^loop(%k) else=^exit(%k);
+  }
+  ^exit(%r: i64) {
+    ret %r;
+  }
+}
+",
+    );
+}
+
+/// `%a`'s only user is in a later block, which is cleaned first.
+#[test]
+fn an_undemanded_chain_across_blocks_is_erased() {
+    dce(
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %a = neg %x -> i64;
+    br ^next();
+  }
+  ^next() {
+    %b = neg %a -> i64;
+    ret %x;
+  }
+}
+",
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    br ^next();
+  }
+  ^next() {
+    ret %x;
+  }
+}
+",
+    );
+}
+
+/// Nothing demands `%s`, so it goes with what both arms yield for it, and
+/// `%d` with it.
+#[test]
+fn an_undemanded_if_result_is_removed() {
+    dce_scf(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %r, %s = if %c then block ^then() {
+      %d = neg %x -> i64;
+      yield %x, %d;
+    } else block ^else() {
+      yield %x, %x;
+    } -> i64, i64;
+    ret %r;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %r = if %c then block ^then() {
+      yield %x;
+    } else block ^else() {
+      yield %x;
+    } -> i64;
+    ret %r;
+  }
+}
+",
+    );
+}
+
+/// Nothing demands `%junk` or `%j`, so the second carried value goes: its
+/// result, initial value, body argument and yielded value.
+#[test]
+fn an_undemanded_for_carried_value_is_removed() {
+    dce_scf(
+        "stage @test fn @main(i64, i64, i64, i64) -> i64;
+specialize @test fn @main(i64, i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64, %x: i64) {
+    %sum, %junk = for %lo..%hi step %s iter_args(%x, %x) do block ^body(%i: i64, %acc: i64, %j: i64) {
+      %acc2 = add %acc, %i -> i64;
+      %j2 = add %j, %i -> i64;
+      yield %acc2, %j2;
+    } -> i64, i64;
+    ret %sum;
+  }
+}
+",
+        "stage @test fn @main(i64, i64, i64, i64) -> i64;
+specialize @test fn @main(i64, i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64, %x: i64) {
+    %sum = for %lo..%hi step %s iter_args(%x) do block ^body(%i: i64, %acc: i64) {
+      %acc2 = add %acc, %i -> i64;
+      yield %acc2;
+    } -> i64;
+    ret %sum;
+  }
+}
+",
+    );
+}
+
+/// Nothing demands `%flag`, but the body branches on `%f`, so the second
+/// carried value stays.
+#[test]
+fn a_for_carried_value_the_body_needs_is_kept() {
+    let input = "stage @test fn @main(i64, i64, i64, i64, i64) -> i64;
+specialize @test fn @main(i64, i64, i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64, %x: i64, %c: i64) {
+    %sum, %flag = for %lo..%hi step %s iter_args(%x, %c) do block ^body(%i: i64, %acc: i64, %f: i64) {
+      %acc2 = add %acc, %i -> i64;
+      %g = if %f then block ^then() {
+        yield %i;
+      } else block ^else() {
+        yield %acc;
+      } -> i64;
+      yield %acc2, %g;
+    } -> i64, i64;
+    ret %sum;
+  }
+}
+";
+    dce_scf(input, input);
+}
