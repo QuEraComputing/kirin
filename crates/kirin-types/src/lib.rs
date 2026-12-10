@@ -3,6 +3,7 @@ mod error;
 mod infer;
 mod kinds;
 mod statics;
+mod theory;
 
 pub use error::{InferError, KindError, SigError, TypeExprError};
 pub use infer::{Constraint, FunctionTyping, IndexRole, IndexVar};
@@ -12,3 +13,4 @@ pub use statics::{
     SigContext, StatementSig, StaticCon, StaticRole, StaticSig, StaticTerm, StaticTermId,
     StaticVar, StaticVarId, Statics, TypeExpr, TypeSig,
 };
+pub use theory::{BaseTheory, Goal, Sequent, Theory, Verdict};
