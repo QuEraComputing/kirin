@@ -106,9 +106,11 @@ impl RuleCodegen {
     }
 
     /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a
-    /// `rewrite!` body: an op of the language, as `PatternLanguage::Op(..)`,
-    /// built by the dialect's generated constructor `Arith::new_mul(x, c, r)`
-    /// and converted into the pattern's language via its `From` impl.
+    /// `rewrite!` body: an op of the language, built by the dialect's
+    /// generated constructor `Arith::new_mul(x, c, r)` and passed to
+    /// `PatternLanguage::stmt`, which converts it with `Embed`, so the
+    /// statement may sit in a dialect the language wraps, as `NewTuple` sits
+    /// in `Tuple`.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
     /// op declaring its fields in another order fails to compile. A list
@@ -138,11 +140,6 @@ impl RuleCodegen {
         let span = Span::mixed_site().located_at(name.span());
         *name = format_ident!("new_{}", name.unraw(), span = span);
 
-        // The call to `from` for converting to the pattern's language is
-        // spanned at the op to report there when the language does not
-        // contain that op's dialect.
-        let into_language = quote_spanned! {path.span()=> ::core::convert::From::from };
-
         let (declare_results, result_values) = self.results(stmt);
         let operands = Self::fields(
             arg_fields,
@@ -154,13 +151,15 @@ impl RuleCodegen {
             result_values.iter().map(|value| quote!(#value)),
             quote!(#ir::ResultValue),
         );
+        // `PatternLanguage::stmt` is spanned at the statement's path to report
+        // there when the language does not hold the statement.
+        let pattern_stmt =
+            quote_spanned! {path.span()=> #krate::PatternLanguage::<#language>::stmt };
         quote! {
             #declare_results
             #stage
                 .statement()
-                .definition(#krate::PatternLanguage::<#language>::Op(#into_language(
-                    #constructor(#(#operands,)* #(#results),*)
-                )))
+                .definition(#pattern_stmt(#constructor(#(#operands,)* #(#results),*)))
                 .new();
         }
     }

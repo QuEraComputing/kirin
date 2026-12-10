@@ -188,6 +188,10 @@ The macro defines a `language` parameter describing the kirin Dialect that the r
 The function may be generic, with `language = L` naming one of its generic parameters.
 This allows the rule to apply to any language that implement the `where` bounds the rule 
 describes. Normally, these are the dialects the rule should apply to  e.g. `L: From<Arith<L::Type>>`.
+A statement whose struct sits inside a dialect the language wraps, as `NewTuple` sits in `Tuple`, is
+named in the bounds with `Embed` and a route parameter instead, e.g.
+`fn rule<L, R>() where NewTuple<L::Type>: Embed<L, R>`; the caller passes `_` for `R`. A rule on a
+concrete language needs no bounds and names statements at any depth.
 See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 
 ## 8. Where each condition is enforced

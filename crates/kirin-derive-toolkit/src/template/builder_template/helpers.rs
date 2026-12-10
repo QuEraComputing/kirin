@@ -764,6 +764,52 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
     }
 }
 
+/// The `Wraps` impls for a `#[wraps]` variant, the `variant`th of an enum or
+/// the only one of a struct: the type holds the wrapped type, through the
+/// variant's [`from_impl`], and every statement the wrapped type holds in turn.
+pub(super) fn wraps_impls(
+    input: &InputMeta,
+    info: &StatementInfo,
+    variant: usize,
+    crate_path: &syn::Path,
+) -> proc_macro2::TokenStream {
+    let name = &input.name;
+    let inner = info
+        .wrapper_type
+        .as_ref()
+        .expect("a #[wraps] variant has a wrapped type");
+    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+    let inner_wraps = quote! { #crate_path::Wraps<__KirinStmt, __KirinRoute> };
+
+    let mut generics = input.generics.clone();
+    generics.params.push(syn::parse_quote!(__KirinStmt));
+    generics.params.push(syn::parse_quote!(__KirinRoute));
+    generics
+        .make_where_clause()
+        .predicates
+        .push(syn::parse_quote!(#inner: #inner_wraps));
+    let (deep_impl_generics, _, deep_where_clause) = generics.split_for_impl();
+
+    quote! {
+        #[automatically_derived]
+        impl #impl_generics #crate_path::Wraps<#inner, #crate_path::At<#variant>>
+            for #name #ty_generics #where_clause
+        {
+            fn wrap(stmt: #inner) -> Self {
+                <Self as ::core::convert::From<#inner>>::from(stmt)
+            }
+        }
+        #[automatically_derived]
+        impl #deep_impl_generics #crate_path::Wraps<__KirinStmt, #crate_path::Via<#variant, __KirinRoute>>
+            for #name #ty_generics #deep_where_clause
+        {
+            fn wrap(stmt: __KirinStmt) -> Self {
+                <Self as ::core::convert::From<#inner>>::from(<#inner as #inner_wraps>::wrap(stmt))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
