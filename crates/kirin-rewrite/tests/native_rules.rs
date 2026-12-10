@@ -1,12 +1,15 @@
 //! Native statement rules in the driver's sweeps: a fresh copy each sweep,
 //! tried in list order with pattern rules.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use kirin::prelude::*;
-use kirin_arith::Arith;
-use kirin_ir::SSAKind;
+use kirin_arith::{Arith, ArithKind};
 use kirin_ir::walk::WalkResult;
+use kirin_ir::{SSAKind, StmtEquivalence};
 use kirin_rewrite::{
-    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
+    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleErrorKind, RuleSet, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::{PatternLanguage, rewrite_rule};
@@ -185,6 +188,24 @@ impl StatementRule<L> for EraseUsedSub {
     }
 }
 
+/// Records its name in a shared log at every statement it is tried at,
+/// editing nothing.
+struct Record {
+    name: &'static str,
+    log: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl StatementRule<L> for Record {
+    fn apply(
+        &mut self,
+        _rewriter: &mut Rewriter<'_, L>,
+        _stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        self.log.borrow_mut().push(self.name);
+        Ok(WalkResult::Advance)
+    }
+}
+
 /// A rule set with no pattern rules yet.
 fn no_patterns() -> RuleSet<L> {
     RuleSet::build(|_| Vec::<PatternRule<L>>::new()).expect("an empty rule set is valid")
@@ -353,4 +374,85 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
             .expect("the program parses");
         program.sprint()
     });
+}
+
+/// The kind of `L`'s statements, which its crate does not export by name.
+type Kind = <L as StmtEquivalence>::Kind;
+
+/// The program [`ADD_OF_NEG`] parses to, unchanged.
+fn add_of_neg() -> String {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(ADD_OF_NEG).expect("the program parses");
+    program.sprint()
+}
+
+/// A native rule declared for `add` runs at `%r`'s `add`, turning it into a
+/// `sub`; declared for `neg` only, it is never tried there, and the program
+/// is unchanged.
+#[test]
+fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for("add_of_neg_to_sub", [Kind::Arith(ArithKind::Add)], || {
+            AddOfNegToSub
+        })
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
+
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for("add_of_neg_to_sub", [Kind::Arith(ArithKind::Neg)], || {
+            AddOfNegToSub
+        })
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_eq!(output, add_of_neg());
+}
+
+/// Rules declared for `add` and rules for every statement are tried at an
+/// `add` in the order they were added, and only the latter at the other
+/// statements. `any_first` comes before the `add` list exists and `any`
+/// after it; `c`, declaring `add` twice, is tried once.
+#[test]
+fn declared_native_rules_keep_their_place_in_the_rule_order() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let record = |name| {
+        let log = log.clone();
+        move || Record {
+            name,
+            log: log.clone(),
+        }
+    };
+    let add = Kind::Arith(ArithKind::Add);
+    let mut rules = no_patterns();
+    rules.add_statement_rule("any_first", record("any_first"));
+    rules
+        .add_statement_rule_for("a", [add], record("a"))
+        .unwrap();
+    rules
+        .add_statement_rule_for("b", [add], record("b"))
+        .unwrap();
+    rules.add_statement_rule("any", record("any"));
+    rules
+        .add_statement_rule_for("c", [add, add], record("c"))
+        .unwrap();
+    run_on(&rules, ADD_OF_NEG).unwrap();
+    let at_add = ["any_first", "a", "b", "any", "c"];
+    let elsewhere = ["any_first", "any"];
+    // The function, `%a`'s `add`, `%n`'s `neg`, `%r`'s `add`, then the `ret`.
+    let visits = [&elsewhere[..], &at_add, &elsewhere, &at_add, &elsewhere];
+    assert_eq!(*log.borrow(), visits.concat());
+}
+
+/// A native rule declaring an empty list of kinds is rejected, naming it.
+#[test]
+fn a_native_rule_declaring_no_kinds_is_rejected() {
+    let mut rules = no_patterns();
+    let error = rules
+        .add_statement_rule_for("add_of_neg_to_sub", [], || AddOfNegToSub)
+        .err()
+        .expect("the rule is rejected");
+    assert_eq!(error.rule.as_deref(), Some("add_of_neg_to_sub"));
+    assert_eq!(error.kind, RuleErrorKind::NoRootKinds);
 }

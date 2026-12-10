@@ -87,24 +87,25 @@ impl std::ops::AddAssign for RewriteSummary {
 /// erasing its root. The rules after it are not tried there.
 ///
 /// A [`StatementRule`] is tried at every statement the sweep visits, in its
-/// place in the rule list. It counts as applied when it edits the IR. Each
-/// sweep, the driver builds a fresh copy of the rule with the recipe given
-/// to [`RuleSet::add_statement_rule`]. The copy may be handed a statement
-/// more than once in a sweep, when an edit adds it to the worklist again
-/// after its visit.
+/// place in the rule list; added with [`RuleSet::add_statement_rule_for`], only
+/// at statements of its kinds. It counts as applied when it edits the IR. Each
+/// sweep, the driver builds a fresh copy of the rule with the recipe it was
+/// added with. The copy may be handed a statement more than once in a sweep,
+/// when an edit adds it to the worklist again after its visit.
 ///
 /// A [`BlockRule`] runs, in its place in the rule list, on each block the
-/// visited statement owns: its `Block`s, then the blocks of its `CFG`s.
-/// Graph bodies are not handed to it. The blocks are listed when its turn
-/// comes, so it sees the edits of the rules before it at that statement. A
-/// statement visited again, such as the owner of a block whose statements an
-/// edit changed, hands its blocks to the rule again. A listed block an earlier
-/// copy erased or moved out of the statement is skipped, and a copy erasing the
-/// statement or moving it out of the root's tree leaves the remaining blocks
-/// unrun. For every block, the driver builds a fresh copy of the rule with the
-/// recipe given to [`RuleSet::add_block_rule`], and each block whose run edits
-/// the IR counts as one application. An `interrupt` ends the sweep at once,
-/// leaving the remaining blocks unrun.
+/// visited statement owns: its `Block`s, then the blocks of its `CFG`s. Added
+/// with [`RuleSet::add_block_rule_for`], it runs only on the blocks of
+/// statements of its kinds. Graph bodies are not handed to it. The blocks are
+/// listed when its turn comes, so it sees the edits of the rules before it at
+/// that statement. A statement visited again, such as the owner of a block
+/// whose statements an edit changed, hands its blocks to the rule again. A
+/// listed block an earlier copy erased or moved out of the statement is
+/// skipped, and a copy erasing the statement or moving it out of the root's
+/// tree leaves the remaining blocks unrun. For every block, the driver builds a
+/// fresh copy of the rule with the recipe it was added with, and each block
+/// whose run edits the IR counts as one application. An `interrupt` ends the
+/// sweep at once, leaving the remaining blocks unrun.
 ///
 /// Rules that keep undoing each other never reach a fixpoint. As safety
 /// nets, a run still changing after [`max_sweeps`](Self::max_sweeps) sweeps
@@ -227,7 +228,7 @@ impl<'r, L: StmtEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     }
 
     /// Visit the statements under `root` from `worklist` until it is empty,
-    /// applying every rule that matches and every native rule, and adding
+    /// applying the rules for each statement's kind, and adding
     /// what each visit's edits may affect. Returns how many applications
     /// edited the IR.
     ///

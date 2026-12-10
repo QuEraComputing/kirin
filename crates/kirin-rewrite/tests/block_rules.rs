@@ -8,11 +8,12 @@ use std::rc::Rc;
 use kirin::prelude::*;
 use kirin_arith::Arith;
 use kirin_cf::ControlFlow;
+use kirin_ir::StmtEquivalence;
 use kirin_ir::walk::{PreOrder, ReverseBFS, WalkOrder, WalkResult};
 use kirin_rewrite::{
     BlockRule, DriverError, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
 };
-use kirin_scf::StructuredControlFlow;
+use kirin_scf::{IfKind, StructuredControlFlow, StructuredControlFlowKind};
 use kirin_test_languages::ScfFunctionLanguage as L;
 use kirin_wildcard::PatternRule;
 
@@ -134,6 +135,51 @@ const IF_ERASED: &str = "stage @arith fn @f(i64, i64) -> i64;
 specialize @arith fn @f(i64, i64) -> i64 cfg {
   ^entry(%x: i64, %cond: i64) {
     ret %x;
+  }
+}
+";
+
+/// A function computing `neg %x` twice in its block and twice in the `then`
+/// arm of an `scf.if`.
+const DUPLICATES_IN_AND_OUT_OF_IF: &str = "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %cond: i64) {
+    %a = neg %x -> i64;
+    %b = neg %x -> i64;
+    %r = if %cond then block ^then() {
+      %t0 = neg %x -> i64;
+      %t1 = neg %x -> i64;
+      %s = add %t1, %t1 -> i64;
+      yield %s;
+    } else block ^else() {
+      %e = neg %x -> i64;
+      yield %e;
+    } -> i64;
+    %u = add %a, %b -> i64;
+    %v = add %u, %r -> i64;
+    ret %v;
+  }
+}
+";
+
+/// [`DUPLICATES_IN_AND_OUT_OF_IF`] with `%t1` merged into `%t0` and erased
+/// as dead, and the duplicates in the function's block kept.
+const ARM_MERGED: &str = "stage @arith fn @f(i64, i64) -> i64;
+specialize @arith fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %cond: i64) {
+    %a = neg %x -> i64;
+    %b = neg %x -> i64;
+    %r = if %cond then block ^then() {
+      %t0 = neg %x -> i64;
+      %s = add %t0, %t0 -> i64;
+      yield %s;
+    } else block ^else() {
+      %e = neg %x -> i64;
+      yield %e;
+    } -> i64;
+    %u = add %a, %b -> i64;
+    %v = add %u, %r -> i64;
+    ret %v;
   }
 }
 ";
@@ -392,6 +438,23 @@ fn a_statement_rule_erasing_an_if_first_leaves_block_rules_no_arms() {
     assert_eq!(output, printed(IF_ERASED));
     // The two arms and the function's block, then the function's block.
     assert_eq!(built.get(), 4);
+}
+
+/// A block rule declared for `scf.if` runs on the `if`'s arms only, so the
+/// duplicates in the function's block, owned by the function, are kept.
+#[test]
+fn a_block_rule_declared_for_a_kind_runs_on_its_blocks_only() {
+    type Kind = <L as StmtEquivalence>::Kind;
+    let mut rules = no_rules();
+    rules
+        .add_block_rule_for(
+            "dedup_neg",
+            [Kind::Scf(StructuredControlFlowKind::If(IfKind))],
+            DedupNeg::default,
+        )
+        .unwrap();
+    let (output, _) = run::<PreOrder>(&rules, DUPLICATES_IN_AND_OUT_OF_IF).unwrap();
+    assert_eq!(output, printed(ARM_MERGED));
 }
 
 /// A `skip` from a block rule has no effect: the driver's walk is a
