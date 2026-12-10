@@ -1460,6 +1460,47 @@ fn erase_unused_block_arg_leaves_edges_to_the_caller() {
 }
 
 #[test]
+fn erase_unused_block_arg_accepts_a_statement_owned_body() {
+    let mut stage = new_stage();
+
+    // own_blocks { ^then(x, y) { use y } } { ^else }
+    let y = stage.block_argument().index(1);
+    let use_y = stage.statement().definition(BuilderDialect::Use(y)).new();
+    let then_block = stage
+        .block()
+        .argument(TestType::I32)
+        .argument(TestType::I64)
+        .stmt(use_y)
+        .new();
+    let else_block = stage.block().new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnBlocks(then_block, else_block))
+        .new();
+    let _block = stage.block().stmt(owner).new();
+    let mut stage = stage.finalize().unwrap();
+    let (real_x, real_y) = (arg(&stage, then_block, 0), arg(&stage, then_block, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    rw.erase_unused_block_arg(then_block, 0).unwrap();
+
+    assert_eq!(
+        then_block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(then_block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block: then_block }]
+    );
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
 fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     let (mut stage, _entry, target, _jump, _use_x) = jump_into_target(&[0], &[TestType::I32], 0);
     let args_before = target.expect_info(&stage).arguments().to_vec();
