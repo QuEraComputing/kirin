@@ -171,8 +171,11 @@ Consequences for existing tests:
 - `kirin-liveness`'s callable-root tests built specialization records pointing
   at a non-callable statement and at an unallocated statement to exercise the
   engines' `NotCallable` and `MissingStatement` paths. The builder now rejects
-  both, so those tests assert the rejection instead. The engine paths remain
-  as defensive checks but are no longer reachable through the builder.
+  both, so those tests assert the rejection. `MissingStatement` is no longer
+  reachable through the builder. `NotCallable` still is: a signature does not
+  imply a callable body, so a bodiless declaration (`GraphFunctionLanguage`'s
+  `Declaration`) is a valid specialization, and a separate test keeps both
+  engines' `NotCallable` assertions with it.
 - One fixture declared a two-parameter interface with a one-parameter
   specialization; it now uses two parameters of a different type.
 

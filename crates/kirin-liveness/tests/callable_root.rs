@@ -2,6 +2,7 @@
 //! backward engines.
 
 use kirin::prelude::*;
+use kirin_arith::ArithType;
 use kirin_demand::{Demand, DemandAnalysis};
 use kirin_interpreter::{
     Body, Callee, CrossStageLinker, InterpreterError, LinkTarget, Linker, SameStageLinker,
@@ -261,6 +262,51 @@ fn a_non_callable_statement_cannot_define_a_specialization() {
     DenseLiveness::<TestStage>::new(&program)
         .analyze(stage, callee)
         .expect("the original specialization is untouched");
+}
+
+#[test]
+fn a_resolved_bodiless_definition_is_reported_by_shared_body_discovery() {
+    let mut program = parse(BLOCK_PROGRAM);
+    let (stage, callee) = function_callee(&program, "linear");
+    let target = SameStageLinker
+        .resolve(&program, stage, &callee)
+        .expect("function resolves");
+
+    // A signature does not imply a callable body: a declaration is a valid
+    // specialization definition that body discovery must still reject.
+    let declaration = program.stage_mut(stage).unwrap().with_builder(|b| {
+        let declaration = b
+            .statement()
+            .definition(GraphFunctionLanguage::Declaration {
+                sig: Signature::new()
+                    .takes([ArithType::I64])
+                    .returns(ArithType::I64),
+            })
+            .new();
+        let Err(SpecializeError::Duplicate(conflict)) = b
+            .specialize()
+            .staged_func(target.specialization.id().0)
+            .definition(declaration)
+            .new()
+        else {
+            panic!("the existing specialization holds this signature");
+        };
+        b.redefine_specialization(conflict)
+            .expect("a declaration is a valid specialization definition");
+        declaration
+    });
+
+    let demand_error = DemandAnalysis::<TestStage>::new(&program)
+        .analyze(stage, callee, [Demand::Live])
+        .err()
+        .expect("a bodiless definition must fail");
+    assert_eq!(demand_error, InterpreterError::NotCallable(declaration));
+
+    let dense_error = DenseLiveness::<TestStage>::new(&program)
+        .analyze(stage, callee)
+        .err()
+        .expect("a bodiless definition must fail");
+    assert_eq!(dense_error, InterpreterError::NotCallable(declaration));
 }
 
 #[test]
