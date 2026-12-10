@@ -11,7 +11,7 @@ use kirin_interpreter::{AnalysisResults, Callee, InterpreterError, StrongDemand}
 use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
 use rustc_hash::FxHashSet;
 
-use super::common::{helper_result, new_database, printed, roots};
+use super::common::{helper_result, new_database, printed, renumbered, roots};
 use crate::language::LowLevel;
 use crate::stage::Stage;
 
@@ -83,6 +83,12 @@ impl Analysis<Stage> for DemandFacts {
 /// `constant 0`, so the result has no uses and the driver's dead-code cleanup
 /// erases the statement. An undemanded value never reaches a demanded output,
 /// so the value passed in its place does not change one.
+///
+/// Only demanded outputs are kept. Demand does not track effects, so a call
+/// whose result is ignored still runs, now with the placeholder, and may fail
+/// or not terminate where it did not before: in
+/// `%r = call.named @helper(%x)` with `%r` unused, `helper` receives 0, and a
+/// `div` by that argument inside `helper` raises a division by zero.
 ///
 /// Every `arith` statement existed when [`DemandFacts`] ran, since this pass
 /// creates none, so a missing fact means not demanded.
@@ -173,7 +179,8 @@ specialize @lowered fn @first(i64, i64) -> i64 cfg {
 ";
 
 /// [`DEAD_ARGUMENT`] with the call reading a placeholder and the `mul`
-/// erased. The placeholder has no name, so it prints as its SSA id, `%5`.
+/// erased. The placeholder has no name, so it prints as its arena id; the test
+/// compares [`renumbered`] text, so `%5` here matches whatever id it gets.
 const DEAD_ARGUMENT_FREED: &str = "stage @lowered fn @main(i64) -> i64;
 stage @lowered fn @first(i64, i64) -> i64;
 specialize @lowered fn @main(i64) -> i64 cfg {
@@ -194,7 +201,10 @@ specialize @lowered fn @first(i64, i64) -> i64 cfg {
 fn an_undemanded_value_with_a_use_is_freed_and_erased() {
     let (mut db, stage) = demand_database(DEAD_ARGUMENT);
     free(&mut db, stage);
-    assert_eq!(db.program().sprint(), printed(DEAD_ARGUMENT_FREED));
+    assert_eq!(
+        renumbered(&db.program().sprint()),
+        renumbered(&printed(DEAD_ARGUMENT_FREED))
+    );
 }
 
 /// `main` ignores what `helper` returns.
