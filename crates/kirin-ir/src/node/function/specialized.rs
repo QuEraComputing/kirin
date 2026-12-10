@@ -78,8 +78,8 @@ impl SpecializedFunctionInfo {
     /// statement, which is its single owner.
     ///
     /// A specialization is only created from a definition that declares a
-    /// signature, so this is `None` only if that statement has since been
-    /// removed from `stage`.
+    /// signature. This is `None` if that statement has since been removed from
+    /// `stage` or replaced with a definition that declares no signature.
     pub fn signature<'a, L>(&self, stage: &'a crate::StageInfo<L>) -> Option<&'a Signature<L::Type>>
     where
         L: Dialect + HasSignature<L>,
