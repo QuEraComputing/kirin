@@ -234,7 +234,7 @@ The parser parses `{sig}` from text `(T, T) -> T` via `Signature<T>::HasParser`.
 struct CircuitFunction { body: DiGraph, sig: Signature<QubitType> }
 ```
 
-The parser parses `{sig:inputs}` as a comma-separated type list and `{sig:return}` as a single type. The codegen constructs `Signature::new().takes(inputs).returns(ret)` from the two parsed values. This is for graph-based functions where the signature projections and body projections are separate concerns — `{sig:inputs}` / `{sig:return}` for the type interface, `{body:ports}` / `{body:captures}` for the IR structure. Types appear in both, mirroring MLIR's separation of function type from block argument declarations.
+The parser parses `{sig:inputs}` as a comma-separated type list and `{sig:return}` as a possibly empty, bare comma-separated list of return types. The codegen constructs `Signature::new().takes(inputs).returns_each(rets)` from the two parsed lists. This is for graph-based functions where the signature projections and body projections are separate concerns — `{sig:inputs}` / `{sig:return}` for the type interface, `{body:ports}` / `{body:captures}` for the IR structure. Types appear in both, mirroring MLIR's separation of function type from block argument declarations.
 
 **Validation:** The derive checks which Signature references appear in the format string and validates one of the two valid forms. A Signature field that has no corresponding `{sig}`, `{sig:inputs}`, or `{sig:return}` in the format string is a compile error.
 
