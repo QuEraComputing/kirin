@@ -529,7 +529,7 @@ capability, reusing the same framework (fixpoint driver + `*Transfer` inner
 `Interp`) and also implementing `AbstractInterpreter`.
 
 Interprocedural fixpoint analyzer over a lattice `V: Widen + Lattice +
-HasBottom`. Reads of unbound SSA values are `bottom` (unreached). Like the
+HasBottom`. Reads of unbound SSA values yield the lattice's bottom fact. Like the
 concrete engine, it is a generic **frame-stack driver**: the total abstract
 frame type `F` (default `StandardAbstractFrame`) owns the traversal — CFG block
 worklist, branch exploration, scope fixpoints, and call summarization — and the
@@ -1205,10 +1205,9 @@ for two calls to share an environment through a common key.
 `SparseForwardAnalysis<V>` defines a bounded `SummaryKey` for one analysis.
 The separate `WideningStrategy<V>` contract defines entry merging. The solver
 resolves calls before asking for a key. It merges the original arguments into
-the selected entry and records the dependency on its return summary. A call
-with a bottom argument is not reached yet: the solver selects no summary for it,
-leaves its results at bottom, and runs it again when the argument rises, so no
-call's key contains bottom.
+the selected entry and records the dependency on its return summary. A reached
+call contributes its current argument facts, including bottom. A newly reached
+callee entry is scheduled even when all its argument facts are bottom.
 
 Constprop keys by the resolved target and the full abstract argument tuple.
 That includes unknown values and partial aggregates. Through the same

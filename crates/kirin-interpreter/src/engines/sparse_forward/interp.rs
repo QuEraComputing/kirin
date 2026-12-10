@@ -570,10 +570,6 @@ where
     /// schedules its entry unit), register the caller on the callee's return
     /// (including same-key self-recursion), and bind the callee's current
     /// return (or bottom per slot).
-    ///
-    /// A call with a bottom argument is not reached yet, so it selects no
-    /// summary and its results stay bottom. It runs again when the argument
-    /// rises.
     fn summarize_call(
         &mut self,
         stage: CompileStage,
@@ -586,9 +582,6 @@ where
             inputs: args,
             outputs: results,
         } = call;
-        if args.iter().any(|arg| *arg == V::bottom()) {
-            return Ok(());
-        }
         let lookup_stage = call_stage.unwrap_or(stage);
         let callee_env = self.contribute_call_entry(lookup_stage, &callee, args)?;
 

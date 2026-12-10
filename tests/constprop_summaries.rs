@@ -132,6 +132,39 @@ specialize @test fn @main(i64, i64) -> i64 cfg {
 }
 
 #[test]
+fn call_with_bottom_argument_can_return_a_constant() {
+    let mut program = Program::<StageInfo<TestLanguage>>::new();
+    ParseProgramText::parse(
+        &mut program,
+        r#"
+stage @test fn @seven(i64) -> i64;
+specialize @test fn @seven(i64) -> i64 cfg {
+  ^entry(%unused: i64) {
+    %seven = constant 7 -> i64;
+    ret %seven;
+  }
+}
+stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%arg: i64) {
+    %result = call.named @seven(%arg) -> i64;
+    ret %result;
+  }
+}
+"#,
+    )
+    .unwrap();
+    let analyzed = ConstProp::<_, i64, InterpreterError>::new(&program)
+        .analyze_by_name("test", "main", [Fact::Bottom])
+        .unwrap();
+
+    assert_eq!(
+        analyzed.response(analyzed.root()).unwrap().as_slice(),
+        &[Fact::Const(7)]
+    );
+}
+
+#[test]
 fn partial_structs_retain_their_distinct_field_facts() {
     let packet = |tag| {
         Fact::struct_value(
