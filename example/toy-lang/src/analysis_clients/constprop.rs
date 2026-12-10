@@ -13,7 +13,7 @@ use kirin_interpreter::{AnalysisResults, Callee, CrossStageLinker, ForwardEval, 
 use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
 use rustc_hash::FxHashMap;
 
-use super::common::{helper_result, new_database, printed, roots};
+use super::common::{helper_result, new_database, printed, renumbered, roots};
 use crate::interpreter::ToyConstProp;
 use crate::language::LowLevel;
 use crate::stage::Stage;
@@ -186,7 +186,8 @@ specialize @lowered fn @f(i64) -> i64 cfg {
 ";
 
 /// [`FOLDABLE`] with `%t` folded to 15. The inserted `constant` has no name,
-/// so it prints as its SSA id, `%7`.
+/// so it prints as its arena id; tests compare [`renumbered`] text, so `%7`
+/// here matches whatever id it gets.
 const FOLDED: &str = "stage @lowered fn @f(i64) -> i64;
 specialize @lowered fn @f(i64) -> i64 cfg {
   ^entry(%x: i64) {
@@ -201,7 +202,10 @@ specialize @lowered fn @f(i64) -> i64 cfg {
 fn a_pass_folds_what_constprop_found_constant() {
     let (mut db, stage) = database(FOLDABLE);
     fold(&mut db, stage);
-    assert_eq!(db.program().sprint(), printed(FOLDED));
+    assert_eq!(
+        renumbered(&db.program().sprint()),
+        renumbered(&printed(FOLDED))
+    );
 }
 
 #[test]
@@ -214,7 +218,10 @@ fn the_pass_after_a_fold_gets_fresh_facts() {
     // finds nothing left to fold, and leaves the revision as it is.
     fold(&mut db, stage);
     assert_eq!((NUM_RUNS.get(), db.revision()), (2, 1));
-    assert_eq!(db.program().sprint(), printed(FOLDED));
+    assert_eq!(
+        renumbered(&db.program().sprint()),
+        renumbered(&printed(FOLDED))
+    );
 }
 
 /// `main` calls `helper(3)`, so from `main` alone `%z` is 4.

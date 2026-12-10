@@ -3,6 +3,7 @@
 use kirin::prelude::*;
 use kirin_database::Database;
 use kirin_interpreter::{Body, Callee, Linker, SameStageLinker};
+use rustc_hash::FxHashMap;
 
 use crate::language::LowLevel;
 use crate::stage::Stage;
@@ -38,6 +39,36 @@ pub(super) fn new_database(input: &str) -> (Database<Stage>, CompileStage) {
 
 pub(super) fn printed(input: &str) -> String {
     parse(input).sprint()
+}
+
+/// `text` with each unnamed SSA value (`%` followed by digits only) renamed to
+/// `%?0`, `%?1`, ... in order of first appearance. The printer shows an
+/// unnamed value as its arena id, which depends on how many values were
+/// allocated before it; comparing renumbered text ignores that. `?` cannot
+/// start a name, so the new names never clash with named values.
+// TODO(#941): remove once the printer numbers unnamed values by print order.
+pub(super) fn renumbered(text: &str) -> String {
+    let mut numbers: FxHashMap<&str, usize> = FxHashMap::default();
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(percent) = rest.find('%') {
+        out.push_str(&rest[..=percent]);
+        rest = &rest[percent + 1..];
+        let end = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let token = &rest[..end];
+        if !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()) {
+            let next = numbers.len();
+            let number = *numbers.entry(token).or_insert(next);
+            out.push_str(&format!("?{number}"));
+        } else {
+            out.push_str(token);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `%z`, the result of `helper`'s `add`.
