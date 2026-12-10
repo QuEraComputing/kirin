@@ -719,6 +719,43 @@ impl ::kirin::ir::BranchOp for CfOps {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for CfOps {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Branch(field_0))
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Return(field_0))
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Branch(field_0))
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Return(field_0))
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Branch(field_0) => {
+                <BranchOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+            Self::Return(field_0) => {
+                <ReturnOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<BranchOp> for CfOps {
     fn from(from: BranchOp) -> Self {
         CfOps::Branch(from)

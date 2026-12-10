@@ -929,6 +929,60 @@ impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
         }
     }
 }
+#[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::YieldsIntoResults for Arith<T> {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::CondBr { condition, target } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::CondBr { condition, target } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+            Self::CondBr { condition, target } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+        }
+    }
+}
 #[doc = "Which [`Arith`] operation a statement is."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
