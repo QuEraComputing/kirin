@@ -116,6 +116,15 @@ impl RuleModel {
         stmt
     }
 
+    /// Set the statements of the [`StmtKind::Block`] statement `block`, which
+    /// is added before them so that they can read its arguments.
+    pub fn set_block_statements(&mut self, block: StmtId, stmts: Vec<StmtId>) {
+        let StmtKind::Block { stmts: slot } = &mut self.statements[block.0].kind else {
+            panic!("only a block statement holds statements");
+        };
+        *slot = stmts;
+    }
+
     /// Append `stmt` to the function body's top-level statements.
     pub fn push_body(&mut self, stmt: StmtId) {
         self.body.push(stmt);

@@ -1,6 +1,6 @@
 //! What the names of a rule refer to while it is parsed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use proc_macro2::Span;
 use syn::ext::IdentExt;
@@ -64,6 +64,23 @@ impl RuleParser {
             return Err(misuse());
         }
         Ok(stmt)
+    }
+
+    /// End the scope of a block in `create![..]`: forget the names it bound,
+    /// restoring `outer`, the names visible where it was written. The holes it
+    /// created are kept, since a hole belongs to the match.
+    pub(super) fn leave_scope(&mut self, outer: HashMap<String, Name>) {
+        let holes: Vec<_> = self
+            .names
+            .iter()
+            .filter(|(key, name)| {
+                !outer.contains_key(*key)
+                    && matches!(name, Name::Value(id) if self.model.is_hole(*id))
+            })
+            .map(|(key, name)| (key.clone(), *name))
+            .collect();
+        self.names = outer;
+        self.names.extend(holes);
     }
 
     /// Add a hole statement to the body and return its value: named for a

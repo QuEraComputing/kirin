@@ -41,19 +41,27 @@ pub enum RuleErrorKind {
     /// The `erase` at this position of the rewrite body does not name a
     /// matched statement.
     EraseNotMatched { position: usize },
-    /// The statement built at this position of the rewrite body owns blocks,
-    /// CFGs, graphs, or successors, which the driver cannot build yet.
+    /// The statement built at this position of the rewrite body, or one in
+    /// its blocks, owns CFGs, graphs, or successors, which the driver cannot
+    /// build yet. Blocks it can.
     BuiltStmtWithBodies { position: usize },
     /// The statement built at this position of the rewrite body is a
     /// terminator. The driver inserts it before the root or into the root's
     /// graph, and neither can hold a terminator.
     BuiltTerminator { position: usize },
     /// An operand of the statement built at this position of the rewrite
-    /// body is neither a hole a matched statement reads, a result of a
-    /// matched statement, nor a result of an earlier built statement or
-    /// `native_call` of the rewrite body. A hole no matched statement reads
-    /// is never bound.
+    /// body, or of one in its blocks, is neither a hole a matched statement
+    /// reads, a result of a matched statement, a result of an earlier
+    /// statement of the rewrite body or of an enclosing block, nor an
+    /// argument of an enclosing block. A hole no matched statement reads is
+    /// never bound.
     UnboundOperand { position: usize },
+    /// A block of the statement built at this position of the rewrite body
+    /// does not end in a terminator.
+    BlockWithoutTerminator { position: usize },
+    /// A block of the statement built at this position of the rewrite body
+    /// has a terminator before its last statement.
+    TerminatorInBlock { position: usize },
     /// A rewrite-body statement that cannot appear there.
     UnexpectedAction { position: usize },
     /// A `native_call` in the pattern body named this has no check function
@@ -135,7 +143,7 @@ impl fmt::Display for RuleError {
             ),
             RuleErrorKind::BuiltStmtWithBodies { position } => write!(
                 f,
-                "the statement built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
+                "the statement built at position {position} of the rewrite body, or one in its blocks, owns CFGs, graphs or successors, which cannot be built yet"
             ),
             RuleErrorKind::BuiltTerminator { position } => write!(
                 f,
@@ -143,7 +151,15 @@ impl fmt::Display for RuleError {
             ),
             RuleErrorKind::UnboundOperand { position } => write!(
                 f,
-                "an operand of the statement built at position {position} of the rewrite body is not bound by the match or an earlier statement"
+                "an operand of the statement built at position {position} of the rewrite body, or of one in its blocks, is not bound by the match, an earlier statement or an enclosing block"
+            ),
+            RuleErrorKind::BlockWithoutTerminator { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body does not end in a terminator"
+            ),
+            RuleErrorKind::TerminatorInBlock { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body has a terminator before its end"
             ),
             RuleErrorKind::UnexpectedAction { position } => write!(
                 f,

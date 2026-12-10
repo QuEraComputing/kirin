@@ -48,11 +48,13 @@ impl std::ops::AddAssign for RewriteSummary {
 /// unless that is the root, and the producers of its operands; a pattern rule
 /// cannot gain a match there.
 /// A run never hands a rule a statement outside the root's tree. If an edit
-/// moves a queued statement out of that tree, the
-/// statement is not visited. If a rule moves the statement it is visiting
-/// out of the tree, the rules after it are not tried there. A statement
-/// still in the queue keeps its place, so it is visited once, after the
-/// edit; one already visited goes to the back.
+/// moves a queued statement out of that tree, the statement is not visited. If
+/// a rule moves the statement it is visiting out of the tree, the rules after
+/// it are not tried there. A statement still in the queue keeps its place, so
+/// it is visited once, after the edit; one already visited goes to the back.
+/// A limitation, to be fixed: the statements in the bodies of a created
+/// statement, such as the blocks a `create![..]` builds, are not added, only
+/// the created statement is; the next sweep visits them.
 /// Other edits, such as erasing a statement or changing a `CFG`, add
 /// nothing: the next sweep, which starts from every statement again, sees
 /// them.
@@ -94,14 +96,13 @@ impl std::ops::AddAssign for RewriteSummary {
 /// Graph bodies are not handed to it. The blocks are listed when its turn
 /// comes, so it sees the edits of the rules before it at that statement. A
 /// statement visited again, such as the owner of a block whose statements an
-/// edit changed, hands its blocks to the rule again. A listed block an
-/// earlier copy erased or moved out of the statement is skipped, and a copy
-/// erasing the statement or moving it out of the root's tree leaves the
-/// remaining blocks unrun. For every block, the driver
-/// builds a fresh copy of the rule with the recipe given to
-/// [`RuleSet::add_block_rule`], and each block whose run edits the IR counts
-/// as one application. An `interrupt` ends the sweep at once, leaving the
-/// remaining blocks unrun.
+/// edit changed, hands its blocks to the rule again. A listed block an earlier
+/// copy erased or moved out of the statement is skipped, and a copy erasing the
+/// statement or moving it out of the root's tree leaves the remaining blocks
+/// unrun. For every block, the driver builds a fresh copy of the rule with the
+/// recipe given to [`RuleSet::add_block_rule`], and each block whose run edits
+/// the IR counts as one application. An `interrupt` ends the sweep at once,
+/// leaving the remaining blocks unrun.
 ///
 /// Rules that keep undoing each other never reach a fixpoint. As safety
 /// nets, a run still changing after [`max_sweeps`](Self::max_sweeps) sweeps

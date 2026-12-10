@@ -1025,13 +1025,22 @@ There is no intermediate plan between the match and the IR: each step is one
   a result without `#[kirin(type = ..)]`, and its symbols to the stage's symbols
   of the same name. `create` inserts it just before the root, or as a new member
   of the root's graph if the root is in one. Later steps can read its results.
-  Statements with bodies or successors, and terminators, which neither insertion
-  point can hold, are rejected when the rule is built. A built statement may
-  read a result of the root only if the root is in a graph, where order does not
-  matter; elsewhere the statement would come before the value it reads, and the
-  driver fails the match before any edit (`DriverError::BuiltReadsRoot`). In a
-  graph, `replace!`-ing the root's result by such a statement closes a cycle, as
-  in a feedback loop.
+  Each block of the statement, written in `create![..]` as a closure or a braced
+  block, is built as a new block (`new_block`) with arguments of the pattern
+  block's argument types. Its statements are built the same way and inserted in
+  order, the last one, a terminator, with `InsertionPoint::Terminator` and the
+  others with `InsertionPoint::BeforeTerminator`. Each records
+  `CreatedStatement`, and the terminator also `ChangedTerminator`; the outer
+  statement's `CreatedStatement` covers adopting its blocks. A statement in a
+  block may read the block's arguments, values of enclosing blocks, and anything
+  a top-level statement may read. Statements with CFGs, graphs or successors,
+  top-level terminators, and blocks that do not end in exactly one terminator
+  are rejected when the rule is built. A built statement may read a result of
+  the root only if the root is in a graph, where order does not matter;
+  elsewhere the statement would come before the value it reads, and the driver
+  fails the match before any edit (`DriverError::BuiltReadsRoot`). In a graph,
+  `replace!`-ing the root's result by such a statement closes a cycle, as in a
+  feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -1327,6 +1336,16 @@ result another rule folds, within one sweep. Edits the worklist does not
 follow, such as erasures and CFG edits, are seen by the next sweep, which
 starts from every statement again; correctness never depends on the worklist
 being complete.
+
+Limitation, to be fixed: statements created inside the body of a new
+statement are not enqueued in the sweep that creates them, only the new
+statement is. A body built the way `new_block` documents is filled before its
+owner is created, so its statements record `CreatedStatement` before their
+owner does, while the worklist counts a created statement as under the root
+only if its owner already is. This holds for the blocks `create![..]` builds
+and for native rules alike; the next sweep visits those statements. The fix is
+for the worklist to count the statements nested in a created statement's
+bodies as under the root when it counts the statement.
 
 ### Equality Saturation
 
@@ -2995,9 +3014,11 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   skips the pattern rules whose root statement has another `kind()`, comparing
   kinds rule by rule in rule order; there is no hashed root-statement index.
 - Rewrite bodies support `replace`, `erase`, native actions, and building
-  statements without bodies or successors that are not terminators
-  (`create![..]`); building statements with bodies, such as `scf.if`, is not yet
-  supported.
+  statements (`create![..]`) that are not terminators, whose bodies are blocks,
+  such as `scf.if` and `scf.for`; building statements with CFGs, graphs or
+  successors is not yet supported. The statements in the blocks of a built
+  statement are visited from the next sweep, not the one that builds them (see
+  the limitation under [Mutation-aware Worklist](#mutation-aware-worklist)).
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty table
   of the expressions seen so far. It therefore cannot reuse a value computed in
@@ -3029,23 +3050,27 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 
 ### M4: Wildcard IR MVP
 
-- Add anonymous SSA value hole `?_` and named SSA value holes such as
+- [x] Add anonymous SSA value hole `?_` and named SSA value holes such as
   `?x` in `kirin-wildcard`.
-- Defer statement, block, value-field, type, and graph wildcards until concrete
-  use cases establish their matching semantics.
-- Represent rules as inspectable `RewriteRule` data.
-- Parse/print basic rewrite rules.
-- Match single-statement patterns.
-- Index by root statement.
-- Run the replacement partition's steps in order through `Rewriter` right
+- [x] Defer statement, block, value-field, type, and graph wildcards until
+  concrete use cases establish their matching semantics.
+- [x] Represent rules as inspectable `RewriteRule` data (`PatternRule` over a
+  `Pattern` in a `PatternLanguage` stage).
+- [ ] Parse/print basic rewrite rules. Printing works (`PrettyPrint`); parsing
+  does not.
+- [x] Match single-statement patterns.
+- [ ] Index by root statement. The driver compares root kinds rule by rule;
+  there is no hashed index.
+- [x] Run the replacement partition's steps in order through `Rewriter` right
   after each match, then push the owner, producers, and users of each
   rewritten statement onto the worklist.
-- Generate a CSE-specific typed equality/hash projection covering statement
+- [ ] Generate a CSE-specific typed equality/hash projection covering statement
   kind, typed value fields, operands, and result signature; exclude result ids
-  and explicitly non-semantic location/debug metadata.
-- Accept only rules whose applicability is completely described by the
+  and explicitly non-semantic location/debug metadata. `StmtEquivalence` gives
+  a hashable `Kind` and field-wise `same_stmt`, but no hash over the fields.
+- [ ] Accept only rules whose applicability is completely described by the
   structural pattern. Treat their semantic correctness as trusted compiler
-  code.
+  code. Superseded: rules already take native constraints (`constraint`).
 
 ### M5: Rooted Producer DAG Patterns
 

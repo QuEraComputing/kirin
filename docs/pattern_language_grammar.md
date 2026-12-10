@@ -27,7 +27,10 @@ w ::=\ & \epsilon \mid \textsf{advance} \mid \textsf{skip} \mid \textsf{interrup
 a ::=\ & \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m) && \text{build} \\
 \mid\ & \textsf{let}\ (y_1, \ldots, y_n) = f(x_1, \ldots, x_m) && \text{native computation} \\
 \mid\ & \textsf{replace}\ y\ \textsf{with}\ x && \text{redirect uses} \\
-\mid\ & \textsf{erase}\ s && \text{erase}
+\mid\ & \textsf{erase}\ s && \text{erase} \\
+b ::=\ & \textsf{block}\ (z_1, \ldots, z_k)\ \{\ c\ \} && \text{block, an argument of a build} \\
+c ::=\ & O(x_1, \ldots, x_m) && \text{its terminator} \\
+\mid\ & \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m);\ c && \text{build}
 \end{align*}
 $$
 
@@ -49,6 +52,12 @@ Statement matching binds both the statement at $s$ and its results at $y_i$. We 
 some kind of name with which to reach zero-result statements. This allows us to later
 $\textsf{erase}$ them. Statement building binds only its results: a built statement is never the
 root, replaced, or erased, so a name for it could never be used.
+
+An argument $x_i$ of a build may also be a block $b$, filling a block field of the statement, as
+the arms of `scf.if` and the body of `scf.for`. The block binds its block arguments $z_j$ and holds only
+builds, ending in the build of its terminator, which binds no results. The names a block binds,
+its arguments included, are visible only inside it, and cannot repeat a name visible where the
+block is written.
 
 $\textsf{constraint}\ x$ takes a boolean value, which in the current grammar, can only be produced by a
 native computation. The typing rules below do not enforce this due to the current absence of a type system,
@@ -164,6 +173,7 @@ The table below describes the conversion from the the grammar syntax above to th
 | $\textsf{let}\ s\ @\ (\vec y) = O(\vec x)$ | `let s @ (y1, .., yn) = match_stmt![Dialect::stmt(x1, .., xm)];`. Binding for 1-result: `s @ y`, and 0-results: `s @ ()` |
 | "" | Without binding the statement to `s`: `let (y1, .., yn) = match_stmt![..];` or `let y = match_stmt![..];` |
 | $\textsf{let}\ (\vec y) = O(\vec x)$ | `let (y1, .., yn) = create![Dialect::stmt(x1, .., xm)];` in a `rewrite!` body. 1-result: `let y = create![..];`, 0-results: `let () = create![..];` |
+| $\textsf{block}\ (\vec z)\ \{\ c\ \}$ | an argument of `create![..]`: `\|z1, .., zk\| { .. }`, or `{ .. }` for a block without block arguments. Block arguments take no types; they get the placeholder type, as built results do. Its last expression, without `let` or a semicolon, is the `create![..]` of its terminator: `create![For::r#for(lo, hi, st, [a], \|i, acc\| { let n = create![Arith::add(acc, i)]; create![Yield::r#yield([n])] })]` |
 | $\textsf{let}\ (\vec y) = f(\vec x)$ | `let (y1, .., yn) = f(x1, ..);` or `let y = f(..);` |
 | $\textsf{let}\ y = f(\vec x);\ \textsf{constraint}\ y$ | `f(x1, ..);`, with `f` returning `bool`|
 | $\textsf{rewrite}\ s\ \{\ r\ \}$ | `rewrite!(s, { .. })` or `rewrite!(y, { .. })` with $y \in \Sigma(s)$
@@ -203,16 +213,18 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | fresh names, no use before `let` | macro |
 | `match_stmt!` only before `rewrite!`, `create!` only in its body | macro |
 | built statements in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
+| a block holds only builds and ends in one, and its names are visible only inside it | macro |
 | statement arguments are all $\textsf{ir}$ (no match-time native results) | macro |
-| a built statement owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
-| a built statement's operands are bound: a hole a matched statement reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
+| a built statement owns no CFGs, graphs or successors (blocks it may), and is not a terminator unless it ends a block | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
+| each block of a built statement ends in a terminator and has no other | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BlockWithoutTerminator`, `TerminatorInBlock`) |
+| a built statement's operands are bound: a hole a matched statement reads, a matched result, an earlier result of the rewrite body or of an enclosing block, or an argument of an enclosing block | macro (unread holes, in its verification pass; names in a block are visible only inside it); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro
 | erasing a statement whose results are still used | not checked statically: kirin-ir's [`Rewriter::erase_statement`](../crates/kirin-ir/src/rewrite/rewriter.rs#L451-L458) rejects it ([`StatementResultsInUse`](../crates/kirin-ir/src/rewrite/rewriter.rs#L109-L111)) and the pass quarantines the stage |
 | $\textsf{rooted}$, $\textsf{acts}$ | macro ($\textsf{rooted}$ in its verification pass) |
 | a walk result is last, at most once, and $\textsf{walk}\ x$ reads a native result of the rewrite body | macro; for patterns built without it, [`RuleSet::add_pattern_rule`](../crates/kirin-rewrite/src/rule/rule_set.rs) |
 | $\textsf{walk}\ x$: the native returns a [`WalkResult`](../crates/kirin-ir/src/rewrite/walk/order.rs) | rustc, through the type the generated action declares for its result; for a rule built by hand, the driver fails the run with [`DriverError::NotAWalkResult`](../crates/kirin-rewrite/src/driver/error.rs) |
-| $O : m \to n$ (argument and result counts, and which of them are lists `[..]`), $O$ in the language | rustc, through the generated constructor call `new_<op_name>`; for a generic rule, through the bounds its author writes |
+| $O : m \to n$ (argument and result counts, and which of them are lists `[..]`), $O$ in the language | rustc, through the generated constructor call `new_<stmt_name>`; for a generic rule, through the bounds its author writes |
 | native call arity $m$ and result count $n$ | rustc, through the call of the function generated for each native call |
 | native call result sorts $\tau_i$ | not checked statically: a `replace` with a $\textsf{host}$ value fails the run ([`NotAnSsaValue`](../crates/kirin-rewrite/src/driver/error.rs)) |
 | distinct `match_stmt!` statements match distinct statements | the matcher |

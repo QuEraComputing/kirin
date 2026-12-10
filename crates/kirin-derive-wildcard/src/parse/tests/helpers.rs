@@ -91,6 +91,7 @@ pub(super) fn shapes(fields: &[Field]) -> Vec<Option<usize>> {
         .map(|field| match *field {
             Field::One => None,
             Field::List { len, .. } => Some(len),
+            Field::Block(_) => panic!("expected a field of values"),
         })
         .collect()
 }
@@ -110,5 +111,6 @@ pub(super) fn kind_name(model: &RuleModel, id: StmtId) -> &'static str {
         StmtKind::Replace { .. } => "replace",
         StmtKind::Erase { .. } => "erase",
         StmtKind::WalkResult(_) => "walk_result",
+        StmtKind::Block { .. } => "block",
     }
 }
