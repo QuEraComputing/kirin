@@ -55,10 +55,9 @@ impl<S> Database<S> {
     pub fn get<A: Analysis<S>>(&self, key: &A::Key) -> Result<Arc<A::Output>, AnalysisError> {
         {
             let mut cache = self.cache.borrow_mut();
-            let revision = cache.revision();
             let table = cache.table_mut::<A>();
             match table.get(key) {
-                Some(Slot::Done { value, verified_at }) if *verified_at == revision => {
+                Some(Slot::Done(value)) => {
                     return Ok(Arc::clone(value));
                 }
                 Some(Slot::InProgress) => {
@@ -66,7 +65,7 @@ impl<S> Database<S> {
                         analysis: type_name::<A>(),
                     });
                 }
-                _ => {
+                None => {
                     table.insert(key.clone(), Slot::InProgress);
                 }
             }
@@ -83,12 +82,8 @@ impl<S> Database<S> {
         };
         let value = Arc::new(A::run(self, key)?);
         let mut cache = self.cache.borrow_mut();
-        let verified_at = cache.revision();
         if let Some(slot) = cache.table_mut::<A>().get_mut(key) {
-            *slot = Slot::Done {
-                value: Arc::clone(&value),
-                verified_at,
-            };
+            *slot = Slot::Done(Arc::clone(&value));
         }
         Ok(value)
     }

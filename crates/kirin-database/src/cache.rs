@@ -9,11 +9,9 @@ pub(crate) enum Slot<T> {
     /// Being computed. Finding this while looking the entry up means the
     /// computation asked for itself.
     InProgress,
-    Done {
-        value: Arc<T>,
-        /// The revision this result was computed at.
-        verified_at: u64,
-    },
+    /// Computed at the current revision: [`AnalysisCache::bump`] frees every
+    /// result when the revision moves on.
+    Done(Arc<T>),
 }
 
 /// The results of one analysis, by key.
@@ -41,10 +39,8 @@ impl AnalysisCache {
     pub fn get<A: AnalysisKind>(&self, key: &A::Key) -> Option<Arc<A::Output>> {
         let table = self.tables.get(&TypeId::of::<A>())?;
         match downcast::<A>(table.as_ref()).get(key)? {
-            Slot::Done { value, verified_at } if *verified_at == self.revision => {
-                Some(Arc::clone(value))
-            }
-            _ => None,
+            Slot::Done(value) => Some(Arc::clone(value)),
+            Slot::InProgress => None,
         }
     }
 
