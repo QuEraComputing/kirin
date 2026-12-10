@@ -232,7 +232,7 @@ pub fn first_pass_concrete<'t, L>(
 ) -> Result<FirstPassDispatchResult, FunctionParseError>
 where
     L: Dialect + HasParser<'t>,
-    L::Type: kirin_ir::Placeholder + HasParser<'t, Output = L::Type>,
+    L::Type: HasParser<'t, Output = L::Type>,
 {
     let (declaration, consumed_span) = parse_one_declaration::<L>(&ctx.tokens[ctx.start_index..])
         .map_err(parse_error_from_chumsky)?;
@@ -283,7 +283,7 @@ pub fn second_pass_concrete<'t, L>(
 ) -> Result<usize, FunctionParseError>
 where
     L: Dialect + ParseEmit<L> + HasParser<'t> + kirin_ir::HasSignature<L>,
-    L::Type: kirin_ir::Placeholder + HasParser<'t, Output = L::Type>,
+    L::Type: HasParser<'t, Output = L::Type>,
 {
     if let Some(member) = ctx.member {
         let span = ctx.tokens[ctx.start_index].1;
@@ -729,7 +729,6 @@ fn apply_stage_declaration<'src, L>(
 ) -> Result<Option<StagedFunction>, FunctionParseError>
 where
     L: Dialect,
-    L::Type: kirin_ir::Placeholder,
 {
     state.record(function);
 
@@ -801,14 +800,21 @@ fn register_specialization<L: Dialect + kirin_ir::HasSignature<L>>(
     ctx: &mut SecondPassCtx<'_>,
     definition: Statement,
     span: SimpleSpan,
-) -> Result<(Function, StagedFunction), FunctionParseError>
-where
-    L::Type: kirin_ir::Placeholder,
-{
+) -> Result<(Function, StagedFunction), FunctionParseError> {
     let signature = definition
         .definition(stage)
         .signature()
-        .unwrap_or_else(Signature::placeholder);
+        .cloned()
+        .ok_or_else(|| {
+            FunctionParseError::new(
+                FunctionParseErrorKind::MissingSignature,
+                Some(span),
+                format!(
+                    "definition of function '@{}' declares no signature: its statement type needs a `Signature` field in its format",
+                    ctx.function_name
+                ),
+            )
+        })?;
     let function_name = SymbolName {
         name: ctx.function_name,
         span,
@@ -831,7 +837,6 @@ where
             builder
                 .specialize()
                 .staged_func(staged_function)
-                .signature(signature.clone())
                 .definition(definition)
                 .new()
                 .map_err(|err| {
@@ -866,7 +871,6 @@ fn resolve_or_create_specialize_target<L>(
 ) -> Result<(Function, StagedFunction), FunctionParseError>
 where
     L: Dialect,
-    L::Type: kirin_ir::Placeholder,
 {
     // Look up existing function
     let function = function_lookup

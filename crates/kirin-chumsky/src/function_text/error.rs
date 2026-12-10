@@ -9,6 +9,7 @@ pub enum FunctionParseErrorKind {
     UnknownStage,
     InconsistentFunctionName,
     MissingStageDeclaration,
+    MissingSignature,
     DefinitionParseFailed,
     /// A `stage @A mod [@name] { ... }` declaration failed to parse.
     InvalidModule,
@@ -25,6 +26,9 @@ impl Display for FunctionParseErrorKind {
             }
             FunctionParseErrorKind::MissingStageDeclaration => {
                 write!(f, "missing stage declaration")
+            }
+            FunctionParseErrorKind::MissingSignature => {
+                write!(f, "missing function signature")
             }
             FunctionParseErrorKind::DefinitionParseFailed => {
                 write!(f, "function definition parse failed")

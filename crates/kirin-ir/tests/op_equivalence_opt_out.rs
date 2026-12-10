@@ -6,12 +6,6 @@ mod common;
 use common::{BuilderDialect, TestType};
 use kirin_ir::*;
 
-impl HasSignature<BuilderDialect> for BuilderDialect {
-    fn signature(&self) -> Option<Signature<TestType>> {
-        None
-    }
-}
-
 impl HasCallableBody for BuilderDialect {
     fn callable_body(&self) -> Option<Body> {
         None
