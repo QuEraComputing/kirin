@@ -1384,6 +1384,63 @@ impl ::kirin::ir::BranchStatement for ValueFieldsOp {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for ValueFieldsOp {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Tuple(field_0, field_1) => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Tuple(field_0, field_1) => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Named {
+                lhs,
+                rest,
+                maybe,
+                out,
+                outs,
+            } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+            Self::Tuple(field_0, field_1) => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+        }
+    }
+}
 #[doc = "The kind of a [`ValueFieldsOp`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

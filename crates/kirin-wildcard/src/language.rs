@@ -9,7 +9,8 @@ use crate::PatternStatement;
 /// is ended by its [`Rewrite`](crate::Rewrite), so a matched terminator of
 /// `L` is an ordinary statement of it. That is why the `Dialect` traits are derived one by one
 /// instead of with `#[derive(Dialect)]`, which would delegate `is_terminator`
-/// too. [`BranchStatement`] has no standalone derive, so it is implemented by hand.
+/// too. [`BranchStatement`] and [`YieldsIntoResults`] have no standalone derive,
+/// so they are implemented by hand.
 #[derive(
     Debug,
     Clone,
@@ -96,6 +97,30 @@ impl<L: Dialect> BranchStatement for PatternLanguage<L> {
         match self {
             Self::Statement(stmt) => stmt.successor_operands_mut(index),
             Self::Wildcard(statement) => statement.successor_operands_mut(index),
+        }
+    }
+}
+
+/// Forwards to the wrapped statement, wrapping a rebuilt one back.
+impl<L: Dialect> YieldsIntoResults for PatternLanguage<L> {
+    fn without_results(&self, dropped: &[usize]) -> Option<Self> {
+        match self {
+            Self::Statement(stmt) => stmt.without_results(dropped).map(Self::Statement),
+            Self::Wildcard(statement) => statement.without_results(dropped).map(Self::Wildcard),
+        }
+    }
+
+    fn without_yielded(&self, dropped: &[usize]) -> Option<Self> {
+        match self {
+            Self::Statement(stmt) => stmt.without_yielded(dropped).map(Self::Statement),
+            Self::Wildcard(statement) => statement.without_yielded(dropped).map(Self::Wildcard),
+        }
+    }
+
+    fn first_carried_arg(&self) -> Option<usize> {
+        match self {
+            Self::Statement(stmt) => stmt.first_carried_arg(),
+            Self::Wildcard(statement) => statement.first_carried_arg(),
         }
     }
 }

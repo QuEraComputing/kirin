@@ -885,6 +885,27 @@ impl ::kirin::ir::BranchStatement for IfOp {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for IfOp {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        {
+            let _ = ();
+            ::core::option::Option::None
+        }
+    }
+}
 #[doc = "The kind of a [`IfOp`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
