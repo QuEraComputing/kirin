@@ -1426,7 +1426,41 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
 }
 
 #[test]
-fn erase_block_arg_rejects_used_and_out_of_range_arguments() {
+fn erase_unused_block_arg_leaves_edges_to_the_caller() {
+    // entry(a, b) -jump(a, b)-> target(x, y) { use y }
+    let (mut stage, entry, target, jump, use_y) =
+        jump_into_target(&[0, 1], &[TestType::I32, TestType::I64], 1);
+    let (real_a, real_b) = (arg(&stage, entry, 0), arg(&stage, entry, 1));
+    let (real_x, real_y) = (arg(&stage, target, 0), arg(&stage, target, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    rw.erase_unused_block_arg(target, 0).unwrap();
+
+    assert_eq!(
+        target.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(target, 0)
+    );
+    assert_eq!(uses_set(rw.stage(), real_y), HashSet::from([so(use_y, 0)]));
+    // The jump still forwards a.
+    assert_eq!(jump_args(rw.stage(), jump), vec![real_a, real_b]);
+
+    // The caller shortens the jump.
+    rw.replace_statement(
+        jump,
+        BuilderDialect::Jump(Successor::from_block(target), vec![real_b]),
+    )
+    .unwrap();
+    assert!(uses_set(rw.stage(), real_a).is_empty());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     let (mut stage, _entry, target, _jump, _use_x) = jump_into_target(&[0], &[TestType::I32], 0);
     let args_before = target.expect_info(&stage).arguments().to_vec();
 
@@ -1440,6 +1474,20 @@ fn erase_block_arg_rejects_used_and_out_of_range_arguments() {
     );
     assert_eq!(
         rw.erase_block_arg(target, 1),
+        Err(RewriteError::BlockArgumentIndexOutOfRange {
+            block: target,
+            index: 1,
+        })
+    );
+    assert_eq!(
+        rw.erase_unused_block_arg(target, 0),
+        Err(RewriteError::BlockArgumentInUse {
+            block: target,
+            index: 0,
+        })
+    );
+    assert_eq!(
+        rw.erase_unused_block_arg(target, 1),
         Err(RewriteError::BlockArgumentIndexOutOfRange {
             block: target,
             index: 1,

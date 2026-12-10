@@ -128,19 +128,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`MutationEvent::ChangedCfg`].
     pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError> {
         let cfg = self.owning_cfg(block)?;
-        let arg: SSAValue = self
-            .live_block(block)?
-            .arguments
-            .get(index)
-            .copied()
-            .ok_or(RewriteError::BlockArgumentIndexOutOfRange { block, index })?
-            .into();
-        if arg
-            .get_info(self.stage)
-            .is_some_and(|info| !info.uses().is_empty())
-        {
-            return Err(RewriteError::BlockArgumentInUse { block, index });
-        }
+        let arg = self.unused_block_arg(block, index)?;
         let edges = self.prepare_incoming_edges(block, |stmt, successor, operands| {
             if index >= operands.len() {
                 return Err(RewriteError::SuccessorOperandIndexOutOfRange {
@@ -162,6 +150,56 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         self.commit_incoming_edges(edges);
         self.events.push(MutationEvent::ChangedCfg { cfg });
         Ok(())
+    }
+
+    /// Remove argument `index` of `block`, tombstoning it, and leave the
+    /// incoming edges as they are. The argument must have no uses.
+    ///
+    /// Unlike [`Rewriter::erase_block_arg`], the edges into `block` keep the
+    /// operand they forward at `index`. Removing it is up to the caller, for
+    /// example with [`Rewriter::replace_statement`] on each predecessor's
+    /// terminator; until then those edges forward one operand more than
+    /// `block` takes.
+    ///
+    /// Rejects, leaving the stage untouched, if `block` is not a block in a
+    /// CFG, `index` is out of range, or the argument is still used.
+    ///
+    /// Records [`MutationEvent::ChangedCfg`].
+    pub fn erase_unused_block_arg(
+        &mut self,
+        block: Block,
+        index: usize,
+    ) -> Result<(), RewriteError> {
+        let cfg = self.owning_cfg(block)?;
+        let arg = self.unused_block_arg(block, index)?;
+
+        if let Some(info) = block.get_info_mut(self.stage) {
+            info.arguments.remove(index);
+        }
+        let _ = self.stage.ssas.delete(arg);
+        self.reindex_block_args(block, index);
+
+        self.events.push(MutationEvent::ChangedCfg { cfg });
+        Ok(())
+    }
+
+    /// Look up argument `index` of the live `block`, rejecting it if it is out
+    /// of range or still used.
+    fn unused_block_arg(&self, block: Block, index: usize) -> Result<SSAValue, RewriteError> {
+        let arg: SSAValue = self
+            .live_block(block)?
+            .arguments
+            .get(index)
+            .copied()
+            .ok_or(RewriteError::BlockArgumentIndexOutOfRange { block, index })?
+            .into();
+        if arg
+            .get_info(self.stage)
+            .is_some_and(|info| !info.uses().is_empty())
+        {
+            return Err(RewriteError::BlockArgumentInUse { block, index });
+        }
+        Ok(arg)
     }
 
     /// For every predecessor's terminator that branches to `block`, apply
