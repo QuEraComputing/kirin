@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use kirin_ir::{
-    Dialect, GetInfo, HasResults, OpEquivalence, ResultValue, SSAKind, SSAValue, StageInfo,
-    Statement,
+    Dialect, GetInfo, HasResults, ResultValue, SSAKind, SSAValue, StageInfo, Statement,
+    StmtEquivalence,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -16,14 +16,14 @@ pub(crate) struct Match {
     values: HashMap<SSAValue, NativeValue>,
     statements: HashMap<Statement, Statement>,
     /// The IR statements in `statements`, so each is matched by at most one
-    /// pattern op.
+    /// pattern statement.
     matched: HashSet<Statement>,
 }
 
 impl Match {
     /// Match `rule` rooted at `stmt`, then run its checks. `Ok(None)` if the
     /// structure does not match or a check fails.
-    pub(crate) fn find<L: OpEquivalence>(
+    pub(crate) fn find<L: StmtEquivalence>(
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,
         stage: &StageInfo<L>,
@@ -34,7 +34,7 @@ impl Match {
             statements: HashMap::new(),
             matched: HashSet::new(),
         };
-        if !found.op(rules.patterns(), stage, rule.root(), stmt) {
+        if !found.match_statement(rules.patterns(), stage, rule.root(), stmt) {
             return Ok(None);
         }
         found.check(rules, rule, stage, stmt)
@@ -88,14 +88,14 @@ impl Match {
         Ok(())
     }
 
-    /// Match pattern op `pattern` against IR statement `stmt`, then its
-    /// producers against `stmt`'s.
+    /// Match pattern statement `pattern` against IR statement `stmt`, then
+    /// its producers against `stmt`'s.
     ///
-    /// Two ops match when [`OpEquivalence::same_op`] holds: they are the
-    /// same operation with the same attributes, with stage-local symbols
-    /// compared by name through their respective tables. Ops with bodies or
-    /// successors are rejected when the rule is built.
-    fn op<L: OpEquivalence>(
+    /// Two statements match when [`StmtEquivalence::same_stmt`] holds: they are
+    /// the same kind of statement with the same attributes, with stage-local
+    /// symbols compared by name through their respective tables. Statements
+    /// with bodies or successors are rejected when the rule is built.
+    fn match_statement<L: StmtEquivalence>(
         &mut self,
         patterns: &StageInfo<PatternLanguage<L>>,
         stage: &StageInfo<L>,
@@ -107,7 +107,7 @@ impl Match {
         if let Some(&bound) = self.statements.get(&pattern) {
             return bound == stmt;
         }
-        // Each IR statement is matched by at most one pattern op: with
+        // Each IR statement is matched by at most one pattern statement: with
         // `?a = neg ?x`, `?b = neg ?y` and `?r = add ?a, ?b`, the IR
         // `%n = neg %x; %s = add %n, %n` does not match, as `?a` and `?b`
         // would both be `%n`'s statement.
@@ -118,20 +118,20 @@ impl Match {
             return false;
         };
         let concrete = info.definition();
-        let PatternLanguage::Op(op) = pattern.expect_info(patterns).definition() else {
+        let PatternLanguage::Stmt(definition) = pattern.expect_info(patterns).definition() else {
             return false;
         };
 
-        // Step 1: compare the operation and its attributes. `same_op` also
-        // checks that each operand and result field holds as many values on
-        // both sides, so the `zip`s below pair them all.
+        // Step 1: compare the statement kind and its attributes. `same_stmt`
+        // also checks that each operand and result field holds as many values
+        // on both sides, so the `zip`s below pair them all.
         let same_symbol = &mut |pattern_symbol, symbol| {
             patterns
                 .symbol_table()
                 .resolve(pattern_symbol)
                 .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
         };
-        if !op.same_op(concrete, same_symbol) {
+        if !definition.same_stmt(concrete, same_symbol) {
             return false;
         }
 
@@ -139,14 +139,15 @@ impl Match {
         // starting with the results.
         self.statements.insert(pattern, stmt);
         self.matched.insert(stmt);
-        for (&pattern_result, &result) in op.results().zip(concrete.results()) {
+        for (&pattern_result, &result) in definition.results().zip(concrete.results()) {
             if !self.bind(pattern_result.into(), result.into()) {
                 return false;
             }
         }
         // Step 3: follow each operand. A hole takes whatever value is there;
-        // an op must match the IR statement producing that value.
-        for (&pattern_operand, &operand) in op.arguments().zip(concrete.arguments()) {
+        // a statement of the language must match the IR statement producing
+        // that value.
+        for (&pattern_operand, &operand) in definition.arguments().zip(concrete.arguments()) {
             let Some(producer) = producer(patterns, pattern_operand) else {
                 return false;
             };
@@ -156,7 +157,7 @@ impl Match {
                         return false;
                     }
                 }
-                PatternLanguage::Op(_) => {
+                PatternLanguage::Stmt(_) => {
                     // The operand must be the same result of the IR statement
                     // matching `producer`, which binds it.
                     let (Some(SSAKind::Result(_, want)), Some(SSAKind::Result(defining, index))) = (
@@ -165,7 +166,7 @@ impl Match {
                     ) else {
                         return false;
                     };
-                    if want != index || !self.op(patterns, stage, producer, defining) {
+                    if want != index || !self.match_statement(patterns, stage, producer, defining) {
                         return false;
                     }
                 }

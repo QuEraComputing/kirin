@@ -251,35 +251,36 @@ fn results_leaves_an_anonymous_value_unnamed() {
     assert_eq!(code.to_string().matches(". name").count(), 1, "{code}");
 }
 
-// --- op ---
+// --- dialect_stmt ---
 
-/// The code `op` generates for the rule's first statement, an op.
-fn first_op(item: &syn::ItemFn) -> (String, String) {
+/// The code `dialect_stmt` generates for the rule's first statement, a dialect
+/// statement.
+fn first_dialect_stmt(item: &syn::ItemFn) -> (String, String) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
-    let StmtKind::Op {
+    let StmtKind::Dialect {
         path,
         args,
         arg_fields,
         result_fields,
     } = &model.statement(stmt).kind
     else {
-        panic!("expected an op");
+        panic!("expected a dialect statement");
     };
-    let tokens = codegen.op(stmt, path, args, arg_fields, result_fields);
+    let tokens = codegen.dialect_stmt(stmt, path, args, arg_fields, result_fields);
     (tokens.to_string(), codegen.results(stmt).0.to_string())
 }
 
 #[test]
-fn op_builds_the_statement_with_the_dialect_constructor() {
+fn dialect_stmt_builds_with_the_dialect_constructor() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
-    let (tokens, results) = first_op(&item);
+    let (tokens, results) = first_dialect_stmt(&item);
     let definition = quote! {
         stage
             .statement()
@@ -296,14 +297,14 @@ fn op_builds_the_statement_with_the_dialect_constructor() {
 }
 
 #[test]
-fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
+fn dialect_stmt_maps_a_raw_name_and_keeps_the_dialect_path() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![scf::Scf::r#if(c)];
             replace!(r, c)
         }
     );
-    let (tokens, _) = first_op(&item);
+    let (tokens, _) = first_dialect_stmt(&item);
     let constructor = quote!(scf::Scf::new_if).to_string();
     assert!(tokens.contains(&constructor), "{tokens}");
 }
@@ -311,14 +312,14 @@ fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
 /// A list `[..]` of arguments or results is passed as one `Vec`, spelled out
 /// so an empty list has a type.
 #[test]
-fn op_passes_each_list_as_a_vec() {
+fn dialect_stmt_passes_each_list_as_a_vec() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let (q, [r]) = match_stmt![Func::call(f, [x, y], [])];
             replace!(q, x)
         }
     );
-    let (tokens, results) = first_op(&item);
+    let (tokens, results) = first_dialect_stmt(&item);
     let definition = quote! {
         stage
             .statement()
@@ -458,15 +459,21 @@ fn constraint_replace_and_erase_use_their_builders() {
         expected.to_string()
     );
 
-    // The erased op is named by the `Statement` built for it.
-    let StmtKind::Erase { stmt: op } = model.statement(erase).kind else {
+    // The erased statement is named by the `Statement` built for it.
+    let StmtKind::Erase { stmt: target } = model.statement(erase).kind else {
         panic!("expected an erase");
     };
-    let (erase_id, op_id) = (codegen.statement_ident(erase), codegen.statement_ident(op));
+    let (erase_id, target_id) = (
+        codegen.statement_ident(erase),
+        codegen.statement_ident(target),
+    );
     let expected = quote! {
-        let #erase_id = ::kirin_wildcard::Erase::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new(stage, #op_id).id;
+        let #erase_id = ::kirin_wildcard::Erase::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new(stage, #target_id).id;
     };
-    assert_eq!(codegen.erase(erase, op).to_string(), expected.to_string());
+    assert_eq!(
+        codegen.erase(erase, target).to_string(),
+        expected.to_string()
+    );
 }
 
 #[test]
@@ -619,8 +626,8 @@ fn pattern_builds_its_body_with_the_rewrite_as_terminator() {
 
 // --- whole expansion ---
 
-/// The whole expansion of a rule using every kind of statement: holes, a
-/// named op, `_`, a constraint, a native call and an op built in the
+/// The whole expansion of a rule using every kind of statement: holes, a named
+/// statement, `_`, a constraint, a native call and a statement built in the
 /// rewrite's body, `replace!` and `erase!`. A snapshot, so a change to the
 /// generated code shows up as a readable diff.
 #[test]

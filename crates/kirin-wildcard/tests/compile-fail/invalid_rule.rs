@@ -1,5 +1,5 @@
 //! The parser's errors point at the offending argument: here a hole, which
-//! is not an op matched before the rewrite.
+//! is not a statement matched before the rewrite.
 //!
 //! The macro then emits only the error, so the imports go unused.
 #![allow(unused_imports)]

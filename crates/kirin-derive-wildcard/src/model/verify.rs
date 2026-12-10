@@ -12,14 +12,14 @@ impl RuleModel {
     ///
     /// The match must be exactly what matching needs: only the producers of
     /// the rewrite's root, traversed through operands and stopping at holes.
-    /// Every op in the match must therefore feed the root.
+    /// Every statement in the match must therefore feed the root.
     ///
     /// The rewrite's body must also use nothing an earlier action of it
     /// removed (see [`Self::check_liveness`]).
     pub(crate) fn verify(&self) -> syn::Result<()> {
         let (root, rewrite_body) = self.rewrite();
 
-        // Track the ops that feed the root.
+        // Track the statements that feed the root.
         let mut matched = HashSet::new();
         self.visit_producers(root, &mut matched)?;
 
@@ -30,12 +30,12 @@ impl RuleModel {
             None => errors = Some(error),
         };
 
-        // Report the ops that do not feed the root and find any holes that
-        // are only read by them.
+        // Report the statements that do not feed the root and find any holes
+        // that are only read by them.
         let mut unmatched_args = HashSet::new();
         for &id in self.body() {
             let stmt = self.statement(id);
-            if let StmtKind::Op { args, .. } = &stmt.kind
+            if let StmtKind::Dialect { args, .. } = &stmt.kind
                 && !matched.contains(&id)
             {
                 unmatched_args.extend(args.iter().map(|arg| arg.value));
@@ -46,7 +46,7 @@ impl RuleModel {
             }
         }
 
-        // Report the holes no op reads at all.
+        // Report the holes no statement reads at all.
         for &id in self.body() {
             let stmt = self.statement(id);
             let hole = stmt.results.first().copied();
@@ -78,7 +78,7 @@ impl RuleModel {
         }
 
         let stmt = self.statement(stmt_id);
-        let StmtKind::Op { args, .. } = &stmt.kind else {
+        let StmtKind::Dialect { args, .. } = &stmt.kind else {
             return Ok(());
         };
 
@@ -95,7 +95,7 @@ impl RuleModel {
     }
 
     /// Report every use-after-free in the rewrite's `body`, i.e. any reference
-    /// to an op or result that has been replaced or erased.
+    /// to a statement or result that has been replaced or erased.
     fn check_liveness(&self, body: &[StmtId], report: &mut impl FnMut(syn::Error)) {
         let mut replaced = HashSet::new();
         let mut erased = HashSet::new();
@@ -105,7 +105,7 @@ impl RuleModel {
             let name = info.display_name();
             let message = if erased.contains(&info.stmt) {
                 format!(
-                    "`{name}` is a result of an op erased by `erase!` above and cannot be used afterwards"
+                    "`{name}` is a result of a statement erased by `erase!` above and cannot be used afterwards"
                 )
             } else if replaced.contains(&value.value) {
                 format!("`{name}` was redirected by `replace!` above and cannot be used afterwards")
@@ -117,7 +117,7 @@ impl RuleModel {
 
         for &id in body {
             match &self.statement(id).kind {
-                StmtKind::Op { args, .. } | StmtKind::NativeCompute { args, .. } => {
+                StmtKind::Dialect { args, .. } | StmtKind::NativeCompute { args, .. } => {
                     args.iter()
                         .filter_map(|arg| check(arg, &replaced, &erased))
                         .for_each(&mut *report);
@@ -131,11 +131,11 @@ impl RuleModel {
 
                     replaced.insert(matched.value);
                 }
-                StmtKind::Erase { stmt: op } => {
-                    if !erased.insert(*op) {
+                StmtKind::Erase { stmt: target } => {
+                    if !erased.insert(*target) {
                         report(syn::Error::new(
                             self.statement(id).span,
-                            "the op this refers to was already erased by `erase!` above",
+                            "the statement this refers to was already erased by `erase!` above",
                         ));
                     }
                 }

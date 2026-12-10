@@ -555,7 +555,7 @@ impl ::kirin::ir::HasCallableBody for IfOp {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for IfOp {
+impl ::kirin::ir::BranchStmt for IfOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
             let _ = index;
@@ -572,21 +572,21 @@ impl ::kirin::ir::BranchOp for IfOp {
         }
     }
 }
-#[doc = "Which [`IfOp`] operation a statement is."]
+#[doc = "The kind of a [`IfOp`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct IfOpKind;
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for IfOp
+impl ::kirin::ir::StmtEquivalence for IfOp
 where
     IfOp: ::kirin::ir::Dialect,
 {
     type Kind = IfOpKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         IfOpKind
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

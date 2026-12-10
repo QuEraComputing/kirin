@@ -22,14 +22,14 @@ fn matches_call(symbols: &[&str], target: usize) -> usize {
     let recorded = matches.clone();
     let rules = RuleSet::build(|stage| {
         let target = stage.symbol_table_mut().intern("foo".to_string());
-        let op = stage
+        let call = stage
             .statement()
-            .definition(PatternLanguage::Op(named_call(target)))
+            .definition(PatternLanguage::Stmt(named_call(target)))
             .new();
         let action = NativeCall::<ArithType>::new(stage, 0, "record".to_string(), vec![]);
         let actions = stage.block().stmt(action.id).new();
-        let rewrite = Rewrite::<ArithType>::new(stage, op, actions);
-        let body = stage.block().stmt(op).terminator(rewrite.id).new();
+        let rewrite = Rewrite::<ArithType>::new(stage, call, actions);
+        let body = stage.block().stmt(call).terminator(rewrite.id).new();
         let name = stage.symbol_table_mut().intern("match_foo".to_string());
         let pattern = Pattern::<ArithType>::new(stage, name, body).id;
         vec![PatternRule::new(pattern).action_at(action.id, move |_, _| {

@@ -11,10 +11,10 @@ use crate::model::{Binding, StmtId, StmtKind, ValueId};
 /// What a name of a rule refers to.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Name {
-    /// A value: a hole, a result of an op, or a result of a native call.
+    /// A value: a hole, a result of a statement, or a result of a native call.
     Value(ValueId),
-    /// An op itself, named by `let s @ (..) = match_stmt![..]`.
-    Op(StmtId),
+    /// A statement itself, named by `let s @ (..) = match_stmt![..]`.
+    Stmt(StmtId),
 }
 
 impl RuleParser {
@@ -24,9 +24,9 @@ impl RuleParser {
     pub(super) fn resolve_value(&mut self, name: &syn::Ident) -> syn::Result<ValueId> {
         match self.names.get(&name.unraw().to_string()).copied() {
             Some(Name::Value(id)) => Ok(id),
-            Some(Name::Op(_)) => Err(syn::Error::new_spanned(
+            Some(Name::Stmt(_)) => Err(syn::Error::new_spanned(
                 name,
-                format!("`{name}` names an op, not a value: use one of its results"),
+                format!("`{name}` names a statement, not a value: use one of its results"),
             )),
             None => {
                 let id = self.add_hole(Some(name.clone()), name.span());
@@ -42,7 +42,7 @@ impl RuleParser {
     /// the statement producing the result is returned.
     ///
     /// Fails with message `misuse` if `target` is not such a name, e.g. a hole.
-    pub(super) fn resolve_op(&self, target: &syn::Expr, misuse: &str) -> syn::Result<StmtId> {
+    pub(super) fn resolve_stmt(&self, target: &syn::Expr, misuse: &str) -> syn::Result<StmtId> {
         // Defer creating error to only when it is needed
         let misuse = || syn::Error::new_spanned(target, misuse);
 
@@ -54,16 +54,16 @@ impl RuleParser {
             return Err(misuse());
         };
 
-        let op = match self.names.get(&name.unraw().to_string()) {
-            Some(&Name::Op(op)) => op,
+        let stmt = match self.names.get(&name.unraw().to_string()) {
+            Some(&Name::Stmt(stmt)) => stmt,
             Some(&Name::Value(id)) => self.model.value(id).stmt,
             None => return Err(misuse()),
         };
-        // Should not resolve for ops inside the rewrite block
-        if !self.model.is_matched_op(op) {
+        // Should not resolve for statements inside the rewrite block
+        if !self.model.is_matched_stmt(stmt) {
             return Err(misuse());
         }
-        Ok(op)
+        Ok(stmt)
     }
 
     /// Add a hole statement to the body and return its value: named for a
@@ -87,16 +87,16 @@ impl RuleParser {
         self.add_named_statement(span, kind, None, values)
     }
 
-    /// [`Self::add_statement`], but also giving the statement itself `op_name`
-    /// as `let s @ (q, r) = match_stmt![..]` allows.
+    /// [`Self::add_statement`], but also giving the statement itself
+    /// `stmt_name` as `let s @ (q, r) = match_stmt![..]` allows.
     pub(super) fn add_named_statement(
         &mut self,
         span: Span,
         kind: StmtKind,
-        op_name: Option<syn::Ident>,
+        stmt_name: Option<syn::Ident>,
         values: Vec<Binding>,
     ) -> syn::Result<StmtId> {
-        let names = op_name
+        let names = stmt_name
             .iter()
             .chain(values.iter().flat_map(|(name, _)| name));
         let mut in_pattern = HashSet::new();
@@ -125,8 +125,9 @@ impl RuleParser {
         }
 
         let stmt = self.model.add_statement(span, kind, values);
-        if let Some(name) = op_name {
-            self.names.insert(name.unraw().to_string(), Name::Op(stmt));
+        if let Some(name) = stmt_name {
+            self.names
+                .insert(name.unraw().to_string(), Name::Stmt(stmt));
         }
         for &id in &self.model.statement(stmt).results {
             if let Some(name) = &self.model.value(id).name {

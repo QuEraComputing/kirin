@@ -22,9 +22,9 @@ pub struct KirinStructOptions {
     #[darling(default)]
     pub edge: bool,
     #[darling(default)]
-    pub branch_op: bool,
+    pub branch_stmt: bool,
     #[darling(default)]
-    pub no_op_equivalence: bool,
+    pub no_stmt_equivalence: bool,
 }
 
 /// Raw darling-parsed options for enum inputs.
@@ -48,9 +48,9 @@ pub struct KirinEnumOptions {
     #[darling(default)]
     pub edge: bool,
     #[darling(default)]
-    pub branch_op: bool,
+    pub branch_stmt: bool,
     #[darling(default)]
-    pub no_op_equivalence: bool,
+    pub no_stmt_equivalence: bool,
 }
 
 /// Per-variant/statement options from `#[kirin(...)]`.
@@ -165,21 +165,21 @@ pub struct GlobalOptions {
     pub ir_type: syn::Path,
     /// Builder function configuration from `#[kirin(builders)]` or `#[kirin(builders = name)]`.
     pub builder: Option<BuilderOptions>,
-    /// Whether the operation is marked `#[kirin(constant)]`.
+    /// Whether the statement is marked `#[kirin(constant)]`.
     pub constant: bool,
-    /// Whether the operation is marked `#[kirin(pure)]`.
+    /// Whether the statement is marked `#[kirin(pure)]`.
     pub pure: bool,
-    /// Whether the operation is marked `#[kirin(speculatable)]`.
+    /// Whether the statement is marked `#[kirin(speculatable)]`.
     pub speculatable: bool,
-    /// Whether the operation is a block terminator.
+    /// Whether the statement is a block terminator.
     pub terminator: bool,
-    /// Whether the operation is an edge.
+    /// Whether the statement is an edge.
     pub edge: bool,
-    /// Whether the type implements `BranchOp` by hand (`#[kirin(branch_op)]`),
-    /// so `#[derive(Dialect)]` must not generate it.
-    pub branch_op: bool,
-    /// Whether `#[derive(Dialect)]` skips the `OpEquivalence` implementation.
-    pub no_op_equivalence: bool,
+    /// Whether the type implements `BranchStmt` by hand
+    /// (`#[kirin(branch_stmt)]`), so `#[derive(Dialect)]` must not generate it.
+    pub branch_stmt: bool,
+    /// Whether `#[derive(Dialect)]` skips the `StmtEquivalence` implementation.
+    pub no_stmt_equivalence: bool,
 }
 
 impl FromDeriveInput for GlobalOptions {
@@ -218,8 +218,8 @@ impl From<KirinStructOptions> for GlobalOptions {
             speculatable: opts.speculatable,
             terminator: opts.terminator,
             edge: opts.edge,
-            branch_op: opts.branch_op,
-            no_op_equivalence: opts.no_op_equivalence,
+            branch_stmt: opts.branch_stmt,
+            no_stmt_equivalence: opts.no_stmt_equivalence,
         }
     }
 }
@@ -249,8 +249,8 @@ impl From<KirinEnumOptions> for GlobalOptions {
             speculatable: value.speculatable,
             terminator: value.terminator,
             edge: value.edge,
-            branch_op: value.branch_op,
-            no_op_equivalence: value.no_op_equivalence,
+            branch_stmt: value.branch_stmt,
+            no_stmt_equivalence: value.no_stmt_equivalence,
         }
     }
 }

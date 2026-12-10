@@ -77,6 +77,10 @@ pub(crate) enum StmtKind {
     /// the name's first use and placed in the body before the statement
     /// using it.
     Hole,
+    /// A dialect statement: a statement of one of the dialects of the rule's
+    /// language, as opposed to the wildcard statements the other kinds
+    /// become. It becomes a `PatternLanguage::Stmt` in the pattern.
+    ///
     /// `let r = match_stmt![Arith::mul(x, c)];`: the matching of a statement
     /// named by its `path`, `Arith::mul`, applied to `args`.
     /// `let s @ (q, rem) = ..` also names the statement itself `s`; that name
@@ -84,7 +88,7 @@ pub(crate) enum StmtKind {
     /// zero-result statements.
     ///
     /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
-    /// op instead.
+    /// statement instead.
     ///
     /// `args` and the statement's results are listed one value at a time;
     /// `arg_fields` and `result_fields` say how they fill the fields of the
@@ -92,7 +96,7 @@ pub(crate) enum StmtKind {
     /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
     /// `x, a, b` with fields `One` and a `List` of 2, and result fields `One`
     /// and a `List` of 1.
-    Op {
+    Dialect {
         path: syn::Path,
         args: Vec<Use>,
         arg_fields: Vec<Field>,

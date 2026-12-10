@@ -1,6 +1,6 @@
 mod generate;
 mod kind;
-mod same_op;
+mod same_stmt;
 
 #[cfg(test)]
 mod tests;

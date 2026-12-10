@@ -628,7 +628,7 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasCallableBody for
     }
 }
 #[automatically_derived]
-impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchOp for Constant<T, Ty> {
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchStmt for Constant<T, Ty> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
             let _ = index;
@@ -645,23 +645,23 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchOp for Consta
         }
     }
 }
-#[doc = "Which [`Constant`] operation a statement is."]
+#[doc = "The kind of a [`Constant`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ConstantKind;
 #[automatically_derived]
-impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::OpEquivalence for Constant<T, Ty>
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::StmtEquivalence for Constant<T, Ty>
 where
     Constant<T, Ty>: ::kirin::ir::Dialect,
     T: ::core::cmp::PartialEq,
     std::marker::PhantomData<Ty>: ::core::cmp::PartialEq,
 {
     type Kind = ConstantKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         ConstantKind
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

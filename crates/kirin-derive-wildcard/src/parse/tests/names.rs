@@ -46,17 +46,17 @@ fn resolve_returns_the_let_binding_of_a_bound_name() {
 }
 
 #[test]
-fn resolve_rejects_the_name_of_an_op() {
+fn resolve_rejects_the_name_of_a_statement() {
     let mut parser = parser_matching(&[parse_quote!(let s @ r = match_stmt![Arith::neg(x)];)]);
     assert_eq!(
         error(parser.resolve_value(&parse_quote!(s))),
-        "`s` names an op, not a value: use one of its results"
+        "`s` names a statement, not a value: use one of its results"
     );
 }
 
 /// Resolving only says what a name means: a value already redirected, or a
-/// result of an erased op, still resolves. `RuleModel::verify` reports such
-/// a use.
+/// result of an erased statement, still resolves. `RuleModel::verify` reports
+/// such a use.
 #[test]
 fn resolve_does_not_check_whether_a_value_is_still_usable() {
     let mut parser = matched_parser();
@@ -70,28 +70,31 @@ fn resolve_does_not_check_whether_a_value_is_still_usable() {
     assert_eq!(parser.resolve_value(&parse_quote!(r)).unwrap(), r);
 }
 
-// --- resolve_op ---
+// --- resolve_stmt ---
 
 #[test]
-fn resolve_op_takes_the_name_of_an_op_or_of_one_of_its_results() {
+fn resolve_stmt_takes_the_name_of_a_statement_or_of_one_of_its_results() {
     let parser =
         parser_matching(&[parse_quote!(let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];)]);
-    let op = *parser.model().body().last().unwrap();
+    let stmt = *parser.model().body().last().unwrap();
     for target in [parse_quote!(dm), parse_quote!(q), parse_quote!(rem)] {
-        assert_eq!(parser.resolve_op(&target, "misuse").unwrap(), op);
+        assert_eq!(parser.resolve_stmt(&target, "misuse").unwrap(), stmt);
     }
 }
 
 #[test]
-fn resolve_op_names_an_op_without_results() {
+fn resolve_stmt_names_a_statement_without_results() {
     let parser = parser_matching(&[parse_quote!(let k @ () = match_stmt![Sink::sink(x)];)]);
-    let op = *parser.model().body().last().unwrap();
-    assert!(parser.model().statement(op).results.is_empty());
-    assert_eq!(parser.resolve_op(&parse_quote!(k), "misuse").unwrap(), op);
+    let stmt = *parser.model().body().last().unwrap();
+    assert!(parser.model().statement(stmt).results.is_empty());
+    assert_eq!(
+        parser.resolve_stmt(&parse_quote!(k), "misuse").unwrap(),
+        stmt
+    );
 }
 
 #[test]
-fn resolve_op_rejects_anything_but_a_matched_op() {
+fn resolve_stmt_rejects_anything_but_a_matched_statement() {
     let parser = parser_matching(&[
         parse_quote!(let r = match_stmt![Arith::neg(x)];),
         parse_quote!(let k = f(x);),
@@ -104,7 +107,7 @@ fn resolve_op_rejects_anything_but_a_matched_op() {
         parse_quote!(_),
         parse_quote!(a::b),
     ] {
-        assert_eq!(error(parser.resolve_op(&target, "misuse")), "misuse");
+        assert_eq!(error(parser.resolve_stmt(&target, "misuse")), "misuse");
     }
 }
 
@@ -165,9 +168,9 @@ fn add_statement_rejects_a_name_bound_twice_in_one_pattern() {
 }
 
 #[test]
-fn add_named_statement_checks_the_op_name_like_the_results() {
+fn add_named_statement_checks_the_statement_name_like_the_results() {
     let duplicate = "duplicate identifier `s` in `#[rewrite_rule]` function";
-    // The op and one of its results share a name.
+    // The statement and one of its results share a name.
     assert_eq!(
         error(parser().add_named_statement(
             Span::call_site(),
@@ -177,7 +180,7 @@ fn add_named_statement_checks_the_op_name_like_the_results() {
         )),
         duplicate
     );
-    // The op takes a name an earlier `let` bound.
+    // The statement takes a name an earlier `let` bound.
     let mut parser = parser();
     parser
         .add_statement(Span::call_site(), compute(), vec![binding("s")])

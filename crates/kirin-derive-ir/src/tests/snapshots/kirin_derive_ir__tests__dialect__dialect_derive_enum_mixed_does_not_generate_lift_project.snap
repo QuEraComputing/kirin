@@ -666,11 +666,11 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for MixedOps {
+impl ::kirin::ir::BranchStmt for MixedOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <AddOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
             Self::Literal { value } => {
                 let _ = index;
@@ -684,7 +684,7 @@ impl ::kirin::ir::BranchOp for MixedOps {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <AddOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
             Self::Literal { value } => {
                 let _ = index;
@@ -693,30 +693,30 @@ impl ::kirin::ir::BranchOp for MixedOps {
         }
     }
 }
-#[doc = "Which [`MixedOps`] operation a statement is."]
+#[doc = "The kind of a [`MixedOps`] statement."]
 #[automatically_derived]
 enum MixedOpsKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
 {
-    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
+    Add(<AddOp as ::kirin::ir::StmtEquivalence>::Kind),
     Literal,
 }
 #[automatically_derived]
 impl ::core::clone::Clone for MixedOpsKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 #[automatically_derived]
-impl ::core::marker::Copy for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
+impl ::core::marker::Copy for MixedOpsKind where AddOp: ::kirin::ir::StmtEquivalence {}
 #[automatically_derived]
 impl ::core::cmp::PartialEq for MixedOpsKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -727,11 +727,11 @@ where
     }
 }
 #[automatically_derived]
-impl ::core::cmp::Eq for MixedOpsKind where AddOp: ::kirin::ir::OpEquivalence {}
+impl ::core::cmp::Eq for MixedOpsKind where AddOp: ::kirin::ir::StmtEquivalence {}
 #[automatically_derived]
 impl ::core::hash::Hash for MixedOpsKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -744,7 +744,7 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for MixedOpsKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -754,29 +754,33 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for MixedOps
+impl ::kirin::ir::StmtEquivalence for MixedOps
 where
-    AddOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
     MixedOps: ::kirin::ir::Dialect,
 {
     type Kind = MixedOpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
             Self::Add { 0: __self_0, .. } => {
-                MixedOpsKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                MixedOpsKind::Add(<AddOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
             }
             Self::Literal { .. } => MixedOpsKind::Literal,
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
-                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<AddOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
             }
             (
                 Self::Literal {

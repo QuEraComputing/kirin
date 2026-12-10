@@ -20,7 +20,7 @@ The rewrite engine should not be modeled as `Interpretable<I, DCE>` or
 `Interpretable<I, ConstantFold>` as its primary extension point. That would
 make rewrites opaque statement-local code again, which is the main limitation
 of Kirin-python. The primary rewrite representation should be **rules as data**:
-Kirin-like pattern IR plus wildcard producer operations and ordered replacement
+Kirin-like pattern IR plus wildcard producer statements and ordered replacement
 actions. Applicability constraints and semantic proof backends are future
 extensions, not requirements for the first draft.
 
@@ -103,7 +103,7 @@ flowchart TB
   subgraph L3["kirin-rewrite — matching &amp; scheduling"]
     RD["RewriteDriver<br/>Walk · Chain · Fixpoint"]:::partial
     WM["WildcardMatcher"]:::planned
-    RI["RuleIndex<br/>root-op indexing"]:::planned
+    RI["RuleIndex<br/>root-statement indexing"]:::planned
     AM["AnalysisManager<br/>drop cache on mutation"]:::planned
   end
 
@@ -165,7 +165,7 @@ Diagram C.
 flowchart TB
   PUB["Owned StageInfo"] --> OWN["run_pass owns stage<br/>drop cached analyses"]
   RR["RewriteRule<br/>(kirin-wildcard)"] --> M["WildcardMatcher<br/>(kirin-rewrite)"]
-  RI["RuleIndex root-op"] --> M
+  RI["RuleIndex root-statement"] --> M
   OWN --> IRIN["Current in-place IR<br/>(operationally coherent,<br/>possibly verification-invalid)"]
   IRIN --> M
   M --> B["Bindings"]
@@ -218,7 +218,7 @@ sequenceDiagram
   participant IR as StageInfo
   D->>IR: take ownership · drop cached analyses
   Note over D: visiting %r = arith.add %x, %zero
-  D->>RS: rules_for(op_key arith.add)
+  D->>RS: rules_for(stmt_key arith.add)
   RS-->>D: [add_zero, ...]
   D->>AM: require(add_zero.analyses = none)
   AM-->>D: facts
@@ -278,7 +278,7 @@ with that subsystem.
 
 Owns inspectable rule data rather than mutation or scheduling:
 
-- wildcard producer operations and bindings;
+- wildcard producer statements and bindings;
 - the frozen rule arena, rooted match closure, and replacement partition;
 - `RewriteRule` (renamed from the earlier `PatternRule` proposal);
 - parsing, printing, serialization, inspection, and diffing.
@@ -293,7 +293,7 @@ semantics.
 
 Owns execution of rewrite rules:
 
-- root-operation indexing and matching;
+- root-statement indexing and matching;
 - native-rule escape hatches;
 - walk, chain, worklist, and fixpoint scheduling;
 - analysis acquisition and conservative cache invalidation;
@@ -315,14 +315,14 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **rewrite** | A compiler edit that replaces, inserts, deletes, or rewires IR. |
 | **rewrite rule** | A description of when an edit applies and what edit to perform. |
 | **rules as data** | Rewrite rules represented as inspectable data instead of opaque Rust/Python functions. |
-| **pattern IR** | A Kirin IR fragment used as the left-hand side of a rule. It may contain wildcard producer operations. |
+| **pattern IR** | A Kirin IR fragment used as the left-hand side of a rule. It may contain wildcard producer statements. |
 | **`?` vs `%` sigil** | `?name` marks a value in `kirin-wildcard` **pattern** text; `%name` marks a concrete `kirin-ir` SSA value. The sigil identifies which arena the text describes, not whether the value is a hole. Unlike `egg`/`Semgrep`, `?` is **not** a hole marker — every pattern value carries it. |
 | **pattern value** | Any value inside a pattern, written `?name`. Matching binds every named pattern value to a concrete IR value. |
 | **binding** | A map from pattern entities to concrete IR ids, produced by a successful match. Example: matching `?r = arith.add ?x, ?zero` yields `?x → SSAValue(4)`, `?zero → SSAValue(7)`, `?r → SSAValue(9)`. Anonymous `?_` is the only pattern value with no binding. |
 | **matched value** | A pattern value with a defining line in the pattern (`?zero = constant 0`). Its defining statement is part of the match, so the rule may erase or rewrite it. |
 | **hole** | A pattern value defined in the arena by a `WildcardOp` producer. Shorthand text may show it only as an operand and omit that producer line. The matcher accepts whatever value occupies the slot without inspecting its concrete definition, so the rule may read the value but must not touch what defines it. |
 | **anonymous hole** | `?_`: a hole that deliberately records no binding, so nothing can refer to it. Each `?_` occurrence is independent. |
-| **root op** | The operation where a pattern is anchored. Example: `arith.add` for an add-zero rule. |
+| **root statement** | The statement where a pattern is anchored. Example: `arith.add` for an add-zero rule. |
 | **constraint hook (future)** | A named native predicate used by a later pattern system for non-structural conditions, such as `is_power_of_two`. It is outside the first draft. |
 | **policy helper** | A reusable checked transformation condition plus general mutation actions, such as “no remaining result uses + `IsPure`, then erase.” It narrows common rule-author mistakes but is not a proof of arbitrary equivalence. |
 | **trivially dead** | A statement implements `IsPure` as true and every result has no remaining syntactic uses, so the general `erase_statement` primitive can remove it without a larger coordinated rewrite. |
@@ -343,9 +343,9 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
-| **`WildcardOp`** | The pattern-arena producer ops realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
-| **`OpEquivalence`** | The generated IR trait that exposes operation kinds for rule indexing and compares operation attributes across stages. |
-| **`Kind`** | A fieldless mirror of an operation's variant; equality is id-independent, so it keys the root-op index (`HashMap<Kind, _>`). |
+| **`WildcardOp`** | The pattern-arena producer statements realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
+| **`StmtEquivalence`** | The generated IR trait that exposes statement kinds for rule indexing and compares statement attributes across stages. |
+| **`Kind`** | A fieldless mirror of a statement's variant; equality is id-independent, so it keys the root-statement index (`HashMap<Kind, _>`). |
 | **`NativeRule`** | An executable Rust rule (metadata + restricted in-place mutation through `Rewriter`) for transformations not expressible as declarative data; a permanent escape hatch, not scaffolding. |
 | **`RuleSet`** | An explicitly assembled, deterministically ordered collection of declarative and native rules available to one driver run. |
 
@@ -354,7 +354,8 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 Prefer a type boundary that makes misuse unrepresentable over a runtime rule
 that merely forbids it:
 
-- no `Interpretable`/stage dispatch for wildcard ops means patterns cannot run;
+- no `Interpretable`/stage dispatch for wildcard statements means patterns
+  cannot run;
 - no `Identifier`, `GetInfo`, raw-id conversions, or forwarded `Display` on
   `PatternRef` means pattern ids cannot index or masquerade as concrete ids;
 - no `Rewriter` method accepting a `PatternValue` means unresolved wildcards
@@ -587,7 +588,7 @@ rewrite:
 Because the rule is data, the framework can inspect:
 
 ```text
-root op: arith.add
+root statement: arith.add
 bindings: ?x, ?zero, ?r
 structural pattern: ?zero is produced by constant 0
 replacement: replace root result with ?x
@@ -647,9 +648,9 @@ the same value:
 
 This gives several concrete benefits.
 
-### Root-op Indexing
+### Root-statement Indexing
 
-Rules can be filed under their root operation:
+Rules can be filed under their root statement:
 
 ```text
 arith.add -> [add_zero, fold_add_constants, reassociate_add]
@@ -661,7 +662,7 @@ any       -> [dce_not_demanded (native)]
 When the scheduler visits an `arith.mul`, it only tries `arith.mul` rules plus
 the native-only `any` bucket. Declarative rules always derive a concrete root
 kind from their validated pattern root. Kirin-python cannot generally do this
-because the root op is hidden inside the rule's Python code.
+because the root statement is hidden inside the rule's Python code.
 
 ### Print and Diff
 
@@ -704,15 +705,17 @@ the first pattern-value model distinguishes a named hole from an anonymous one:
 ?x     named hole: match and bind as "x"
 ```
 
-Under the decided **Option A** representation (see [Gap 1](#gap-1--pattern-representation--resolved-option-a)
-and companion §6), wildcards are ordinary *producer operations* in the pattern
-arena, not a lifted operand field. Operand slots stay ordinary pattern-arena SSA
-ids; the `?_`-vs-`?x` distinction is realized by *which op defines* a pattern
+Under the decided **Option A** representation (see
+[Gap 1](#gap-1--pattern-representation--resolved-option-a) and companion §6),
+wildcards are ordinary *producer statements* in the pattern arena, not a lifted
+operand field. Operand slots stay ordinary pattern-arena SSA ids; the
+`?_`-vs-`?x` distinction is realized by *which statement defines* a pattern
 value:
 
 ```rust
-// kirin-wildcard: the wildcard producer ops. Their results are ordinary
-// pattern-arena SSA values; other ops reference them through normal operands.
+// kirin-wildcard: the wildcard producer statements. Their results are
+// ordinary pattern-arena SSA values; other statements reference them through
+// normal operands.
 pub enum WildcardOp {
     Anonymous { result: ResultValue }, // defines a fresh `?_`
     Named { result: ResultValue },     // defines `?x` / `?c`
@@ -727,7 +730,7 @@ anonymous hole must have `name == None` and exactly one pattern use; zero uses
 is a dead hole, while multiple uses would accidentally impose identity between
 occurrences that `?_` promises are independent.
 
-Then a rule is an IR fragment using ordinary dialect operations whose operands
+Then a rule is an IR fragment using ordinary dialect statements whose operands
 may refer to `WildcardOp` results. Because the pattern arena is SSA, **every**
 pattern value needs something that defines it — so every hole gets a producer
 line, not just the ones a constraint mentions:
@@ -740,18 +743,18 @@ where is_power_of_two(?c)
 ```
 
 **Every line above is pattern IR — none of it is concrete IR.** The `arith.mul`
-here describes an `arith.mul`: it reuses the real `Arith` operation
+here describes an `arith.mul`: it reuses the real `Arith` statement
 type (that is what Option A buys) but it lives in the pattern arena, holds
 pattern-arena SSA ids, and is never executed. So `?r` being "not a hole" does not
 make it concrete IR; it means the pattern itself says where `?r` comes from,
 namely that mul. `?x` is a hole because the pattern says nothing at
 all about where `?x` comes from.
 
-Because the pattern reuses real operation names, `arith.mul` appears in both
+Because the pattern reuses real statement names, `arith.mul` appears in both
 pattern text and IR text. The `?`-versus-`%` sigil on the *values* is the only
 thing that tells the two apart — which is why every pattern value carries `?`.
 
-The matcher treats ordinary operations structurally, binds values defined by
+The matcher treats ordinary statements structurally, binds values defined by
 `wildcard.named`, and discards anonymous `wildcard.anonymous` values.
 
 **`named` versus `anonymous` is one question: will the rule mention this value
@@ -776,10 +779,10 @@ Putting the four cases together:
 | `?_` | `wildcard.anonymous` | yes | **no** | **no** |
 
 Three of the four are bound, so being bound is *not* what `Named` means — it is
-one specific producer op. `?r` is bound without being a `Named` hole; `?_` is a
-hole without being one either. (The variant was called `Capture` in earlier
-drafts; it was renamed because "capture" both suggested "anything that gets
-bound" and collided with `kirin-ir`'s unrelated graph-body `capture(...)`
+one specific producer statement. `?r` is bound without being a `Named` hole;
+`?_` is a hole without being one either. (The variant was called `Capture` in
+earlier drafts; it was renamed because "capture" both suggested "anything that
+gets bound" and collided with `kirin-ir`'s unrelated graph-body `capture(...)`
 clause.)
 
 Matching the pattern above against concrete IR shows what each kind costs the
@@ -797,10 +800,10 @@ matcher:
 | `?x` | `%4` | read straight out of operand slot 0; `call @f()` was never examined |
 | `?c` | `%7` | read straight out of slot 1; `constant 8` was never examined |
 
-The pattern describes one operation, so it matches one statement. `?x` and `?c`
+The pattern describes one statement, so it matches one statement. `?x` and `?c`
 mark where the pattern stops looking — which is exactly why the rule may erase
 the matched `arith.mul` but must not touch `call @f()` or `constant 8`. A pattern
-that describes two operations, like `add_zero`'s `constant 0` plus `arith.add`,
+that describes two statements, like `add_zero`'s `constant 0` plus `arith.add`,
 matches two statements and may erase both.
 
 **Full form versus shorthand.** The block above is the *full* form: it spells out
@@ -836,7 +839,7 @@ A name never constrains a value. In the rule above, `?c` is a hole labelled
 `c`; the label only identifies the binding, and `is_power_of_two(?c)` is what
 actually restricts what it may match. Renaming it `?pow` would not change the
 rule's meaning. What *does* constrain a pattern value is its defining
-operation — compare the two ways to require a constant:
+statement — compare the two ways to require a constant:
 
 ```text
 // mul_pow2 — ?c has no defining line; the where clause does the work
@@ -1011,24 +1014,24 @@ There is no intermediate plan between the match and the IR: each step is one
 `Rewriter` call. Today a step is one of:
 
 - `replace ?old with ?new`, which calls `replace_all_uses`;
-- `erase ?op`, which calls `erase_statement` on a matched op;
+- `erase ?stmt`, which calls `erase_statement` on a matched statement;
 - `native_call`, a registered Rust function given `&mut Rewriter` and the
   step's arguments; the values it returns are bound to the step's results, so
   later steps can read them;
-- `create![..]` in the rewrite body, which builds a new op, e.g.
-  `let s = create![Arith::add(x, y)];`. The driver clones the pattern op,
+- `create![..]` in the rewrite body, which builds a new statement, e.g.
+  `let s = create![Arith::add(x, y)];`. The driver clones the pattern statement,
   then sets its operands to the values the match bound, its results to fresh
   values of the placeholder type (`new_result`), as the dialect's builder gives
-  a result without `#[kirin(type = ..)]`, and its symbols to the stage's
-  symbols of the same name. `create` inserts it just before the
-  root, or as a new member of the root's graph if the root is in one. Later
-  steps can read its results. Ops with bodies or successors, and terminators,
-  which neither insertion point can hold, are rejected when the rule is built.
-  A built op may read a result of the root only if the root is in a graph,
-  where order does not matter; elsewhere the op would come before the value
-  it reads, and the driver fails the match before any edit
-  (`DriverError::BuiltReadsRoot`). In a graph, `replace!`-ing the root's
-  result by such an op closes a cycle, as in a feedback loop.
+  a result without `#[kirin(type = ..)]`, and its symbols to the stage's symbols
+  of the same name. `create` inserts it just before the root, or as a new member
+  of the root's graph if the root is in one. Later steps can read its results.
+  Statements with bodies or successors, and terminators, which neither insertion
+  point can hold, are rejected when the rule is built. A built statement may
+  read a result of the root only if the root is in a graph, where order does not
+  matter; elsewhere the statement would come before the value it reads, and the
+  driver fails the match before any edit (`DriverError::BuiltReadsRoot`). In a
+  graph, `replace!`-ing the root's result by such a statement closes a cycle, as
+  in a feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -1303,7 +1306,7 @@ repeat:                                    # a sweep; at most max_sweeps
     while worklist not empty:
         stmt = worklist.pop()
         skip stmt if it was erased or moved out of the root's tree
-        for rule in rules_for(stmt.root_op):
+        for rule in rules_for(stmt.root_stmt):
             if rule applies:
                 apply rewrite in place through Rewriter
         fail after max_rewrites_per_sweep rewrites; stop the sweep on interrupt
@@ -1319,7 +1322,7 @@ return StageInfo on success; quarantine it on any failure
 ```
 
 This is how `RewriteDriver` runs, except that it does not index rules by root
-operation yet. The worklist follows chains of edits, such as a fold whose
+statement yet. The worklist follows chains of edits, such as a fold whose
 result another rule folds, within one sweep. Edits the worklist does not
 follow, such as erasures and CFG edits, are seen by the next sweep, which
 starts from every statement again; correctness never depends on the worklist
@@ -1406,9 +1409,9 @@ source -%a-> add
 negate -%b-> add
 ```
 
-`source`, `negate`, and `add` stand for operations from any dialect whose
+`source`, `negate`, and `add` stand for statements from any dialect whose
 statements are placed in a directed graph body; they are not special built-in
-operations. Replacing an operand changes the dependency graph, so the edge
+statements. Replacing an operand changes the dependency graph, so the edge
 mirror must be updated in the same successful action even though the edge is
 not counted as an additional semantic use; the pass later derives and compares
 the expected topology without repair. A value in `DiGraph::yields`, however, is a semantic
@@ -1891,7 +1894,7 @@ stage remains valid.
 | `splice_cfg_after` | Move every block of `source`, in order, into `anchor`'s `Cfg` right after `anchor`; ids, arguments, statements, terminators and the edges between them are unchanged. `source` is left empty and not erased. | `ChangedBlockList` for `source`, then for the destination, then `SplicedCfg` | `source` live; `anchor` a live block of a `Cfg` list, not in `source` and not nested in its blocks; an empty `source` moves nothing |
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, one `PlacedStatement` per statement moved from `succ` (the terminator last), `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
-| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchOp`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
+| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchStmt`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
 
 Built on these operations, outside `kirin-ir`: `kirin_function::inline::inline_calls`
 inlines one level of calls in a CFG to specialized functions in the same stage,
@@ -1944,55 +1947,56 @@ pub fn remove_result(&mut self, stmt: Statement, index: usize) -> Result<(), Rew
 
 **Not an alternative to `replace_results`** — a different operation.
 `replace_results` redirects uses and leaves arity alone; `remove_result` shrinks
-the op's result list. Only reach for it when a statement should *keep executing*
-with fewer outputs.
+the statement's result list. Only reach for it when a statement should *keep
+executing* with fewer outputs.
 
 Trim one dead result off a statement you want to **keep**. It is distinct from
 `erase_statement` (removes the whole statement) and `replace_statement` (keeps
 the same result arity). Mechanically, it would tombstone the unused result,
-remove it from the op's result representation, update the identities or indices
-of surviving results, and record a `RemovedResult { stmt, index }` event.
+remove it from the statement's result representation, update the identities or
+indices of surviving results, and record a `RemovedResult { stmt, index }`
+event.
 
 Unusedness alone does **not** establish I4–I7. Result arity can be coupled to an
-operation schema, call signature, region yields, loop initializers, or block
+statement schema, call signature, region yields, loop initializers, or block
 arguments. A syntactically variadic result group only says that different valid
 instances may have different arities; it does not say that any result can be
 removed independently. For example, trimming an `scf.for` result requires one
 coordinated rewrite of its initializer, body argument, yield operand, and outer
-result, plus operation-specific reasoning about loop-carried state.
+result, plus statement-specific reasoning about loop-carried state.
 
 Preconditions (rejected, stage untouched):
 
 - `UnknownStatement` — `stmt` is not live.
 - `StatementResultsInUse` — the targeted result still has uses; replace those first.
-- **no result-erasure contract** — the operation must explicitly support the
+- **no result-erasure contract** — the statement must explicitly support the
   requested result removal, either through a core representation guarantee, a
-  dialect hook/trait, or an operation-specific intent action that updates all
+  dialect hook/trait, or a statement-specific intent action that updates all
   coupled operands, regions, signatures, and results. Merely having variadic
-  results is insufficient. A fixed-arity op such as `arith.add` rejects the
-  request.
+  results is insufficient. A fixed-arity statement such as `arith.add` rejects
+  the request.
 
 Open details before this is scheduled:
 
 - whether removing result `index` **compacts** the remaining results (shift
   `index+1..` down and update their `SSAKind`) or leaves a **tombstoned hole**;
 - whether supported result removal mutates the same statement representation or
-  reconstructs a replacement operation with fewer results;
-- the result-erasure trait/hook and the first operation-specific clients that
+  reconstructs a replacement statement with fewer results;
+- the result-erasure trait/hook and the first statement-specific clients that
   justify adding this API.
 
 There is no purity contradiction between result removal and statement erasure.
-Removing a result keeps the operation and its effects; erasing the statement
+Removing a result keeps the statement and its effects; erasing the statement
 removes them. `erase_statement` remains the general mechanical primitive and
 does not consult `IsPure`. A higher-level `erase_if_trivially_dead` helper or
 declarative DCE rule checks unused results plus `IsPure` before requesting
-`EraseStatement`. Kirin defines `IsPure` strongly: the operation has no
+`EraseStatement`. Kirin defines `IsPure` strongly: the statement has no
 observable behavior except through its SSA results, and it is referentially
-transparent: the same operation kind, typed value fields, and operand values
+transparent: the same statement kind, typed value fields, and operand values
 produce interchangeable results. It may therefore be eliminated when its
 results are unobservable and may participate in CSE. Nondeterminism, reading
-time or hidden state, defined errors, and divergence make an operation impure.
-Dialect authors classify operations according to their own semantics; the
+time or hidden state, defined errors, and divergence make a statement impure.
+Dialect authors classify statements according to their own semantics; the
 rewrite engine does not define arithmetic corner cases. `IsSpeculatable` is the
 separate movement/hoisting contract and is not part of trivial DCE. Any rule may
 use the helper; its narrow checked policy, rather than the caller's identity, is
@@ -2013,7 +2017,7 @@ does not duplicate the whole verifier:
 | types | no general preflight | verify |
 | visibility/dominance | no general preflight | verify |
 | terminator/CFG legality | intent-level action maintains mirrors; temporary semantic invalidity is allowed | verify whole resulting CFG |
-| dialect operation constraints | no general preflight | call dialect verification hook |
+| dialect statement constraints | no general preflight | call dialect verification hook |
 | semantic preservation/refinement | accepted rule/helper/prover before mutation; not certified by the action | trusted rule/proof boundary; not certified by derived or structural verification |
 
 The current methods are already a partial version of this model:
@@ -2080,7 +2084,7 @@ axis — hence the column.
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
 | `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
-| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
+| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchStmt` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
@@ -2275,14 +2279,14 @@ Example:
 
 The matcher checks:
 
-- candidate op kind;
+- candidate statement kind;
 - operand count;
 - result count;
 - typed value fields;
 - types if specified;
 - hole binding consistency.
 
-This enables root-op indexing and simple canonicalization rules.
+This enables root-statement indexing and simple canonicalization rules.
 
 ### Level 2: Rooted SSA Producer DAG
 
@@ -2325,9 +2329,9 @@ still uses it. The rule either:
 Example:
 
 ```text
-?a = op1 ...
-?b = op2 ?a
-?c = op3 ?b
+?a = stmt1 ...
+?b = stmt2 ?a
+?c = stmt3 ?b
 ```
 
 The first sequence matcher should require adjacency in one block:
@@ -2339,9 +2343,9 @@ stmt.next == expected_next
 Allowing gaps requires side-effect and dependency reasoning:
 
 ```text
-op1
-unrelated_but_impure_op
-op2
+stmt1
+unrelated_but_impure_stmt
+stmt2
 ```
 
 That is a later refinement.
@@ -2442,8 +2446,8 @@ Recommended components:
 
 ```text
 kirin-ir
-  op_equivalence
-    OpEquivalence
+  stmt_equivalence
+    StmtEquivalence
   rewrite
     Rewriter
     MutationEvent
@@ -2504,11 +2508,11 @@ this first-draft module layout.
 
 Owns one frozen rule arena, a validated `PatternStatement` root, and an ordered
 replacement partition. The LHS pattern is the root's transitive ordinary-
-producer closure; the root's `L::Kind` is also the rule-index key, so no separate
-root-op metadata exists. A smart constructor checks once that the root is live
-and a `PatternLanguage::Op`, then freezes the arena. Declarative rules therefore
-always have a concrete root kind; only native rules may request the unindexed
-`any` bucket.
+producer closure; the root's `L::Kind` is also the rule-index key, so no
+separate root-statement metadata exists. A smart constructor checks once that
+the root is live and a `PatternLanguage::Stmt`, then freezes the arena.
+Declarative rules therefore always have a concrete root kind; only native rules
+may request the unindexed `any` bucket.
 
 A later version may add applicability constraints and analysis requirements.
 
@@ -2542,7 +2546,7 @@ not own traversal or mutation. The compiler/program statically assembles all
 rule sets; v1 has no dynamic global rule discovery.
 
 `RuleSet` is not the same as Kirin-python's executable `Chain` combinator. The
-driver may index a rule set by root operation and apply its buckets under a
+driver may index a rule set by root statement and apply its buckets under a
 walk, worklist, or fixpoint scheduling policy.
 
 ### `WildcardMatcher`
@@ -2565,7 +2569,7 @@ pub struct Match {
 `RewriteRule::root` is instead a `PatternStatement`; the distinct wrapper is
 load-bearing because both arenas otherwise use the same raw `Statement(Id)`
 type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
-lockstep. The `PatternLanguage` layer handles wildcard producers; an `Op(l)` arm
+lockstep. The `PatternLanguage` layer handles wildcard producers; a `Stmt(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
 [Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
@@ -2612,7 +2616,7 @@ Then refine.
 
 Owns:
 
-- rule indexing by root op;
+- rule indexing by root statement;
 - worklist/fixpoint scheduling;
 - analysis requirement checks;
 - ownership transfer, final derived-mirror comparison, and quarantine on any
@@ -2686,9 +2690,9 @@ This generalizes Kirin-python's `HintConst` plus `ConstantFold` without storing
 facts in `SSAValue.hints`.
 
 The whole pattern is a single named hole, so like `dce_not_demanded` it is not
-rooted at any operation and belongs in the `any` rule bucket. That is also why
+rooted at any statement and belongs in the `any` rule bucket. That is also why
 the producer line is written out here rather than in shorthand: with no host
-operation, there is no operand slot for `?r` to appear in, so the only way to
+statement, there is no operand slot for `?r` to appear in, so the only way to
 write the pattern is explicitly.
 
 ### Demand-based DCE
@@ -2713,13 +2717,13 @@ rewrite:
 ```
 
 Here `is_pure` uses Kirin's strong DCE contract. The dialect author decides how
-the operation's own semantics treat effects, errors, divergence, and invalid
+the statement's own semantics treat effects, errors, divergence, and invalid
 inputs; this rewrite design does not define those semantics. `none_demanded` is
 an analysis fact, not a claim that the syntactic use-list is already empty. The
 driver must erase dead consumers first (or later use a coordinated bulk action),
 so the mechanical `erase` precondition still sees no remaining result uses.
 
-This is not rooted at a specific op; it belongs in the `any` rule bucket.
+This is not rooted at a specific statement; it belongs in the `any` rule bucket.
 
 `wildcard.any_statement` is **not** one of the two first-draft value producers;
 it is a *statement*-level wildcard, listed under the later wildcard kinds in
@@ -2841,18 +2845,18 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   `erase_statement` erases a terminator (leaving the block unterminated),
   `replace_statement` replaces one, and `create` at
   `InsertionPoint::Terminator` closes a block that has none.
-- [x] Add the grouped operation-owned `HasCfgEdges` view that preserves each
-  successor together with its forwarded arguments. Landed as the `BranchOp`
+- [x] Add the grouped statement-owned `HasCfgEdges` view that preserves each
+  successor together with its forwarded arguments. Landed as the `BranchStmt`
   trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
   `successor_operands(index)` / `successor_operands_mut(index)` give the
   operands forwarded to each successor. `#[derive(Dialect)]` generates it
   (forwarding through `#[wraps]`, `None` otherwise); branch dialects opt out
-  with `#[kirin(branch_op)]` and implement it by hand, as `kirin-cf` does.
+  with `#[kirin(branch_stmt)]` and implement it by hand, as `kirin-cf` does.
 - [x] **`Cfg` block-list surgery**: append/insert/erase/split/merge blocks,
   retarget successors, insert/erase block arguments across incoming edges.
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability
   [Level 5](#level-5-cfg-fragment) assumes and the one no earlier milestone
-  named. Edge operands are edited through `BranchOp`. `split_block` leaves the
+  named. Edge operands are edited through `BranchStmt`. `split_block` leaves the
   original block unterminated, and the caller closes it with `create` at
   `InsertionPoint::Terminator`.
 - [x] `DiGraph` body surgery: insert/erase nodes with petgraph topology and
@@ -2905,9 +2909,10 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   `edge_count`, never by consumer-field annotations; no per-field topology
   derive is added.
 - [x] Make `replace_statement` require equal `is_edge()` and return
-  `EdgeRoleMismatch`, paralleling its existing terminator classification
-  guard. Narrowed to `UnGraph` members: `is_edge()` means nothing in blocks or
-  `DiGraph`s. Declarative rule construction checks this once from op kinds.
+  `EdgeRoleMismatch`, paralleling its existing terminator classification guard.
+  Narrowed to `UnGraph` members: `is_edge()` means nothing in blocks or
+  `DiGraph`s. Declarative rule construction checks this once from statement
+  kinds.
 
 Graph bodies print in statement id order, not a canonical graph order. The
 member map keeps that order itself: finalize installs it in id order, inserts
@@ -2935,7 +2940,7 @@ policy.
   records already carry the types to copy. `Rewriter` allocates fresh ids and
   checks mechanical arity but makes no generic type-compatibility judgment; that
   belongs to rule authoring or later verification. The pattern driver (M4) is
-  a client: each op a `rewrite!` body builds with `create![..]` gets its
+  a client: each statement a `rewrite!` body builds with `create![..]` gets its
   results from `new_result`, with the placeholder type.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
@@ -2980,32 +2985,32 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 
 - `UnGraph`s are not cleaned, by design: their nodes consume wires but are not
   consumed, so there is no "unused" to test.
-- Op matching compares the pattern op with the candidate through
-  `OpEquivalence::same_op`, with stage-local symbols compared by name
+- Statement matching compares the pattern statement with the candidate through
+  `StmtEquivalence::same_stmt`, with stage-local symbols compared by name
   through the two symbol tables. Only `Symbol`, `Option<Symbol>` and
   `Vec<Symbol>` fields are compared by name; a symbol nested in another field
-  type compares by its stage-local id and can match a different name. Ops
-  with bodies or successors are rejected; types are not compared
+  type compares by its stage-local id and can match a different name.
+  Statements with bodies or successors are rejected; types are not compared
   (macro-built patterns use placeholder types). At each statement the driver
-  skips the pattern rules whose root op has another `kind()`, comparing
-  kinds rule by rule in rule order; there is no hashed root-op index.
-- Rewrite bodies support `replace`, `erase`, native actions, and building ops
-  without bodies or successors that are not terminators (`create![..]`);
-  building ops with bodies, such as `scf.if`, is not yet supported.
+  skips the pattern rules whose root statement has another `kind()`, comparing
+  kinds rule by rule in rule order; there is no hashed root-statement index.
+- Rewrite bodies support `replace`, `erase`, native actions, and building
+  statements without bodies or successors that are not terminators
+  (`create![..]`); building statements with bodies, such as `scf.if`, is not yet
+  supported.
 - A block rule gets a fresh copy per block, so a block rule doing
-  common-subexpression elimination (CSE) starts each block with an empty
-  table of the expressions seen so far. It therefore cannot reuse a value
-  computed in an enclosing block, e.g. merge a `neg %x` in an `scf.if` arm
-  into an identical `neg %x` before the `if`. Reusing one needs no driver
-  change: hoist speculatable ops out of the nested block first, so both are
-  in the same block, or have the rule seed its table by reading the
-  statements of the enclosing blocks that come before the nested block's
-  owner.
+  common-subexpression elimination (CSE) starts each block with an empty table
+  of the expressions seen so far. It therefore cannot reuse a value computed in
+  an enclosing block, e.g. merge a `neg %x` in an `scf.if` arm into an identical
+  `neg %x` before the `if`. Reusing one needs no driver change: hoist
+  speculatable statements out of the nested block first, so both are in the same
+  block, or have the rule seed its table by reading the statements of the
+  enclosing blocks that come before the nested block's owner.
 
 Ordinary CSE is a permanent body-scoped native client. Start block-local with a
 fresh expression table per block; require strong `IsPure`, redirect exact-arity
 results with `replace_results`, then erase the duplicate. A dialect-generic CSE
-key waits for M4's generated rewrite contract and includes operation kind,
+key waits for M4's generated rewrite contract and includes statement kind,
 typed value fields, ordered operand ids, result arity, and result types. DCE
 does not need similar state: a worklist or full-walk fixpoint supplies the
 repetition around `erase_if_trivially_dead`.
@@ -3031,11 +3036,11 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 - Represent rules as inspectable `RewriteRule` data.
 - Parse/print basic rewrite rules.
 - Match single-statement patterns.
-- Index by root op.
+- Index by root statement.
 - Run the replacement partition's steps in order through `Rewriter` right
   after each match, then push the owner, producers, and users of each
   rewritten statement onto the worklist.
-- Generate a CSE-specific typed equality/hash projection covering operation
+- Generate a CSE-specific typed equality/hash projection covering statement
   kind, typed value fields, operands, and result signature; exclude result ids
   and explicitly non-semantic location/debug metadata.
 - Accept only rules whose applicability is completely described by the
@@ -3094,23 +3099,23 @@ direction; the corresponding implementation remains in its named milestone.
 ### Gap 1 — Pattern representation — RESOLVED (Option A)
 
 **Decision:** patterns are stored the **Option A** way — a pattern arena that
-reuses ordinary dialect ops plus `wildcard.anonymous` / `wildcard.named` producer
-ops. Rejected: **Option B** (generated lifted mirror types per op). Option A
-reuses the dialect defs/builder/printer and matches the "rules as Kirin-like IR"
-goal; its costs are the `L` + wildcard composition and a dedicated pattern
-verifier. Pattern IR is intentionally non-executable and lives in
-`kirin-wildcard`, never in a concrete executable stage. It nevertheless uses
-ordinary `BuilderStageInfo<PatternLanguage<L>>` /
+reuses ordinary dialect statements plus `wildcard.anonymous` / `wildcard.named`
+producer statements. Rejected: **Option B** (generated lifted mirror types per
+statement). Option A reuses the dialect defs/builder/printer and matches the
+"rules as Kirin-like IR" goal; its costs are the `L` + wildcard composition and
+a dedicated pattern verifier. Pattern IR is intentionally non-executable and
+lives in `kirin-wildcard`, never in a concrete executable stage. It nevertheless
+uses ordinary `BuilderStageInfo<PatternLanguage<L>>` /
 `StageInfo<PatternLanguage<L>>` and normal finalization. Wildcard results have
 ordinary `SSAKind::Result` producers and a type, so no relaxed container is
 needed.
 
 **Composition type (was open):** the concrete type combining a language `L`
-with the wildcard ops is a generic wrapper in `kirin-wildcard`:
+with the wildcard statements is a generic wrapper in `kirin-wildcard`:
 
 ```rust,ignore
 pub enum PatternLanguage<L: Dialect> {
-    Op(L),                 // reuse the real dialect ops as-is
+    Stmt(L),               // reuse the real dialect statements as-is
     Wildcard(WildcardOp),  // ?_ (anonymous) / ?x (named) hole producers
 }
 ```
@@ -3118,11 +3123,11 @@ pub enum PatternLanguage<L: Dialect> {
 `kirin-wildcard` hand-writes `Dialect` delegation because this wrapper is
 generic. That does not make patterns executable: execution also requires an
 `Interpretable` implementation, a concrete stage enum, and `InterpDispatch`,
-none of which exist for wildcard ops. Required property answers are
+none of which exist for wildcard statements. Required property answers are
 unreachable-by-construction defaults, not semantic facts optimizers may rely
 on. The prototype must also add a stage-level SSA sigil mode: shared rendering
 and parsing currently hard-code `%`, while pattern stages require `?` on
-ordinary `Op(L)` operands and results as well as wildcard producers.
+ordinary `Stmt(L)` operands and results as well as wildcard producers.
 
 The design side is settled and the two documents are reconciled (the
 "Wildcard and Pattern Dialect" section now describes the `WildcardOp` producer
@@ -3135,29 +3140,29 @@ invasive changes to every ordinary dialect.
 ### Gap 2 — Rewrite-facing matching contract — RESOLVED (core IR)
 
 `Dialect` exposes operand/result ids (`HasArguments` / `HasResults`) but not an
-id-independent operation kind or generated field-wise comparison/remapping over
-the operation's typed Rust fields. `PartialEq` / `Debug` / text on the statement are
-not substitutes: `PartialEq` is contractually full structural equality, so it
-compares concrete ids, while the matcher needs kind equality *then* id binding.
-The fix is a **kind** mirror that holds none of the operation's fields and
-implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`, the
-root-op index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a readable
-op identity.
+id-independent statement kind or generated field-wise comparison/remapping over
+the statement's typed Rust fields. `PartialEq` / `Debug` / text on the statement
+are not substitutes: `PartialEq` is contractually full structural equality, so
+it compares concrete ids, while the matcher needs kind equality *then* id
+binding. The fix is a **kind** mirror that holds none of the statement's fields
+and implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`,
+the root-statement index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a
+readable statement identity.
 
-**Decision:** define `OpEquivalence` in `kirin-ir` and have
+**Decision:** define `StmtEquivalence` in `kirin-ir` and have
 `#[derive(Dialect)]` generate its implementation alongside the other IR
 traits. Derived dialects get the associated `Kind` type, `kind()`, and
-field-wise `same_op()` through the same derive and crate path. The kind enum
+field-wise `same_stmt()` through the same derive and crate path. The kind enum
 nests through composite `#[wraps]` languages. Use
-`#[kirin(no_op_equivalence)]` on a derived dialect to skip matching
+`#[kirin(no_stmt_equivalence)]` on a derived dialect to skip matching
 generation when its fields or wrapped types cannot support it. A dialect
-can also implement `OpEquivalence` by hand.
+can also implement `StmtEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The driver uses `kind()` to skip incompatible pattern
-rules, and the matcher calls `same_op()` before binding SSA values. The driver
-builds an op by cloning the pattern op and overwriting its operand, result and
-symbol slots through the `Dialect` `_mut` iterators.
+rules, and the matcher calls `same_stmt()` before binding SSA values. The driver
+builds a statement by cloning the pattern statement and overwriting its operand,
+result and symbol slots through the `Dialect` `_mut` iterators.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 
@@ -3233,15 +3238,15 @@ prior art for one input to matching.
 
 - Its `TypeDef { variants }`, `Variant { kind, name, fields }`, and
   `Field { type }` / `NamedField { name, type, .. }` are a reflective descriptor
-  of a sum type: a variant's name/kind is the **operation kind**, and its
+  of a sum type: a variant's name/kind is the **statement kind**, and its
   ordered typed fields support generated field-wise comparison and
   construction remapping. This is the Julia analogue of the proposed generated
-  `OpEquivalence` contract (companion §1).
+  `StmtEquivalence` contract (companion §1).
 - Moshi keeps this descriptor separate from the generated concrete type and its
   `@match` support. That mirrors this note's argument that `Debug` / `PartialEq`
   / text are not a stable matching ABI: the rewrite-facing comparison and
   remapping should be generated from a type descriptor, not scraped off the
-  concrete op. It is the matchee-side prior art for **Gap 2**.
+  concrete statement. It is the matchee-side prior art for **Gap 2**.
 
 Summary: `egg` answers Gap 1 (rule storage) and is the eventual M8 scheduler;
 Moshi's descriptor answers Gap 2 (structural view). Both are *inputs* to

@@ -22,7 +22,8 @@ pub trait HasResultsMut<'a> {
     fn results_mut(&'a mut self) -> Self::IterMut;
 }
 
-/// Stage-local symbol attributes, in a stable order, including wrapped operations.
+/// Stage-local symbol attributes, in a stable order, including wrapped
+/// statements.
 ///
 /// `#[derive(Dialect)]` collects `Symbol`, `Option<Symbol>` and `Vec<Symbol>`
 /// fields and delegates through `#[wraps]`. A `Symbol` nested in any other
@@ -101,17 +102,17 @@ pub trait IsConstant {
 
 /// Strong purity contract used by semantics-informed rewrites.
 ///
-/// `true` means the operation has no observable behavior except through its
-/// SSA results and is referentially transparent: equal operation kind,
+/// `true` means the statement has no observable behavior except through its
+/// SSA results and is referentially transparent: equal statement kind,
 /// semantic attributes, and operand values produce interchangeable results.
 /// Consequently an instance may be erased when all of its results are
 /// unobservable and may participate in common-subexpression elimination.
 /// Nondeterminism, hidden-state reads, defined errors, and divergence require
-/// `false`. Dialect authors are responsible for classifying their operations
+/// `false`. Dialect authors are responsible for classifying their statements
 /// according to the dialect's semantics.
 ///
-/// This is distinct from [`IsSpeculatable`], which governs whether an
-/// operation may be moved or evaluated earlier.
+/// This is distinct from [`IsSpeculatable`], which governs whether a
+/// statement may be moved or evaluated earlier.
 pub trait IsPure {
     fn is_pure(&self) -> bool;
 }
@@ -134,9 +135,9 @@ pub trait IsEdge {
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// operations forward operands marks itself `#[kirin(branch_op)]` and
+/// statements forward operands marks itself `#[kirin(branch_stmt)]` and
 /// implements this trait by hand.
-pub trait BranchOp {
+pub trait BranchStmt {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
 }
@@ -176,7 +177,7 @@ pub trait Dialect:
     + IsPure
     + IsSpeculatable
     + IsEdge
-    + BranchOp
+    + BranchStmt
     + Clone
     + PartialEq
     + std::fmt::Debug

@@ -16,7 +16,7 @@ pub(crate) enum Rule<L: Dialect> {
 /// Declarative rules (patterns) and native rules (written in Rust, see
 /// [`StatementRule`] and [`BlockRule`]) share one list: the order rules are
 /// added in, of either kind, is the order the driver tries them at each
-/// statement. A pattern rule is only tried at a statement of its root op's
+/// statement. A pattern rule is only tried at a statement of its root's
 /// kind.
 pub struct RuleSet<L: Dialect> {
     patterns: StageInfo<PatternLanguage<L>>,

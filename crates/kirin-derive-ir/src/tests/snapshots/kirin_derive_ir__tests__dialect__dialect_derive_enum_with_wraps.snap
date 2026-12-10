@@ -669,14 +669,14 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for ArithLanguage {
+impl ::kirin::ir::BranchStmt for ArithLanguage {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <AddOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
             Self::Sub(field_0) => {
-                <SubOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <SubOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
         }
     }
@@ -686,10 +686,10 @@ impl ::kirin::ir::BranchOp for ArithLanguage {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <AddOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
             Self::Sub(field_0) => {
-                <SubOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <SubOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
         }
     }
@@ -726,21 +726,21 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
         }
     }
 }
-#[doc = "Which [`ArithLanguage`] operation a statement is."]
+#[doc = "The kind of a [`ArithLanguage`] statement."]
 #[automatically_derived]
 enum ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
-    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
-    Sub(<SubOp as ::kirin::ir::OpEquivalence>::Kind),
+    Add(<AddOp as ::kirin::ir::StmtEquivalence>::Kind),
+    Sub(<SubOp as ::kirin::ir::StmtEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -749,15 +749,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -770,15 +770,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -791,8 +791,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -802,35 +802,43 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for ArithLanguage
+impl ::kirin::ir::StmtEquivalence for ArithLanguage
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StmtEquivalence,
+    SubOp: ::kirin::ir::StmtEquivalence,
     ArithLanguage: ::kirin::ir::Dialect,
 {
     type Kind = ArithLanguageKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
             Self::Add { 0: __self_0, .. } => {
-                ArithLanguageKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                ArithLanguageKind::Add(<AddOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
             }
             Self::Sub { 0: __self_0, .. } => {
-                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
             }
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
-                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<AddOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
             }
             (Self::Sub { 0: __self_0, .. }, Self::Sub { 0: __other_0, .. }) => {
-                (<SubOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<SubOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
             }
             _ => false,
         }

@@ -793,7 +793,7 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for CallableLanguage {
+impl ::kirin::ir::BranchStmt for CallableLanguage {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Function { body } => {
@@ -805,7 +805,7 @@ impl ::kirin::ir::BranchOp for CallableLanguage {
                 ::core::option::Option::None
             }
             Self::Lambda(field_0) => {
-                <LambdaOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <LambdaOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
             }
         }
     }
@@ -823,36 +823,36 @@ impl ::kirin::ir::BranchOp for CallableLanguage {
                 ::core::option::Option::None
             }
             Self::Lambda(field_0) => {
-                <LambdaOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <LambdaOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
             }
         }
     }
 }
-#[doc = "Which [`CallableLanguage`] operation a statement is."]
+#[doc = "The kind of a [`CallableLanguage`] statement."]
 #[automatically_derived]
 enum CallableLanguageKind
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
 {
     Function,
     Nop,
-    Lambda(<LambdaOp as ::kirin::ir::OpEquivalence>::Kind),
+    Lambda(<LambdaOp as ::kirin::ir::StmtEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for CallableLanguageKind
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 #[automatically_derived]
-impl ::core::marker::Copy for CallableLanguageKind where LambdaOp: ::kirin::ir::OpEquivalence {}
+impl ::core::marker::Copy for CallableLanguageKind where LambdaOp: ::kirin::ir::StmtEquivalence {}
 #[automatically_derived]
 impl ::core::cmp::PartialEq for CallableLanguageKind
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -864,11 +864,11 @@ where
     }
 }
 #[automatically_derived]
-impl ::core::cmp::Eq for CallableLanguageKind where LambdaOp: ::kirin::ir::OpEquivalence {}
+impl ::core::cmp::Eq for CallableLanguageKind where LambdaOp: ::kirin::ir::StmtEquivalence {}
 #[automatically_derived]
 impl ::core::hash::Hash for CallableLanguageKind
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -882,7 +882,7 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for CallableLanguageKind
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -893,23 +893,23 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for CallableLanguage
+impl ::kirin::ir::StmtEquivalence for CallableLanguage
 where
-    LambdaOp: ::kirin::ir::OpEquivalence,
+    LambdaOp: ::kirin::ir::StmtEquivalence,
     CallableLanguage: ::kirin::ir::Dialect,
 {
     type Kind = CallableLanguageKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
             Self::Function { .. } => CallableLanguageKind::Function,
             Self::Nop { .. } => CallableLanguageKind::Nop,
             Self::Lambda { 0: __self_0, .. } => CallableLanguageKind::Lambda(
-                <LambdaOp as ::kirin::ir::OpEquivalence>::kind(__self_0),
+                <LambdaOp as ::kirin::ir::StmtEquivalence>::kind(__self_0),
             ),
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
@@ -927,7 +927,7 @@ where
                 },
             ) => (__self_value == __other_value),
             (Self::Lambda { 0: __self_0, .. }, Self::Lambda { 0: __other_0, .. }) => {
-                (<LambdaOp as ::kirin::ir::OpEquivalence>::same_op(
+                (<LambdaOp as ::kirin::ir::StmtEquivalence>::same_stmt(
                     __self_0,
                     __other_0,
                     same_symbol,

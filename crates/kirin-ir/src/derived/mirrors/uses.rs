@@ -12,7 +12,8 @@ use crate::derived::error::{Finding, Mismatch};
 /// accumulated into one map.
 pub(in crate::derived) type UseMap = SlotMap<SSAValue, SmallVec<[Use; 2]>>;
 
-/// Compute the uses map from authoritative IR operations' operand and yield slots.
+/// Compute the uses map from authoritative IR statements' operand and yield
+/// slots.
 pub(in crate::derived) fn derive<L: Dialect>(
     stage: &StageInfo<L>,
     findings: &mut Vec<Finding>,

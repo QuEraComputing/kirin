@@ -77,7 +77,7 @@ fn double_neg_then_decide() {
     })
 }
 
-/// An op without results, named with `@ ()`, as the root and erased.
+/// A statement without results, named with `@ ()`, as the root and erased.
 #[rewrite_rule(language = EffectLanguage)]
 fn drop_effect_of_neg() {
     let n = match_stmt![Arith::neg(x)];
@@ -127,8 +127,8 @@ fn describe(stage: &Stage, stmt: Statement) -> String {
         .map(|&r| name(stage, r).unwrap_or_else(|| "_".to_string()))
         .collect();
     let kind = match definition {
-        PatternLanguage::Op(L::Arith(Arith::Neg { .. })) => "neg".to_string(),
-        PatternLanguage::Op(L::Arith(Arith::Add { .. })) => "add".to_string(),
+        PatternLanguage::Stmt(L::Arith(Arith::Neg { .. })) => "neg".to_string(),
+        PatternLanguage::Stmt(L::Arith(Arith::Add { .. })) => "add".to_string(),
         PatternLanguage::Wildcard(PatternStatement::Hole(_)) => "hole".to_string(),
         PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => {
             format!("call {}", call.name())
@@ -258,7 +258,7 @@ fn rewrite_rule_erases_without_replacing() {
 }
 
 #[test]
-fn rewrite_rule_roots_and_erases_an_op_without_results() {
+fn rewrite_rule_roots_and_erases_a_statement_without_results() {
     let (stage, pattern) = build(drop_effect_of_neg);
     let (name_, statements, rewrite) = pattern_parts(&stage, pattern);
     assert_eq!(name_, "drop_effect_of_neg");
@@ -267,7 +267,7 @@ fn rewrite_rule_roots_and_erases_an_op_without_results() {
     assert_eq!(statements.len(), 3);
     let root = rewrite.root();
     assert_eq!(root, statements[2]);
-    let PatternLanguage::Op(EffectLanguage::Effect { value }) =
+    let PatternLanguage::Stmt(EffectLanguage::Effect { value }) =
         root.expect_info(&stage).definition()
     else {
         panic!("expected the effect as the root");
@@ -304,7 +304,7 @@ fn rewrite_rule_roots_at_a_terminator_of_the_language() {
     let root = rewrite.root();
     assert_eq!(root, statements[3]);
     let definition = root.expect_info(&stage).definition();
-    let PatternLanguage::Op(exit @ EffectLanguage::Exit { .. }) = definition else {
+    let PatternLanguage::Stmt(exit @ EffectLanguage::Exit { .. }) = definition else {
         panic!("expected the exit as the root");
     };
     assert!(exit.is_terminator());

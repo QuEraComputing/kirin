@@ -9,18 +9,18 @@ pub(crate) fn generate(
     vis: &syn::Visibility,
     crate_path: &syn::Path,
 ) -> TokenStream {
-    OpEquivalenceCodegen::new(input, vis, crate_path).generate()
+    StmtEquivalenceCodegen::new(input, vis, crate_path).generate()
 }
 
-/// One operation of the derive input: the struct, or one enum variant.
-pub(super) struct Op<'a> {
+/// One statement of the derive input: the struct, or one enum variant.
+pub(super) struct Stmt<'a> {
     /// The enum variant, or `None` for a struct.
     pub(super) variant: Option<&'a syn::Ident>,
-    pub(super) stmt: &'a Statement<StandardLayout>,
+    pub(super) definition: &'a Statement<StandardLayout>,
 }
 
-impl Op<'_> {
-    /// The path naming this operation in a pattern: `Self` or `Self::Add`.
+impl Stmt<'_> {
+    /// The path naming this statement in a pattern: `Self` or `Self::Add`.
     pub(super) fn path(&self) -> TokenStream {
         match self.variant {
             Some(variant) => quote! { Self::#variant },
@@ -30,37 +30,37 @@ impl Op<'_> {
 }
 
 /// The generator for the matching portion of one `#[derive(Dialect)]`.
-pub(super) struct OpEquivalenceCodegen<'a> {
+pub(super) struct StmtEquivalenceCodegen<'a> {
     pub(super) input: &'a Input<StandardLayout>,
     /// The visibility of the input, given to the generated kind type.
     pub(super) vis: &'a syn::Visibility,
     /// The IR crate path from `#[kirin(crate = ...)]`.
     pub(super) krate: &'a syn::Path,
-    pub(super) ops: Vec<Op<'a>>,
-    /// Whether the enum has `__`-prefixed variants, which have no operation.
+    pub(super) stmts: Vec<Stmt<'a>>,
+    /// Whether the enum has `__`-prefixed variants, which define no statement.
     pub(super) has_hidden_variants: bool,
 }
 
-impl<'a> OpEquivalenceCodegen<'a> {
+impl<'a> StmtEquivalenceCodegen<'a> {
     fn new(
         input: &'a Input<StandardLayout>,
         vis: &'a syn::Visibility,
         krate: &'a syn::Path,
     ) -> Self {
-        let (ops, has_hidden_variants) = match &input.data {
+        let (stmts, has_hidden_variants) = match &input.data {
             Data::Struct(data) => (
-                vec![Op {
+                vec![Stmt {
                     variant: None,
-                    stmt: &data.0,
+                    definition: &data.0,
                 }],
                 false,
             ),
             Data::Enum(data) => (
                 data.variants
                     .iter()
-                    .map(|stmt| Op {
-                        variant: Some(&stmt.name),
-                        stmt,
+                    .map(|definition| Stmt {
+                        variant: Some(&definition.name),
+                        definition,
                     })
                     .collect(),
                 data.has_hidden_variants,
@@ -70,7 +70,7 @@ impl<'a> OpEquivalenceCodegen<'a> {
             input,
             vis,
             krate,
-            ops,
+            stmts,
             has_hidden_variants,
         }
     }
@@ -85,9 +85,9 @@ impl<'a> OpEquivalenceCodegen<'a> {
         // generic attributes. Bind the comparison on the matching impl.
         if !self.input.generics.params.is_empty() {
             predicates.extend(
-                self.ops
+                self.stmts
                     .iter()
-                    .flat_map(|op| op.stmt.iter_all_fields())
+                    .flat_map(|stmt| stmt.definition.iter_all_fields())
                     .filter_map(|field| field.value_type())
                     .map(|ty| quote! { #ty: ::core::cmp::PartialEq }),
             );
@@ -95,20 +95,20 @@ impl<'a> OpEquivalenceCodegen<'a> {
         let where_clause = self.where_clause(&predicates);
         let kind = self.kind();
         let (kind_definition, kind_ty, kind_body) = (&kind.definition, &kind.ty, &kind.body);
-        let same_op_body = self.same_op_body();
+        let same_stmt_body = self.same_stmt_body();
         quote! {
             #kind_definition
 
             #[automatically_derived]
-            impl #impl_generics #krate::OpEquivalence for #name #ty_generics #where_clause {
+            impl #impl_generics #krate::StmtEquivalence for #name #ty_generics #where_clause {
                 type Kind = #kind_ty;
 
-                fn kind(&self) -> <Self as #krate::OpEquivalence>::Kind {
+                fn kind(&self) -> <Self as #krate::StmtEquivalence>::Kind {
                     #kind_body
                 }
 
                 #[allow(unused_variables)]
-                fn same_op(
+                fn same_stmt(
                     &self,
                     other: &Self,
                     same_symbol: &mut dyn FnMut(
@@ -116,21 +116,21 @@ impl<'a> OpEquivalenceCodegen<'a> {
                         #krate::Symbol,
                     ) -> bool,
                 ) -> bool {
-                    #same_op_body
+                    #same_stmt_body
                 }
             }
         }
     }
 
-    /// `Wrapped: OpEquivalence` for each type a `#[wraps]` delegates to.
+    /// `Wrapped: StmtEquivalence` for each type a `#[wraps]` delegates to.
     pub(super) fn wrapper_predicates(&self) -> Vec<TokenStream> {
         let krate = &self.krate;
-        self.ops
+        self.stmts
             .iter()
-            .filter_map(|op| op.stmt.wraps.as_ref())
+            .filter_map(|stmt| stmt.definition.wraps.as_ref())
             .map(|wrapper| {
                 let ty = &wrapper.ty;
-                quote! { #ty: #krate::OpEquivalence }
+                quote! { #ty: #krate::StmtEquivalence }
             })
             .collect()
     }

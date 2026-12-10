@@ -1,11 +1,11 @@
 ---
-source: crates/kirin-derive-ir/src/op_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
 expression: generate(input)
 ---
-#[doc = "Which [`Ops`] operation a statement is."]
+#[doc = "The kind of a [`Stmts`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum OpsKind {
+pub enum StmtsKind {
     Neg,
     Scale,
     Pack,
@@ -14,23 +14,23 @@ pub enum OpsKind {
     Names,
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for Ops
+impl ::kirin::ir::StmtEquivalence for Stmts
 where
-    Ops: ::kirin::ir::Dialect,
+    Stmts: ::kirin::ir::Dialect,
 {
-    type Kind = OpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    type Kind = StmtsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         match self {
-            Self::Neg { .. } => OpsKind::Neg,
-            Self::Scale { .. } => OpsKind::Scale,
-            Self::Pack { .. } => OpsKind::Pack,
-            Self::Global { .. } => OpsKind::Global,
-            Self::Maybe { .. } => OpsKind::Maybe,
-            Self::Names { .. } => OpsKind::Names,
+            Self::Neg { .. } => StmtsKind::Neg,
+            Self::Scale { .. } => StmtsKind::Scale,
+            Self::Pack { .. } => StmtsKind::Pack,
+            Self::Global { .. } => StmtsKind::Global,
+            Self::Maybe { .. } => StmtsKind::Maybe,
+            Self::Names { .. } => StmtsKind::Names,
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

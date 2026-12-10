@@ -1,5 +1,5 @@
 error[E0599]: no variant, associated function, or constant named `new_ad` found for enum `kirin_arith::Arith<T>` in the current scope
- --> tests/compile-fail/unknown_op.rs:8:32
+ --> tests/compile-fail/unknown_stmt.rs:8:32
   |
 6 | #[rewrite_rule(language = L)]
   | ----------------------------- in this attribute macro expansion

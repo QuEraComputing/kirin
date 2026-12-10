@@ -537,7 +537,7 @@ impl ::kirin::ir::HasCallableBody for ZxEval {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for ZxEval {
+impl ::kirin::ir::BranchStmt for ZxEval {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
             let _ = index;
@@ -554,21 +554,21 @@ impl ::kirin::ir::BranchOp for ZxEval {
         }
     }
 }
-#[doc = "Which [`ZxEval`] operation a statement is."]
+#[doc = "The kind of a [`ZxEval`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ZxEvalKind;
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for ZxEval
+impl ::kirin::ir::StmtEquivalence for ZxEval
 where
     ZxEval: ::kirin::ir::Dialect,
 {
     type Kind = ZxEvalKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
         ZxEvalKind
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_stmt(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

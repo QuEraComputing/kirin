@@ -2,7 +2,7 @@ use crate::{Block, CFG, DiGraph, Dialect, GetInfo, StageInfo, Statement, UnGraph
 
 /// A handle to one of Kirin's computation representations.
 ///
-/// The owning operation determines the body's meaning. This sum records its
+/// The owning statement determines the body's meaning. This sum records its
 /// representation without choosing traversal, binding arguments, or requiring
 /// an interpreter. Handles are read in the stage that owns them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -58,7 +58,7 @@ impl From<UnGraph> for Body {
 /// `#[derive(Dialect)]` generates this capability: a direct definition marks
 /// one `Block`, `CFG`, `DiGraph`, or `UnGraph` field with
 /// `#[kirin(callable_body)]`; an unmarked definition returns `None`.
-/// `#[wraps]` definitions delegate to their wrapped operation automatically.
+/// `#[wraps]` definitions delegate to their wrapped statement automatically.
 /// Merely owning a body does not imply callability.
 ///
 /// This capability is independent of [`crate::HasSignature`]: a lambda can

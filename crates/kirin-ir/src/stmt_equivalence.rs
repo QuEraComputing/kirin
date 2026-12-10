@@ -3,28 +3,28 @@ use std::hash::Hash;
 
 use crate::{Dialect, Symbol};
 
-/// Operation kinds and cross-stage attribute comparison.
+/// Statement kinds and cross-stage attribute comparison.
 ///
 /// `#[derive(Dialect)]` generates this implementation by default. Use
-/// `#[kirin(no_op_equivalence)]` to skip the implementation and its kind type,
-/// for example when a wrapped type lacks this trait or an attribute lacks
-/// `PartialEq`. The generated implementation for `#[wraps]` delegates to
-/// each wrapped type's `OpEquivalence` implementation.
-pub trait OpEquivalence: Dialect {
-    /// Which operation a statement is, ignoring every field.
+/// `#[kirin(no_stmt_equivalence)]` to skip the implementation and its kind
+/// type, for example when a wrapped type lacks this trait or an attribute
+/// lacks `PartialEq`. The generated implementation for `#[wraps]` delegates
+/// to each wrapped type's `StmtEquivalence` implementation.
+pub trait StmtEquivalence: Dialect {
+    /// Which kind a statement is, ignoring every field.
     ///
-    /// The derive generates a `<Name>Kind` type with one variant per
-    /// operation and none of its fields, e.g. `ArithKind::Add`. A `#[wraps]`
+    /// The derive generates a `<Name>Kind` type with one variant per kind of
+    /// statement and none of its fields, e.g. `ArithKind::Add`. A `#[wraps]`
     /// variant holds the wrapped type's kind, as `Language::Arith(Arith<T>)`
     /// gives `LanguageKind::Arith(ArithKind::Add)`, and a `#[wraps]` struct
     /// uses the wrapped type's kind as its own.
     type Kind: Copy + Eq + Hash + Debug;
 
-    /// The operation this statement is.
+    /// The kind of this statement.
     fn kind(&self) -> Self::Kind;
 
-    /// Whether `self` and `other` are the same operation with the same
-    /// attributes, comparing statements that may live in different stages.
+    /// Whether `self` and `other` are the same kind of statement with the
+    /// same attributes, comparing statements that may live in different stages.
     ///
     /// Fields that hold arena ids (operands, results, blocks, successors
     /// and bodies) are compared by how many each holds, not by the ids, as
@@ -36,5 +36,5 @@ pub trait OpEquivalence: Dialect {
     /// `self` and one of `other` and is expected to compare their names in
     /// the two symbol tables. Every other field is compared with `==`, so a
     /// symbol nested in such a field compares by its stage-local id.
-    fn same_op(&self, other: &Self, same_symbol: &mut dyn FnMut(Symbol, Symbol) -> bool) -> bool;
+    fn same_stmt(&self, other: &Self, same_symbol: &mut dyn FnMut(Symbol, Symbol) -> bool) -> bool;
 }

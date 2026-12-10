@@ -11,8 +11,8 @@ pub(super) fn parser() -> RuleParser {
 }
 
 /// A parser whose match already binds `r`, the result of
-/// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched op to act
-/// on.
+/// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched statement to
+/// act on.
 pub(super) fn matched_parser() -> RuleParser {
     let mut parser = parser();
     let ids = parser
@@ -103,7 +103,7 @@ pub(super) fn ids(uses: &[Use]) -> Vec<ValueId> {
 pub(super) fn kind_name(model: &RuleModel, id: StmtId) -> &'static str {
     match model.statement(id).kind {
         StmtKind::Hole => "hole",
-        StmtKind::Op { .. } => "op",
+        StmtKind::Dialect { .. } => "dialect",
         StmtKind::NativeCompute { .. } => "compute",
         StmtKind::Constraint { .. } => "constraint",
         StmtKind::Rewrite { .. } => "rewrite",
