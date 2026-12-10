@@ -6,8 +6,8 @@ use kirin::prelude::*;
 use kirin_arith::{ArithType, ArithValue};
 use kirin_constant::Constant;
 use kirin_database::{Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database};
-use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
-use kirin_interpreter::{AnalysisResults, Callee, InterpreterError, LinkTarget, StrongDemand};
+use kirin_demand::{Demand, DemandAnalysis, DemandSummaryKey};
+use kirin_interpreter::{AnalysisResults, Callee, InterpreterError, StrongDemand};
 use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
 use rustc_hash::FxHashSet;
 
@@ -16,7 +16,7 @@ use crate::language::LowLevel;
 use crate::stage::Stage;
 
 /// One function's demand result.
-type DemandResults = AnalysisResults<(LinkTarget, DemandCallCtx), SSAValue, Demand, StrongDemand>;
+type DemandResults = AnalysisResults<DemandSummaryKey, SSAValue, Demand, StrongDemand>;
 
 /// Demand over a whole stage, rooting every function with all its outputs
 /// demanded, so every function counts as an entry point.

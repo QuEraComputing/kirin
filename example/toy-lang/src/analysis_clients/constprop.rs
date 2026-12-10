@@ -7,9 +7,9 @@ use kirin::ir::walk::WalkResult;
 use kirin::prelude::*;
 use kirin_arith::{ArithType, ArithValue};
 use kirin_constant::Constant;
-use kirin_constprop::{CallCtx, ConstPropValue};
+use kirin_constprop::{ConstPropSummaryKey, ConstPropValue};
 use kirin_database::{Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database};
-use kirin_interpreter::{AnalysisResults, Callee, CrossStageLinker, ForwardEval, LinkTarget};
+use kirin_interpreter::{AnalysisResults, Callee, CrossStageLinker, ForwardEval};
 use kirin_rewrite::{NativeRule, PatternRule, RewriteDriver, RuleSet, StatementRule};
 use rustc_hash::FxHashMap;
 
@@ -20,7 +20,7 @@ use crate::stage::Stage;
 
 type Value = ConstPropValue<i64>;
 /// One function's constprop result.
-type Results = AnalysisResults<(LinkTarget, CallCtx<i64>), SSAValue, Value, ForwardEval>;
+type Results = AnalysisResults<ConstPropSummaryKey<i64>, SSAValue, Value, ForwardEval>;
 
 thread_local! {
     /// How many times [`ConstPropFacts::run`] has run on this test's thread.
