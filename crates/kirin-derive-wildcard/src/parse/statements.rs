@@ -3,7 +3,7 @@ use proc_macro2::Span;
 use syn::{Stmt, Token, ext::IdentExt, punctuated::Punctuated, spanned::Spanned};
 
 use super::{RuleParser, rule_parser::MISSING_REWRITE};
-use crate::model::{Binding, StmtId, StmtKind, Unpack, Use, WalkResult};
+use crate::model::{Binding, Field, StmtId, StmtKind, Unpack, Use, WalkResult};
 
 /// The macro naming an op in a rule: `match_stmt![..]` matches one before
 /// `rewrite!`, and `create![..]` builds one in the body of `rewrite!`.
@@ -139,8 +139,11 @@ impl RuleParser {
                 (kind, None, values)
             }
             syn::Expr::Macro(syn::ExprMacro { mac, .. }) => {
-                let kind = self.parse_op(mac, allowed)?;
-                let (op_name, values) = Self::parse_op_pat(&local.pat)?;
+                let mut kind = self.parse_op(mac, allowed)?;
+                let (op_name, values, fields) = Self::parse_op_pat(&local.pat)?;
+                if let StmtKind::Op { result_fields, .. } = &mut kind {
+                    *result_fields = fields;
+                }
                 (kind, op_name, values)
             }
             expr => {
@@ -155,15 +158,62 @@ impl RuleParser {
 
     /// The `let` pattern of a `match_stmt![..]` or `create![..]`: `s @ (q, r)`
     /// names the op `s` and binds its results with `(q, r)` (`s @ ()` for an
-    /// op without results); any other pattern only binds the results.
-    pub(super) fn parse_op_pat(pat: &syn::Pat) -> syn::Result<(Option<syn::Ident>, Vec<Binding>)> {
+    /// op without results); any other pattern only binds the results. Also
+    /// returns how the results fill the statement's result fields (see
+    /// [`Self::parse_op_results`]).
+    pub(super) fn parse_op_pat(
+        pat: &syn::Pat,
+    ) -> syn::Result<(Option<syn::Ident>, Vec<Binding>, Vec<Field>)> {
         if let syn::Pat::Ident(ident) = pat
             && let Some((_, results)) = &ident.subpat
         {
             let name = Self::parse_ident(ident)?;
-            return Ok((Some(name), Self::parse_pat(results)?));
+            let (values, fields) = Self::parse_op_results(results)?;
+            return Ok((Some(name), values, fields));
         }
-        Ok((None, Self::parse_pat(pat)?))
+        let (values, fields) = Self::parse_op_results(pat)?;
+        Ok((None, values, fields))
+    }
+
+    /// The results a statement's `let` pattern binds, and the result fields
+    /// they fill, in order: `r` or `_` fills one field, `[a, b]` fills a list
+    /// field with two values, and a tuple's elements fill fields one after
+    /// the other, so `(q, [a, b])` fills a single field, then a list.
+    fn parse_op_results(pat: &syn::Pat) -> syn::Result<(Vec<Binding>, Vec<Field>)> {
+        match pat {
+            syn::Pat::Slice(list) => {
+                let mut values = vec![];
+                for elem in &list.elems {
+                    if matches!(elem, syn::Pat::Slice(_) | syn::Pat::Tuple(_)) {
+                        return Err(syn::Error::new_spanned(
+                            elem,
+                            "a list `[..]` of results holds only names and `_`",
+                        ));
+                    }
+                    values.extend(Self::parse_pat(elem)?);
+                }
+                let fields = vec![Field::List {
+                    len: values.len(),
+                    span: list.span(),
+                }];
+                Ok((values, fields))
+            }
+            syn::Pat::Tuple(tuple) => {
+                let mut values = vec![];
+                let mut fields = vec![];
+                for elem in &tuple.elems {
+                    let (elem_values, elem_fields) = Self::parse_op_results(elem)?;
+                    values.extend(elem_values);
+                    fields.extend(elem_fields);
+                }
+                Ok((values, fields))
+            }
+            _ => {
+                let values = Self::parse_pat(pat)?;
+                let fields = vec![Field::One; values.len()];
+                Ok((values, fields))
+            }
+        }
     }
 
     /// The values a `let` pattern binds, as `(name, span)` in pattern order. Names are bound later, by [`Self::add_statement`].
@@ -194,6 +244,12 @@ impl RuleParser {
                 ));
             }
             syn::Pat::Wild(wild) => values.push((None, wild.underscore_token.span)),
+            syn::Pat::Slice(list) => {
+                return Err(syn::Error::new_spanned(
+                    list,
+                    "a list `[..]` only binds the results of a `match_stmt![..]` or `create![..]`; take a native function's values apart with a tuple",
+                ));
+            }
             _ => {
                 return Err(syn::Error::new_spanned(
                     pat,
@@ -366,20 +422,43 @@ impl RuleParser {
 
         let call: syn::ExprCall = mac.parse_body()?;
 
-        let syn::Expr::Path(path) = call.func.as_ref() else {
+        let syn::Expr::Path(func) = call.func.as_ref() else {
             return Err(syn::Error::new_spanned(
                 &call.func,
                 "function call must be a path",
             ));
         };
-        let op = Self::parse_op_path(path, allowed)?;
+        let path = Self::parse_op_path(func, allowed)?;
 
-        let args = call
-            .args
-            .iter()
-            .map(|arg| self.parse_operand(arg))
-            .collect::<syn::Result<_>>()?;
-        Ok(StmtKind::Op { op, args })
+        let mut args = vec![];
+        let mut arg_fields = vec![];
+        for arg in &call.args {
+            let syn::Expr::Array(list) = arg else {
+                args.push(self.parse_operand(arg)?);
+                arg_fields.push(Field::One);
+                continue;
+            };
+            for elem in &list.elems {
+                if let syn::Expr::Array(inner) = elem {
+                    return Err(syn::Error::new_spanned(
+                        inner,
+                        "lists `[..]` of arguments cannot be nested",
+                    ));
+                }
+                args.push(self.parse_operand(elem)?);
+            }
+            arg_fields.push(Field::List {
+                len: list.elems.len(),
+                span: list.span(),
+            });
+        }
+        Ok(StmtKind::Op {
+            path,
+            args,
+            arg_fields,
+            // Filled in from the `let` pattern by `parse_local`.
+            result_fields: vec![],
+        })
     }
 
     /// Check that `path` names an op as `Dialect::op`, with `op` the snake-case

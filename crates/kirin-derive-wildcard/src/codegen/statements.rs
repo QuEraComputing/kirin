@@ -3,14 +3,19 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{ext::IdentExt, spanned::Spanned};
 
 use super::RuleCodegen;
-use crate::model::{RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
+use crate::model::{Field, RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
 
 impl RuleCodegen {
     /// The code building statement `id`, by its kind.
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
-            StmtKind::Op { op, args } => self.op(id, op, args),
+            StmtKind::Op {
+                path,
+                args,
+                arg_fields,
+                result_fields,
+            } => self.op(id, path, args, arg_fields, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -106,15 +111,25 @@ impl RuleCodegen {
     /// and converted into the pattern's language via its `From` impl.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
-    /// op declaring its fields in another order fails to compile.
-    pub(super) fn op(&self, stmt: StmtId, op: &syn::Path, args: &[Use]) -> TokenStream {
+    /// op declaring its fields in another order fails to compile. A list
+    /// `[..]` is passed as a `Vec` of them, so a list where the statement has
+    /// a single value, or the reverse, fails to compile too.
+    pub(super) fn op(
+        &self,
+        stmt: StmtId,
+        path: &syn::Path,
+        args: &[Use],
+        arg_fields: &[Field],
+        result_fields: &[Field],
+    ) -> TokenStream {
+        let ir = self.ir_path();
         let krate = &self.args.crate_path;
         let language = &self.args.language;
         let stage = self.stage_ident();
 
         // `Arith::add` becomes `Arith::new_add`, located at `add` so a
         // missing op is reported there.
-        let mut constructor = op.clone();
+        let mut constructor = path.clone();
         let name = &mut constructor
             .segments
             .last_mut()
@@ -126,19 +141,53 @@ impl RuleCodegen {
         // The call to `from` for converting to the pattern's language is
         // spanned at the op to report there when the language does not
         // contain that op's dialect.
-        let into_language = quote_spanned! {op.span()=> ::core::convert::From::from };
+        let into_language = quote_spanned! {path.span()=> ::core::convert::From::from };
 
         let (declare_results, result_values) = self.results(stmt);
-        let operands = args.iter().map(|&arg| self.operand(arg));
+        let operands = Self::fields(
+            arg_fields,
+            args.iter().map(|&arg| self.operand(arg)),
+            quote!(#ir::SSAValue),
+        );
+        let results = Self::fields(
+            result_fields,
+            result_values.iter().map(|value| quote!(#value)),
+            quote!(#ir::ResultValue),
+        );
         quote! {
             #declare_results
             #stage
                 .statement()
                 .definition(#krate::PatternLanguage::<#language>::Op(#into_language(
-                    #constructor(#(#operands,)* #(#result_values),*)
+                    #constructor(#(#operands,)* #(#results),*)
                 )))
                 .new();
         }
+    }
+
+    /// Group `values`, in order, into one constructor argument per field: a
+    /// single value as it is, a list as a `Vec<ty>` located at the list, so a
+    /// list the statement takes as one value is reported there. The `Vec` is
+    /// spelled out so an empty list `[]` has a type.
+    fn fields(
+        fields: &[Field],
+        values: impl IntoIterator<Item = TokenStream>,
+        ty: TokenStream,
+    ) -> Vec<TokenStream> {
+        let mut values = values.into_iter();
+        fields
+            .iter()
+            .map(|field| match *field {
+                Field::One => values
+                    .next()
+                    .expect("the parser gives each field its values"),
+                Field::List { len, span } => {
+                    let list = values.by_ref().take(len);
+                    let span = Span::mixed_site().located_at(span);
+                    quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#list),*]) }
+                }
+            })
+            .collect()
     }
 
     /// `let log_val = math::log2(val);`: a `wildcard.native_call` named

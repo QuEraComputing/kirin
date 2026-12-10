@@ -5,7 +5,7 @@ use crate::parse::RuleParser;
 use crate::parse::statements::OpMacro;
 
 use super::helpers::{
-    error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, tail,
+    error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, shapes, tail,
 };
 
 // --- parse_statement ---
@@ -329,12 +329,49 @@ fn parse_pat_rejects_at_outside_an_op() {
 
 #[test]
 fn parse_op_pat_splits_the_op_name_from_its_results() {
-    let (name, results) = RuleParser::parse_op_pat(&parse_quote!(dm @ (q, _))).unwrap();
+    let (name, results, _) = RuleParser::parse_op_pat(&parse_quote!(dm @ (q, _))).unwrap();
     assert_eq!(name.unwrap(), "dm");
     assert_eq!(results.len(), 2);
-    let (name, results) = RuleParser::parse_op_pat(&parse_quote!((q, r))).unwrap();
+    let (name, results, _) = RuleParser::parse_op_pat(&parse_quote!((q, r))).unwrap();
     assert!(name.is_none());
     assert_eq!(results.len(), 2);
+}
+
+/// Each element of a statement's pattern fills one result field: a name or
+/// `_` a single one, `[..]` a list.
+#[test]
+fn parse_op_pat_reads_the_result_fields() {
+    let cases: [(syn::Pat, usize, Vec<Option<usize>>); 6] = [
+        (parse_quote!(r), 1, vec![None]),
+        (parse_quote!(()), 0, vec![]),
+        (parse_quote!([a, _]), 2, vec![Some(2)]),
+        (parse_quote!([]), 0, vec![Some(0)]),
+        (parse_quote!((q, [a, b])), 3, vec![None, Some(2)]),
+        (parse_quote!(s @ [r]), 1, vec![Some(1)]),
+    ];
+    for (pat, count, expected) in cases {
+        let (_, results, fields) = RuleParser::parse_op_pat(&pat).unwrap();
+        assert_eq!(results.len(), count, "{}", quote::quote!(#pat));
+        assert_eq!(shapes(&fields), expected, "{}", quote::quote!(#pat));
+    }
+}
+
+#[test]
+fn parse_op_pat_rejects_lists_inside_lists() {
+    let message = "a list `[..]` of results holds only names and `_`";
+    for pat in [parse_quote!([[a]]), parse_quote!([(a, b)])] {
+        assert_eq!(error(RuleParser::parse_op_pat(&pat)), message);
+    }
+}
+
+/// `[..]` groups a statement's results into a field; a native call has no
+/// fields, so its pattern cannot use one.
+#[test]
+fn parse_local_rejects_a_list_for_a_native_call() {
+    assert_eq!(
+        error(parser().parse_local(&local(parse_quote!(let [a] = f(x);)), OpMacro::Op)),
+        "a list `[..]` only binds the results of a `match_stmt![..]` or `create![..]`; take a native function's values apart with a tuple"
+    );
 }
 
 // --- parse_ident ---

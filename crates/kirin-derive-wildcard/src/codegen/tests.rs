@@ -258,10 +258,16 @@ fn first_op(item: &syn::ItemFn) -> (String, String) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
-    let StmtKind::Op { op, args: operands } = &model.statement(stmt).kind else {
+    let StmtKind::Op {
+        path,
+        args,
+        arg_fields,
+        result_fields,
+    } = &model.statement(stmt).kind
+    else {
         panic!("expected an op");
     };
-    let tokens = codegen.op(stmt, op, operands);
+    let tokens = codegen.op(stmt, path, args, arg_fields, result_fields);
     (tokens.to_string(), codegen.results(stmt).0.to_string())
 }
 
@@ -300,6 +306,37 @@ fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
     let (tokens, _) = first_op(&item);
     let constructor = quote!(scf::Scf::new_if).to_string();
     assert!(tokens.contains(&constructor), "{tokens}");
+}
+
+/// A list `[..]` of arguments or results is passed as one `Vec`, spelled out
+/// so an empty list has a type.
+#[test]
+fn op_passes_each_list_as_a_vec() {
+    let item: syn::ItemFn = parse_quote!(
+        fn rule() {
+            let (q, [r]) = match_stmt![Func::call(f, [x, y], [])];
+            replace!(q, x)
+        }
+    );
+    let (tokens, results) = first_op(&item);
+    let definition = quote! {
+        stage
+            .statement()
+            .definition(::kirin_wildcard::PatternLanguage::<L>::Op(::core::convert::From::from(
+                Func::new_call(
+                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_f),
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::SSAValue>>::from([
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
+                    ]),
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::SSAValue>>::from([]),
+                    value_q,
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::ResultValue>>::from([value_r])
+                )
+            )))
+            .new();
+    };
+    assert_eq!(tokens, format!("{results} {definition}"));
 }
 
 // --- native_name / native_compute ---
