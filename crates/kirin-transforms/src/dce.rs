@@ -17,8 +17,7 @@ use crate::Pass;
 /// walked from its end, so a statement's users are erased before it, and the
 /// bodies nested in a statement are cleaned before the statement itself. One
 /// run erases everything it can: demand is computed once, and erasing values
-/// nothing demands does not change what is demanded. [`run`](Pass::run)
-/// returns how many statements it erased.
+/// nothing demands does not change what is demanded.
 ///
 /// It cleans the bodies of every live specialization of the stage, since
 /// [`StageDemand`] treats every function as an entry point. It does not enter
@@ -53,7 +52,7 @@ impl<L> Pass<L> for DeadCodeElimination<L>
 where
     L: Dialect + HasCallableBody + 'static,
 {
-    type Output = usize;
+    type Output = ();
     type Error = RewriteError;
 
     fn requires(&self, stage: CompileStage) -> Vec<Requirement> {
@@ -65,7 +64,7 @@ where
         stage: CompileStage,
         rewriter: &mut Rewriter<'_, L>,
         analyses: &AnalysisCache,
-    ) -> Result<usize, RewriteError> {
+    ) -> Result<(), RewriteError> {
         let demanded = analyses
             .get::<StageDemand<L>>(&stage)
             .expect("`requires` lists the stage's demand");
@@ -77,11 +76,10 @@ where
             .filter(|specialization| !specialization.is_invalidated())
             .map(|specialization| *specialization.definition())
             .collect();
-        let mut erased = 0;
         for definition in definitions {
-            erased += Self::erase_in_bodies_of(rewriter, &demanded, definition)?;
+            Self::erase_in_bodies_of(rewriter, &demanded, definition)?;
         }
-        Ok(erased)
+        Ok(())
     }
 }
 
@@ -95,7 +93,7 @@ where
         rewriter: &mut Rewriter<'_, L>,
         demanded: &DemandedValues,
         stmt: Statement,
-    ) -> Result<usize, RewriteError> {
+    ) -> Result<(), RewriteError> {
         let stage = rewriter.stage();
         let definition = stmt.expect_info(stage).definition();
         let blocks: Vec<Block> = definition
@@ -103,11 +101,10 @@ where
             .copied()
             .chain(definition.cfgs().flat_map(|cfg| cfg.blocks(stage)))
             .collect();
-        let mut erased = 0;
         for block in blocks {
-            erased += Self::erase_in_block(rewriter, demanded, block)?;
+            Self::erase_in_block(rewriter, demanded, block)?;
         }
-        Ok(erased)
+        Ok(())
     }
 
     /// Erase the dead statements of `block`, walking it from its end.
@@ -115,8 +112,7 @@ where
         rewriter: &mut Rewriter<'_, L>,
         demanded: &DemandedValues,
         block: Block,
-    ) -> Result<usize, RewriteError> {
-        let mut erased = 0;
+    ) -> Result<(), RewriteError> {
         let mut current = block.last_statement(rewriter.stage());
         while let Some(stmt) = current {
             current = block.previous_statement(rewriter.stage(), stmt);
@@ -126,14 +122,13 @@ where
                 .callable_body()
                 .is_some();
             if !nested_callable {
-                erased += Self::erase_in_bodies_of(rewriter, demanded, stmt)?;
+                Self::erase_in_bodies_of(rewriter, demanded, stmt)?;
             }
             if Self::is_dead(rewriter.stage(), demanded, stmt) {
                 rewriter.erase_statement(stmt)?;
-                erased += 1;
             }
         }
-        Ok(erased)
+        Ok(())
     }
 
     /// Whether `stmt` is pure, is not a terminator, and has no result that is
