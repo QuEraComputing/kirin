@@ -148,9 +148,12 @@ pub trait BranchOp {
 /// rebuilds the operation with [`without_results`](Self::without_results), the
 /// yields with [`without_yielded`](Self::without_yielded), and removes the
 /// matching body arguments starting at
-/// [`first_carried_arg`](Self::first_carried_arg). Not derived: a language
-/// implements it by hand, delegating to the dialects that have such
-/// operations.
+/// [`first_carried_arg`](Self::first_carried_arg).
+///
+/// `#[derive(Dialect)]` generates an implementation that forwards through
+/// `#[wraps]` variants and returns `None` otherwise. A dialect with such
+/// operations marks itself `#[kirin(yields_into_results)]` and implements this
+/// trait by hand.
 pub trait YieldsIntoResults: Sized {
     /// Return this operation without the results at `dropped` and what is
     /// paired with them (for a loop, the initial values), or `None` if this is
@@ -204,6 +207,7 @@ pub trait Dialect:
     + IsSpeculatable
     + IsEdge
     + BranchOp
+    + YieldsIntoResults
     + Clone
     + PartialEq
     + std::fmt::Debug

@@ -734,6 +734,51 @@ impl ::kirin::ir::BranchOp for MixedWraps {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for MixedWraps {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Simple(field_0))
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::YieldsIntoResults>::without_results(inner, dropped).map(
+                    |inner| {
+                        let tag = ::core::clone::Clone::clone(tag);
+                        Self::Wrapped { inner, tag }
+                    },
+                )
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Simple(field_0))
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::YieldsIntoResults>::without_yielded(inner, dropped).map(
+                    |inner| {
+                        let tag = ::core::clone::Clone::clone(tag);
+                        Self::Wrapped { inner, tag }
+                    },
+                )
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(inner)
+            }
+        }
+    }
+}
 #[doc = "Which [`MixedWraps`] operation a statement is."]
 #[automatically_derived]
 enum MixedWrapsKind

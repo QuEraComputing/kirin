@@ -554,6 +554,27 @@ impl ::kirin::ir::BranchOp for ConditionalOp {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for ConditionalOp {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        {
+            let _ = ();
+            ::core::option::Option::None
+        }
+    }
+}
 #[doc = "Which [`ConditionalOp`] operation a statement is."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

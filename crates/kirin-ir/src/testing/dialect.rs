@@ -217,6 +217,17 @@ macro_rules! empty_impls {
                 None
             }
         }
+        impl crate::YieldsIntoResults for $ty {
+            fn without_results(&self, _dropped: &[usize]) -> Option<Self> {
+                None
+            }
+            fn without_yielded(&self, _dropped: &[usize]) -> Option<Self> {
+                None
+            }
+            fn first_carried_arg(&self) -> Option<usize> {
+                None
+            }
+        }
     };
 }
 

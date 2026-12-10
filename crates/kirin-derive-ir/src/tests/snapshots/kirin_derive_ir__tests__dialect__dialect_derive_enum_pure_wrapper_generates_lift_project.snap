@@ -835,6 +835,54 @@ impl ::kirin::ir::BranchOp for CompositeOps {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for CompositeOps {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Alpha(field_0) => {
+                <AlphaOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Alpha(field_0))
+            }
+            Self::Beta(field_0) => {
+                <BetaOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Beta(field_0))
+            }
+            Self::Gamma(field_0) => {
+                <GammaOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Gamma(field_0))
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Alpha(field_0) => {
+                <AlphaOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Alpha(field_0))
+            }
+            Self::Beta(field_0) => {
+                <BetaOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Beta(field_0))
+            }
+            Self::Gamma(field_0) => {
+                <GammaOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Gamma(field_0))
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Alpha(field_0) => {
+                <AlphaOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+            Self::Beta(field_0) => {
+                <BetaOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+            Self::Gamma(field_0) => {
+                <GammaOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+        }
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<AlphaOp> for CompositeOps {
     fn from(from: AlphaOp) -> Self {
         CompositeOps::Alpha(from)

@@ -62,7 +62,7 @@ pub enum StructuredControlFlow<T: CompileTimeValue> {
 /// Corresponds to MLIR's `scf.if`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$if {condition} then {then_body} else {else_body}[ -> {results:type}]")]
-#[kirin(builders, type = T)]
+#[kirin(builders, yields_into_results, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct If<T: CompileTimeValue> {
     condition: SSAValue,
@@ -105,7 +105,7 @@ impl<T: CompileTimeValue> If<T> {
 #[chumsky(
     format = "$for {start}..{end} step {step} iter_args({init_args}) do {body}[ -> {results:type}]"
 )]
-#[kirin(builders, type = T)]
+#[kirin(builders, yields_into_results, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct For<T: CompileTimeValue> {
     start: SSAValue,
@@ -164,7 +164,7 @@ impl<T: CompileTimeValue> For<T> {
 /// Supports zero values (void-if) through N values (multi-result).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[chumsky(format = "$yield[ {values}]")]
-#[kirin(terminator, builders, type = T)]
+#[kirin(terminator, builders, yields_into_results, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Yield<T: CompileTimeValue> {
     values: Vec<SSAValue>,
