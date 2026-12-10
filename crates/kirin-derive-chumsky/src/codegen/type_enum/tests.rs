@@ -209,3 +209,56 @@ fn test_not_type_enum_with_unsupported_formats() {
         "optional sections are unsupported"
     );
 }
+
+#[test]
+fn test_newtype_variants_default_to_their_field() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum Scalar {
+            Int(i64),
+            #[chumsky(format = "flag {0}")]
+            Flag(bool),
+        }
+    };
+    assert!(
+        is_type_enum_input(input),
+        "a single unnamed field defaults to {{0}}"
+    );
+
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum Scalar {
+            Int { value: i64 },
+        }
+    };
+    assert!(!is_type_enum_input(input), "a named field needs a format");
+
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum Scalar {
+            Pair(i64, i64),
+        }
+    };
+    assert!(!is_type_enum_input(input), "two fields need a format");
+
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum Scalar {
+            #[chumsky(format = "unit")]
+            Unit,
+            Bare,
+        }
+    };
+    assert!(!is_type_enum_input(input), "a unit variant needs a format");
+}
+
+#[test]
+fn test_value_enum_tries_field_variants_first_and_keeps_field_labels() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[derive(Clone)]
+        enum Marker {
+            #[chumsky(format = "tag")]
+            Bare,
+            Labelled(Label),
+            #[chumsky(format = "tag[[{0}]]")]
+            Sized(Size),
+        }
+    };
+    insta::assert_snapshot!(generate_type_enum_code(input));
+}

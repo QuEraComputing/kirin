@@ -2,7 +2,7 @@
 //! multi-token formats, using the types in `kirin-test-types`.
 
 use kirin::parsers::{HasParser, parse_ast};
-use kirin_test_types::{Shape, Size, Wrapper};
+use kirin_test_types::{Label, Marker, Scalar, Shape, Size, Wrapper};
 
 fn assert_roundtrip<T>(value: T, text: &str)
 where
@@ -79,8 +79,37 @@ fn malformed_input_is_rejected() {
 }
 
 #[test]
+fn newtype_variants_without_a_format_print_and_parse_their_field() {
+    assert_roundtrip(Scalar::Int(2), "2");
+    assert_roundtrip(Scalar::Int(-7), "-7");
+    assert_roundtrip(Scalar::Flag(true), "true");
+    assert_roundtrip(Scalar::Flag(false), "false");
+    assert!(parse_ast::<Scalar>("small").is_err());
+}
+
+#[test]
+fn a_field_variant_is_tried_before_a_unit_variant_of_equal_length() {
+    assert_roundtrip(Marker::Bare, "tag");
+    assert_roundtrip(Marker::Labelled(Label::Sized(Size::Small)), "tag[small]");
+    assert!(parse_ast::<Marker>("tag[]").is_err());
+}
+
+#[test]
+fn an_enum_starting_with_a_field_reports_what_its_fields_expect() {
+    let errors = parse_ast::<Scalar>("small").unwrap_err();
+    let message = format!("{errors:?}");
+    assert!(message.contains("expected i64, or bool"), "{message}");
+
+    let errors = parse_ast::<Shape>("medium").unwrap_err();
+    let message = format!("{errors:?}");
+    assert!(message.contains("shape"), "{message}");
+}
+
+#[test]
 fn derived_pretty_print_uses_display() {
     fn assert_via_display<T: kirin::pretty::PrettyPrintViaDisplay>() {}
     assert_via_display::<Shape>();
     assert_via_display::<Wrapper>();
+    assert_via_display::<Scalar>();
+    assert_via_display::<Marker>();
 }

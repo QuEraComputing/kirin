@@ -98,7 +98,10 @@
 //!
 //! The parser matches a format token by token, so whitespace between tokens
 //! is ignored, and it tries longer formats first, so variants may share a
-//! prefix. Type enums nest: a field may be another type enum.
+//! prefix. A field counts as one token, and among formats of equal length a
+//! variant with fields is tried before a unit variant, since its field may
+//! match more than one token. Other ties keep declaration order. Type enums
+//! nest: a field may be another type enum.
 //!
 //! ```text
 //! // Unit variants: a single word, or several tokens.
@@ -110,6 +113,22 @@
 //! "Pair[[{0}, {1}]]"
 //! "Map{{ {from} -> {to} }}"
 //! ```
+//!
+//! The same derive covers value enums, such as the payload of a constant: a
+//! variant with exactly one unnamed field and no format defaults to `"{0}"`.
+//!
+//! ```ignore
+//! #[derive(HasParser, PrettyPrint)]
+//! enum Scalar {
+//!     Int(i64),  // `2`
+//!     Flag(bool), // `true`
+//! }
+//! ```
+//!
+//! The derive can't check that the variants' printed forms are distinct, so
+//! choose field types that print text only they parse. For example, the
+//! builtin `f64` prints `1.0` as `1`, which an `i64` variant tried first would
+//! parse.
 //!
 //! # Escaping
 //!

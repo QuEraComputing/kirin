@@ -147,7 +147,11 @@ fn unescape<'src>(token: &Token<'src>) -> Token<'src> {
 
 /// Returns the format strings of a type enum's variants, in declaration order.
 ///
-/// Returns `None` if the input is not an enum or a variant has no format.
+/// A variant without a format that holds exactly one unnamed field, such as
+/// `Number(i64)`, defaults to `"{0}"`.
+///
+/// Returns `None` if the input is not an enum or another variant has no
+/// format.
 pub(super) fn variant_formats<L>(ir_input: &Input<L>) -> Option<Vec<String>>
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,
@@ -158,7 +162,14 @@ where
     };
     data.variants
         .iter()
-        .map(|variant| format_for_statement(ir_input, variant))
+        .map(|variant| {
+            format_for_statement(ir_input, variant).or_else(|| {
+                let fields = variant.collect_fields();
+                let newtype = variant.wraps.is_none()
+                    && matches!(fields.as_slice(), [field] if field.ident.is_none());
+                newtype.then(|| "{0}".to_owned())
+            })
+        })
         .collect()
 }
 
@@ -190,7 +201,8 @@ pub(super) fn split_variants<'src, L: Layout>(
 /// - has only plain value fields (no SSA values, results, blocks, bodies,
 ///   successors, signatures or symbols) and no field with a default,
 /// - has a `#[chumsky(format = "...")]` made of literal tokens and `{field}`
-///   interpolations only, which uses every field exactly once.
+///   interpolations only, which uses every field exactly once; a variant with
+///   exactly one unnamed field may leave it out, and defaults to `"{0}"`.
 pub fn is_type_enum<L>(ir_input: &Input<L>) -> bool
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,
