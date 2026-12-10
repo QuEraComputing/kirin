@@ -190,8 +190,7 @@ where
 impl<Lang, T> CallTargetBuilder<'_, Lang, T>
 where
     Lang: Dialect + From<Call<T>>,
-    Lang::Type: From<T>,
-    T: CompileTimeValue + Placeholder,
+    T: CompileTimeValue,
 {
     pub fn args(mut self, args: impl Into<Vec<SSAValue>>) -> Self {
         self.args = args.into();
@@ -199,7 +198,11 @@ where
     }
 
     /// Placeholder-typed results.
-    pub fn results(mut self, count: usize) -> Self {
+    pub fn results(mut self, count: usize) -> Self
+    where
+        T: Placeholder,
+        Lang::Type: From<T>,
+    {
         self.result_types = (0..count).map(|_| T::placeholder().into()).collect();
         self
     }
