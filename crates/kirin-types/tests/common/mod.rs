@@ -1,6 +1,8 @@
 //! Constructors, kinds, and a statics fixture shared by the integration tests.
 #![allow(dead_code)]
 
+pub mod infer;
+
 use std::fmt;
 
 use kirin_types::{
