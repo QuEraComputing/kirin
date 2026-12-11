@@ -43,8 +43,6 @@ use crate::Pass;
 ///
 /// - The arguments of a CFG's entry block are kept: for a function they are
 ///   its parameters, and removing one would change every call.
-/// - A block argument is kept if an edge into its block passes no operand
-///   list ([`BranchOp`](kirin_ir::BranchOp) gives none).
 /// - The demand analysis does not demand the arguments of an impure call
 ///   whose results are all unused (#955), so the pass fails on a block
 ///   argument or loop-carried value that only such a call uses.
