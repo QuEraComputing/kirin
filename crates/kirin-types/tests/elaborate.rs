@@ -1,88 +1,18 @@
 //! Elaborating single-block functions of the test dialect into their
 //! typings.
 
-use std::collections::HashMap;
+mod common;
 
-use kirin_chumsky::ParseProgramText;
-use kirin_ir::{Function, GetInfo, Program, StageInfo, Symbol};
-use kirin_test_languages::{InferCon, InferLanguage, InferTypeCon};
-use kirin_types::{
-    BaseSort, FunctionSig, FunctionTyping, Implicit, InferError, IntSort, SigContext, Sort,
-    StaticTerm, StaticTermId, Statics, TypeSig,
-};
-
-type InferProgram = Program<StageInfo<InferLanguage>>;
-type InferStatics = Statics<IntSort, InferCon>;
-
-/// The functions whose signatures a test supplies, by name.
-type Known = Vec<(&'static str, FunctionSig<IntSort>)>;
-
-/// Elaborates the function `name` of `source`, given the signatures of the
-/// functions it calls, with its parameters' indices `Runtime` if `runtime`.
-fn elaborate(
-    source: &str,
-    name: &str,
-    statics: &mut InferStatics,
-    known: Known,
-    runtime: bool,
-) -> Result<FunctionTyping, InferError<IntSort>> {
-    let mut program = InferProgram::new();
-    program.parse(source).expect("program parses");
-    let stage_id = program.stage_by_name("source").expect("one stage");
-    let stage = program.stage(stage_id).expect("stage info");
-
-    let lookup = |name: &str| -> Function {
-        program
-            .lookup_function_by_name(name)
-            .expect("function exists")
-    };
-    let signatures: HashMap<_, _> = known
-        .into_iter()
-        .map(|(name, sig)| (lookup(name), sig))
-        .collect();
-    let resolve = |symbol: Symbol| program.resolve_function(stage, symbol);
-
-    let specialization = program
-        .unique_live_specialization::<InferLanguage>(lookup(name), stage_id)
-        .expect("one live specialization");
-    let function = *specialization.expect_info(stage).definition();
-    FunctionTyping::elaborate(
-        &mut SigContext::new(statics, &signatures, &resolve),
-        stage,
-        function,
-        runtime,
-    )
-}
+use common::infer::{InferStatics, Known, elaborate, ty_con};
+use common::{int, universal};
+use kirin_test_languages::InferTypeCon;
+use kirin_types::{FunctionSig, Implicit, InferError, StaticTerm, Statics};
 
 /// Elaborates and renders the function `name` of `source`.
 fn render(source: &str, name: &str, known: Known) -> String {
-    let mut statics = Statics::default();
+    let mut statics = InferStatics::default();
     let typing = elaborate(source, name, &mut statics, known, false).expect("elaborates");
     typing.display(&statics).to_string()
-}
-
-fn int() -> Sort<IntSort> {
-    Sort::Base(BaseSort::Index(IntSort))
-}
-
-fn con(statics: &mut InferStatics, con: InferTypeCon, args: Vec<StaticTermId>) -> StaticTermId {
-    statics.alloc(StaticTerm::Constructor(con.into(), args))
-}
-
-/// A signature with no guards, existentials or asserts.
-fn plain(
-    quantifiers: Vec<Sort<IntSort>>,
-    args: Vec<StaticTermId>,
-    results: Vec<StaticTermId>,
-) -> TypeSig<IntSort> {
-    TypeSig {
-        quantifiers,
-        guards: vec![],
-        args,
-        existentials: vec![],
-        asserts: vec![],
-        results,
-    }
 }
 
 #[test]
@@ -263,9 +193,9 @@ specialize @source fn @f() -> _ {
     // pick : ∀n:int. [] ⇒ [int(n)], with `n` implicit
     let mut statics = Statics::default();
     let n = statics.alloc(StaticTerm::Bound(0));
-    let int_n = con(&mut statics, InferTypeCon::Int, vec![n]);
+    let int_n = ty_con(&mut statics, InferTypeCon::Int, vec![n]);
     let pick = FunctionSig {
-        sig: plain(vec![int()], vec![], vec![int_n]),
+        sig: universal(vec![int()], vec![], vec![], vec![int_n]),
         implicit: vec![Implicit {
             quantifier: 0,
             ty: int_n,
@@ -304,9 +234,9 @@ specialize @source fn @f(float) -> float {
 ";
     // scale : [float] ⇒ [float]
     let mut statics = Statics::default();
-    let float = con(&mut statics, InferTypeCon::Float, vec![]);
+    let float = ty_con(&mut statics, InferTypeCon::Float, vec![]);
     let scale = FunctionSig {
-        sig: plain(vec![], vec![float], vec![float]),
+        sig: universal(vec![], vec![], vec![float], vec![float]),
         implicit: vec![],
     };
     let typing =
@@ -391,9 +321,9 @@ specialize @source fn @f(float) -> float {
 }
 ";
     let mut statics = Statics::default();
-    let float = con(&mut statics, InferTypeCon::Float, vec![]);
+    let float = ty_con(&mut statics, InferTypeCon::Float, vec![]);
     let scale = FunctionSig {
-        sig: plain(vec![], vec![float], vec![float]),
+        sig: universal(vec![], vec![], vec![float], vec![float]),
         implicit: vec![],
     };
     let err = elaborate(source, "f", &mut statics, vec![("scale", scale)], false).unwrap_err();
