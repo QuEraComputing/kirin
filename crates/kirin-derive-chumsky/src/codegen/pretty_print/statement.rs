@@ -28,7 +28,14 @@ fn build_field_map(
     map
 }
 
-fn tokens_to_string_with_spacing(
+/// Renders literal format tokens as text.
+///
+/// Shared with type-enum `Display`. Tokens are separated by single spaces,
+/// except that there is none before `<` or `>` and none after `<`. A leading
+/// space is added when the literal follows a field-like element, unless it
+/// starts with a comma, a closing delimiter or `<`; a trailing space is added
+/// when it precedes one, unless it ends with an opening delimiter.
+pub(crate) fn tokens_to_string_with_spacing(
     tokens: &[Token],
     add_leading_space: bool,
     add_trailing_space: bool,
@@ -54,11 +61,13 @@ fn tokens_to_string_with_spacing(
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        if i > 0
-            && !matches!(token, Token::LAngle | Token::RAngle)
-            && !matches!(tokens[i - 1], Token::LAngle)
-        {
-            result.push(' ');
+        if i > 0 {
+            let prev = &tokens[i - 1];
+            let tight =
+                matches!(prev, Token::LAngle) || matches!(token, Token::LAngle | Token::RAngle);
+            if !tight {
+                result.push(' ');
+            }
         }
         match token {
             Token::EscapedLBrace => result.push('{'),
@@ -76,7 +85,8 @@ fn tokens_to_string_with_spacing(
     result
 }
 
-fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
+/// Returns whether a field-like element after these tokens needs a space.
+pub(crate) fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
     tokens.last().is_some_and(|token| {
         !matches!(
             token,

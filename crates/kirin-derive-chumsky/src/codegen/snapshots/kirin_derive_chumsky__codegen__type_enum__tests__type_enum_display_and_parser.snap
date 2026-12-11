@@ -1,6 +1,5 @@
 ---
-source: crates/kirin-derive-chumsky/src/codegen/type_enum.rs
-assertion_line: 261
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
 expression: generate_type_enum_code(input)
 ---
 #[automatically_derived]
@@ -17,7 +16,10 @@ impl ::core::fmt::Display for ArithType {
     }
 }
 #[automatically_derived]
-impl<'t> ::kirin::parsers::HasParser<'t> for ArithType {
+impl<'t> ::kirin::parsers::HasParser<'t> for ArithType
+where
+    Self: ::core::clone::Clone + ::core::cmp::PartialEq,
+{
     type Output = ArithType;
     fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
     where
@@ -28,4 +30,4 @@ impl<'t> ::kirin::parsers::HasParser<'t> for ArithType {
     }
 }
 #[automatically_derived]
-impl ::kirin::parsers::DirectlyParsable for ArithType {}
+impl ::kirin::parsers::DirectlyParsable for ArithType where Self: ::core::clone::Clone {}

@@ -1,0 +1,67 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
+expression: generate_type_enum_code(input)
+---
+#[automatically_derived]
+impl ::core::fmt::Display for Angle
+where
+    Inner: ::core::fmt::Display,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Angle::None => f.write_str("<none>"),
+            Angle::One(__field0) => {
+                f.write_str("<")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str(">")
+            }
+            Angle::Pair(__field0, __field1) => {
+                f.write_str("<")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str(", ")?;
+                ::core::write!(f, "{}", __field1)?;
+                f.write_str(">")
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<'t> ::kirin::parsers::HasParser<'t> for Angle
+where
+    Inner: ::kirin::parsers::HasParser<'t, Output = Inner> + 't,
+    Self: ::core::clone::Clone + ::core::cmp::PartialEq,
+{
+    type Output = Angle;
+    fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
+    where
+        __I: ::kirin::parsers::TokenInput<'t>,
+    {
+        use kirin::parsers::chumsky::prelude::*;
+        choice([
+            just(::kirin::parsers::Token::LAngle)
+                .ignored()
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::Comma).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RAngle).ignored())
+                .map(|((((_, __field0), _), __field1), _)| Angle::Pair(__field0, __field1))
+                .boxed(),
+            just(::kirin::parsers::Token::LAngle)
+                .ignored()
+                .then(just(::kirin::parsers::Token::Identifier("none")).ignored())
+                .then(just(::kirin::parsers::Token::RAngle).ignored())
+                .to(Angle::None)
+                .boxed(),
+            just(::kirin::parsers::Token::LAngle)
+                .ignored()
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RAngle).ignored())
+                .map(|((_, __field0), _)| Angle::One(__field0))
+                .boxed(),
+        ])
+        .labelled("angle")
+        .boxed()
+    }
+}
+#[automatically_derived]
+impl ::kirin::parsers::DirectlyParsable for Angle where Self: ::core::clone::Clone {}

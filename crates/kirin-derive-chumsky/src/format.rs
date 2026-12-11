@@ -86,6 +86,58 @@
 //! "fn {:name}{sig} ({body:args}) {{ {body:body} }}"
 //! ```
 //!
+//! # Type Enums
+//!
+//! An enum without `#[kirin(type = ...)]` whose variants hold only plain value
+//! fields without defaults, and whose formats contain only literals and
+//! `{field}` interpolations, is derived as a type enum rather than a dialect.
+//! An enum with `#[kirin(type = ...)]` is always a dialect or language, even
+//! if its variants qualify. A type enum needs no `Dialect` implementation,
+//! and its `Display` prints the format with each field's own `Display`. Every
+//! field must appear exactly once in its variant's format, and each field type
+//! must implement `HasParser` (with itself as output) and `Display`. Statement
+//! syntax such as `$keyword`, `{:name}` and projections is not allowed.
+//!
+//! The parser matches a format token by token, so whitespace between tokens
+//! is ignored, and it tries longer formats first, so variants may share a
+//! prefix. A field counts as one token, and formats of equal length are tried
+//! in declaration order. Since a field may match more than one token, declare
+//! a variant such as `{0}`, whose field prints as `tag[small]`, before a
+//! variant `tag` that matches a prefix of it. Type enums nest: a field may be
+//! another type enum.
+//!
+//! ```text
+//! // Unit variants: a single word, or several tokens.
+//! "real"
+//! "Boxed[[none]]"
+//! "<none>"
+//!
+//! // Tuple and named fields, printed and parsed by their own type:
+//! "Boxed[[{0}]]"
+//! "Pair[[{0}, {1}]]"
+//! "Map{{ {from} -> {to} }}"
+//! // Angle brackets are spaced like parentheses: `<small, large>`, not
+//! // `< small, large >`. They nest: `<small, <large, small>>`.
+//! "<{0}, {1}>"
+//! ```
+//!
+//! The same derive covers value enums, such as the payload of a constant: a
+//! variant with exactly one unnamed field and no format defaults to `"{0}"`.
+//!
+//! ```ignore
+//! #[derive(HasParser, PrettyPrint)]
+//! enum Scalar {
+//!     Int(i64),  // `2`
+//!     Flag(bool), // `true`
+//! }
+//! ```
+//!
+//! The derive can't check that the variants' printed forms are distinct, so
+//! choose field types that print text only they parse. For example, the
+//! builtin `f64` prints `1.0` as `1`, which an `i64` variant tried first would
+//! parse, and a `String` prints without quotes, so it only parses back if it
+//! is an identifier that no earlier variant matches.
+//!
 //! # Escaping
 //!
 //! To include a literal `{` character in the format string, use `{{`:

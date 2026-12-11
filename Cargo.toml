@@ -151,6 +151,7 @@ kirin-test-languages = { workspace = true, features = [
   "simple-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
+kirin-test-types = { workspace = true, features = ["parser", "pretty"] }
 kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }
 trybuild = { workspace = true }
