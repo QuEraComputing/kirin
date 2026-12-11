@@ -13,16 +13,14 @@ where
             Angle::One(__field0) => {
                 f.write_str("<")?;
                 ::core::write!(f, "{}", __field0)?;
-                f.write_str(">")?;
-                ::core::result::Result::Ok(())
+                f.write_str(">")
             }
             Angle::Pair(__field0, __field1) => {
                 f.write_str("<")?;
                 ::core::write!(f, "{}", __field0)?;
                 f.write_str(", ")?;
                 ::core::write!(f, "{}", __field1)?;
-                f.write_str(">")?;
-                ::core::result::Result::Ok(())
+                f.write_str(">")
             }
         }
     }

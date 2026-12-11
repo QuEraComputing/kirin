@@ -63,11 +63,7 @@ impl GenerateTypeEnum {
     ) -> TokenStream {
         let name = &ir_input.name;
         let (impl_generics, ty_generics, _) = ir_input.generics.split_for_impl();
-        let mut where_clause =
-            field_bounds(ir_input, variants, |_| quote! { ::core::fmt::Display });
-        add_optional_field_bounds(&mut where_clause, variants, |ty| {
-            quote! { #ty: ::core::default::Default + ::core::cmp::PartialEq }
-        });
+        let where_clause = field_bounds(ir_input, variants, |_| quote! { ::core::fmt::Display });
         let has_hidden_variants =
             matches!(&ir_input.data, Data::Enum(data) if data.has_hidden_variants);
         let body = display_body(name, variants, has_hidden_variants);
@@ -96,9 +92,6 @@ impl GenerateTypeEnum {
             variants,
             |ty| quote! { #crate_path::HasParser<'t, Output = #ty> + 't },
         );
-        add_optional_field_bounds(&mut where_clause, variants, |ty| {
-            quote! { #ty: ::core::default::Default + ::core::cmp::PartialEq }
-        });
         where_clause
             .get_or_insert_with(|| syn::parse_quote!(where))
             .predicates
@@ -182,30 +175,6 @@ fn field_bounds<L: Layout>(
             .push(syn::parse_quote! { #ty: #bound });
     }
     where_clause
-}
-
-/// Adds `Default + PartialEq` (or another bound) for fields inside trailing
-/// optional sections.
-fn add_optional_field_bounds(
-    where_clause: &mut Option<syn::WhereClause>,
-    variants: &[VariantFormat<'_>],
-    bound: impl Fn(&syn::Type) -> TokenStream,
-) {
-    let mut seen: Vec<&syn::Type> = Vec::new();
-    for variant in variants {
-        for position in variant.optional_field_indices() {
-            let ty = &variant.fields[position].ty;
-            if seen.contains(&ty) {
-                continue;
-            }
-            seen.push(ty);
-            let predicate = bound(ty);
-            where_clause
-                .get_or_insert_with(|| syn::parse_quote!(where))
-                .predicates
-                .push(syn::parse_quote! { #predicate });
-        }
-    }
 }
 
 /// Converts a PascalCase name to kebab-case.

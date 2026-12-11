@@ -4,8 +4,7 @@
 use kirin::parsers::{HasParser, parse_ast};
 use kirin::prelude::*;
 use kirin_test_types::{
-    Angle, Grid, Index, Kind, Label, Marker, Match, NestedAngle, Pattern, Scalar, Shape,
-    SimpleType, Size, Slot, TypeName, Wave, Wrapper,
+    Angle, Label, Marker, NestedAngle, Scalar, Shape, SimpleType, Size, Slot, TypeName, Wrapper,
 };
 use kirin_test_utils::roundtrip;
 
@@ -60,66 +59,6 @@ fn nested_type_enums_round_trip_through_doubled_brackets() {
         "Wrap[Boxed[small]]",
     );
     assert_roundtrip(Wrapper::Wrap(Shape::Unit), "Wrap[unit]");
-}
-
-#[test]
-fn trailing_optional_sections_round_trip() {
-    let unknown = Index::default();
-    assert_roundtrip(Grid::Dims(unknown, unknown, unknown), "Grid");
-    assert_roundtrip(Grid::Dims(Index(Some(4)), unknown, unknown), "Grid[4]");
-    assert_roundtrip(
-        Grid::Dims(Index(Some(4)), Index(Some(2)), unknown),
-        "Grid[4, 2]",
-    );
-    assert_roundtrip(
-        Grid::Dims(Index(Some(4)), Index(Some(2)), Index(Some(3))),
-        "Grid[4, 2, 3]",
-    );
-    assert_roundtrip(
-        Grid::Dims(Index(Some(4)), unknown, Index(Some(3))),
-        "Grid[4, ?, 3]",
-    );
-    assert_roundtrip(
-        Grid::Dims(unknown, Index(Some(2)), Index(Some(3))),
-        "Grid[?, 2, 3]",
-    );
-
-    assert_roundtrip(
-        Wave::Spec {
-            kind: Kind::Unknown,
-            length: unknown,
-        },
-        "Wave",
-    );
-    assert_roundtrip(
-        Wave::Spec {
-            kind: Kind::Real,
-            length: unknown,
-        },
-        "Wave[real]",
-    );
-    assert_roundtrip(
-        Wave::Spec {
-            kind: Kind::Real,
-            length: Index(Some(10)),
-        },
-        "Wave[real, 10]",
-    );
-
-    for text in ["Grid[", "Grid[4, 2, 3, 5]", "Grid[4, 2, 3"] {
-        assert!(parse_ast::<Grid>(text).is_err(), "accepted {text:?}");
-    }
-}
-
-#[test]
-fn optional_parts_parse_a_field_that_starts_with_a_question_mark() {
-    assert_roundtrip(Match::Of(Pattern::Any), "Match");
-    assert_roundtrip(Match::Of(Pattern::Exact(Size::Small)), "Match[small]");
-    assert_roundtrip(Match::Of(Pattern::AnyThen(Size::Large)), "Match[? large]");
-    assert_eq!(
-        parse_ast::<Match>("Match[?]").unwrap(),
-        Match::Of(Pattern::Any)
-    );
 }
 
 #[test]
@@ -234,7 +173,4 @@ fn derived_pretty_print_uses_display() {
     assert_via_display::<Slot<Size>>();
     assert_via_display::<Angle>();
     assert_via_display::<NestedAngle>();
-    assert_via_display::<Grid>();
-    assert_via_display::<Wave>();
-    assert_via_display::<Match>();
 }

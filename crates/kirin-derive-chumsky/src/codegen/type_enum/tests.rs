@@ -150,18 +150,6 @@ fn test_type_enum_angle_bracket_display() {
 }
 
 #[test]
-fn test_type_enum_trailing_optional_section() {
-    let input: syn::DeriveInput = syn::parse_quote! {
-        #[derive(Clone)]
-        enum Grid {
-            #[chumsky(format = "Grid[{0}, {1}, {2}]")]
-            Dims(Index, Index, Index),
-        }
-    };
-    insta::assert_snapshot!(generate_type_enum_code(input));
-}
-
-#[test]
 fn test_not_type_enum_with_ir_fields() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = SimpleType)]
@@ -228,24 +216,13 @@ fn test_not_type_enum_with_unsupported_formats() {
 
     let input: syn::DeriveInput = syn::parse_quote! {
         enum Shape {
-            #[chumsky(format = "[{0}] after")]
-            Leading(Inner),
+            #[chumsky(format = "Boxed {0} [{1}]")]
+            Boxed(Inner, Option<Inner>),
         }
     };
     assert!(
         !is_type_enum_input(input),
-        "optional sections must be trailing"
-    );
-
-    let input: syn::DeriveInput = syn::parse_quote! {
-        enum Shape {
-            #[chumsky(format = "Grid[{0}]")]
-            Grid(Inner),
-        }
-    };
-    assert!(
-        is_type_enum_input(input),
-        "a trailing optional section is a type enum"
+        "optional sections are unsupported"
     );
 }
 

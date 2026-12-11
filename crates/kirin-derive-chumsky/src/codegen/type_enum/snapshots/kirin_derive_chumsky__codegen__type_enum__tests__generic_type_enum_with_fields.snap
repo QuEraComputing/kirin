@@ -13,8 +13,7 @@ where
             Slot::Filled(__field0) => {
                 f.write_str("Slot[")?;
                 ::core::write!(f, "{}", __field0)?;
-                f.write_str("]")?;
-                ::core::result::Result::Ok(())
+                f.write_str("]")
             }
         }
     }

@@ -119,20 +119,7 @@
 //! // Angle brackets are spaced like parentheses: `<small, large>`, not
 //! // `< small, large >`. They nest: `<small, <large, small>>`.
 //! "<{0}, {1}>"
-//!
-//! // Trailing `[...]` omits a suffix of default fields:
-//! "Grid[{0}, {1}, {2}]"   // `Grid`, `Grid[4]`, `Grid[4, ?, 3]`, …
-//! "Wave[{kind}, {length}]"
 //! ```
-//!
-//! A trailing optional section is type-enum only: it must be a suffix of the
-//! format, cannot nest, and its fields need `Default + PartialEq`. Printing
-//! drops the longest trailing run of default parts (and the brackets when
-//! nothing remains); a non-trailing default part prints as `?`. Parsing
-//! accepts any prefix and fills the rest with `Default`, and `?` means
-//! default for every field in that part. A part's fields are parsed first and
-//! `?` only as the fallback, so a field whose own text starts with `?` is read
-//! in full.
 //!
 //! The same derive covers value enums, such as the payload of a constant: a
 //! variant with exactly one unnamed field and no format defaults to `"{0}"`.
