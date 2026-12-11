@@ -54,6 +54,10 @@ impl<S: IndexSort> StaticSig<S> for BoolStaticCon<S> {
         };
         Some(SortValue::Bool(value))
     }
+
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<S>> {
+        Some(self)
+    }
 }
 
 impl<S> fmt::Display for BoolStaticCon<S> {

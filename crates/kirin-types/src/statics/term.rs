@@ -5,6 +5,8 @@ use std::{
 
 use kirin_ir::{Arena, identifier};
 
+use crate::BoolStaticCon;
+
 /// What a dialect's sort must implement.
 /// Often implemented for enums that compose multiple [`IndexSort`] variants.
 pub trait IndexSort: Copy + Eq + Hash + Debug {
@@ -133,6 +135,16 @@ pub trait StaticSig<S: IndexSort>: Clone + PartialEq + Display {
     /// Returns `None` if this constructor does not evaluate to a value
     /// (e.g. [`crate::IntStaticCon::IntOf`]).
     fn eval(&self, args: &[SortValue<S::T>]) -> Option<SortValue<S::T>>;
+    /// Whether this constructor is a solver objective: e.g. minimize(x)
+    fn is_solver_objective(&self) -> bool {
+        false
+    }
+    /// This constructor as a boolean connective or equality, if it is one.
+    /// It lets simplification read an equation inside a proposition, e.g. a
+    /// `require` of `u = a` determines `u`.
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<S>> {
+        None
+    }
 }
 
 identifier! {
