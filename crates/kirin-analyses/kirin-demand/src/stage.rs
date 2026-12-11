@@ -9,8 +9,8 @@ use kirin_interpreter::{
 };
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_ir::{
-    CompileStage, Dialect, GetInfo, HasCallableBody, HasStageInfo, SSAValue,
-    SpecializedFunctionInfo, StageInfo, StageMeta,
+    Block, Body, CompileStage, Dialect, GetInfo, HasCallableBody, HasStageInfo, SSAValue,
+    SpecializedFunctionInfo, StageInfo, StageMeta, Statement,
 };
 
 use crate::{Demand, DemandAnalysis, OutputDemandAnalysis};
@@ -21,6 +21,10 @@ use crate::{Demand, DemandAnalysis, OutputDemandAnalysis};
 /// Every live specialization is a root, with every value it returns demanded,
 /// so every function counts as an entry point. A value is demanded if any
 /// root, or any function a root calls, demands it.
+///
+/// A call is analyzed only when one of its results is demanded, so an
+/// argument of a call whose results are all unused is not demanded, even if
+/// the callee has effects that read it.
 ///
 /// It resolves calls with [`SameStageLinker`] and reports
 /// [`InterpreterError`], so a language whose calls cross stages cannot use it.
@@ -104,9 +108,10 @@ where
     L: Dialect + HasCallableBody + FunctionOps<L::Type>,
 {
     /// How many values `specialization` returns: the operand count of the
-    /// first `return` of its body, at any depth, or zero if it has none, as
-    /// in a function that never returns. The bodies of callables nested in it
-    /// are not walked: their returns exit them.
+    /// first `return` of its callable body, at any depth, or zero if it has
+    /// none, as in a function that never returns. Only the callable body is
+    /// walked, the body the analysis runs. The bodies of callables nested in
+    /// it are not walked: their returns exit them.
     // TODO: once signatures carry every return type (#887), read the count
     // from the signature and drop this walk, the `kirin-function` dependency
     // and the `FunctionOps` bound. Then fix the signatures of the tests
@@ -114,12 +119,29 @@ where
     // `a_function_returning_nothing_demands_nothing`, which declare `-> i64`
     // but return two values and none.
     fn num_outputs(info: &StageInfo<L>, specialization: &SpecializedFunctionInfo<L>) -> usize {
-        let definition = *specialization.definition();
-        let mut outputs = 0;
-        PreOrder::walk(info, definition, |info, stmt| {
-            if stmt == definition {
-                return WalkResult::Advance;
+        let definition = specialization.definition().expect_info(info).definition();
+        let blocks: Vec<Block> = match definition.callable_body() {
+            Some(Body::Block(block)) => vec![block],
+            Some(Body::CFG(cfg)) => cfg.blocks(info).collect(),
+            // The analysis does not run graph bodies, so their count is moot.
+            _ => return 0,
+        };
+        for block in blocks {
+            for stmt in block.statements(info).chain(block.terminator(info)) {
+                if let Some(count) = Self::return_count(info, stmt) {
+                    return count;
+                }
             }
+        }
+        0
+    }
+
+    /// The operand count of the first `return` in `root` or in a body nested
+    /// in it, or `None` if there is none. The bodies of callables nested in
+    /// `root` are not walked: their returns exit them.
+    fn return_count(info: &StageInfo<L>, root: Statement) -> Option<usize> {
+        let mut outputs = None;
+        PreOrder::walk(info, root, |info, stmt| {
             let op = stmt.expect_info(info).definition();
             if op.callable_body().is_some() {
                 return WalkResult::Skip;
@@ -127,7 +149,7 @@ where
             if op.as_return().is_none() {
                 return WalkResult::Advance;
             }
-            outputs = op.arguments().count();
+            outputs = Some(op.arguments().count());
             WalkResult::Interrupt
         });
         outputs
