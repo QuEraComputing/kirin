@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use kirin_demand::DemandedValues;
 use kirin_ir::{
@@ -13,20 +13,19 @@ where
     L: Dialect + HasCallableBody + YieldsIntoResults,
 {
     /// Erase what is dead in `cfg`: shorten the edges into dead block
-    /// arguments, walk the blocks backwards (each from its end, the last
-    /// block in reverse postorder first) so users come before what they use,
-    /// then remove those arguments.
+    /// arguments, walk the blocks bottom up so users come before what they
+    /// use, then remove those arguments.
     pub(super) fn erase_in_cfg(
         rewriter: &mut Rewriter<'_, L>,
         demanded: &DemandedValues,
         cfg: CFG,
     ) -> Result<(), RewriteError> {
-        let order = Self::reverse_postorder(rewriter.stage(), cfg);
+        let bottom_up = Self::postorder(rewriter.stage(), cfg);
         let dead_args = Self::dead_block_args(rewriter.stage(), demanded, cfg);
         Self::shorten_edges(rewriter, cfg, &dead_args)?;
-        // A value is used only in blocks it dominates, which come after its
-        // block in reverse postorder.
-        for &block in order.iter().rev() {
+        // A value is used only in blocks it dominates, which come before its
+        // block in postorder.
+        for block in bottom_up {
             Self::erase_in_block(rewriter, demanded, block)?;
         }
         for (block, indices) in dead_args {
@@ -43,7 +42,7 @@ where
         stage: &StageInfo<L>,
         demanded: &DemandedValues,
         cfg: CFG,
-    ) -> HashMap<Block, Vec<usize>> {
+    ) -> FxHashMap<Block, Vec<usize>> {
         cfg.blocks(stage)
             // The entry's arguments come from outside the CFG (for a function,
             // from every call), not from edges this pass can shorten.
@@ -66,7 +65,7 @@ where
     fn shorten_edges(
         rewriter: &mut Rewriter<'_, L>,
         cfg: CFG,
-        dead_args: &HashMap<Block, Vec<usize>>,
+        dead_args: &FxHashMap<Block, Vec<usize>>,
     ) -> Result<(), RewriteError> {
         if dead_args.is_empty() {
             return Ok(());
@@ -81,39 +80,35 @@ where
                 .expect_info(rewriter.stage())
                 .definition()
                 .clone();
-            let targets: Vec<Block> = definition
+            // Each edge into a block with dead arguments: (successor index,
+            // the dead argument indices).
+            let edges: Vec<(usize, &Vec<usize>)> = definition
                 .successors()
-                .map(|successor| successor.target())
+                .enumerate()
+                .filter_map(|(index, successor)| {
+                    dead_args.get(&successor.target()).map(|dead| (index, dead))
+                })
                 .collect();
-            let mut changed = false;
-            for (index, target) in targets.into_iter().enumerate() {
-                let Some(dead) = dead_args.get(&target) else {
-                    continue;
-                };
-                let operands = definition.successor_operands_mut(index).ok_or(
-                    RewriteError::NoSuccessorOperands {
-                        stmt: terminator,
-                        successor: index,
-                    },
-                )?;
+            if edges.is_empty() {
+                continue;
+            }
+            for (index, dead) in edges {
+                let operands = definition
+                    .successor_operands_mut(index)
+                    .expect("`BranchOp` gives every successor an operand list");
                 for &arg in dead.iter().rev() {
-                    if arg < operands.len() {
-                        operands.remove(arg);
-                    }
+                    operands.remove(arg);
                 }
-                changed = true;
             }
-            if changed {
-                rewriter.replace_statement(terminator, definition)?;
-            }
+            rewriter.replace_statement(terminator, definition)?;
         }
         Ok(())
     }
 
-    /// Return the blocks of `cfg` in reverse postorder from its entry, so a
-    /// block comes after the blocks that dominate it, then the blocks the
-    /// entry does not reach.
-    fn reverse_postorder(stage: &StageInfo<L>, cfg: CFG) -> Vec<Block> {
+    /// Return the blocks the entry of `cfg` does not reach, then the others in
+    /// postorder from the entry, so a block comes before the blocks that
+    /// dominate it.
+    fn postorder(stage: &StageInfo<L>, cfg: CFG) -> Vec<Block> {
         let blocks: Vec<Block> = cfg.blocks(stage).collect();
         let Some(&entry) = blocks.first() else {
             return Vec::new();
@@ -131,7 +126,7 @@ where
                 })
                 .unwrap_or_default()
         };
-        let mut visited = HashSet::from([entry]);
+        let mut visited = FxHashSet::from_iter([entry]);
         let mut postorder = Vec::with_capacity(blocks.len());
         // Each frame holds a block and the successors it has yet to visit.
         let mut stack = vec![(entry, successors(entry))];
@@ -145,8 +140,9 @@ where
                 stack.pop();
             }
         }
-        postorder.reverse();
-        postorder.extend(blocks.into_iter().filter(|block| !visited.contains(block)));
-        postorder
+        let unreached = blocks
+            .into_iter()
+            .filter(|block| !visited.contains(block));
+        unreached.chain(postorder).collect()
     }
 }

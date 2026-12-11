@@ -8,6 +8,7 @@ edition = "2024"
 kirin-database = { workspace = true }
 kirin-demand = { workspace = true }
 kirin-ir = { workspace = true }
+rustc-hash = "2.1.1"
 
 [dev-dependencies]
 kirin = { workspace = true }

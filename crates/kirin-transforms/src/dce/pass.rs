@@ -26,9 +26,9 @@ use crate::Pass;
 /// become unused. If a use the pass does not remove remains (a demand rule
 /// missed one), the pass fails with the rewriter's error.
 ///
-/// Users are erased before what they use: the blocks of a CFG are walked in
-/// reverse dominance order, each block from its end, and the bodies nested in
-/// a statement before the statement. One run erases everything it can:
+/// Users are erased before what they use: the blocks of a CFG are walked
+/// bottom up (in postorder), each block from its end, and the bodies nested
+/// in a statement before the statement. One run erases everything it can:
 /// demand is computed once, and erasing values nothing demands does not
 /// change what is demanded.
 ///
@@ -154,10 +154,7 @@ where
             && definition.is_pure()
             && definition.results().all(|&result| {
                 let value = SSAValue::from(result);
-                !demanded.is_demanded(value)
-                    && value
-                        .get_info(stage)
-                        .is_none_or(|info| info.uses().is_empty())
+                !demanded.is_demanded(value) && value.expect_info(stage).uses().is_empty()
             })
     }
 }

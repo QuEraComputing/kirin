@@ -1117,6 +1117,7 @@ dependencies = [
  "kirin-demand",
  "kirin-ir",
  "kirin-test-languages",
+ "rustc-hash",
 ]
 
 [[package]]
