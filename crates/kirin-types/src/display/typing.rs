@@ -11,7 +11,7 @@ impl FunctionTyping {
     /// indices:
     ///   a: interface
     ///   %u.0: implicit int(%u.0)
-    ///   %s.0: solve
+    ///   %s.0: determine
     /// constraints:
     ///   a = %u.0
     ///   assume ≥(a, %u.0)
@@ -64,7 +64,7 @@ impl<S: IndexSort, C: Display> Display for TypingDisplay<'_, S, C> {
             match index.kind {
                 IndexKind::Interface => f.write_str(": interface")?,
                 IndexKind::Runtime => f.write_str(": runtime")?,
-                IndexKind::Solve => f.write_str(": solve")?,
+                IndexKind::Determine => f.write_str(": determine")?,
                 IndexKind::Implicit(ty) => write!(f, ": implicit {}", statics.display(ty, 0))?,
             }
         }

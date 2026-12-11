@@ -144,8 +144,8 @@ pub struct FunctionSig<S> {
     /// ```
     ///
     /// A caller writes `%r = call @pick()`, whose signature from
-    /// [`SigContext::call_sig`] is `∀n:int. [[]] ⇒ [[int(n)]]`. If when the
-    /// caller is solved, it fixes `n = 5`, realization makes `%u` a parameter
+    /// [`SigContext::call_sig`] is `∀n:int. [[]] ⇒ [[int(n)]]`. If the
+    /// caller fixes `n = 5`, realization makes `%u` a parameter
     /// of `pick`: `fn pick(%u)`, with `%u : int(n)`. The caller's value for
     /// `n` is realized and is passed as the new argument:
     /// `%n = constant 5; %r = call @pick(%n)`.

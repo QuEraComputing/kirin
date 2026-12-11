@@ -5,16 +5,16 @@ use kirin_ir::{SSAValue, Statement};
 
 use crate::{StaticTermId, StaticVarId};
 
-/// The typing of a function body before solving: what elaboration builds
-/// and the solver answers. It holds the body's types with their index
+/// The typing of a function body before simplification: what elaboration builds
+/// and simplification answers. It holds the body's types with their index
 /// variables, and the constraints those variables must satisfy.
 ///
 /// Two kinds of variable meet here, and the names keep them apart:
 /// - a *value* is an SSA value of the body, e.g. `%x`, which exists when the
 ///   program runs;
 /// - an *index variable* is a static variable inside a type, e.g. the `a` in
-///   `%x: int(a)`, which only inference sees. Index variables are what the
-///   solver binds.
+///   `%x: int(a)`, which only inference sees. Index variables are what
+///   simplification binds.
 #[derive(Clone, Debug)]
 pub struct FunctionTyping {
     /// The function statement we are typing.
@@ -38,7 +38,7 @@ pub struct FunctionTyping {
 /// What elaboration knows about one index variable of a [`FunctionTyping`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexVar {
-    /// What the solver may do with the index variable.
+    /// What simplification may do with the index variable.
     pub kind: IndexKind,
     /// The statement that introduced the index variable, for error messages:
     /// the function itself for one a parameter's annotation names.
@@ -49,19 +49,20 @@ pub struct IndexVar {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexKind {
     /// Named first in the annotation of a function parameter, e.g. `a` in
-    /// `%x: int(a)`. Chosen by the function's caller, so not bound by the
-    /// solver.
+    /// `%x: int(a)`. Chosen by the function's caller, so not bound by
+    /// simplification.
     Interface,
     /// Like `Interface`, but no caller chooses it: its value is supplied only
     /// when the program runs, as for the entry function's parameters. Not
-    /// bound by the solver.
+    /// bound by simplification.
     Runtime,
     /// Introduced inside the body: a statement's instantiated quantifier, or
-    /// an index variable named first in a result's annotation. The solver
-    /// must bind it: one it leaves unbound is undetermined, an error.
-    Solve,
-    /// Like `Solve`, but the solver may leave it unbound, and it then becomes
-    /// an implicit parameter of the function, of the given type: e.g.
+    /// an index variable named first in a result's annotation. The body's
+    /// constraints must determine it: simplification must bind it, and one
+    /// it leaves unbound is undetermined, an error.
+    Determine,
+    /// Like `Determine`, but simplification may leave it unbound, and it then
+    /// becomes an implicit parameter of the function, of the given type: e.g.
     /// `int(n)` for a local unknown's index `n`.
     ///
     /// The index of a local unknown, or a callee's implicit quantifier, which

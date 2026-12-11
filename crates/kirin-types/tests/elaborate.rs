@@ -107,10 +107,10 @@ params: [int(a), int(b)]
 indices:
   a: interface
   b: interface
-  %s.0: solve
-  %s.1: solve
-  %t.0: solve
-  %t.1: solve
+  %s.0: determine
+  %s.1: determine
+  %t.0: determine
+  %t.1: determine
 constraints:
   a = %s.0
   Index(IntSortT(1)) = %s.1
@@ -132,7 +132,7 @@ specialize @source fn @main(int(a)) -> _ {
 }
 ";
     // only the parameters' indices are runtime: `k`, named by a result's
-    // annotation, is still the body's to solve
+    // annotation, is still the body's to determine
     let mut statics = Statics::default();
     let typing = elaborate(source, "main", &mut statics, vec![], true).expect("elaborates");
     assert_eq!(
@@ -141,9 +141,9 @@ specialize @source fn @main(int(a)) -> _ {
 params: [int(a)]
 indices:
   a: runtime
-  %y.0: solve
-  %y.1: solve
-  k: solve
+  %y.0: determine
+  %y.1: determine
+  k: determine
 constraints:
   a = %y.0
   a = %y.1
@@ -170,7 +170,7 @@ params: [int(a), int(b)]
 indices:
   a: interface
   b: interface
-  %0.0: solve
+  %0.0: determine
 constraints:
   a = %0.0
   b = %0.0
@@ -200,10 +200,10 @@ params: [int(a), int(b)]
 indices:
   a: interface
   b: interface
-  %g.0: solve
-  %g.1: solve
-  %1.0: solve
-  %p.0: solve
+  %g.0: determine
+  %g.1: determine
+  %1.0: determine
+  %p.0: determine
 constraints:
   a = %g.0
   b = %g.1
@@ -235,9 +235,9 @@ specialize @source fn @f(int(a)) -> _ {
 params: [int(a)]
 indices:
   a: interface
-  k: solve
-  %s.0: solve
-  %s.1: solve
+  k: determine
+  %s.0: determine
+  %s.1: determine
 constraints:
   k = Index(IntSortT(1))
   a = %s.0
@@ -282,7 +282,7 @@ specialize @source fn @f() -> _ {
 params: []
 indices:
   %u.0: implicit int(%u.0)
-  u: solve
+  u: determine
   %r.0: implicit int(%r.0)
 constraints:
   u = %u.0

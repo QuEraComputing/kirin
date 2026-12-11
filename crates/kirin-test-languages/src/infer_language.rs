@@ -249,7 +249,7 @@ pub enum InferLanguage {
     /// `unknown : ∀n:int. [] ⇒ [int(n)]`: a local unknown.
     #[chumsky(format = "$unknown -> {result:type}")]
     Unknown { result: ResultValue },
-    /// `require : ∀p:bool. p ⊃ [bool(p)] ⇒ []`: a constraint for the solve,
+    /// `require : ∀p:bool. p ⊃ [bool(p)] ⇒ []`: a constraint for simplification,
     /// with no runtime effect.
     #[chumsky(format = "$require {condition}")]
     Require { condition: SSAValue },
