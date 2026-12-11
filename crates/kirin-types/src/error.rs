@@ -48,6 +48,10 @@ pub enum KindError<B> {
          asserting; move that into the signature's own quantifiers, guards, existentials or asserts"
     )]
     NotPrenex { term: StaticTermId, shown: String },
+    /// A statement signature's quantifier that no argument or result
+    /// mentions, and that is not implicit: nothing at a use could fix it.
+    #[error("quantifier `a{index}` of `{shown}` occurs in no argument or result")]
+    UnusedQuantifier { index: usize, shown: String },
     #[error(
         "`{shown}` evaluates to a value of kind `{found}`, but its signature's result is `{expected}`"
     )]
