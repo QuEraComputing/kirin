@@ -38,7 +38,7 @@ where
     }
 
     /// Return the dead arguments, ascending, of each block of `cfg` but the
-    /// entry. A block is skipped if an edge into it passes no operand list.
+    /// entry.
     fn dead_block_args(
         stage: &StageInfo<L>,
         demanded: &DemandedValues,
@@ -57,20 +57,7 @@ where
                     .filter(|&(_, &arg)| !demanded.is_demanded(SSAValue::from(arg)))
                     .map(|(index, _)| index)
                     .collect();
-                // Removing an argument also removes the operand each incoming
-                // edge passes for it, so every edge into `block` must expose
-                // its operand list (`BranchOp` may give `None`).
-                let editable = info.predecessors().iter().all(|pred| {
-                    pred.terminator(stage).is_some_and(|terminator| {
-                        let definition = terminator.expect_info(stage).definition();
-                        definition
-                            .successors()
-                            .enumerate()
-                            .filter(|(_, successor)| successor.target() == block)
-                            .all(|(index, _)| definition.successor_operands(index).is_some())
-                    })
-                });
-                (!undemanded_args.is_empty() && editable).then_some((block, undemanded_args))
+                (!undemanded_args.is_empty()).then_some((block, undemanded_args))
             })
             .collect()
     }
@@ -103,9 +90,12 @@ where
                 let Some(dead) = dead_args.get(&target) else {
                     continue;
                 };
-                let operands = definition
-                    .successor_operands_mut(index)
-                    .expect("`dead_block_args` checked every edge into `target`");
+                let operands = definition.successor_operands_mut(index).ok_or(
+                    RewriteError::NoSuccessorOperands {
+                        stmt: terminator,
+                        successor: index,
+                    },
+                )?;
                 for &arg in dead.iter().rev() {
                     if arg < operands.len() {
                         operands.remove(arg);
