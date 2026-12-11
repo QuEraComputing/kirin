@@ -46,6 +46,10 @@ use crate::Pass;
 /// - The demand analysis does not demand the arguments of an impure call
 ///   whose results are all unused (#955), so the pass fails on a block
 ///   argument or loop-carried value that only such a call uses.
+/// - A kept call can pass a value its callee does not need, which is then
+///   not demanded. If that value is a block argument or loop-carried value,
+///   the pass removes it while the call still reads it, and fails: the call
+///   cannot drop the argument.
 /// - The demand analysis rejects functions with a graph body, so the pass
 ///   fails on a stage holding one, and it does not clean graph bodies nested
 ///   in a function.
