@@ -2,8 +2,11 @@
 //! the printed result with the expected program.
 
 use kirin::prelude::*;
+use kirin_arith::{Arith, ArithType};
+use kirin_cf::ControlFlow;
 use kirin_database::Database;
 use kirin_demand::StageDemand;
+use kirin_function::Return;
 use kirin_test_languages::{GraphFunctionLanguage, ScfFunctionLanguage};
 use kirin_transforms::{DeadCodeElimination, Pass};
 
@@ -285,26 +288,82 @@ specialize @test fn @main(i64) -> i64 cfg {
     );
 }
 
-/// The same blocks listed the other way round: the order follows the
-/// branch from `^u1` to `^u2`, not the list.
+/// The same blocks listed the other way round, so `^u2` uses `%d` before
+/// the block defining it is listed. Text cannot list a use before its
+/// definition, so the input is built through the IR builder. The walk
+/// follows the branch from `^u1` to `^u2`, not the block list.
 #[test]
 fn an_undemanded_chain_across_unreached_blocks_listed_in_reverse_is_erased() {
-    dce(
-        "stage @test fn @main(i64) -> i64;
-specialize @test fn @main(i64) -> i64 cfg {
-  ^entry(%x: i64) {
-    ret %x;
-  }
-  ^u2() {
-    %e = neg %d -> i64;
-    ret %x;
-  }
-  ^u1(%y: i64) {
-    %d = neg %y -> i64;
-    br ^u2();
-  }
-}
-",
+    type L = GraphFunctionLanguage;
+    let mut program: Program<StageInfo<L>> = Program::new();
+    let stage = program
+        .add_stage()
+        .stage(StageInfo::default())
+        .name("test")
+        .new();
+    let info = program.stage_mut(stage).expect("stage @test exists");
+
+    // ^entry(%x: i64) { ret %x; }
+    let entry = info.with_builder(|b| {
+        let x = b.block_argument().index(0);
+        let ret = Return::<ArithType>::new(b, vec![x]);
+        b.block()
+            .name("entry")
+            .argument(ArithType::I64)
+            .arg_name("x")
+            .terminator(ret)
+            .new()
+    });
+    let x: SSAValue = entry.expect_info(info).arguments()[0].into();
+
+    let definition = info.with_builder(|b| {
+        // ^u1(%y: i64) { %d = neg %y -> i64; br ^u2(); }
+        let y = b.block_argument().index(0);
+        let d = Arith::<ArithType>::op_neg(b, y);
+        let d_value: SSAValue = d.result.into();
+        // ^u2() { %e = neg %d -> i64; ret %x; }
+        let e = Arith::<ArithType>::op_neg(b, d_value);
+        let ret = Return::<ArithType>::new(b, vec![x]);
+        let u2 = b.block().name("u2").stmt(e).terminator(ret).new();
+        let br = b
+            .statement()
+            .definition(L::Cf(ControlFlow::Branch {
+                target: Successor::from_block(u2),
+                args: vec![],
+            }))
+            .new();
+        let u1 = b
+            .block()
+            .name("u1")
+            .argument(ArithType::I64)
+            .arg_name("y")
+            .stmt(d)
+            .terminator(br)
+            .new();
+        let body = b.cfg().add_block(entry).add_block(u2).add_block(u1).new();
+        L::op_function(
+            b,
+            body,
+            Signature::new(vec![ArithType::I64], ArithType::I64, ()),
+        )
+    });
+    program
+        .define_function::<L>()
+        .stage(stage)
+        .name("main")
+        .signature(Signature::new(vec![ArithType::I64], ArithType::I64, ()))
+        .definition(definition)
+        .new()
+        .expect("@main is defined");
+
+    let mut db = Database::new(program);
+    db.register::<StageDemand<L>>();
+    DeadCodeElimination::<L>::new()
+        .run_on(&mut db, stage)
+        .expect("the pass runs");
+
+    let mut want: Program<StageInfo<L>> = Program::new();
+    want.parse(
         "stage @test fn @main(i64) -> i64;
 specialize @test fn @main(i64) -> i64 cfg {
   ^entry(%x: i64) {
@@ -318,7 +377,9 @@ specialize @test fn @main(i64) -> i64 cfg {
   }
 }
 ",
-    );
+    )
+    .expect("the expected program parses");
+    assert_eq!(db.program().sprint(), want.sprint());
 }
 
 /// Nothing demands `%s`, so it goes with what both arms yield for it, and
