@@ -2,7 +2,8 @@ use smallvec::SmallVec;
 
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
-    Block, BlockArgument, Dialect, SSAKind, SSAValue, Statement, StatementParent, Successor,
+    Block, BlockArgument, BlockParent, Body, Dialect, SSAKind, SSAValue, Statement,
+    StatementParent, Successor,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
@@ -128,19 +129,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`MutationEvent::ChangedCfg`].
     pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError> {
         let cfg = self.owning_cfg(block)?;
-        let arg: SSAValue = self
-            .live_block(block)?
-            .arguments
-            .get(index)
-            .copied()
-            .ok_or(RewriteError::BlockArgumentIndexOutOfRange { block, index })?
-            .into();
-        if arg
-            .get_info(self.stage)
-            .is_some_and(|info| !info.uses().is_empty())
-        {
-            return Err(RewriteError::BlockArgumentInUse { block, index });
-        }
+        let arg = self.unused_block_arg(block, index)?;
         let edges = self.prepare_incoming_edges(block, |stmt, successor, operands| {
             if index >= operands.len() {
                 return Err(RewriteError::SuccessorOperandIndexOutOfRange {
@@ -162,6 +151,68 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         self.commit_incoming_edges(edges);
         self.events.push(MutationEvent::ChangedCfg { cfg });
         Ok(())
+    }
+
+    /// Remove argument `index` of `block`, tombstoning it, and leave what
+    /// supplies the arguments as it is. The argument must have no uses.
+    ///
+    /// `block` is a block of a CFG, a body owned by a statement, or a
+    /// [`Rewriter::new_block`] block that nothing owns yet. Unlike
+    /// [`Rewriter::erase_block_arg`], the edges into a CFG block keep the
+    /// operand they forward at `index`, and the owner of a body keeps the
+    /// value it binds there. Removing those is up to the caller, for example
+    /// with [`Rewriter::replace_statement`] on each predecessor's terminator
+    /// or on the owner; until then they supply one value more than `block`
+    /// takes.
+    ///
+    /// Rejects, leaving the stage untouched, if nothing owns `block` but this
+    /// `Rewriter` did not create it ([`RewriteError::BodyNotDetached`]),
+    /// `index` is out of range, or the argument is still used.
+    ///
+    /// Records [`MutationEvent::ChangedCfg`] for a CFG block and
+    /// [`MutationEvent::ChangedBlockArguments`] otherwise.
+    pub fn erase_unused_block_arg(
+        &mut self,
+        block: Block,
+        index: usize,
+    ) -> Result<(), RewriteError> {
+        let event = match self.live_block(block)?.parent {
+            Some(BlockParent::CFG(cfg)) => MutationEvent::ChangedCfg { cfg },
+            Some(BlockParent::Statement(_)) => MutationEvent::ChangedBlockArguments { block },
+            None if self.unowned_bodies.contains(&Body::Block(block)) => {
+                MutationEvent::ChangedBlockArguments { block }
+            }
+            None => return Err(RewriteError::BodyNotDetached(Body::Block(block))),
+        };
+        let arg = self.unused_block_arg(block, index)?;
+
+        if let Some(info) = block.get_info_mut(self.stage) {
+            info.arguments.remove(index);
+        }
+        let _ = self.stage.ssas.delete(arg);
+        self.reindex_block_args(block, index);
+
+        self.events.push(event);
+        Ok(())
+    }
+
+    /// Look up argument `index` of the live `block`, rejecting it if it is out
+    /// of range or still used.
+    fn unused_block_arg(&self, block: Block, index: usize) -> Result<SSAValue, RewriteError> {
+        let arg: SSAValue = self
+            .live_block(block)?
+            .arguments
+            .get(index)
+            .copied()
+            .ok_or(RewriteError::BlockArgumentIndexOutOfRange { block, index })?
+            .into();
+        if arg
+            .get_info(self.stage)
+            .is_some_and(|info| !info.uses().is_empty())
+        {
+            return Err(RewriteError::BlockArgumentInUse { block, index });
+        }
+        Ok(arg)
     }
 
     /// For every predecessor's terminator that branches to `block`, apply
@@ -198,7 +249,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
                 edit(stmt, successor, operands)?;
             }
-            let prepared = self.prepare_replacement(stmt, &definition)?;
+            let prepared = self.prepare_replacement(stmt, &definition, &[])?;
             edges.push((stmt, prepared, definition));
         }
         Ok(edges)

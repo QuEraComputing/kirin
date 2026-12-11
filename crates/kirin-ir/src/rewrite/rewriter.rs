@@ -103,7 +103,7 @@ use smallvec::SmallVec;
 
 use super::bodies::bodies_of;
 use crate::{
-    Block, BlockInfo, Body, CFG, DiGraph, Dialect, Port, SSAValue, StageInfo, Statement,
+    Block, BlockInfo, Body, CFG, DiGraph, Dialect, Port, SSAKind, SSAValue, StageInfo, Statement,
     StatementInfo, StatementParent, UnGraph, Use,
 };
 
@@ -189,6 +189,9 @@ pub enum MutationEvent {
     /// (each statement in them records [`MutationEvent::ErasedStatement`]),
     /// and the bodies it gained now have `owner` as their parent.
     ChangedBodyNesting { owner: Statement },
+    /// Arguments of `block`, a body owned by a statement or a
+    /// [`Rewriter::new_block`] block that nothing owns yet, changed.
+    ChangedBlockArguments { block: Block },
     /// `stmt`, a statement that already existed, was put at a new place,
     /// keeping its id, results, uses and nested bodies:
     /// [`Rewriter::move_before`] or [`Rewriter::move_after`] moved it within
@@ -269,13 +272,20 @@ pub enum RewriteError {
     ResultNotFresh(SSAValue),
     /// A result list did not line up one-for-one with the statement's results:
     /// a `replace_statement` definition changed the result count (which would
-    /// orphan or invent result SSA values), or a `replace_results` call did not
-    /// supply exactly one replacement per result.
+    /// orphan or invent result SSA values), a `replace_with_fewer_results`
+    /// definition did not have one result per kept result, or a
+    /// `replace_results` call did not supply exactly one replacement per
+    /// result.
     ResultArityMismatch {
         stmt: Statement,
         expected: usize,
         found: usize,
     },
+    /// A result index is out of range for the statement's result list.
+    ResultIndexOutOfRange { stmt: Statement, index: usize },
+    /// Dropping the result would leave dangling uses, including one by the
+    /// replacement itself. Replace them first.
+    ResultInUse { stmt: Statement, index: usize },
     /// A `replace_statement` changed terminator-ness, which would desync the
     /// block's terminator cache. The replacement must match the original.
     TerminatorKindMismatch(Statement),
@@ -330,10 +340,10 @@ pub enum RewriteError {
     /// themselves.
     CfgSplicedIntoItself { source: CFG, anchor: Block },
     /// A definition passed to `create` or `replace_statement` names, or
-    /// `erase_body` is given, a body that nothing owns but this `Rewriter` did
-    /// not create, such as one the builder left unowned. Only bodies from
-    /// `new_block`, `new_cfg`, `new_digraph`, `new_ungraph` and `clone_cfg`
-    /// can be adopted or erased on their own.
+    /// `erase_body` or `erase_unused_block_arg` is given, a body that nothing
+    /// owns but this `Rewriter` did not create, such as one the builder left
+    /// unowned. Only bodies from `new_block`, `new_cfg`, `new_digraph`,
+    /// `new_ungraph` and `clone_cfg` can be adopted or edited on their own.
     BodyNotDetached(Body),
     /// Erasing the graph that declares this port would leave dangling uses.
     /// Replace them first.
@@ -450,6 +460,18 @@ impl fmt::Display for RewriteError {
                 write!(
                     f,
                     "replacement for {stmt:?} has {found} results, expected {expected}"
+                )
+            }
+            RewriteError::ResultIndexOutOfRange { stmt, index } => {
+                write!(
+                    f,
+                    "result index {index} is out of range for statement {stmt:?}"
+                )
+            }
+            RewriteError::ResultInUse { stmt, index } => {
+                write!(
+                    f,
+                    "result {index} of statement {stmt:?} is still used; replace it first"
                 )
             }
             RewriteError::TerminatorKindMismatch(stmt) => {
@@ -1367,17 +1389,43 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         stmt: Statement,
         definition: L,
     ) -> Result<(), RewriteError> {
-        let prepared = self.prepare_replacement(stmt, &definition)?;
+        self.replace_with_fewer_results(stmt, definition, &[])
+    }
+
+    /// Like [`Rewriter::replace_statement`], but `definition` drops the
+    /// results of `stmt` at the indices in `dropped`.
+    ///
+    /// `definition` has one result per kept result. The kept results keep
+    /// their SSA values and order, and are renumbered; the dropped ones are
+    /// tombstoned. Each dropped result must have no uses, and `definition`
+    /// must not read it.
+    ///
+    /// Rejects, leaving the stage untouched, for the reasons
+    /// [`Rewriter::replace_statement`] does, if `dropped` is not empty and
+    /// `stmt` is not in a block ([`RewriteError::NotInBlockBody`]), or if an
+    /// index in `dropped` is out of range
+    /// ([`RewriteError::ResultIndexOutOfRange`]) or its result is still used
+    /// or read by `definition` ([`RewriteError::ResultInUse`]).
+    ///
+    /// Records the events [`Rewriter::replace_statement`] does.
+    pub fn replace_with_fewer_results(
+        &mut self,
+        stmt: Statement,
+        definition: L,
+        dropped: &[usize],
+    ) -> Result<(), RewriteError> {
+        let prepared = self.prepare_replacement(stmt, &definition, dropped)?;
         self.commit_replacement(stmt, prepared, definition);
         Ok(())
     }
 
-    /// Check [`Rewriter::replace_statement`]'s preconditions without mutating,
-    /// capturing the old state the commit step needs.
+    /// Check [`Rewriter::replace_with_fewer_results`]'s preconditions without
+    /// mutating, capturing the old state the commit step needs.
     pub(super) fn prepare_replacement(
         &self,
         stmt: Statement,
         definition: &L,
+        dropped: &[usize],
     ) -> Result<PreparedReplacement, RewriteError> {
         let (
             old_operands,
@@ -1414,11 +1462,34 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             )
         };
 
+        // A graph member's results are graph structure (`UnGraph` wires,
+        // `DiGraph` yields), so only a block statement drops results.
+        if !dropped.is_empty() && !matches!(parent, StatementParent::Block(_)) {
+            return Err(RewriteError::NotInBlockBody(stmt));
+        }
+        for &index in dropped {
+            let Some(&result) = old_results.get(index) else {
+                return Err(RewriteError::ResultIndexOutOfRange { stmt, index });
+            };
+            let result = SSAValue::from(result);
+            let used = result
+                .get_info(self.stage)
+                .is_some_and(|info| !info.uses().is_empty());
+            // The replacement's operands are not uses yet, so check them too.
+            let read_by_replacement = definition.arguments().any(|&arg| arg == result);
+            if used || read_by_replacement {
+                return Err(RewriteError::ResultInUse { stmt, index });
+            }
+        }
+        let (dropped_results, kept_results): (Vec<_>, Vec<_>) = old_results
+            .into_iter()
+            .enumerate()
+            .partition(|(index, _)| dropped.contains(index));
         let new_results = definition.results().count();
-        if new_results != old_results.len() {
+        if new_results != kept_results.len() {
             return Err(RewriteError::ResultArityMismatch {
                 stmt,
-                expected: old_results.len(),
+                expected: kept_results.len(),
                 found: new_results,
             });
         }
@@ -1485,7 +1556,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
         Ok(PreparedReplacement {
             old_operands,
-            old_results,
+            kept_results: kept_results.into_iter().map(|(_, result)| result).collect(),
+            dropped_results: dropped_results
+                .into_iter()
+                .map(|(_, result)| result)
+                .collect(),
             old_successors,
             parent,
             is_terminator: old_is_terminator,
@@ -1505,7 +1580,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ) {
         let PreparedReplacement {
             old_operands,
-            old_results,
+            kept_results,
+            dropped_results,
             old_successors,
             parent,
             is_terminator,
@@ -1521,7 +1597,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         // Preserve the original result ids in the incoming definition so its
         // results keep their SSA identity and types.
         let mut definition = definition;
-        for (slot, old) in definition.results_mut().zip(old_results) {
+        for (slot, &old) in definition.results_mut().zip(&kept_results) {
             *slot = old;
         }
         // Nothing to change: `definition` is the one `stmt` already has.
@@ -1546,6 +1622,16 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         for (index, &operand) in new_operands.iter().enumerate() {
             add_use(self.stage, operand, Use::StatementOperand { stmt, index });
+        }
+        if !dropped_results.is_empty() {
+            for result in dropped_results {
+                let _ = self.stage.ssas.delete(SSAValue::from(result));
+            }
+            for (index, &result) in kept_results.iter().enumerate() {
+                if let Some(info) = SSAValue::from(result).get_info_mut(self.stage) {
+                    info.kind = SSAKind::Result(stmt, index);
+                }
+            }
         }
 
         // Keep the bodies' parents in step with the definition that names
@@ -1651,7 +1737,10 @@ pub(super) enum Side {
 /// Old-state snapshot taken by [`Rewriter::prepare_replacement`].
 pub(super) struct PreparedReplacement {
     old_operands: Vec<SSAValue>,
-    old_results: Vec<crate::ResultValue>,
+    /// The results the new definition keeps, in order.
+    kept_results: Vec<crate::ResultValue>,
+    /// The results the new definition drops.
+    dropped_results: Vec<crate::ResultValue>,
     /// Bodies the old definition named and the new one does not.
     dropped_bodies: SmallVec<[Body; 2]>,
     /// Bodies the new definition names and the old one did not.
