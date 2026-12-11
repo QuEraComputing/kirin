@@ -66,11 +66,13 @@ impl BuilderTemplate {
         }
 
         let info = Self::build_statement_info(meta, &data.0);
+        let crate_path = self.full_crate_path(meta);
         if info.is_wrapper {
-            return Ok(helpers::from_impl(meta, &info));
+            let from = helpers::from_impl(meta, &info);
+            let wraps = helpers::wraps_impls(meta, &info, 0, &crate_path);
+            return Ok(quote! { #from #wraps });
         }
 
-        let crate_path = self.full_crate_path(meta);
         let build_result_mod = helpers::build_result_module(meta, &info, &data.0, &crate_path);
         let build_fn = helpers::build_fn_for_statement(&info, meta, &crate_path, false)
             .unwrap_or_else(|err| err.write_errors());
@@ -115,10 +117,13 @@ impl BuilderTemplate {
         let from_impls: Vec<_> = data
             .variants
             .iter()
-            .filter(|stmt| stmt.wraps.is_some())
-            .map(|stmt| {
+            .enumerate()
+            .filter(|(_, stmt)| stmt.wraps.is_some())
+            .map(|(variant, stmt)| {
                 let info = Self::build_statement_info(meta, stmt);
-                helpers::from_impl(meta, &info)
+                let from = helpers::from_impl(meta, &info);
+                let wraps = helpers::wraps_impls(meta, &info, variant, &crate_path);
+                quote! { #from #wraps }
             })
             .collect();
 

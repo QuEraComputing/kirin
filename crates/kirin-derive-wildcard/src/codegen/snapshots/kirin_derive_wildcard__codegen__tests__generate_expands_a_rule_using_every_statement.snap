@@ -37,11 +37,11 @@ pub fn rule(
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
                 value_a,
-            )),
+            ),
         ))
         .new();
     let statement_2 = stage.statement_arena().next_id();
@@ -73,12 +73,12 @@ pub fn rule(
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_add(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_add(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_2),
                 value_r,
-            )),
+            ),
         ))
         .new();
     let statement_4 = stage.statement_arena().next_id();
@@ -139,11 +139,11 @@ pub fn rule(
         .into();
     stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_k),
                 value_n,
-            )),
+            ),
         ))
         .new();
     let statement_8 = ::kirin_wildcard::Replace::<

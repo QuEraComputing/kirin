@@ -283,13 +283,13 @@ fn op_builds_the_statement_with_the_dialect_constructor() {
     let definition = quote! {
         stage
             .statement()
-            .definition(::kirin_wildcard::PatternLanguage::<L>::Op(::core::convert::From::from(
+            .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
                 Arith::new_add(
                     <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
                     <::kirin_wildcard::__private::ir::SSAValue>::from(value_y),
                     value_r
                 )
-            )))
+            ))
             .new();
     };
     assert_eq!(tokens, format!("{results} {definition}"));
@@ -322,7 +322,7 @@ fn op_passes_each_list_as_a_vec() {
     let definition = quote! {
         stage
             .statement()
-            .definition(::kirin_wildcard::PatternLanguage::<L>::Op(::core::convert::From::from(
+            .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
                 Func::new_call(
                     <::kirin_wildcard::__private::ir::SSAValue>::from(value_f),
                     <::std::vec::Vec<::kirin_wildcard::__private::ir::SSAValue>>::from([
@@ -333,7 +333,7 @@ fn op_passes_each_list_as_a_vec() {
                     value_q,
                     <::std::vec::Vec<::kirin_wildcard::__private::ir::ResultValue>>::from([value_r])
                 )
-            )))
+            ))
             .new();
     };
     assert_eq!(tokens, format!("{results} {definition}"));
@@ -668,7 +668,8 @@ fn generate_expands_native_calls_with_try() {
 /// The whole expansion of a rule generic over its language, bounded by a
 /// `From` for each dialect it uses. The generated function keeps the
 /// parameter and the bounds, adds the ones its body needs of any language,
-/// and converts the ops it matches and builds through those `From`s.
+/// and converts the statements it matches and builds with
+/// `PatternLanguage::stmt`, whose `Embed` route those `From`s give.
 #[test]
 fn generate_expands_a_rule_generic_over_its_language() {
     let item: syn::ItemFn = parse_quote!(

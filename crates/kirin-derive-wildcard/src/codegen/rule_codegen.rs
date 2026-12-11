@@ -53,8 +53,9 @@ impl RuleCodegen {
     ///
     /// A rule with generics also gets the where clauses its body needs,
     /// allowing the author to define the rule on a generic language that
-    /// derives the dialects it should apply to with `L: From<..>`. The
-    /// language must be `'static`, since the rule stores closures over it.
+    /// holds the dialects it should apply to, `L: From<..>`, or the
+    /// statements inside them, `Stmt: Embed<L, ..>`. The language must be
+    /// `'static`, since the rule stores closures over it.
     pub(super) fn signature(&self) -> TokenStream {
         let syn::ItemFn {
             attrs, vis, sig, ..

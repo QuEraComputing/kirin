@@ -66,6 +66,17 @@ pub enum PatternLanguage<L: Dialect> {
     Wildcard(PatternStatement<L::Type>),
 }
 
+impl<L: Dialect> PatternLanguage<L> {
+    /// `stmt` as a statement of the pattern: a statement of `L`, or of a
+    /// dialect `L` wraps, as `NewTuple` is a statement of `Tuple`.
+    pub fn stmt<Stmt, Route>(stmt: Stmt) -> Self
+    where
+        Stmt: kirin::ir::Embed<L, Route>,
+    {
+        Self::Op(stmt.embed())
+    }
+}
+
 impl<L: Dialect> Dialect for PatternLanguage<L> {
     type Type = L::Type;
 }
