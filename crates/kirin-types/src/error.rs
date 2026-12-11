@@ -141,4 +141,19 @@ pub enum InferError<S> {
         #[source]
         source: SigError,
     },
+    /// The theory showed that a constraint can never hold, e.g. `pred` on
+    /// `constant 0` owes `0 ≥ 1`.
+    #[error("{statement:?}: `{shown}` can never hold")]
+    Unsat { statement: Statement, shown: String },
+    /// Nothing binds an index variable that simplification must determine, so no caller
+    /// can choose it either.
+    #[error("nothing determines `{shown}`, introduced by {statement:?}")]
+    Undetermined { statement: Statement, shown: String },
+    /// The entry function leaves something open: an unknown, an objective,
+    /// or a constraint the theory cannot decide. It has no caller to choose
+    /// or discharge it.
+    #[error(
+        "{statement:?}: `{shown}` is left open, but the entry function has no caller to choose or discharge it"
+    )]
+    EntryOpen { statement: Statement, shown: String },
 }

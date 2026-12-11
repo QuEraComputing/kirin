@@ -268,6 +268,33 @@ impl<S: IndexSort, C: PartialEq> Statics<S, C> {
     }
 }
 
+impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
+    /// The conjuncts of the proposition `prop`, left to right: `p ∧ q` splits
+    /// into the conjuncts of `p`, then those of `q`, and any other
+    /// proposition is its own single conjunct.
+    pub(crate) fn conjuncts(&self, prop: StaticTermId) -> Vec<StaticTermId> {
+        match &*self.terms[prop] {
+            StaticTerm::Constructor(con, args)
+                if matches!(con.as_bool_con(), Some(BoolStaticCon::And)) =>
+            {
+                args.iter().flat_map(|&arg| self.conjuncts(arg)).collect()
+            }
+            _ => vec![prop],
+        }
+    }
+
+    /// The two sides of the proposition `prop`, if it is an equation `l = r`.
+    pub(crate) fn as_equation(&self, prop: StaticTermId) -> Option<(StaticTermId, StaticTermId)> {
+        let StaticTerm::Constructor(con, args) = &*self.terms[prop] else {
+            return None;
+        };
+        match (con.as_bool_con()?, args.as_slice()) {
+            (BoolStaticCon::Equal(_), &[lhs, rhs]) => Some((lhs, rhs)),
+            _ => None,
+        }
+    }
+}
+
 impl<S: IndexSort, C: Clone> Statics<S, C> {
     /// Maps `term` and its children nodes with function `f`. Traversal of
     /// the nodes is done bottom-up, such that a node's children are mapped

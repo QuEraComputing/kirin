@@ -2,5 +2,6 @@
 //! diagnostics.
 
 mod sig;
+mod simplified;
 mod term;
 mod typing;

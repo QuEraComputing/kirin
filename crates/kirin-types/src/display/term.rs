@@ -36,9 +36,15 @@ impl<B: IndexSort, C> Statics<B, C> {
     /// Writes the free variable `var`: its name hint, or else `x` followed
     /// by its id.
     pub(crate) fn write_var(&self, f: &mut fmt::Formatter<'_>, var: StaticVarId) -> fmt::Result {
+        f.write_str(&self.var_name(var))
+    }
+
+    /// The free variable `var` as [`write_var`](Self::write_var) writes it,
+    /// for error messages.
+    pub(crate) fn var_name(&self, var: StaticVarId) -> String {
         match &self.vars[var].name {
-            Some(name) => f.write_str(name),
-            None => write!(f, "x{}", Id::from(var).raw()),
+            Some(name) => name.clone(),
+            None => format!("x{}", Id::from(var).raw()),
         }
     }
 }

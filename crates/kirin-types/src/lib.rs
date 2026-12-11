@@ -6,7 +6,7 @@ mod statics;
 mod theory;
 
 pub use error::{InferError, SigError, SortError, TypeExprError};
-pub use infer::{Constraint, FunctionTyping, IndexKind, IndexVar};
+pub use infer::{Constraint, FunctionTyping, IndexKind, IndexVar, Residue, Simplified};
 pub use sorts::{BoolStaticCon, FnStaticCon, IntSort, IntSortT, IntStaticCon, UnitStaticCon};
 pub use statics::{
     BaseSort, Callee, FunctionSig, HasTypeSig, Implicit, IndexSort, Project, SigContext, Sort,
