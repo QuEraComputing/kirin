@@ -6,7 +6,7 @@ mod statics;
 mod theory;
 
 pub use error::{InferError, KindError, SigError, TypeExprError};
-pub use infer::{Constraint, FunctionTyping, IndexRole, IndexVar};
+pub use infer::{Constraint, FunctionTyping, IndexRole, IndexVar, Residue, Simplified};
 pub use kinds::{BoolStaticCon, FnStaticCon, IntKind, IntKindT, IntStaticCon, UnitStaticCon};
 pub use statics::{
     BaseKind, Callee, FunctionSig, HasTypeSig, Implicit, IndexKind, Kind, KindValue, Project,

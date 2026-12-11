@@ -59,6 +59,7 @@ impl FunctionTyping {
                 values: HashMap::new(),
                 instantiations: HashMap::new(),
                 returns: Vec::new(),
+                runtime,
             },
         };
         let (block, terminator) = elaborator.check_body()?;

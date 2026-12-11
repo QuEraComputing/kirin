@@ -33,6 +33,8 @@ pub struct FunctionTyping {
     pub instantiations: HashMap<Statement, Vec<StaticVarId>>,
     /// The types of the values `ret` returns.
     pub returns: Vec<StaticTermId>,
+    /// Whether the function is an entry point
+    pub runtime: bool,
 }
 
 /// What elaboration knows about one index variable of a [`FunctionTyping`].
