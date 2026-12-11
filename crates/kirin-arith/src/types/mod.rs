@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn test_arith_value_display_for_floats() {
-        assert_eq!(ArithValue::F32(2.0).to_string(), "2.0");
+        assert_eq!(ArithValue::F32(2.0).to_string(), "2.0f32");
         assert_eq!(ArithValue::F64(2.5).to_string(), "2.5");
     }
 
@@ -68,13 +68,14 @@ mod tests {
         assert_eq!(ArithValue::I64(42).to_string(), "42");
         assert_eq!(ArithValue::I64(-1).to_string(), "-1");
         assert_eq!(ArithValue::I64(0).to_string(), "0");
-        assert_eq!(ArithValue::U64(100).to_string(), "100");
+        assert_eq!(ArithValue::U64(100).to_string(), "100u64");
+        assert_eq!(ArithValue::I8(-3).to_string(), "-3i8");
     }
 
     #[test]
     fn test_arith_value_display_float_edge_cases() {
         assert_eq!(ArithValue::F64(0.0).to_string(), "0.0");
-        assert_eq!(ArithValue::F32(1.0).to_string(), "1.0");
+        assert_eq!(ArithValue::F32(1.0).to_string(), "1.0f32");
         assert_eq!(ArithValue::F64(2.72).to_string(), "2.72");
     }
 
@@ -107,6 +108,45 @@ mod tests {
             parse_ast::<ArithValue>(&min).unwrap(),
             ArithValue::I64(i64::MIN)
         );
+    }
+
+    #[test]
+    fn test_parse_arith_value_with_type_suffix() {
+        let cases = [
+            ("3u64", ArithValue::U64(3)),
+            ("-2i8", ArithValue::I8(-2)),
+            ("7i64", ArithValue::I64(7)),
+            ("1.5f32", ArithValue::F32(1.5)),
+            ("2f32", ArithValue::F32(2.0)),
+            ("4u128", ArithValue::U128(4)),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(parse_ast::<ArithValue>(text).unwrap(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn test_parse_arith_value_rejects_bad_suffixes() {
+        for text in ["-1u64", "256u8", "1.5u64", "3 u64"] {
+            assert!(parse_ast::<ArithValue>(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn test_arith_value_prints_and_parses_back_with_its_type() {
+        let values = [
+            ArithValue::I8(-5),
+            ArithValue::U16(9),
+            ArithValue::U64(u64::MAX),
+            ArithValue::I64(-1),
+            ArithValue::F32(0.25),
+            ArithValue::F32(3.0),
+            ArithValue::F64(2.0),
+        ];
+        for value in values {
+            let text = value.to_string();
+            assert_eq!(parse_ast::<ArithValue>(&text).unwrap(), value, "{text}");
+        }
     }
 
     // --- TryFrom<ArithValue> for i64 tests ---

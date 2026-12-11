@@ -14,9 +14,11 @@ use super::ArithType;
 /// compile-time evaluation. It keeps a one-to-one mapping with `ArithType` via
 /// `Typeof<ArithType>`.
 ///
-/// Parsing uses a simple heuristic:
-/// - integer literals parse as `I64`
-/// - float literals parse as `F64`
+/// A literal without a suffix parses as `I64` if it is an integer and as
+/// `F64` if it is a float. A type suffix directly after the literal selects
+/// another type, as in `3u64`, `-2i8` or `1.5f32`. Printing writes the
+/// suffix for every type except `I64` and `F64`, so a value prints and
+/// parses back to the same type.
 ///
 /// # Usage
 ///
@@ -129,21 +131,21 @@ impl Hash for ArithValue {
 impl Display for ArithValue {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            ArithValue::I8(value) => write!(f, "{value}"),
-            ArithValue::I16(value) => write!(f, "{value}"),
-            ArithValue::I32(value) => write!(f, "{value}"),
+            ArithValue::I8(value) => write!(f, "{value}i8"),
+            ArithValue::I16(value) => write!(f, "{value}i16"),
+            ArithValue::I32(value) => write!(f, "{value}i32"),
             ArithValue::I64(value) => write!(f, "{value}"),
-            ArithValue::I128(value) => write!(f, "{value}"),
-            ArithValue::U8(value) => write!(f, "{value}"),
-            ArithValue::U16(value) => write!(f, "{value}"),
-            ArithValue::U32(value) => write!(f, "{value}"),
-            ArithValue::U64(value) => write!(f, "{value}"),
-            ArithValue::U128(value) => write!(f, "{value}"),
+            ArithValue::I128(value) => write!(f, "{value}i128"),
+            ArithValue::U8(value) => write!(f, "{value}u8"),
+            ArithValue::U16(value) => write!(f, "{value}u16"),
+            ArithValue::U32(value) => write!(f, "{value}u32"),
+            ArithValue::U64(value) => write!(f, "{value}u64"),
+            ArithValue::U128(value) => write!(f, "{value}u128"),
             ArithValue::F32(value) => {
                 if value.fract() == 0.0 {
-                    write!(f, "{value:.1}")
+                    write!(f, "{value:.1}f32")
                 } else {
-                    write!(f, "{value}")
+                    write!(f, "{value}f32")
                 }
             }
             ArithValue::F64(value) => {
@@ -278,22 +280,57 @@ impl<'t> HasParser<'t> for ArithValue {
     where
         I: TokenInput<'t>,
     {
-        let integer =
-            select! { Token::Int(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<i64>().map(ArithValue::I64).map_err(|_| {
-                    Rich::custom(span, format!("invalid i64 literal for ArithValue: {value}"))
-                })
-            });
-
-        let float =
-            select! { Token::Float(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<f64>().map(ArithValue::F64).map_err(|_| {
-                    Rich::custom(span, format!("invalid f64 literal for ArithValue: {value}"))
-                })
-            });
-
-        float.or(integer).labelled("arith value").boxed()
+        let literal = select! {
+            Token::Int(text) = e => (text, e.span(), false),
+            Token::Float(text) = e => (text, e.span(), true),
+        };
+        let suffix = ArithType::parser().map_with(|ty, e| (ty, e.span()));
+        literal
+            .then(suffix.or_not())
+            .try_map(|((text, span, is_float), suffix): LiteralParts<'t>, _| {
+                let ty = match suffix {
+                    None if is_float => ArithType::F64,
+                    None => ArithType::I64,
+                    Some((ty, suffix_span)) if suffix_span.start == span.end => ty,
+                    Some((ty, suffix_span)) => {
+                        let message = format!(
+                            "write the suffix `{ty}` directly after the number, as in `{text}{ty}`"
+                        );
+                        return Err(Rich::custom(suffix_span, message));
+                    }
+                };
+                parse_literal(text, is_float, ty)
+                    .ok_or_else(|| Rich::custom(span, format!("invalid {ty} literal: {text}")))
+            })
+            .labelled("arith value")
+            .boxed()
     }
+}
+
+/// Hold the text, the span and the float flag of a literal, and the type suffix with its span.
+type LiteralParts<'t> = ((&'t str, SimpleSpan, bool), Option<(ArithType, SimpleSpan)>);
+
+/// Parse the literal `text` as a value of type `ty`, or return `None` if it does not fit.
+///
+/// An integer literal fits a float type, so `2f32` gives `2.0` of type `f32`.
+/// A float literal fits only a float type.
+fn parse_literal(text: &str, is_float: bool, ty: ArithType) -> Option<ArithValue> {
+    let value = match ty {
+        ArithType::F32 => ArithValue::F32(text.parse().ok()?),
+        ArithType::F64 => ArithValue::F64(text.parse().ok()?),
+        _ if is_float => return None,
+        ArithType::I8 => ArithValue::I8(text.parse().ok()?),
+        ArithType::I16 => ArithValue::I16(text.parse().ok()?),
+        ArithType::I32 => ArithValue::I32(text.parse().ok()?),
+        ArithType::I64 => ArithValue::I64(text.parse().ok()?),
+        ArithType::I128 => ArithValue::I128(text.parse().ok()?),
+        ArithType::U8 => ArithValue::U8(text.parse().ok()?),
+        ArithType::U16 => ArithValue::U16(text.parse().ok()?),
+        ArithType::U32 => ArithValue::U32(text.parse().ok()?),
+        ArithType::U64 => ArithValue::U64(text.parse().ok()?),
+        ArithType::U128 => ArithValue::U128(text.parse().ok()?),
+    };
+    Some(value)
 }
 
 impl PrettyPrint for ArithValue {
