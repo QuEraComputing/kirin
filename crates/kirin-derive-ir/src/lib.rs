@@ -10,6 +10,7 @@ mod has_signature;
 mod module_symbols;
 mod op_equivalence;
 mod project;
+mod yields_into_results;
 
 #[cfg(test)]
 mod tests;

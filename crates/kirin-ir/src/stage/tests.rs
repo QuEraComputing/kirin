@@ -188,6 +188,18 @@ macro_rules! impl_empty_dialect_traits {
                 None
             }
         }
+
+        impl crate::YieldsIntoResults for $dialect {
+            fn without_results(&self, _dropped: &[usize]) -> Option<Self> {
+                None
+            }
+            fn without_yielded(&self, _dropped: &[usize]) -> Option<Self> {
+                None
+            }
+            fn first_carried_arg(&self) -> Option<usize> {
+                None
+            }
+        }
     };
 }
 

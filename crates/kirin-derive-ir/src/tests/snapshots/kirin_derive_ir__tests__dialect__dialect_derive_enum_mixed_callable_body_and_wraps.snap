@@ -828,6 +828,56 @@ impl ::kirin::ir::BranchOp for CallableLanguage {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for CallableLanguage {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Function { body } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Nop { value } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Lambda(field_0))
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Function { body } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Nop { value } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Lambda(field_0))
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Function { body } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+            Self::Nop { value } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+        }
+    }
+}
 #[doc = "Which [`CallableLanguage`] operation a statement is."]
 #[automatically_derived]
 enum CallableLanguageKind
