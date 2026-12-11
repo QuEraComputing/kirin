@@ -24,13 +24,16 @@ impl<L> DeadCodeElimination<L>
 where
     L: Dialect + HasCallableBody + YieldsIntoResults,
 {
-    /// Clean the bodies of `stmt`. If its results come from its bodies'
-    /// yields, also drop the dead ones from it.
-    pub(super) fn erase_in_structured(
+    /// Erase the undemanded statements in the bodies of `stmt`. If `stmt`'s
+    /// results come from its bodies' yields, also drop each undemanded,
+    /// unused result, with what is paired with it.
+    pub(super) fn erase_in_statement(
         rewriter: &mut Rewriter<'_, L>,
         demanded: &DemandedValues,
         stmt: Statement,
     ) -> Result<(), RewriteError> {
+        // `stmt` drops no results if its results do not come from yields or
+        // all of them are demanded or used; then only its bodies are cleaned.
         let Some(shrink) = Self::shrink(rewriter.stage(), demanded, stmt) else {
             return Self::erase_in_bodies_of(rewriter, demanded, stmt);
         };
@@ -64,7 +67,7 @@ where
         let definition = stmt.expect_info(stage).definition();
         let bodies: Vec<Block> = definition.blocks().copied().collect();
         let first_carried = definition.first_carried_arg();
-        // A carried value stays if the body still needs it.
+        // A carried value stays if a body still needs it.
         let carried_dead = |index: usize| {
             first_carried.is_none_or(|first| {
                 bodies.iter().all(|body| {
@@ -82,6 +85,9 @@ where
                 .get_info(stage)
                 .is_none_or(|info| info.uses().is_empty())
         };
+        // A result goes if it is needed neither after `stmt` (demanded or
+        // used) nor, for a loop, inside it, where each body gets the result's
+        // value back as an argument.
         let dropped: Vec<usize> = definition
             .results()
             .enumerate()

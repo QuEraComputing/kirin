@@ -13,8 +13,9 @@ where
     L: Dialect + HasCallableBody + YieldsIntoResults,
 {
     /// Erase what is dead in `cfg`: shorten the edges into dead block
-    /// arguments, walk the blocks so users come before what they use, then
-    /// remove those arguments.
+    /// arguments, walk the blocks backwards (each from its end, the last
+    /// block in reverse postorder first) so users come before what they use,
+    /// then remove those arguments.
     pub(super) fn erase_in_cfg(
         rewriter: &mut Rewriter<'_, L>,
         demanded: &DemandedValues,
@@ -44,16 +45,21 @@ where
         cfg: CFG,
     ) -> HashMap<Block, Vec<usize>> {
         cfg.blocks(stage)
+            // The entry's arguments come from outside the CFG (for a function,
+            // from every call), not from edges this pass can shorten.
             .skip(1)
             .filter_map(|block| {
                 let info = block.expect_info(stage);
-                let dead: Vec<usize> = info
+                let undemanded_args: Vec<usize> = info
                     .arguments()
                     .iter()
                     .enumerate()
                     .filter(|&(_, &arg)| !demanded.is_demanded(SSAValue::from(arg)))
                     .map(|(index, _)| index)
                     .collect();
+                // Removing an argument also removes the operand each incoming
+                // edge passes for it, so every edge into `block` must expose
+                // its operand list (`BranchOp` may give `None`).
                 let editable = info.predecessors().iter().all(|pred| {
                     pred.terminator(stage).is_some_and(|terminator| {
                         let definition = terminator.expect_info(stage).definition();
@@ -64,7 +70,7 @@ where
                             .all(|(index, _)| definition.successor_operands(index).is_some())
                     })
                 });
-                (!dead.is_empty() && editable).then_some((block, dead))
+                (!undemanded_args.is_empty() && editable).then_some((block, undemanded_args))
             })
             .collect()
     }

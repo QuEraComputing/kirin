@@ -139,7 +139,7 @@ where
                 .callable_body()
                 .is_some();
             if !nested_callable {
-                Self::erase_in_structured(rewriter, demanded, stmt)?;
+                Self::erase_in_statement(rewriter, demanded, stmt)?;
             }
             if Self::is_dead(rewriter.stage(), demanded, stmt) {
                 rewriter.erase_statement(stmt)?;
