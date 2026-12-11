@@ -43,7 +43,7 @@ fn test_dialect_derive_struct_with_cfg_block() {
 #[test]
 fn test_dialect_derive_struct_with_successors() {
     let input: syn::DeriveInput = syn::parse_quote! {
-        #[kirin(type = SimpleType)]
+        #[kirin(type = SimpleType, branch_op)]
         struct Branch {
             target: Successor,
             args: Value,
@@ -263,7 +263,7 @@ fn test_dialect_derive_enum_wraps_with_extra_fields_from_impl() {
 #[test]
 fn test_dialect_derive_enum_builders_emit_constructors() {
     let input: syn::DeriveInput = syn::parse_quote! {
-        #[kirin(type = T, builders)]
+        #[kirin(type = T, builders, branch_op)]
         enum Arith<T: CompileTimeValue> {
             Add {
                 lhs: SSAValue,
@@ -527,4 +527,22 @@ fn module_symbol_marker_rejects_invalid_fields_and_wrappers() {
         let error = generate_dialect(&input).unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
     }
+}
+
+/// A derived `BranchOp` cannot tell which field holds a successor's
+/// operands, so a statement with a successor needs `#[kirin(branch_op)]`.
+#[test]
+fn test_dialect_derive_rejects_successor_without_branch_op() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        enum Control {
+            Nop,
+            Jump { target: Successor },
+        }
+    };
+    let err = generate_dialect(&input).unwrap_err().to_string();
+    assert!(
+        err.contains("`Jump` has a successor") && err.contains("branch_op"),
+        "unexpected error: {err}"
+    );
 }

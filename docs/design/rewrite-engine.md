@@ -2893,8 +2893,10 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
   `successor_operands(index)` / `successor_operands_mut(index)` give the
   operands forwarded to each successor. `#[derive(Dialect)]` generates it
-  (forwarding through `#[wraps]`, `None` otherwise); branch dialects opt out
-  with `#[kirin(branch_op)]` and implement it by hand, as `kirin-cf` does.
+  (forwarding through `#[wraps]`, `None` otherwise) and rejects a statement
+  with a successor, since it cannot tell which field holds that successor's
+  operands; branch dialects opt out with `#[kirin(branch_op)]` and implement
+  it by hand, as `kirin-cf` does.
 - [x] **`Cfg` block-list surgery**: append/insert/erase/split/merge blocks,
   retarget successors, insert/erase block arguments across incoming edges.
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability
