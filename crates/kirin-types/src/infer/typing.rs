@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use kirin_ir::{SSAValue, Statement};
+use kirin_ir::{Block, SSAValue, Statement};
 
 use crate::{StaticTermId, StaticVarId};
 
@@ -19,6 +19,8 @@ use crate::{StaticTermId, StaticVarId};
 pub struct FunctionTyping {
     /// The function statement we are typing.
     pub function: Statement,
+    /// The function's body: elaboration supports a single block.
+    pub body: Block,
     /// Every index variable, in order of introduction.
     pub indices: IndexMap<StaticVarId, IndexVar>,
     /// The constraints in program order: an `Equal` or `Prove` may use the

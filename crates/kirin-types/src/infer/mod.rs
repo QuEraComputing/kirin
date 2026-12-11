@@ -1,4 +1,5 @@
 mod elaborate;
+mod generalize;
 mod simplify;
 mod typing;
 

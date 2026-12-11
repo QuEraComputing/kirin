@@ -47,12 +47,14 @@ impl FunctionTyping {
         L: Dialect + HasTypeSig<S, C> + HasCallableBody,
         L::Type: Borrow<TypeExpr<S, C>>,
     {
+        let (body, terminator) = Elaborator::<S, C, L>::check_body(stage, function)?;
         let mut elaborator = Elaborator {
             cx,
             stage,
             names: HashMap::new(),
             typing: FunctionTyping {
                 function,
+                body,
                 indices: IndexMap::new(),
                 constraints: Vec::new(),
                 params: Vec::new(),
@@ -62,14 +64,13 @@ impl FunctionTyping {
                 runtime,
             },
         };
-        let (block, terminator) = elaborator.check_body()?;
         let role = if runtime {
             IndexRole::Runtime
         } else {
             IndexRole::Interface
         };
-        elaborator.params(block, role)?;
-        for statement in block.statements(stage) {
+        elaborator.params(body, role)?;
+        for statement in body.statements(stage) {
             elaborator.statement(statement)?;
         }
         elaborator.returns(terminator)?;
@@ -95,10 +96,13 @@ where
     L: Dialect + HasTypeSig<S, C> + HasCallableBody,
     L::Type: Borrow<TypeExpr<S, C>>,
 {
-    /// Check the function's body is supported. It must be a single block
-    /// whose terminator has no successors is supported.
-    fn check_body(&self) -> Result<(Block, Statement), InferError<S>> {
-        let (stage, function) = (self.stage, self.typing.function);
+    /// Check the function's body is supported: it must be a single block
+    /// whose terminator has no successors. Returns the block and its
+    /// terminator.
+    fn check_body(
+        stage: &StageInfo<L>,
+        function: Statement,
+    ) -> Result<(Block, Statement), InferError<S>> {
         let unsupported = |reason| InferError::UnsupportedBody {
             statement: function,
             reason,
