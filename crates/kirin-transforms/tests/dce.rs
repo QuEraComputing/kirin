@@ -155,6 +155,35 @@ specialize @test fn @main(i64) -> i64 cfg {
     );
 }
 
+/// Both edges of the `cond_br` go to `^join`, whose first argument nothing
+/// demands: each edge loses its operand for it, and `%d` goes too.
+#[test]
+fn an_undemanded_block_argument_is_removed_from_both_edges_of_a_branch() {
+    dce(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %d = neg %x -> i64;
+    cond_br %c then=^join(%d, %x) else=^join(%x, %c);
+  }
+  ^join(%y: i64, %z: i64) {
+    ret %z;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    cond_br %c then=^join(%x) else=^join(%c);
+  }
+  ^join(%z: i64) {
+    ret %z;
+  }
+}
+",
+    );
+}
+
 /// `%i` only feeds `%i2`, which only feeds `%i` on the next iteration, so
 /// both go. `%k` reaches the return, so it stays.
 #[test]
