@@ -12,6 +12,9 @@ rustc-hash = "2.1.1"
 
 [dev-dependencies]
 kirin = { workspace = true }
+kirin-arith = { workspace = true }
+kirin-cf = { workspace = true }
+kirin-function = { workspace = true }
 kirin-test-languages = { workspace = true, features = [
   "graph-function-language",
   "scf-function-language",
