@@ -241,6 +241,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8efb64bd706a16a1bdde310ae86b351e4d21550d98d056f22f8a7f7a2183fec"
 
 [[package]]
+name = "byteorder"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+
+[[package]]
 name = "bytesize"
 version = "1.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -620,6 +626,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hash32"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -635,6 +650,16 @@ name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+
+[[package]]
+name = "heapless"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
+dependencies = [
+ "hash32",
+ "stable_deref_trait",
+]
 
 [[package]]
 name = "heck"
@@ -817,6 +842,13 @@ dependencies = [
  "kirin-scf",
  "kirin-test-utils",
  "num-traits",
+]
+
+[[package]]
+name = "kirin-database"
+version = "0.1.0"
+dependencies = [
+ "kirin-ir",
 ]
 
 [[package]]
@@ -1005,6 +1037,7 @@ dependencies = [
  "kirin",
  "kirin-arith",
  "kirin-cf",
+ "kirin-database",
  "kirin-function",
  "kirin-ir",
  "kirin-scf",
@@ -1031,6 +1064,8 @@ dependencies = [
 name = "kirin-test-languages"
 version = "0.1.0"
 dependencies = [
+ "heapless",
+ "indexmap",
  "kirin-arith",
  "kirin-bitwise",
  "kirin-cf",
@@ -1045,6 +1080,7 @@ dependencies = [
  "kirin-scf",
  "kirin-test-types",
  "serde",
+ "smallvec",
 ]
 
 [[package]]
@@ -1736,6 +1772,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "stable_deref_trait"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
 name = "stacker"
 version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2007,11 +2049,13 @@ dependencies = [
  "kirin-cmp",
  "kirin-constant",
  "kirin-constprop",
+ "kirin-database",
  "kirin-demand",
  "kirin-function",
  "kirin-interpreter",
  "kirin-liveness",
  "kirin-prettyless",
+ "kirin-rewrite",
  "kirin-scf",
  "predicates",
  "rustc-hash",

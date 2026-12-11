@@ -78,7 +78,7 @@ Concrete and forward abstract storage use `EnvStore<K, A, V>`:
 - `read`/`write` are per-record anchor accesses; `environment` inspects a record's fact map
 
 The container maps context identity to storage and nothing else: the *analysis*
-chooses `K` (see `CallContext`), `write` assigns rather than joins, and `read`
+chooses `K` (see `SparseForwardAnalysis::summary_key`), `write` assigns rather than joins, and `read`
 reports an absent anchor as absent, leaving absence semantics, context selection,
 and convergence to the engine above it. Concrete execution instantiates
 `K = Infallible`, so it can only `alloc`. Backward analyses use `FactStore`

@@ -6,6 +6,7 @@ use crate::PrettyPrintLayout;
 use kirin_derive_toolkit::ir::fields::FieldInfo;
 use kirin_lexer::Token;
 
+use crate::attribute::Attribute;
 use crate::field_kind;
 use crate::format::{Format, FormatElement};
 
@@ -289,6 +290,12 @@ impl GeneratePrettyPrint {
 
             match elem {
                 FormatElement::Token(tokens) => {
+                    if matches!(previous, Some(FormatElement::Token(previous))
+                        if previous.last() == Some(&Token::Comma))
+                        && matches!(tokens.first(), Some(Token::EscapedLBracket))
+                    {
+                        parts.push(quote! { doc.text(" ") });
+                    }
                     let text = tokens_to_string_with_spacing(
                         tokens,
                         prev_is_field_like,
@@ -373,34 +380,40 @@ impl GeneratePrettyPrint {
         }
     }
 
-    /// An optional section is printed when its first field is present.
+    /// An optional section is printed when any of its fields is present, so a
+    /// later field's data survives an empty earlier field.
     fn optional_section_condition(
+        &self,
         inner_elements: &[FormatElement<'_>],
         field_map: &IndexMap<String, (usize, &FieldInfo<PrettyPrintLayout>)>,
         field_vars: &[syn::Ident],
     ) -> Option<TokenStream> {
         use kirin_derive_toolkit::ir::fields::Collection;
 
-        // Find the first field reference to use as the condition
-        let condition_field = inner_elements.iter().find_map(|e| {
-            if let FormatElement::Field(name, _) = e {
-                field_map
-                    .get(&name.to_string())
-                    .map(|(idx, field)| (*idx, *field))
-            } else {
-                None
-            }
-        });
-
-        let (cond_idx, cond_field) = condition_field?;
-        let cond_var = &field_vars[cond_idx];
-
-        // Build the condition: Option fields check .is_some(), Vec fields check !.is_empty()
-        Some(match cond_field.collection {
-            Collection::Option => quote! { #cond_var.is_some() },
-            Collection::Vec => quote! { !#cond_var.is_empty() },
-            Collection::Single => quote! { true }, // shouldn't happen after validation
-        })
+        let mut seen = std::collections::HashSet::new();
+        inner_elements
+            .iter()
+            .filter_map(|e| match e {
+                FormatElement::Field(name, _) => field_map.get(&name.to_string()),
+                _ => None,
+            })
+            .filter(|(idx, _)| seen.insert(*idx))
+            .map(|(idx, field)| {
+                let var = &field_vars[*idx];
+                if let Some(attribute) = Attribute::of(field) {
+                    let ty = attribute.ty;
+                    let adapter = attribute.adapter();
+                    let path = &self.prettyless_path;
+                    return quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#var) };
+                }
+                // The IR supplies the presence of structural fields.
+                match field.collection {
+                    Collection::Option => quote! { #var.is_some() },
+                    Collection::Vec => quote! { !#var.is_empty() },
+                    Collection::Single => quote! { true }, // shouldn't happen after validation
+                }
+            })
+            .reduce(|any, present| quote! { #any || #present })
     }
 
     fn generate_optional_section_print(
@@ -412,7 +425,7 @@ impl GeneratePrettyPrint {
         previous: Option<&FormatElement<'_>>,
         following: &[FormatElement<'_>],
     ) -> Option<TokenStream> {
-        let condition = Self::optional_section_condition(inner_elements, field_map, field_vars)?;
+        let condition = self.optional_section_condition(inner_elements, field_map, field_vars)?;
         let space_before_section = match previous {
             Some(FormatElement::Token(tokens)) => tokens_need_trailing_space(tokens),
             _ => previous.is_some(),
@@ -458,7 +471,7 @@ impl GeneratePrettyPrint {
                 .iter()
                 .filter_map(|element| match element {
                     FormatElement::Optional(inner) => {
-                        Self::optional_section_condition(inner, field_map, field_vars)
+                        self.optional_section_condition(inner, field_map, field_vars)
                     }
                     _ => None,
                 })

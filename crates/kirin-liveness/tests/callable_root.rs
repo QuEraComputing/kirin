@@ -141,7 +141,7 @@ fn every_callee_variant_uses_the_same_backward_root_protocol() {
         let dense = DenseLiveness::<TestStage>::new(&program)
             .analyze(stage, callee)
             .expect("dense succeeds");
-        assert_eq!(*dense.root(), root.0);
+        assert_eq!(*dense.root(), demand_target);
     }
 }
 
@@ -211,10 +211,6 @@ fn cross_stage_linking_discovers_the_body_at_the_target_stage() {
         .analyze(source, callee, [Demand::Live])
         .expect("cross-stage demand succeeds");
     let root = demand.root();
-    assert_eq!(
-        root.0.stage, lowered,
-        "the root context is the resolved target"
-    );
     let demand_target = demand.callable_of(root).expect("root context is selected");
     let dense = DenseLiveness::<TestStage>::new(&program)
         .with_linker(CrossStageLinker)
@@ -222,7 +218,7 @@ fn cross_stage_linking_discovers_the_body_at_the_target_stage() {
         .expect("cross-stage dense succeeds");
     assert_eq!(demand_target.stage, lowered);
     assert!(matches!(demand_target.body(&program), Ok(Body::Block(_))));
-    assert_eq!(*dense.root(), root.0);
+    assert_eq!(*dense.root(), demand_target);
 }
 
 #[derive(Clone, Copy)]
@@ -296,9 +292,8 @@ fn specialized_handles_are_validated_before_accepting_a_candidate_stage() {
         .with_linker(CrossStageLinker)
         .analyze(source, callee)
         .unwrap();
-    let root = demand.root();
-    assert_eq!(root.0, target);
-    assert_eq!(*dense.root(), root.0);
+    assert_eq!(demand.callable_of(demand.root()), Some(target));
+    assert_eq!(*dense.root(), target);
 }
 
 #[test]

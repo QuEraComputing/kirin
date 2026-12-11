@@ -91,10 +91,10 @@ pub mod prelude {
     pub use crate::module_text::{ParseModuleText, ParseModuleTextExt};
     pub use crate::parsers::*;
     pub use crate::traits::{
-        BoxedParser, ChumskyError, DirectlyParsable, EmitContext, EmitError, EmitIR,
-        HasDialectParser, HasParser, ParseEmit, ParseError, ParseStatementText,
-        ParseStatementTextExt, ParserError, RecursiveParser, SimpleParseEmit, TokenInput,
-        parse_ast,
+        BoxedParser, ChumskyError, DirectlyParsable, EmitContext, EmitError, EmitIR, FieldParser,
+        HasDialectParser, HasParser, OptionalField, ParseEmit, ParseError, ParseField,
+        ParseStatementText, ParseStatementTextExt, ParserError, RecursiveParser, SimpleParseEmit,
+        TokenInput, parse_ast,
     };
     pub use chumsky::prelude::*;
     pub use kirin_lexer::Token;

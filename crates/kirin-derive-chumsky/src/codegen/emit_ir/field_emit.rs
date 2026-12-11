@@ -3,6 +3,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::ChumskyLayout;
+use crate::attribute::Attribute;
 
 use super::GenerateEmitIR;
 
@@ -16,11 +17,6 @@ impl GenerateEmitIR {
     ) -> TokenStream {
         let crate_path = &self.config.crate_path;
 
-        let type_param_names: Vec<String> = generics
-            .type_params()
-            .map(|p| p.ident.to_string())
-            .collect();
-
         let emit_stmts: Vec<_> = ast_fields
             .iter()
             .zip(field_vars.iter())
@@ -30,25 +26,15 @@ impl GenerateEmitIR {
 
                 match field.category() {
                     FieldCategory::Value => {
-                        let ty = field
-                            .value_type()
-                            .cloned()
-                            .unwrap_or_else(|| syn::parse_quote!(()));
-                        let needs_emit_ir = type_param_names.iter().any(|param_name| {
-                            kirin_derive_toolkit::misc::is_type(&ty, param_name.as_str())
-                                || kirin_derive_toolkit::misc::is_type_in_generic(
-                                    &ty,
-                                    param_name.as_str(),
-                                )
-                        });
-
-                        if needs_emit_ir {
+                        let attribute = Attribute::of(field).expect("attribute field");
+                        if attribute.uses_emit_ir(generics) {
                             quote! {
                                 let #emitted_var = #crate_path::EmitIR::emit(#var, ctx)?;
                             }
                         } else {
+                            let ty = attribute.ty;
                             quote! {
-                                let #emitted_var = #var.clone();
+                                let #emitted_var = <#ty as #crate_path::EmitDefaultField<'t, _, _>>::emit_default_field(#var, ctx)?;
                             }
                         }
                     }
