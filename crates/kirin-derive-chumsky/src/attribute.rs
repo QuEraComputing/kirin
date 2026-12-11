@@ -124,6 +124,13 @@ impl AttributeBound {
         bounds
     }
 
+    /// Whether this is a required field of type `ty` with the default parser.
+    pub fn is_default_required(&self, ty: &syn::Path) -> bool {
+        !self.optional
+            && self.with.is_none()
+            && self.ty.to_token_stream().to_string() == ty.to_token_stream().to_string()
+    }
+
     fn attribute(&self) -> Attribute<'_> {
         Attribute {
             ty: &self.ty,
