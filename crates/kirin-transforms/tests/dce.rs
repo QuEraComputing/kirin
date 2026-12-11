@@ -252,31 +252,36 @@ specialize @test fn @main(i64, i64) -> i64 cfg {
     );
 }
 
-/// Nothing demands `%junk` or `%j`, so the second carried value goes: its
-/// result, initial value, body argument and yielded value.
+/// Nothing demands `%junk` or `%j`, so the middle carried value goes: its
+/// result, initial value, body argument and yielded value. The values on
+/// either side stay paired with their own initial values and results.
 #[test]
 fn an_undemanded_for_carried_value_is_removed() {
     dce_scf(
         "stage @test fn @main(i64, i64, i64, i64) -> i64;
 specialize @test fn @main(i64, i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64, %x: i64) {
-    %sum, %junk = for %lo..%hi step %s iter_args(%x, %x) do block ^body(%i: i64, %acc: i64, %j: i64) {
+    %sum, %junk, %last = for %lo..%hi step %s iter_args(%x, %s, %lo) do block ^body(%i: i64, %acc: i64, %j: i64, %l: i64) {
       %acc2 = add %acc, %i -> i64;
       %j2 = add %j, %i -> i64;
-      yield %acc2, %j2;
-    } -> i64, i64;
-    ret %sum;
+      %l2 = add %l, %i -> i64;
+      yield %acc2, %j2, %l2;
+    } -> i64, i64, i64;
+    %r = add %sum, %last -> i64;
+    ret %r;
   }
 }
 ",
         "stage @test fn @main(i64, i64, i64, i64) -> i64;
 specialize @test fn @main(i64, i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64, %x: i64) {
-    %sum = for %lo..%hi step %s iter_args(%x) do block ^body(%i: i64, %acc: i64) {
+    %sum, %last = for %lo..%hi step %s iter_args(%x, %lo) do block ^body(%i: i64, %acc: i64, %l: i64) {
       %acc2 = add %acc, %i -> i64;
-      yield %acc2;
-    } -> i64;
-    ret %sum;
+      %l2 = add %l, %i -> i64;
+      yield %acc2, %l2;
+    } -> i64, i64;
+    %r = add %sum, %last -> i64;
+    ret %r;
   }
 }
 ",
