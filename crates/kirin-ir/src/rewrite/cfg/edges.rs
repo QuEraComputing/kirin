@@ -2,8 +2,8 @@ use smallvec::SmallVec;
 
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
-    Block, BlockArgument, BlockParent, Dialect, SSAKind, SSAValue, Statement, StatementParent,
-    Successor,
+    Block, BlockArgument, BlockParent, Body, Dialect, SSAKind, SSAValue, Statement,
+    StatementParent, Successor,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
@@ -156,7 +156,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Remove argument `index` of `block`, tombstoning it, and leave what
     /// supplies the arguments as it is. The argument must have no uses.
     ///
-    /// `block` is a block of a CFG or a body owned by a statement. Unlike
+    /// `block` is a block of a CFG, a body owned by a statement, or a
+    /// [`Rewriter::new_block`] block that nothing owns yet. Unlike
     /// [`Rewriter::erase_block_arg`], the edges into a CFG block keep the
     /// operand they forward at `index`, and the owner of a body keeps the
     /// value it binds there. Removing those is up to the caller, for example
@@ -164,12 +165,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// or on the owner; until then they supply one value more than `block`
     /// takes.
     ///
-    /// Rejects, leaving the stage untouched, if `block` has no parent
-    /// ([`RewriteError::BlockNotInCfg`]), `index` is out of range, or the
-    /// argument is still used.
+    /// Rejects, leaving the stage untouched, if nothing owns `block` but this
+    /// `Rewriter` did not create it ([`RewriteError::BodyNotDetached`]),
+    /// `index` is out of range, or the argument is still used.
     ///
     /// Records [`MutationEvent::ChangedCfg`] for a CFG block and
-    /// [`MutationEvent::ChangedBlockArguments`] for an owned body.
+    /// [`MutationEvent::ChangedBlockArguments`] otherwise.
     pub fn erase_unused_block_arg(
         &mut self,
         block: Block,
@@ -178,7 +179,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let event = match self.live_block(block)?.parent {
             Some(BlockParent::CFG(cfg)) => MutationEvent::ChangedCfg { cfg },
             Some(BlockParent::Statement(_)) => MutationEvent::ChangedBlockArguments { block },
-            None => return Err(RewriteError::BlockNotInCfg(block)),
+            None if self.unowned_bodies.contains(&Body::Block(block)) => {
+                MutationEvent::ChangedBlockArguments { block }
+            }
+            None => return Err(RewriteError::BodyNotDetached(Body::Block(block))),
         };
         let arg = self.unused_block_arg(block, index)?;
 

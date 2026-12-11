@@ -30,7 +30,9 @@
 //! block list; statement-owned single-block bodies are rejected with
 //! [`RewriteError::BlockNotInCfg`](super::RewriteError::BlockNotInCfg).
 //! [`Rewriter::erase_unused_block_arg`](super::Rewriter::erase_unused_block_arg)
-//! also accepts them. Blocks are erased with
+//! accepts those too, as well as
+//! [`Rewriter::new_block`](super::Rewriter::new_block) blocks that nothing
+//! owns yet. Blocks are erased with
 //! [`Rewriter::erase_body`](super::Rewriter::erase_body).
 
 mod blocks;
