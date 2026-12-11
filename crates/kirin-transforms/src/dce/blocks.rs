@@ -105,9 +105,11 @@ where
         Ok(())
     }
 
-    /// Return the blocks the entry of `cfg` does not reach, then the others in
-    /// postorder from the entry, so a block comes before the blocks that
-    /// dominate it.
+    /// Return the blocks of `cfg` bottom up: each block comes before the
+    /// blocks that can branch to it, so users come before what they use.
+    ///
+    /// Blocks the entry does not reach come first, since they may use values
+    /// from blocks it does.
     fn postorder(stage: &StageInfo<L>, cfg: CFG) -> Vec<Block> {
         let blocks: Vec<Block> = cfg.blocks(stage).collect();
         let Some(&entry) = blocks.first() else {
@@ -126,21 +128,37 @@ where
                 })
                 .unwrap_or_default()
         };
-        let mut visited = FxHashSet::from_iter([entry]);
-        let mut postorder = Vec::with_capacity(blocks.len());
-        // Each frame holds a block and the successors it has yet to visit.
-        let mut stack = vec![(entry, successors(entry))];
-        while let Some((block, pending)) = stack.last_mut() {
-            if let Some(next) = pending.pop() {
-                if visited.insert(next) {
-                    stack.push((next, successors(next)));
+        // Append the blocks reachable from `root` and not yet visited to
+        // `postorder`, in postorder, marking them visited.
+        let walk = |root: Block, visited: &mut FxHashSet<Block>, postorder: &mut Vec<Block>| {
+            visited.insert(root);
+            // Each frame holds a block and the successors it has yet to visit.
+            let mut stack = vec![(root, successors(root))];
+            while let Some((block, pending)) = stack.last_mut() {
+                if let Some(next) = pending.pop() {
+                    if visited.insert(next) {
+                        stack.push((next, successors(next)));
+                    }
+                } else {
+                    postorder.push(*block);
+                    stack.pop();
                 }
-            } else {
-                postorder.push(*block);
-                stack.pop();
+            }
+        };
+        let mut visited = FxHashSet::default();
+        let mut reached = Vec::new();
+        walk(entry, &mut visited, &mut reached);
+        // Start a new walk at each block no walk has visited yet, so one the
+        // entry does not reach, in list order. Each walk's blocks go after
+        // those of the walks before it: a later walk can branch into blocks
+        // an earlier walk visited, so its blocks may define values theirs use.
+        let mut bottom_up = Vec::with_capacity(blocks.len());
+        for &block in &blocks {
+            if !visited.contains(&block) {
+                walk(block, &mut visited, &mut bottom_up);
             }
         }
-        let unreached = blocks.into_iter().filter(|block| !visited.contains(block));
-        unreached.chain(postorder).collect()
+        bottom_up.extend(reached);
+        bottom_up
     }
 }

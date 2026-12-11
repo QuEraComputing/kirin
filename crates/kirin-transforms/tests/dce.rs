@@ -248,6 +248,79 @@ specialize @test fn @main(i64) -> i64 cfg {
     );
 }
 
+/// The entry does not reach `^u1` or `^u2`. `%d`'s only user is in `^u2`,
+/// which `^u1` branches to, so `^u2` is cleaned first: `%e` goes, then `%d`,
+/// then `^u1`'s argument.
+#[test]
+fn an_undemanded_chain_across_unreached_blocks_is_erased() {
+    dce(
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+  ^u1(%y: i64) {
+    %d = neg %y -> i64;
+    br ^u2();
+  }
+  ^u2() {
+    %e = neg %d -> i64;
+    ret %x;
+  }
+}
+",
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+  ^u1() {
+    br ^u2();
+  }
+  ^u2() {
+    ret %x;
+  }
+}
+",
+    );
+}
+
+/// The same blocks listed the other way round: the order follows the
+/// branch from `^u1` to `^u2`, not the list.
+#[test]
+fn an_undemanded_chain_across_unreached_blocks_listed_in_reverse_is_erased() {
+    dce(
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+  ^u2() {
+    %e = neg %d -> i64;
+    ret %x;
+  }
+  ^u1(%y: i64) {
+    %d = neg %y -> i64;
+    br ^u2();
+  }
+}
+",
+        "stage @test fn @main(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+  ^u2() {
+    ret %x;
+  }
+  ^u1() {
+    br ^u2();
+  }
+}
+",
+    );
+}
+
 /// Nothing demands `%s`, so it goes with what both arms yield for it, and
 /// `%d` with it.
 #[test]
