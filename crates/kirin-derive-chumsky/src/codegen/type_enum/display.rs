@@ -5,7 +5,7 @@
 //! to plain delimiters, so `Boxed[[{0}]]` prints as `Boxed[small]` and
 //! `<{0}, {1}>` prints as `<small, large>`. Doubled delimiters such as the
 //! `]]` in `Wrap[Boxed[small]]` need no space: the input lexer splits them
-//! into single delimiters. A trailing `[...]` optional section (RFC 0005)
+//! into single delimiters. A trailing `[...]` optional section
 //! omits the longest trailing run of default parts and prints `?` for a
 //! non-trailing default field.
 

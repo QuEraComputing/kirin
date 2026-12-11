@@ -42,7 +42,7 @@ pub(super) struct VariantField {
 pub(super) struct VariantFormat<'src> {
     pub name: syn::Ident,
     pub pieces: Vec<Piece<'src>>,
-    /// Trailing `[...]` whose parts may be omitted when default (RFC 0005).
+    /// Trailing `[...]` whose parts may be omitted when default.
     pub optional: Option<TrailingOptional<'src>>,
     /// The variant's fields in declaration order.
     pub fields: Vec<VariantField>,
@@ -331,9 +331,9 @@ pub(super) fn split_variants<'src, L: Layout>(
 /// - has only plain value fields (no SSA values, results, blocks, bodies,
 ///   successors, signatures or symbols) and no field with a default,
 /// - has a `#[chumsky(format = "...")]` made of literal tokens, `{field}`
-///   interpolations, and at most one trailing `[...]` optional section
-///   (RFC 0005), which uses every field exactly once; a variant with exactly
-///   one unnamed field may leave it out, and defaults to `"{0}"`.
+///   interpolations, and at most one trailing `[...]` optional section,
+///   using every field exactly once; a variant with exactly one unnamed
+///   field may leave it out, and defaults to `"{0}"`.
 pub fn is_type_enum<L>(ir_input: &Input<L>) -> bool
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,

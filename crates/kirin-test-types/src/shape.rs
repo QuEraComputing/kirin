@@ -157,7 +157,7 @@ impl<'t> kirin_chumsky::HasParser<'t> for Index {
 
 impl kirin_chumsky::DirectlyParsable for Index {}
 
-/// A three-part grid with a trailing optional section (RFC 0005).
+/// A three-part grid with a trailing optional section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[chumsky(crate = kirin_chumsky)]

@@ -120,7 +120,7 @@
 //! // `< small, large >`. They nest: `<small, <large, small>>`.
 //! "<{0}, {1}>"
 //!
-//! // Trailing `[...]` omits a suffix of default fields (RFC 0005):
+//! // Trailing `[...]` omits a suffix of default fields:
 //! "Grid[{0}, {1}, {2}]"   // `Grid`, `Grid[4]`, `Grid[4, ?, 3]`, …
 //! "Wave[{kind}, {length}]"
 //! ```
