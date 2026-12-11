@@ -23,7 +23,7 @@ impl FunctionTyping {
     ///    [`Runtime`](IndexRole::Runtime) ones when `runtime` is set: for the
     ///    entry function, whose indices no caller chooses;
     /// 2. each statement's signature is instantiated with fresh
-    ///    [`Solve`](IndexRole::Solve) index variables. Its guards
+    ///    [`Determine`](IndexRole::Determine) index variables. Its guards
     ///    become obligations, its operands' types are matched against its
     ///    argument entries, its asserts become hypotheses, and its results
     ///    get their types, from their annotations or from the signature;
@@ -34,7 +34,7 @@ impl FunctionTyping {
     /// 4. the terminator's operands' types are the function's results.
     ///
     /// Matching two types emits an `Equal` constraint for each pair of indices they
-    /// must share. What the indices are is the solver's question.
+    /// must share. What the indices are is simplification's question.
     pub fn elaborate<S, C, L>(
         cx: &mut SigContext<'_, S, C>,
         stage: &StageInfo<L>,
@@ -273,7 +273,7 @@ where
     }
 
     /// Instantiates the quantifiers of `statement` with fresh
-    /// [`Solve`](IndexRole::Solve) variables. Returns the variables, and
+    /// [`Determine`](IndexRole::Determine) variables. Returns the variables, and
     /// their terms as the witnesses for [`Statics::instantiate`](crate::Statics::instantiate),
     /// both in quantifier order.
     fn quantifiers(
@@ -291,7 +291,7 @@ where
                 self.typing.indices.insert(
                     var,
                     IndexVar {
-                        role: IndexRole::Solve,
+                        role: IndexRole::Determine,
                         origin: statement,
                     },
                 );
@@ -394,7 +394,7 @@ where
                         Kind::Base(BaseKind::Type) | Kind::Seq(BaseKind::Type) => {
                             Self::match_shape(statics, constraints, statement, x, y)?
                         }
-                        // anything else is an index the solver equates
+                        // anything else is an index, which simplification equates
                         _ => constraints.push(Constraint::Equal {
                             lhs: x,
                             rhs: y,
@@ -456,7 +456,7 @@ where
     ) -> Result<(), InferError<S>> {
         let value = SSAValue::from(result);
         // an index variable an annotation names first is the body's to choose
-        let ty = match self.annotation(value, IndexRole::Solve, statement)? {
+        let ty = match self.annotation(value, IndexRole::Determine, statement)? {
             Some(ty) => {
                 Self::match_shape(
                     self.cx.statics(),
