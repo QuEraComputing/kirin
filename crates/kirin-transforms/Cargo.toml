@@ -1,0 +1,24 @@
+[package]
+rust-version.workspace = true
+name = "kirin-transforms"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kirin-database = { workspace = true }
+kirin-demand = { workspace = true }
+kirin-ir = { workspace = true }
+rustc-hash = "2.1.1"
+
+[dev-dependencies]
+kirin = { workspace = true }
+kirin-arith = { workspace = true }
+kirin-cf = { workspace = true }
+kirin-function = { workspace = true }
+kirin-test-languages = { workspace = true, features = [
+  "graph-function-language",
+  "scf-function-language",
+  "parser",
+  "pretty",
+  "interpreter",
+] }

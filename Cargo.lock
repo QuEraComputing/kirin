@@ -1109,6 +1109,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-transforms"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-arith",
+ "kirin-cf",
+ "kirin-database",
+ "kirin-demand",
+ "kirin-function",
+ "kirin-ir",
+ "kirin-test-languages",
+ "rustc-hash",
+]
+
+[[package]]
 name = "kirin-tuple"
 version = "0.1.0"
 dependencies = [
