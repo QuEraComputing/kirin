@@ -282,7 +282,8 @@ pub enum RewriteError {
     },
     /// A result index is out of range for the statement's result list.
     ResultIndexOutOfRange { stmt: Statement, index: usize },
-    /// Dropping the result would leave dangling uses. Replace them first.
+    /// Dropping the result would leave dangling uses, including one by the
+    /// replacement itself. Replace them first.
     ResultInUse { stmt: Statement, index: usize },
     /// A `replace_statement` changed terminator-ness, which would desync the
     /// block's terminator cache. The replacement must match the original.
@@ -1395,14 +1396,15 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ///
     /// `definition` has one result per kept result. The kept results keep
     /// their SSA values and order, and are renumbered; the dropped ones are
-    /// tombstoned. Each dropped result must have no uses.
+    /// tombstoned. Each dropped result must have no uses, and `definition`
+    /// must not read it.
     ///
     /// Rejects, leaving the stage untouched, for the reasons
     /// [`Rewriter::replace_statement`] does, if `dropped` is not empty and
     /// `stmt` is not in a block ([`RewriteError::NotInBlockBody`]), or if an
     /// index in `dropped` is out of range
     /// ([`RewriteError::ResultIndexOutOfRange`]) or its result is still used
-    /// ([`RewriteError::ResultInUse`]).
+    /// or read by `definition` ([`RewriteError::ResultInUse`]).
     ///
     /// Records the events [`Rewriter::replace_statement`] does.
     pub fn replace_with_fewer_results(
@@ -1468,10 +1470,13 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let Some(&result) = old_results.get(index) else {
                 return Err(RewriteError::ResultIndexOutOfRange { stmt, index });
             };
-            if SSAValue::from(result)
+            let result = SSAValue::from(result);
+            let used = result
                 .get_info(self.stage)
-                .is_some_and(|info| !info.uses().is_empty())
-            {
+                .is_some_and(|info| !info.uses().is_empty());
+            // The replacement's operands are not uses yet, so check them too.
+            let read_by_replacement = definition.arguments().any(|&arg| arg == result);
+            if used || read_by_replacement {
                 return Err(RewriteError::ResultInUse { stmt, index });
             }
         }

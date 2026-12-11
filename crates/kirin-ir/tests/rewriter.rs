@@ -848,6 +848,16 @@ fn replace_with_fewer_results_keeps_and_renumbers_the_rest() {
             found: 0
         })
     );
+    // The replacement may not read the result it drops: `%b = compute %a`
+    // dropping %a would leave `compute` reading a deleted value.
+    let kept = ResultValue::from(b);
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Compute(a, kept), &[0]),
+        Err(RewriteError::ResultInUse {
+            stmt: split,
+            index: 0
+        })
+    );
     assert!(rw.events().is_empty());
 
     // Drop the unused %a: %b becomes result 0 and keeps its use.
