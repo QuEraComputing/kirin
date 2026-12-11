@@ -1,0 +1,21 @@
+# Default owners for workspace files and unlisted crates.
+* @zhenrongliew @Roger-luo
+
+# Rewrite
+/crates/kirin-rewrite/ @alexcgatea @ystade
+/crates/kirin-wildcard/ @alexcgatea @ystade
+/crates/kirin-derive-wildcard/ @alexcgatea @ystade
+/crates/kirin-database/ @alexcgatea @ystade @zhenrongliew
+
+# IR
+/crates/kirin-ir/ @zhenrongliew @alexcgatea
+/crates/kirin-derive-ir/ @zhenrongliew @alexcgatea
+/crates/kirin-derive-toolkit/ @zhenrongliew @alexcgatea
+
+# Analysis
+/crates/kirin-interpreter/ @zhenrongliew @planza-quera
+/crates/kirin-derive-interpreter/ @zhenrongliew @planza-quera
+/crates/kirin-constprop/ @zhenrongliew @planza-quera
+/crates/kirin-demand/ @zhenrongliew @planza-quera
+/crates/kirin-liveness/ @zhenrongliew @planza-quera
+/crates/kirin-interval/ @zhenrongliew @planza-quera
