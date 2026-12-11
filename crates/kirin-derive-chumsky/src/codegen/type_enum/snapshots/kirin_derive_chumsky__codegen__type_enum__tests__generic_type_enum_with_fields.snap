@@ -1,0 +1,51 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
+expression: generate_type_enum_code(input)
+---
+#[automatically_derived]
+impl<T> ::core::fmt::Display for Slot<T>
+where
+    T: ::core::fmt::Display,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Slot::Empty => f.write_str("empty"),
+            Slot::Filled(__field0) => {
+                f.write_str("Slot[")?;
+                ::core::write!(f, "{}", __field0)?;
+                f.write_str("]")
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<'t, T> ::kirin::parsers::HasParser<'t> for Slot<T>
+where
+    T: ::kirin::parsers::HasParser<'t, Output = T> + 't,
+    Self: ::core::clone::Clone + ::core::cmp::PartialEq,
+{
+    type Output = Slot<T>;
+    fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
+    where
+        __I: ::kirin::parsers::TokenInput<'t>,
+    {
+        use kirin::parsers::chumsky::prelude::*;
+        choice([
+            just(::kirin::parsers::Token::Identifier("Slot"))
+                .ignored()
+                .then(just(::kirin::parsers::Token::LBracket).ignored())
+                .then(<T as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::RBracket).ignored())
+                .map(|(((_, _), __field0), _)| Slot::Filled(__field0))
+                .boxed(),
+            just(::kirin::parsers::Token::Identifier("empty"))
+                .ignored()
+                .to(Slot::Empty)
+                .boxed(),
+        ])
+        .labelled("slot")
+        .boxed()
+    }
+}
+#[automatically_derived]
+impl<T> ::kirin::parsers::DirectlyParsable for Slot<T> where Self: ::core::clone::Clone {}

@@ -88,9 +88,11 @@
 //!
 //! # Type Enums
 //!
-//! An enum whose variants hold only plain value fields without defaults, and
-//! whose formats contain only literals and `{field}` interpolations, is derived
-//! as a type enum rather than a dialect: it needs no `Dialect` implementation,
+//! An enum without `#[kirin(type = ...)]` whose variants hold only plain value
+//! fields without defaults, and whose formats contain only literals and
+//! `{field}` interpolations, is derived as a type enum rather than a dialect.
+//! An enum with `#[kirin(type = ...)]` is always a dialect or language, even
+//! if its variants qualify. A type enum needs no `Dialect` implementation,
 //! and its `Display` prints the format with each field's own `Display`. Every
 //! field must appear exactly once in its variant's format, and each field type
 //! must implement `HasParser` (with itself as output) and `Display`. Statement
@@ -98,10 +100,11 @@
 //!
 //! The parser matches a format token by token, so whitespace between tokens
 //! is ignored, and it tries longer formats first, so variants may share a
-//! prefix. A field counts as one token, and among formats of equal length a
-//! variant with fields is tried before a unit variant, since its field may
-//! match more than one token. Other ties keep declaration order. Type enums
-//! nest: a field may be another type enum.
+//! prefix. A field counts as one token, and formats of equal length are tried
+//! in declaration order. Since a field may match more than one token, declare
+//! a variant such as `{0}`, whose field prints as `tag[small]`, before a
+//! variant `tag` that matches a prefix of it. Type enums nest: a field may be
+//! another type enum.
 //!
 //! ```text
 //! // Unit variants: a single word, or several tokens.
@@ -128,7 +131,8 @@
 //! The derive can't check that the variants' printed forms are distinct, so
 //! choose field types that print text only they parse. For example, the
 //! builtin `f64` prints `1.0` as `1`, which an `i64` variant tried first would
-//! parse.
+//! parse, and a `String` prints without quotes, so it only parses back if it
+//! is an identifier that no earlier variant matches.
 //!
 //! # Escaping
 //!

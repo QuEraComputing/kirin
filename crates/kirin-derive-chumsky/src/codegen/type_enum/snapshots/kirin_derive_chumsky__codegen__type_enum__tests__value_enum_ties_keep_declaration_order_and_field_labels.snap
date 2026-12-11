@@ -10,10 +10,10 @@ where
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
-            Marker::Bare => f.write_str("tag"),
             Marker::Labelled(__field0) => {
                 ::core::write!(f, "{}", __field0)
             }
+            Marker::Bare => f.write_str("tag"),
             Marker::Sized(__field0) => {
                 f.write_str("tag[")?;
                 ::core::write!(f, "{}", __field0)?;
@@ -25,8 +25,9 @@ where
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasParser<'t> for Marker
 where
-    Label: ::kirin::parsers::HasParser<'t, Output = Label>,
-    Size: ::kirin::parsers::HasParser<'t, Output = Size>,
+    Label: ::kirin::parsers::HasParser<'t, Output = Label> + 't,
+    Size: ::kirin::parsers::HasParser<'t, Output = Size> + 't,
+    Self: ::core::clone::Clone + ::core::cmp::PartialEq,
 {
     type Output = Marker;
     fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
@@ -54,4 +55,4 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::parsers::DirectlyParsable for Marker {}
+impl ::kirin::parsers::DirectlyParsable for Marker where Self: ::core::clone::Clone {}

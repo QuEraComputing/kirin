@@ -18,6 +18,9 @@ impl GenerateTypeEnum {
     pub fn generate(ir_input: &Input<ChumskyLayout>) -> TokenStream {
         let formats = variant_formats(ir_input).expect("is_type_enum verified the formats");
         let variants = split_variants(ir_input, &formats);
+        if let Err(error) = variants.iter().try_for_each(VariantFormat::check_tokens) {
+            return error.to_compile_error();
+        }
 
         let display_impl = Self::generate_display(ir_input, &variants);
         let has_parser_impl = Self::generate_has_parser(ir_input, &variants);
@@ -84,11 +87,15 @@ impl GenerateTypeEnum {
         let name = &ir_input.name;
         let (_, ty_generics, _) = ir_input.generics.split_for_impl();
         let crate_path = ir_input.extra_crate_path(|| syn::parse_quote!(::kirin::parsers));
-        let where_clause = field_bounds(
+        let mut where_clause = field_bounds(
             ir_input,
             variants,
-            |ty| quote! { #crate_path::HasParser<'t, Output = #ty> },
+            |ty| quote! { #crate_path::HasParser<'t, Output = #ty> + 't },
         );
+        where_clause
+            .get_or_insert_with(|| syn::parse_quote!(where))
+            .predicates
+            .push(syn::parse_quote! { Self: ::core::clone::Clone + ::core::cmp::PartialEq });
 
         // Build a label from the enum name in kebab-case
         let label = to_kebab_case(&name.to_string());
@@ -128,7 +135,12 @@ impl GenerateTypeEnum {
 
     fn generate_directly_parsable(ir_input: &Input<ChumskyLayout>) -> TokenStream {
         let name = &ir_input.name;
-        let (impl_generics, ty_generics, where_clause) = ir_input.generics.split_for_impl();
+        let (impl_generics, ty_generics, _) = ir_input.generics.split_for_impl();
+        let mut where_clause = ir_input.generics.where_clause.clone();
+        where_clause
+            .get_or_insert_with(|| syn::parse_quote!(where))
+            .predicates
+            .push(syn::parse_quote! { Self: ::core::clone::Clone });
 
         let crate_path = ir_input.extra_crate_path(|| syn::parse_quote!(::kirin::parsers));
 

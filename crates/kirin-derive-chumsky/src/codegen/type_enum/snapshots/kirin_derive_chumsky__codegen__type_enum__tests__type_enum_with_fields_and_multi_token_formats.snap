@@ -39,7 +39,8 @@ where
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasParser<'t> for Shape
 where
-    Inner: ::kirin::parsers::HasParser<'t, Output = Inner>,
+    Inner: ::kirin::parsers::HasParser<'t, Output = Inner> + 't,
+    Self: ::core::clone::Clone + ::core::cmp::PartialEq,
 {
     type Output = Shape;
     fn parser<__I>() -> ::kirin::parsers::BoxedParser<'t, __I, Self::Output>
@@ -72,16 +73,16 @@ where
             just(::kirin::parsers::Token::Identifier("Boxed"))
                 .ignored()
                 .then(just(::kirin::parsers::Token::LBracket).ignored())
-                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+                .then(just(::kirin::parsers::Token::Identifier("none")).ignored())
                 .then(just(::kirin::parsers::Token::RBracket).ignored())
-                .map(|(((_, _), __field0), _)| Shape::Boxed(__field0))
+                .to(Shape::BoxedNone)
                 .boxed(),
             just(::kirin::parsers::Token::Identifier("Boxed"))
                 .ignored()
                 .then(just(::kirin::parsers::Token::LBracket).ignored())
-                .then(just(::kirin::parsers::Token::Identifier("none")).ignored())
+                .then(<Inner as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
                 .then(just(::kirin::parsers::Token::RBracket).ignored())
-                .to(Shape::BoxedNone)
+                .map(|(((_, _), __field0), _)| Shape::Boxed(__field0))
                 .boxed(),
             just(::kirin::parsers::Token::Identifier("unit"))
                 .ignored()
@@ -93,4 +94,4 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::parsers::DirectlyParsable for Shape {}
+impl ::kirin::parsers::DirectlyParsable for Shape where Self: ::core::clone::Clone {}

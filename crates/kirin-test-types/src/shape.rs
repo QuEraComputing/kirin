@@ -66,16 +66,40 @@ pub enum Label {
     Sized(Size),
 }
 
-/// The word `tag` on its own, or a [`Label`]. Both formats have length one,
-/// and `Bare` comes first, so the field variant must be tried first for
-/// `tag[small]` to parse.
+/// A [`Label`], or the word `tag` on its own. Both formats have length one,
+/// so they are tried in declaration order, and `Labelled` is declared first
+/// for `tag[small]` to parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
 #[chumsky(crate = kirin_chumsky)]
 #[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
 pub enum Marker {
-    #[chumsky(format = "tag")]
-    Bare,
     #[chumsky(format = "{0}")]
     Labelled(Label),
+    #[chumsky(format = "tag")]
+    Bare,
+}
+
+/// The word `i32`, or any other name. Both formats have length one, and
+/// `I32` is declared first, so `i32` parses as `I32`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum TypeName {
+    #[chumsky(format = "i32")]
+    I32,
+    Named(String),
+}
+
+/// A generic type enum: `empty`, or a `T` in brackets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Slot<T> {
+    #[chumsky(format = "empty")]
+    Empty,
+    #[chumsky(format = "Slot[[{0}]]")]
+    Filled(T),
 }

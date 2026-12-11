@@ -2,7 +2,9 @@
 //! multi-token formats, using the types in `kirin-test-types`.
 
 use kirin::parsers::{HasParser, parse_ast};
-use kirin_test_types::{Label, Marker, Scalar, Shape, Size, Wrapper};
+use kirin::prelude::*;
+use kirin_test_types::{Label, Marker, Scalar, Shape, SimpleType, Size, Slot, TypeName, Wrapper};
+use kirin_test_utils::roundtrip;
 
 fn assert_roundtrip<T>(value: T, text: &str)
 where
@@ -88,10 +90,25 @@ fn newtype_variants_without_a_format_print_and_parse_their_field() {
 }
 
 #[test]
-fn a_field_variant_is_tried_before_a_unit_variant_of_equal_length() {
+fn formats_of_equal_length_are_tried_in_declaration_order() {
     assert_roundtrip(Marker::Bare, "tag");
     assert_roundtrip(Marker::Labelled(Label::Sized(Size::Small)), "tag[small]");
     assert!(parse_ast::<Marker>("tag[]").is_err());
+
+    assert_roundtrip(TypeName::I32, "i32");
+    assert_roundtrip(TypeName::Named("f32".to_owned()), "f32");
+}
+
+#[test]
+fn generic_type_enums_round_trip() {
+    assert_roundtrip(Slot::<Size>::Empty, "empty");
+    assert_roundtrip(Slot::Filled(Size::Large), "Slot[large]");
+    assert_roundtrip(
+        Slot::Filled(Shape::Boxed(Size::Small)),
+        "Slot[Boxed[small]]",
+    );
+    assert_roundtrip(Slot::Filled(-3i64), "Slot[-3]");
+    assert!(parse_ast::<Slot<Size>>("Slot[3]").is_err());
 }
 
 #[test]
@@ -105,6 +122,26 @@ fn an_enum_starting_with_a_field_reports_what_its_fields_expect() {
     assert!(message.contains("shape"), "{message}");
 }
 
+/// Value fields and plain formats, but `#[kirin(type = ...)]` makes it a
+/// dialect rather than a type enum.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = SimpleType)]
+enum Decls {
+    #[chumsky(format = "barrier {n}")]
+    Barrier { n: i64 },
+}
+
+#[test]
+fn a_dialect_of_value_fields_parses_as_statements() {
+    let (stage, statement) = roundtrip::emit_statement::<Decls>("barrier 3", &[]);
+    let info = statement.get_info(&stage).unwrap();
+    assert_eq!(info.definition(), &Decls::Barrier { n: 3 });
+    assert_eq!(
+        roundtrip::render_statement(&stage, statement).trim(),
+        "barrier 3"
+    );
+}
+
 #[test]
 fn derived_pretty_print_uses_display() {
     fn assert_via_display<T: kirin::pretty::PrettyPrintViaDisplay>() {}
@@ -112,4 +149,6 @@ fn derived_pretty_print_uses_display() {
     assert_via_display::<Wrapper>();
     assert_via_display::<Scalar>();
     assert_via_display::<Marker>();
+    assert_via_display::<TypeName>();
+    assert_via_display::<Slot<Size>>();
 }

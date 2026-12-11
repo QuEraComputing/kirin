@@ -211,6 +211,24 @@ fn test_not_type_enum_with_unsupported_formats() {
 }
 
 #[test]
+fn test_unreadable_format_text_is_reported() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum Pointer {
+            #[chumsky(format = "ptr~{0}")]
+            Ptr(Inner),
+        }
+    };
+    let ir_input = parse_derive_input(&input).expect("Failed to parse derive input");
+    assert!(is_type_enum(&ir_input), "Expected type enum detection");
+    let output = GenerateTypeEnum::generate(&ir_input).to_string();
+    assert!(
+        output.contains("the format of `Ptr` contains text the lexer can't read"),
+        "{output}"
+    );
+    assert!(!output.contains("Unexpected token"), "{output}");
+}
+
+#[test]
 fn test_newtype_variants_default_to_their_field() {
     let input: syn::DeriveInput = syn::parse_quote! {
         enum Scalar {
@@ -249,16 +267,74 @@ fn test_newtype_variants_default_to_their_field() {
 }
 
 #[test]
-fn test_value_enum_tries_field_variants_first_and_keeps_field_labels() {
+fn test_value_enum_ties_keep_declaration_order_and_field_labels() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[derive(Clone)]
         enum Marker {
+            Labelled(Label),
             #[chumsky(format = "tag")]
             Bare,
-            Labelled(Label),
             #[chumsky(format = "tag[[{0}]]")]
             Sized(Size),
         }
     };
     insta::assert_snapshot!(generate_type_enum_code(input));
+}
+
+#[test]
+fn test_generic_type_enum_with_fields() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[derive(Clone, PartialEq)]
+        enum Slot<T> {
+            #[chumsky(format = "empty")]
+            Empty,
+            #[chumsky(format = "Slot[[{0}]]")]
+            Filled(T),
+        }
+    };
+    insta::assert_snapshot!(generate_type_enum_code(input));
+}
+
+#[test]
+fn test_not_type_enum_with_explicit_ir_type() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        enum Decls {
+            #[chumsky(format = "barrier {n}")]
+            Barrier { n: i64 },
+        }
+    };
+    assert!(
+        !is_type_enum_input(input.clone()),
+        "a dialect of value fields is not a type enum"
+    );
+    let ir_input = parse_pretty_derive_input(&input).expect("Failed to parse derive input");
+    assert!(
+        !is_type_enum(&ir_input),
+        "the printer derive agrees with the parser derive"
+    );
+
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(crate = kirin_ir, type = SimpleType)]
+        enum Decls {
+            #[chumsky(format = "nop")]
+            Nop,
+        }
+    };
+    assert!(
+        !is_type_enum_input(input),
+        "`type` is found among other `#[kirin]` options"
+    );
+
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        enum Language {
+            Arith(ArithOps),
+            Cf(CfOps),
+        }
+    };
+    assert!(
+        !is_type_enum_input(input),
+        "a language missing `#[wraps]` does not default its variants to `{{0}}`"
+    );
 }

@@ -8,6 +8,7 @@ use crate::ChumskyStatementAttrs;
 use crate::codegen::format_for_statement;
 use crate::codegen::helpers::HasGlobalFormat;
 use crate::format::{Format, FormatElement, FormatOption};
+use crate::input::declares_ir_type;
 
 /// One element of a type enum variant's format.
 #[derive(Debug, Clone)]
@@ -94,6 +95,24 @@ impl<'src> VariantFormat<'src> {
             pieces,
             fields,
         })
+    }
+
+    /// Returns an error if a literal holds text the lexer can't read, such as
+    /// `~`, which no input could match.
+    pub fn check_tokens(&self) -> syn::Result<()> {
+        let unreadable = self.pieces.iter().any(|piece| {
+            matches!(piece, Piece::Literal(tokens) if tokens.iter().any(|token| matches!(token, Token::Error)))
+        });
+        if unreadable {
+            return Err(syn::Error::new(
+                self.name.span(),
+                format!(
+                    "the format of `{}` contains text the lexer can't read",
+                    self.name
+                ),
+            ));
+        }
+        Ok(())
     }
 
     /// Returns whether the variant has no fields.
@@ -196,7 +215,8 @@ pub(super) fn split_variants<'src, L: Layout>(
 
 /// Checks whether the given input represents a type enum.
 ///
-/// A type enum is an enum with at least one variant where every variant:
+/// A type enum is an enum without `#[kirin(type = ...)]`, which marks a
+/// dialect or language, with at least one variant where every variant:
 /// - has no `#[wraps]`,
 /// - has only plain value fields (no SSA values, results, blocks, bodies,
 ///   successors, signatures or symbols) and no field with a default,
@@ -211,6 +231,9 @@ where
     let Data::Enum(data) = &ir_input.data else {
         return false;
     };
+    if declares_ir_type(ir_input) {
+        return false;
+    }
     let Some(formats) = variant_formats(ir_input) else {
         return false;
     };

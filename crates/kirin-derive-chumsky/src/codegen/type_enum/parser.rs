@@ -70,10 +70,10 @@ impl VariantFormat<'_> {
 /// `select!`. Otherwise every variant gets its own parser and the variants
 /// are tried longest format first, so a variant whose format is a prefix of
 /// another's (e.g. `Boxed` and `Boxed[[{0}]]`) can't shadow it. A field counts
-/// as one token but may match more, so among formats of equal length, variants
-/// with fields are tried first: `{0}` over a field printed as `tag[small]`
-/// isn't shadowed by a unit variant `tag`. Remaining ties keep declaration
-/// order.
+/// as one token, and formats of equal length keep declaration order, so a
+/// variant whose field may match more than one token (`{0}` over a field
+/// printed as `tag[small]`) must be declared before a variant matching a
+/// prefix of it (`tag`).
 ///
 /// The enum's label replaces what the variants expect at its first token. If
 /// a variant starts with a field, that field's own expectations are kept
@@ -107,7 +107,7 @@ pub(super) fn parser_body(
     }
 
     let mut ordered: Vec<&VariantFormat<'_>> = variants.iter().collect();
-    ordered.sort_by_key(|variant| Reverse((variant.length(), !variant.is_unit())));
+    ordered.sort_by_key(|variant| Reverse(variant.length()));
     let parsers = ordered
         .iter()
         .map(|variant| variant.parser(enum_name, crate_path));
