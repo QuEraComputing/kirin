@@ -198,3 +198,39 @@ fn outside_a_program_no_callee_is_known() {
         Err(SigError::UnresolvedSymbol(name))
     );
 }
+
+#[test]
+fn an_implicit_quantifier_may_occur_in_no_entry() {
+    // g : ∀n:int. n ≥ 1 ⊃ [] ⇒ [], with `n` implicit: only its guard
+    // mentions `n`, so a call's signature has no entry for it, but the
+    // caller inherits `n` and may leave it open
+    let mut f = Fixture::new();
+    let (n, one) = (f.bound(0), f.lit(1));
+    let positive = f.int_con(IntStaticCon::Geq, vec![n, one]);
+    let int_n = f.int_con(IntStaticCon::IntOf, vec![n]);
+    let sig = TypeSig {
+        quantifiers: vec![int()],
+        guards: vec![positive],
+        args: vec![],
+        existentials: vec![],
+        asserts: vec![],
+        results: vec![],
+    };
+    let (g, _) = functions();
+    let signatures = HashMap::from([(
+        g,
+        FunctionSig {
+            sig,
+            implicit: vec![Implicit {
+                quantifier: 0,
+                ty: int_n,
+            }],
+        },
+    )]);
+    let resolve = |_: Symbol| None;
+
+    let call = SigContext::new(&mut f.statics, &signatures, &resolve)
+        .call_sig(Callee::Function(g))
+        .unwrap();
+    assert_eq!(f.statics.check_statement_sig(&call), Ok(()));
+}

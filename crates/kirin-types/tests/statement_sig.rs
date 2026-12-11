@@ -246,3 +246,58 @@ fn statements_run_unless_they_say_otherwise() {
     assert_eq!(If.role(), StaticRole::Runtime);
     assert_eq!(Constant { value: 1 }.role(), StaticRole::Runtime);
 }
+
+#[test]
+fn a_quantifier_no_entry_mentions_is_rejected() {
+    // `∀n m: int. [int(n)] ⇒ [int(n)]`: nothing at a use could fix `m`
+    let mut f = Fixture::new();
+    let n = f.bound(1);
+    let int_n = f.int_con(IntStaticCon::IntOf, vec![n]);
+    let sig = StatementSig {
+        sig: universal(vec![int(), int()], vec![], vec![int_n], vec![int_n]),
+        blocks: vec![],
+        implicit: vec![],
+    };
+    assert_eq!(
+        f.statics.check_statement_sig(&sig),
+        Err(SortError::UnusedQuantifier {
+            index: 1,
+            shown: "∀a0: int, a1: int. [int(a0)] ⇒ [int(a0)]".into()
+        })
+    );
+}
+
+#[test]
+fn a_quantifier_only_a_guard_mentions_is_rejected() {
+    // `∀n: int. n ≥ 1 ⊃ [] ⇒ []`: the guard constrains `n`, but fixes it
+    // at no use
+    let mut f = Fixture::new();
+    let (n, one) = (f.bound(0), f.lit(1));
+    let positive = f.int_con(IntStaticCon::Geq, vec![n, one]);
+    let sig = StatementSig {
+        sig: universal(vec![int()], vec![positive], vec![], vec![]),
+        blocks: vec![],
+        implicit: vec![],
+    };
+    assert!(matches!(
+        f.statics.check_statement_sig(&sig),
+        Err(SortError::UnusedQuantifier { index: 0, .. })
+    ));
+}
+
+#[test]
+fn a_quantifier_a_result_mentions_under_an_existential_is_used() {
+    // `∀n: int. [] ⇒ ∃k: int. [int(n)]`: under `∃k`, `n` is `Bound(1)`
+    let mut f = Fixture::new();
+    let n = f.bound(1);
+    let int_n = f.int_con(IntStaticCon::IntOf, vec![n]);
+    let sig = StatementSig {
+        sig: TypeSig {
+            existentials: vec![int()],
+            ..universal(vec![int()], vec![], vec![], vec![int_n])
+        },
+        blocks: vec![],
+        implicit: vec![],
+    };
+    assert_eq!(f.statics.check_statement_sig(&sig), Ok(()));
+}

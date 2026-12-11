@@ -236,6 +236,23 @@ impl<S: IndexSort, C> Statics<S, C> {
             Forall(_, body) | Exists(_, body) => self.mentions(*body, var),
         }
     }
+
+    /// Whether the bound variable `index` occurs in `term`.
+    pub(crate) fn mentions_bound(&self, term: StaticTermId, index: usize) -> bool {
+        use StaticTerm::*;
+        match &*self.terms[term] {
+            Bound(i) => *i == index,
+            Free(_) | Lit(_) => false,
+            Constructor(_, args) | Seq(_, args) => {
+                args.iter().any(|a| self.mentions_bound(*a, index))
+            }
+            Guard(p, t) | Assert(p, t) => {
+                self.mentions_bound(*p, index) || self.mentions_bound(*t, index)
+            }
+            // under one more binder, the same variable is one further out
+            Forall(_, body) | Exists(_, body) => self.mentions_bound(*body, index + 1),
+        }
+    }
 }
 
 impl<S: IndexSort, C: PartialEq> Statics<S, C> {
