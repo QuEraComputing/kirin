@@ -281,6 +281,40 @@ specialize @test fn @main(i64, i64) -> i64 cfg {
     );
 }
 
+/// Nothing demands `%r` or `%s`, so both results go with what the arms
+/// yield for them, and `%d` with them. The `if` itself stays: it is not
+/// pure.
+#[test]
+fn every_undemanded_if_result_is_removed() {
+    dce_scf(
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    %r, %s = if %c then block ^then() {
+      %d = neg %x -> i64;
+      yield %x, %d;
+    } else block ^else() {
+      yield %x, %x;
+    } -> i64, i64;
+    ret %x;
+  }
+}
+",
+        "stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %c: i64) {
+    if %c then block ^then() {
+      yield;
+    } else block ^else() {
+      yield;
+    };
+    ret %x;
+  }
+}
+",
+    );
+}
+
 /// Nothing demands `%junk` or `%j`, so the middle carried value goes: its
 /// result, initial value, body argument and yielded value. The values on
 /// either side stay paired with their own initial values and results.
