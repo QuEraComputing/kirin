@@ -140,9 +140,7 @@ where
                 stack.pop();
             }
         }
-        let unreached = blocks
-            .into_iter()
-            .filter(|block| !visited.contains(block));
+        let unreached = blocks.into_iter().filter(|block| !visited.contains(block));
         unreached.chain(postorder).collect()
     }
 }
