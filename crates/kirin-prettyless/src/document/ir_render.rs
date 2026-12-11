@@ -85,12 +85,12 @@ where
         self.text(parts.join(", "))
     }
 
-    /// Print a signature's return type.
+    /// Print a signature's return types.
     pub fn print_signature_return<T: std::fmt::Display>(
         &'a self,
         sig: &Signature<T>,
     ) -> ArenaDoc<'a> {
-        self.text(format!("{}", sig.ret()))
+        self.text(sig.rets_to_string())
     }
 
     /// Pretty print a statement by printing its definition.
@@ -406,17 +406,20 @@ where
             + self.text(";")
     }
 
-    /// Render `name(T0, T1) -> Ret` — shared by all header variants.
+    /// Render `name(T0, T1) -> R0, R1` — shared by all header variants. A
+    /// signature with no returns renders `name(T0, T1)`.
     fn print_fn_signature(
         &'a self,
         name: Option<GlobalSymbol>,
         sig: &Signature<L::Type>,
     ) -> ArenaDoc<'a> {
         let params = self.list(sig.params().iter(), ", ", |p| self.text(format!("{}", p)));
-        self.text(self.function_symbol_text(name))
-            + params.enclose("(", ")")
-            + self.text(" -> ")
-            + self.text(format!("{}", sig.ret()))
+        let header = self.text(self.function_symbol_text(name)) + params.enclose("(", ")");
+        if sig.rets().is_empty() {
+            header
+        } else {
+            header + self.text(" -> ") + self.text(sig.rets_to_string())
+        }
     }
 
     fn function_symbol_text(&self, name: Option<GlobalSymbol>) -> String {

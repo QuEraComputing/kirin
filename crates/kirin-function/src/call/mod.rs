@@ -168,7 +168,7 @@ where
             compile_stage: self.compile_stage,
             target,
             args: Vec::new(),
-            result_count: 0,
+            result_types: Vec::new(),
             marker: std::marker::PhantomData,
         }
     }
@@ -183,33 +183,46 @@ where
     compile_stage: Option<CompileStage>,
     target: CallTarget,
     args: Vec<SSAValue>,
-    result_count: usize,
+    result_types: Vec<Lang::Type>,
     marker: std::marker::PhantomData<T>,
 }
 
 impl<Lang, T> CallTargetBuilder<'_, Lang, T>
 where
     Lang: Dialect + From<Call<T>>,
-    Lang::Type: From<T>,
-    T: CompileTimeValue + Placeholder,
+    T: CompileTimeValue,
 {
     pub fn args(mut self, args: impl Into<Vec<SSAValue>>) -> Self {
         self.args = args.into();
         self
     }
 
-    pub fn results(mut self, count: usize) -> Self {
-        self.result_count = count;
+    /// Placeholder-typed results.
+    pub fn results(mut self, count: usize) -> Self
+    where
+        T: Placeholder,
+        Lang::Type: From<T>,
+    {
+        self.result_types = (0..count).map(|_| T::placeholder().into()).collect();
+        self
+    }
+
+    /// Results typed as `types`; pass the callee's `Signature::rets()` (not checked here).
+    pub fn returns(mut self, types: impl IntoIterator<Item = Lang::Type>) -> Self {
+        self.result_types = types.into_iter().collect();
         self
     }
 
     pub fn insert(self) -> call_build_result::Call {
         let statement = self.stage.statement_arena().next_id();
-        let results: Vec<ResultValue> = (0..self.result_count)
-            .map(|index| {
+        let results: Vec<ResultValue> = self
+            .result_types
+            .into_iter()
+            .enumerate()
+            .map(|(index, ty)| {
                 self.stage
                     .ssa()
-                    .ty(T::placeholder().into())
+                    .ty(ty)
                     .kind(BuilderSSAKind::Result(statement, index))
                     .new()
                     .into()

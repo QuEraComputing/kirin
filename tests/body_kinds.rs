@@ -1160,17 +1160,14 @@ fn cyclic_digraph_is_rejected_by_both_engines() {
 
 /// A graph yielding **two** values into a two-result call site.
 ///
-/// Note the declared signature is `-> i64`, one type, while the function
-/// actually returns two values: `Signature` carries a single `ret` type, so it
-/// does not constrain return *arity*. The product arity that matters at runtime
-/// is the graph's `yield` list versus the call statement's result slots. (This
-/// is the same shape as `example/toy-qc/programs/ghz.kirin`, which declares
-/// `-> Qubit` and yields three.)
+/// The signature declares one type per returned value (`-> i64, i64`). Engines
+/// do not read it: the product arity that matters at runtime is the graph's
+/// `yield` list versus the call statement's result slots.
 const DIGRAPH_MULTIYIELD_PROGRAM: &str = r#"
-stage @test fn @gpair(i64) -> i64;
+stage @test fn @gpair(i64) -> i64, i64;
 stage @test fn @main() -> i64;
 
-specialize @test fn @gpair(i64) -> i64 digraph ^g0(%x: i64) {
+specialize @test fn @gpair(i64) -> i64, i64 digraph ^g0(%x: i64) {
   %a = add %x, %x -> i64;
   %b = mul %x, %x -> i64;
   yield %a, %b;

@@ -140,7 +140,7 @@ enum MixedStage {
 const BODY: &str = "cfg { ^0() {} }";
 
 fn unit_sig() -> Signature<UnitType> {
-    Signature::new(vec![UnitType], UnitType, ())
+    Signature::new().takes([UnitType]).returns(UnitType)
 }
 
 fn function_name<S>(program: &Program<S>, function: Function) -> String {
@@ -293,7 +293,7 @@ fn test_program_roundtrip_print_parse_print() {
     program.stage_mut(stage_a).unwrap().with_builder(|b| {
         let block = b.block().new();
         let cfg = b.cfg().add_block(block).new();
-        let definition = FunctionDefinition::new(b, cfg, Signature::new(vec![], UnitType, ()));
+        let definition = FunctionDefinition::new(b, cfg, Signature::new().returns(UnitType));
         b.specialize()
             .staged_func(staged_function)
             .signature(unit_sig())
@@ -351,7 +351,10 @@ fn test_program_parse_uses_stage_language_dispatch() {
         .next()
         .unwrap()
         .signature();
-    assert_eq!(stage_b_sig, &Signature::new(vec![I32Type], I32Type, ()));
+    assert_eq!(
+        stage_b_sig,
+        &Signature::new().takes([I32Type]).returns(I32Type)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -639,5 +642,31 @@ fn test_parse_does_not_duplicate_a_poisoned_stage() {
         program.stage_names().count(),
         1,
         "@A must resolve to the existing position, not create a second one"
+    );
+}
+
+#[test]
+fn test_unit_typed_signatures_roundtrip() {
+    let parse = |text: &str| {
+        let mut program: Program<StageInfo<FunctionDefinition>> = Program::new();
+        program.parse(text).unwrap();
+        let stage = program.stages().next().unwrap();
+        let staged = stage.staged_function_arena().iter().next().unwrap();
+        staged.signature().clone()
+    };
+    for sig in [
+        unit_sig(),
+        Signature::new().takes([UnitType]),
+        Signature::new()
+            .takes([UnitType])
+            .returns_each([UnitType, UnitType]),
+    ] {
+        assert_eq!(parse(&format!("stage @A fn @foo{sig};")), sig);
+    }
+    // A unit type is one return; no returns is the absence of the arrow.
+    assert_eq!(parse("stage @A fn @foo(()) -> ();"), unit_sig());
+    assert_eq!(
+        parse("stage @A fn @foo(());"),
+        Signature::new().takes([UnitType])
     );
 }

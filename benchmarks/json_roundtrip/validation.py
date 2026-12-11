@@ -61,4 +61,3 @@ def validate_shape(blocks):
             else:
                 carried_types = input_types
             assert all(tag == "int" for tag in carried_types), "noninteger arithmetic or carried value"
-

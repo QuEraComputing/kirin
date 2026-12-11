@@ -173,7 +173,7 @@ pub enum BodyProjection {
 pub enum SignatureProjection {
     /// `{sig:inputs}` — comma-separated input type list (`Type, Type`).
     Inputs,
-    /// `{sig:return}` — single return type (`Type`).
+    /// `{sig:return}` — comma-separated return type list (`Type, Type`; empty for no returns).
     Return,
 }
 

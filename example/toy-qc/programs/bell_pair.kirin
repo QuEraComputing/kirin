@@ -1,5 +1,5 @@
-stage @circuit fn @bell_pair(Qubit, Qubit) -> Qubit;
-specialize @circuit fn @bell_pair(Qubit, Qubit) -> Qubit digraph ^dg0(%q0: Qubit, %q1: Qubit) {
+stage @circuit fn @bell_pair(Qubit, Qubit) -> Qubit, Qubit;
+specialize @circuit fn @bell_pair(Qubit, Qubit) -> Qubit, Qubit digraph ^dg0(%q0: Qubit, %q1: Qubit) {
   %q0_h = h %q0 -> Qubit;
   %q0_out, %q1_out = cnot %q0_h, %q1 -> Qubit, Qubit;
   yield %q0_out, %q1_out;
