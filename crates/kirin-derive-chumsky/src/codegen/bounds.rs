@@ -105,11 +105,26 @@ impl ImplBounds {
 
     /// Field parser bounds for generic attribute types and adapters.
     pub fn value_types_has_parser(&self, lt: &syn::Lifetime) -> Vec<syn::WherePredicate> {
-        let crate_path = &self.crate_path;
         self.value_types
             .iter()
-            .filter_map(|field| field.parse(crate_path, lt))
+            .filter_map(|field| self.field_parse(field, lt))
             .collect()
+    }
+
+    /// The parser bound of one field. A required field of the IR type with
+    /// the default parser gets none: [`Self::ir_type_has_parser`] already
+    /// covers it, and a second `RequiredField` bound would make rustc keep its
+    /// parsed type opaque instead of resolving it to the IR type, which
+    /// `#[kirin(type = field.clone())]` needs.
+    fn field_parse(
+        &self,
+        field: &AttributeBound,
+        lt: &syn::Lifetime,
+    ) -> Option<syn::WherePredicate> {
+        if field.is_default_required(&self.ir_type) {
+            return None;
+        }
+        field.parse(&self.crate_path, lt)
     }
 
     /// Field parser and emission bounds for attributes that require emission.
@@ -122,8 +137,7 @@ impl ImplBounds {
         self.value_types
             .iter()
             .flat_map(|field| {
-                field
-                    .parse(crate_path, lt)
+                self.field_parse(field, lt)
                     .into_iter()
                     .chain(std::iter::once(field.emit(crate_path, lt, language)))
             })
