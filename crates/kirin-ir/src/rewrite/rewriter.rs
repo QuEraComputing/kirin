@@ -189,7 +189,8 @@ pub enum MutationEvent {
     /// (each statement in them records [`MutationEvent::ErasedStatement`]),
     /// and the bodies it gained now have `owner` as their parent.
     ChangedBodyNesting { owner: Statement },
-    /// Arguments of `block`, a body owned by a statement, changed.
+    /// Arguments of `block`, a body owned by a statement or a
+    /// [`Rewriter::new_block`] block that nothing owns yet, changed.
     ChangedBlockArguments { block: Block },
     /// `stmt`, a statement that already existed, was put at a new place,
     /// keeping its id, results, uses and nested bodies:
@@ -339,10 +340,10 @@ pub enum RewriteError {
     /// themselves.
     CfgSplicedIntoItself { source: CFG, anchor: Block },
     /// A definition passed to `create` or `replace_statement` names, or
-    /// `erase_body` is given, a body that nothing owns but this `Rewriter` did
-    /// not create, such as one the builder left unowned. Only bodies from
-    /// `new_block`, `new_cfg`, `new_digraph`, `new_ungraph` and `clone_cfg`
-    /// can be adopted or erased on their own.
+    /// `erase_body` or `erase_unused_block_arg` is given, a body that nothing
+    /// owns but this `Rewriter` did not create, such as one the builder left
+    /// unowned. Only bodies from `new_block`, `new_cfg`, `new_digraph`,
+    /// `new_ungraph` and `clone_cfg` can be adopted or edited on their own.
     BodyNotDetached(Body),
     /// Erasing the graph that declares this port would leave dangling uses.
     /// Replace them first.

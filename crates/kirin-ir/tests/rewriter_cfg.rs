@@ -1501,6 +1501,45 @@ fn erase_unused_block_arg_accepts_a_statement_owned_body() {
 }
 
 #[test]
+fn erase_unused_block_arg_accepts_a_new_block_nothing_owns() {
+    let mut stage = new_stage().finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+    let block = rw.new_block([TestType::I32, TestType::I64]);
+    let (x, y) = (arg(rw.stage(), block, 0), arg(rw.stage(), block, 1));
+
+    rw.erase_unused_block_arg(block, 0).unwrap();
+
+    assert_eq!(
+        block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(y)]
+    );
+    assert!(ssa_deleted(rw.stage(), x));
+    assert_eq!(
+        y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block }]
+    );
+}
+
+#[test]
+fn erase_unused_block_arg_rejects_a_block_the_builder_left_unowned() {
+    let mut stage = new_stage();
+    let spare = stage.block().argument(TestType::I32).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    assert_eq!(
+        rw.erase_unused_block_arg(spare, 0),
+        Err(RewriteError::BodyNotDetached(Body::Block(spare)))
+    );
+    assert_eq!(spare.expect_info(rw.stage()).arguments().len(), 1);
+    assert!(rw.events().is_empty());
+}
+
+#[test]
 fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     let (mut stage, _entry, target, _jump, _use_x) = jump_into_target(&[0], &[TestType::I32], 0);
     let args_before = target.expect_info(&stage).arguments().to_vec();
