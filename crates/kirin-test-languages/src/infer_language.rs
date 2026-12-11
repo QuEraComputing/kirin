@@ -104,6 +104,17 @@ impl StaticSig<IntKind> for InferCon {
             Self::Minimize => None,
         }
     }
+
+    fn is_solver_objective(&self) -> bool {
+        matches!(self, Self::Minimize)
+    }
+
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<IntKind>> {
+        match self {
+            Self::Bool(con) => Some(con),
+            _ => None,
+        }
+    }
 }
 
 impl InferCon {

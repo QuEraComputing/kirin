@@ -55,6 +55,13 @@ impl StaticSig<IntKind> for TestCon {
             Self::Fn | Self::Unit | Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
+
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<IntKind>> {
+        match self {
+            Self::Bool(con) => Some(con),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for TestCon {
