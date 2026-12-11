@@ -1634,6 +1634,41 @@ fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     assert_eq!(target.expect_info(rw.stage()).arguments(), args_before);
 }
 
+#[test]
+fn block_arg_edits_reject_edges_without_successor_operands() {
+    let mut stage = new_stage();
+
+    // entry -bad_branch-> target(x): `BadBranch` gives no operand list, so
+    // its edge cannot gain or lose an operand.
+    let target = stage.block().argument(TestType::I32).new();
+    let branch = stage
+        .statement()
+        .definition(BuilderDialect::BadBranch(Successor::from_block(target)))
+        .new();
+    let entry = stage.block().terminator(branch).new();
+    let _cfg = stage.cfg().add_block(entry).add_block(target).new();
+
+    let mut stage = stage.finalize().unwrap();
+    let args_before = target.expect_info(&stage).arguments().to_vec();
+    let x = arg(&stage, target, 0);
+
+    let mut rw = Rewriter::new(&mut stage);
+    let expected = Err(RewriteError::NoSuccessorOperands {
+        stmt: branch,
+        successor: 0,
+    });
+    assert_eq!(rw.erase_block_arg(target, 0), expected);
+    assert_eq!(
+        rw.insert_block_arg(target, 0, TestType::I32, |_, _| x)
+            .map(|_| ()),
+        expected
+    );
+
+    assert!(rw.events().is_empty());
+    assert_eq!(target.expect_info(rw.stage()).arguments(), args_before);
+    verify_derived(rw.stage()).unwrap();
+}
+
 /// ```text
 /// caller { ^b { ret }  ^c { ret } }
 /// callee { ^e(%a) { u = use %a; br ^f }  ^f { inner_owner = own_cfg inner { ^i { ret } }; ret } }

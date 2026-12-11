@@ -56,6 +56,9 @@ impl Placeholder for TestType {
 ///   `InsertionPoint::Terminator` rejects
 /// - `Fork(target)`: a non-terminator carrying a successor, which is invalid
 ///   IR; exists to test that verification reports it
+/// - `BadBranch(target)`: a terminator whose `BranchOp` breaks the contract
+///   by giving no operand list; exists to test that block-argument edits
+///   reject it
 /// - `OwnBlocks(a, b)`: structurally owns two blocks
 /// - `OwnCFG(cfg)`: structurally owns one CFG
 /// - `OwnGraphs(dg, ug)`: structurally owns one directed and one undirected graph
@@ -78,6 +81,7 @@ pub enum BuilderDialect {
     CondBranch(Successor, Vec<SSAValue>, Successor, Vec<SSAValue>),
     Invoke(ResultValue),
     Fork(Successor),
+    BadBranch(Successor),
     OwnBlocks(Block, Block),
     OwnCFG(CFG),
     OwnGraphs(DiGraph, UnGraph),
@@ -187,9 +191,9 @@ impl<'a> HasSuccessors<'a> for BuilderDialect {
     type Iter = std::vec::IntoIter<&'a Successor>;
     fn successors(&'a self) -> Self::Iter {
         match self {
-            BuilderDialect::Branch(target, _) | BuilderDialect::Fork(target) => {
-                vec![target].into_iter()
-            }
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
             BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
@@ -200,9 +204,9 @@ impl<'a> HasSuccessorsMut<'a> for BuilderDialect {
     type IterMut = std::vec::IntoIter<&'a mut Successor>;
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
-            BuilderDialect::Branch(target, _) | BuilderDialect::Fork(target) => {
-                vec![target].into_iter()
-            }
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
             BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
@@ -237,6 +241,7 @@ impl IsTerminator for BuilderDialect {
                 | BuilderDialect::Yield(_)
                 | BuilderDialect::Branch(..)
                 | BuilderDialect::CondBranch(..)
+                | BuilderDialect::BadBranch(_)
                 | BuilderDialect::Invoke(_)
         )
     }
@@ -335,7 +340,8 @@ impl BuilderDialect {
     }
 }
 
-/// Every successor slot of a branch exposes its operand list.
+/// Every successor slot of a branch exposes its operand list, except
+/// `BadBranch`'s, which breaks the contract on purpose.
 impl BranchOp for BuilderDialect {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match (self, index) {
