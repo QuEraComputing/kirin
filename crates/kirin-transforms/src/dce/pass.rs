@@ -49,6 +49,9 @@ use crate::Pass;
 /// - The demand analysis rejects functions with a graph body, so the pass
 ///   fails on a stage holding one, and it does not clean graph bodies nested
 ///   in a function.
+/// - A structured operation whose results are all dropped stays, with empty
+///   yields: `scf.if` and `scf.for` are not pure, so the pass does not erase
+///   them, and their condition or bounds stay demanded.
 pub struct DeadCodeElimination<L>(PhantomData<fn() -> L>);
 
 impl<L> DeadCodeElimination<L> {
