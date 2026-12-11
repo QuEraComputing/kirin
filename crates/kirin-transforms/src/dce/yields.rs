@@ -6,10 +6,10 @@ use kirin_ir::{
 
 use super::DeadCodeElimination;
 
-/// The edits that drop the dead results of an operation whose results come
-/// from its bodies' yields.
+/// The edits that drop the dead, unused results of an operation whose
+/// results come from its bodies' yields.
 struct Shrink<L> {
-    /// The indices of the dead results, ascending.
+    /// The indices of the dropped results, ascending.
     dropped: Vec<usize>,
     /// The operation without them.
     replacement: L,
@@ -40,8 +40,7 @@ where
             rewriter.replace_statement(yield_stmt, definition)?;
         }
         Self::erase_in_bodies_of(rewriter, demanded, stmt)?;
-        // The users of the dropped results come after `stmt`, so the walk has
-        // erased them already.
+        // `shrink` dropped only unused results.
         rewriter.replace_with_fewer_results(stmt, shrink.replacement, &shrink.dropped)?;
         // Cleaning the bodies erased the users of the carried arguments.
         if let Some(first) = shrink.first_carried {
@@ -54,8 +53,9 @@ where
         Ok(())
     }
 
-    /// Plan the edits that drop the dead results of `stmt`, or return `None`
-    /// if it has none or its results do not come from its bodies' yields.
+    /// Plan the edits that drop the dead, unused results of `stmt`, or return
+    /// `None` if it has none or its results do not come from its bodies'
+    /// yields.
     fn shrink(
         stage: &StageInfo<L>,
         demanded: &DemandedValues,
@@ -75,11 +75,19 @@ where
                 })
             })
         };
+        // The results' users come after `stmt`, so the walk has already erased
+        // those it can; a result still used stays.
+        let unused = |value: SSAValue| {
+            value
+                .get_info(stage)
+                .is_none_or(|info| info.uses().is_empty())
+        };
         let dropped: Vec<usize> = definition
             .results()
             .enumerate()
             .filter(|&(index, &result)| {
-                !demanded.is_demanded(SSAValue::from(result)) && carried_dead(index)
+                let value = SSAValue::from(result);
+                !demanded.is_demanded(value) && unused(value) && carried_dead(index)
             })
             .map(|(index, _)| index)
             .collect();

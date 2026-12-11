@@ -13,17 +13,18 @@ use crate::Pass;
 /// arguments and structured-op results nothing needs.
 ///
 /// A value is dead if [`StageDemand<L>`] does not demand it. The pass erases
-/// every pure, non-terminator statement whose results are all dead; removes
-/// each dead argument of a CFG block other than the entry, together with the
-/// operand every incoming edge passes for it; and drops each dead result of
-/// an operation whose results come from its bodies' yields
-/// ([`YieldsIntoResults`]), together with the yielded values, initial values
-/// and body arguments paired with it. A loop-carried value is dropped only if
-/// its body argument is dead too.
+/// every pure, non-terminator statement whose results are all dead and
+/// unused; removes each dead argument of a CFG block other than the entry,
+/// together with the operand every incoming edge passes for it; and drops
+/// each dead, unused result of an operation whose results come from its
+/// bodies' yields ([`YieldsIntoResults`]), together with the yielded values,
+/// initial values and body arguments paired with it. A loop-carried value is
+/// dropped only if its body argument is dead too.
 ///
-/// The analysis is trusted: what it does not demand is removed, and if a use
-/// the pass does not remove remains (a dialect's demand rule missed one), the
-/// pass fails with the rewriter's error.
+/// Block arguments are removed on the analysis's word alone: their users can
+/// feed back into them around a loop, so the pass cannot wait for them to
+/// become unused. If a use the pass does not remove remains (a demand rule
+/// missed one), the pass fails with the rewriter's error.
 ///
 /// Users are erased before what they use: the blocks of a CFG are walked in
 /// reverse dominance order, each block from its end, and the bodies nested in
@@ -44,6 +45,9 @@ use crate::Pass;
 ///   its parameters, and removing one would change every call.
 /// - A block argument is kept if an edge into its block passes no operand
 ///   list ([`BranchOp`](kirin_ir::BranchOp) gives none).
+/// - The demand analysis does not demand the arguments of an impure call
+///   whose results are all unused (#955), so the pass fails on a block
+///   argument or loop-carried value that only such a call uses.
 /// - The demand analysis rejects functions with a graph body, so the pass
 ///   fails on a stage holding one, and it does not clean graph bodies nested
 ///   in a function.
