@@ -167,7 +167,10 @@ pub trait YieldsIntoResults: Sized {
     /// Return the index, in each body's arguments, of the argument that
     /// receives result 0's value on the next iteration: `None` if the bodies
     /// receive no values back, as for `scf.if`, and `Some(1)` for `scf.for`,
-    /// whose first argument is the induction variable.
+    /// whose first argument is the induction variable. It is also `None` for a
+    /// yield and for any operation whose results do not come from yields, so
+    /// `None` means "no carried arguments" only where
+    /// [`without_results`](Self::without_results) returns `Some`.
     fn first_carried_arg(&self) -> Option<usize>;
 }
 
