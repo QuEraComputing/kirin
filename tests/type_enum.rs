@@ -3,7 +3,9 @@
 
 use kirin::parsers::{HasParser, parse_ast};
 use kirin::prelude::*;
-use kirin_test_types::{Label, Marker, Scalar, Shape, SimpleType, Size, Slot, TypeName, Wrapper};
+use kirin_test_types::{
+    Angle, Label, Marker, NestedAngle, Scalar, Shape, SimpleType, Size, Slot, TypeName, Wrapper,
+};
 use kirin_test_utils::roundtrip;
 
 fn assert_roundtrip<T>(value: T, text: &str)
@@ -57,6 +59,24 @@ fn nested_type_enums_round_trip_through_doubled_brackets() {
         "Wrap[Boxed[small]]",
     );
     assert_roundtrip(Wrapper::Wrap(Shape::Unit), "Wrap[unit]");
+}
+
+#[test]
+fn angle_brackets_print_tight_and_round_trip() {
+    assert_roundtrip(Angle::None, "<none>");
+    assert_roundtrip(Angle::One(Size::Small), "<small>");
+    assert_roundtrip(Angle::Pair(Size::Small, Size::Large), "<small, large>");
+    assert_roundtrip(
+        NestedAngle::Nest(Size::Small, Angle::Pair(Size::Large, Size::Small)),
+        "<small, <large, small>>",
+    );
+    assert_eq!(
+        parse_ast::<Angle>("< small , large >").unwrap(),
+        Angle::Pair(Size::Small, Size::Large)
+    );
+    for text in ["<small", "<small large>", "<small,>", "<>"] {
+        assert!(parse_ast::<Angle>(text).is_err(), "accepted {text:?}");
+    }
 }
 
 #[test]
@@ -151,4 +171,6 @@ fn derived_pretty_print_uses_display() {
     assert_via_display::<Marker>();
     assert_via_display::<TypeName>();
     assert_via_display::<Slot<Size>>();
+    assert_via_display::<Angle>();
+    assert_via_display::<NestedAngle>();
 }

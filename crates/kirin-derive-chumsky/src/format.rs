@@ -110,11 +110,15 @@
 //! // Unit variants: a single word, or several tokens.
 //! "real"
 //! "Boxed[[none]]"
+//! "<none>"
 //!
 //! // Tuple and named fields, printed and parsed by their own type:
 //! "Boxed[[{0}]]"
 //! "Pair[[{0}, {1}]]"
 //! "Map{{ {from} -> {to} }}"
+//! // Angle brackets are spaced like parentheses: `<small, large>`, not
+//! // `< small, large >`. They nest: `<small, <large, small>>`.
+//! "<{0}, {1}>"
 //! ```
 //!
 //! The same derive covers value enums, such as the payload of a constant: a

@@ -2,9 +2,10 @@
 //!
 //! Literals are spaced with the statement printer's rules
 //! ([`tokens_to_string_with_spacing`]), with the format escapes already mapped
-//! to plain delimiters, so `Boxed[[{0}]]` prints as `Boxed[small]`. Doubled
-//! delimiters such as the `]]` in `Wrap[Boxed[small]]` need no space: the
-//! input lexer splits them into single delimiters.
+//! to plain delimiters, so `Boxed[[{0}]]` prints as `Boxed[small]` and
+//! `<{0}, {1}>` prints as `<small, large>`. Doubled delimiters such as the
+//! `]]` in `Wrap[Boxed[small]]` need no space: the input lexer splits them
+//! into single delimiters.
 
 use proc_macro2::TokenStream;
 use quote::quote;

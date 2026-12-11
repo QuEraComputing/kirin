@@ -134,6 +134,22 @@ fn test_type_enum_with_fields_pretty_print_via_display() {
 }
 
 #[test]
+fn test_type_enum_angle_bracket_display() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[derive(Clone)]
+        enum Angle {
+            #[chumsky(format = "<none>")]
+            None,
+            #[chumsky(format = "<{0}>")]
+            One(Inner),
+            #[chumsky(format = "<{0}, {1}>")]
+            Pair(Inner, Inner),
+        }
+    };
+    insta::assert_snapshot!(generate_type_enum_code(input));
+}
+
+#[test]
 fn test_not_type_enum_with_ir_fields() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = SimpleType)]

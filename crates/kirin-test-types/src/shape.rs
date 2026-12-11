@@ -103,3 +103,27 @@ pub enum Slot<T> {
     #[chumsky(format = "Slot[[{0}]]")]
     Filled(T),
 }
+
+/// Angle-bracket forms: a unit tag, a single size, or a pair of sizes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Angle {
+    #[chumsky(format = "<none>")]
+    None,
+    #[chumsky(format = "<{0}>")]
+    One(Size),
+    #[chumsky(format = "<{0}, {1}>")]
+    Pair(Size, Size),
+}
+
+/// An angle bracket whose right-hand side is another [`Angle`], for nesting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum NestedAngle {
+    #[chumsky(format = "<{0}, {1}>")]
+    Nest(Size, Angle),
+}
