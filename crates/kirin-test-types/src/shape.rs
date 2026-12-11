@@ -127,3 +127,67 @@ pub enum NestedAngle {
     #[chumsky(format = "<{0}, {1}>")]
     Nest(Size, Angle),
 }
+
+/// An index that defaults to unknown (`None`); known values print as decimals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Index(pub Option<u32>);
+
+impl std::fmt::Display for Index {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            Some(value) => write!(f, "{value}"),
+            None => f.write_str("_"),
+        }
+    }
+}
+
+impl<'t> kirin_chumsky::HasParser<'t> for Index {
+    type Output = Index;
+
+    fn parser<__I>() -> kirin_chumsky::BoxedParser<'t, __I, Self::Output>
+    where
+        __I: kirin_chumsky::TokenInput<'t>,
+    {
+        use kirin_chumsky::chumsky::prelude::*;
+        <u32 as kirin_chumsky::HasParser<'t>>::parser::<__I>()
+            .map(|value| Index(Some(value)))
+            .boxed()
+    }
+}
+
+impl kirin_chumsky::DirectlyParsable for Index {}
+
+/// A three-part grid with a trailing optional section (RFC 0005).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Grid {
+    #[chumsky(format = "Grid[{0}, {1}, {2}]")]
+    Dims(Index, Index, Index),
+}
+
+/// A wave kind; [`Kind::Unknown`] is the default omitted by trailing sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Kind {
+    #[default]
+    #[chumsky(format = "unknown")]
+    Unknown,
+    #[chumsky(format = "real")]
+    Real,
+    #[chumsky(format = "imag")]
+    Imag,
+}
+
+/// A wave with named optional trailing fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Wave {
+    #[chumsky(format = "Wave[{kind}, {length}]")]
+    Spec { kind: Kind, length: Index },
+}

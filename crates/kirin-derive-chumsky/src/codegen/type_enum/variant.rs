@@ -20,6 +20,12 @@ pub(super) enum Piece<'src> {
     Field(usize),
 }
 
+/// A trailing `[...]` optional section: comma-separated parts of pieces.
+#[derive(Debug, Clone)]
+pub(super) struct TrailingOptional<'src> {
+    pub parts: Vec<Vec<Piece<'src>>>,
+}
+
 /// A field of a type enum variant.
 #[derive(Debug, Clone)]
 pub(super) struct VariantField {
@@ -36,6 +42,8 @@ pub(super) struct VariantField {
 pub(super) struct VariantFormat<'src> {
     pub name: syn::Ident,
     pub pieces: Vec<Piece<'src>>,
+    /// Trailing `[...]` whose parts may be omitted when default (RFC 0005).
+    pub optional: Option<TrailingOptional<'src>>,
     /// The variant's fields in declaration order.
     pub fields: Vec<VariantField>,
 }
@@ -45,8 +53,9 @@ impl<'src> VariantFormat<'src> {
     ///
     /// Returns `None` unless the variant qualifies for a type enum: it has no
     /// `#[wraps]`, every field is a plain value without a default, and its
-    /// format consists only of literal tokens and `{field}` interpolations
-    /// that use each field exactly once.
+    /// format consists only of literal tokens, `{field}` interpolations, and
+    /// at most one trailing `[...]` optional section, using each field exactly
+    /// once.
     pub fn of<L: Layout>(stmt: &Statement<L>, format: &'src str) -> Option<Self> {
         if stmt.wraps.is_some() {
             return None;
@@ -69,40 +78,69 @@ impl<'src> VariantFormat<'src> {
         let parsed = Format::parse(format, None).ok()?;
         let mut uses = vec![0usize; fields.len()];
         let mut pieces = Vec::new();
-        for element in parsed.elements() {
+        let mut optional = None;
+        let elements = parsed.elements();
+        for (index, element) in elements.iter().enumerate() {
             match element {
                 FormatElement::Token(tokens) => {
                     pieces.push(Piece::Literal(tokens.iter().map(unescape).collect()));
                 }
                 FormatElement::Field(name, FormatOption::Default) => {
-                    let position = collected.iter().position(|field| {
-                        field.index.to_string() == *name
-                            || field.ident.as_ref().is_some_and(|ident| ident == name)
-                    })?;
+                    let position = field_position(&collected, name)?;
                     uses[position] += 1;
                     pieces.push(Piece::Field(position));
+                }
+                FormatElement::Optional(inner) => {
+                    if index + 1 != elements.len() || optional.is_some() {
+                        return None;
+                    }
+                    optional = Some(parse_trailing_optional(inner, &collected, &mut uses)?);
                 }
                 _ => return None,
             }
         }
 
-        if pieces.is_empty() || uses.iter().any(|&count| count != 1) {
+        if (pieces.is_empty() && optional.is_none()) || uses.iter().any(|&count| count != 1) {
             return None;
         }
 
         Some(Self {
             name: stmt.name.clone(),
             pieces,
+            optional,
             fields,
         })
+    }
+
+    /// Field indices referenced inside the trailing optional section.
+    pub fn optional_field_indices(&self) -> impl Iterator<Item = usize> + '_ {
+        self.optional
+            .iter()
+            .flat_map(|section| section.parts.iter())
+            .flatten()
+            .filter_map(|piece| match piece {
+                Piece::Field(position) => Some(*position),
+                Piece::Literal(_) => None,
+            })
     }
 
     /// Returns an error if a literal holds text the lexer can't read, such as
     /// `~`, which no input could match.
     pub fn check_tokens(&self) -> syn::Result<()> {
-        let unreadable = self.pieces.iter().any(|piece| {
-            matches!(piece, Piece::Literal(tokens) if tokens.iter().any(|token| matches!(token, Token::Error)))
-        });
+        let unreadable = self
+            .pieces
+            .iter()
+            .chain(
+                self.optional
+                    .iter()
+                    .flat_map(|section| section.parts.iter())
+                    .flatten(),
+            )
+            .filter_map(|piece| match piece {
+                Piece::Literal(tokens) => Some(tokens.as_slice()),
+                Piece::Field(_) => None,
+            })
+            .any(|tokens| tokens.iter().any(|token| matches!(token, Token::Error)));
         if unreadable {
             return Err(syn::Error::new(
                 self.name.span(),
@@ -128,6 +166,9 @@ impl<'src> VariantFormat<'src> {
     /// Returns the identifier a unit variant's format consists of, if it is a
     /// single identifier token.
     pub fn single_identifier(&self) -> Option<&'src str> {
+        if self.optional.is_some() {
+            return None;
+        }
         match self.pieces.as_slice() {
             [Piece::Literal(tokens)] if self.is_unit() => match tokens.as_slice() {
                 [Token::Identifier(name)] => Some(name),
@@ -151,6 +192,75 @@ impl<'src> VariantFormat<'src> {
             quote::quote! { #enum_name::#name(#(#bindings),*) }
         }
     }
+}
+
+fn field_position<L: Layout>(
+    collected: &[kirin_derive_toolkit::ir::fields::FieldInfo<L>],
+    name: &str,
+) -> Option<usize> {
+    collected.iter().position(|field| {
+        field.index.to_string() == *name || field.ident.as_ref().is_some_and(|ident| ident == name)
+    })
+}
+
+fn parse_trailing_optional<'src, L: Layout>(
+    inner: &[FormatElement<'src>],
+    collected: &[kirin_derive_toolkit::ir::fields::FieldInfo<L>],
+    uses: &mut [usize],
+) -> Option<TrailingOptional<'src>> {
+    if inner.is_empty() {
+        return None;
+    }
+
+    let mut parts: Vec<Vec<Piece<'src>>> = vec![Vec::new()];
+    let mut field_count = 0usize;
+
+    for element in inner {
+        match element {
+            FormatElement::Optional(_) => return None,
+            FormatElement::Field(name, FormatOption::Default) => {
+                let position = field_position(collected, name)?;
+                uses[position] += 1;
+                field_count += 1;
+                parts
+                    .last_mut()
+                    .expect("parts starts non-empty")
+                    .push(Piece::Field(position));
+            }
+            FormatElement::Token(tokens) => {
+                let mut literal = Vec::new();
+                for token in tokens {
+                    let token = unescape(token);
+                    if matches!(token, Token::Comma) {
+                        if !literal.is_empty() {
+                            parts
+                                .last_mut()
+                                .expect("parts starts non-empty")
+                                .push(Piece::Literal(std::mem::take(&mut literal)));
+                        }
+                        if parts.last().is_some_and(Vec::is_empty) {
+                            return None;
+                        }
+                        parts.push(Vec::new());
+                    } else {
+                        literal.push(token);
+                    }
+                }
+                if !literal.is_empty() {
+                    parts
+                        .last_mut()
+                        .expect("parts starts non-empty")
+                        .push(Piece::Literal(literal));
+                }
+            }
+            _ => return None,
+        }
+    }
+
+    if parts.last().is_some_and(Vec::is_empty) || field_count == 0 {
+        return None;
+    }
+    Some(TrailingOptional { parts })
 }
 
 /// Maps a format-string escape to the token the input lexer produces for it.
@@ -220,9 +330,10 @@ pub(super) fn split_variants<'src, L: Layout>(
 /// - has no `#[wraps]`,
 /// - has only plain value fields (no SSA values, results, blocks, bodies,
 ///   successors, signatures or symbols) and no field with a default,
-/// - has a `#[chumsky(format = "...")]` made of literal tokens and `{field}`
-///   interpolations only, which uses every field exactly once; a variant with
-///   exactly one unnamed field may leave it out, and defaults to `"{0}"`.
+/// - has a `#[chumsky(format = "...")]` made of literal tokens, `{field}`
+///   interpolations, and at most one trailing `[...]` optional section
+///   (RFC 0005), which uses every field exactly once; a variant with exactly
+///   one unnamed field may leave it out, and defaults to `"{0}"`.
 pub fn is_type_enum<L>(ir_input: &Input<L>) -> bool
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,

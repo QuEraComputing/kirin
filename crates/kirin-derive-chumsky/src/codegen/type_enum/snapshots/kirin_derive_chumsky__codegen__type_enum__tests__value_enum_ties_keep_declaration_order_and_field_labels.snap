@@ -11,13 +11,15 @@ where
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
             Marker::Labelled(__field0) => {
-                ::core::write!(f, "{}", __field0)
+                ::core::write!(f, "{}", __field0)?;
+                ::core::result::Result::Ok(())
             }
             Marker::Bare => f.write_str("tag"),
             Marker::Sized(__field0) => {
                 f.write_str("tag[")?;
                 ::core::write!(f, "{}", __field0)?;
-                f.write_str("]")
+                f.write_str("]")?;
+                ::core::result::Result::Ok(())
             }
         }
     }
