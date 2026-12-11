@@ -71,20 +71,14 @@ where
         let carried_dead = |index: usize| {
             first_carried.is_none_or(|first| {
                 bodies.iter().all(|body| {
-                    body.expect_info(stage)
-                        .arguments()
-                        .get(first + index)
-                        .is_some_and(|&arg| !demanded.is_demanded(SSAValue::from(arg)))
+                    let arg = body.expect_info(stage).arguments()[first + index];
+                    !demanded.is_demanded(SSAValue::from(arg))
                 })
             })
         };
         // The results' users come after `stmt`, so the walk has already erased
         // those it can; a result still used stays.
-        let unused = |value: SSAValue| {
-            value
-                .get_info(stage)
-                .is_none_or(|info| info.uses().is_empty())
-        };
+        let unused = |value: SSAValue| value.expect_info(stage).uses().is_empty();
         // A result goes if it is needed neither after `stmt` (demanded or
         // used) nor, for a loop, inside it, where each body gets the result's
         // value back as an argument.
