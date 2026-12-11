@@ -13,9 +13,9 @@ members = [
   "crates/kirin-chumsky",
   "crates/kirin-cmp",
   "crates/kirin-constant",
-  "crates/kirin-constprop",
+  "crates/kirin-analyses/kirin-constprop",
   "crates/kirin-database",
-  "crates/kirin-demand",
+  "crates/kirin-analyses/kirin-demand",
   "crates/kirin-derive-chumsky",
   "crates/kirin-derive-interpreter",
   "crates/kirin-derive-ir",
@@ -27,7 +27,7 @@ members = [
   "crates/kirin-interval",
   "crates/kirin-ir",
   "crates/kirin-lexer",
-  "crates/kirin-liveness",
+  "crates/kirin-analyses/kirin-liveness",
   "crates/kirin-prettyless",
   "crates/kirin-rewrite",
   "crates/kirin-scf",
@@ -78,9 +78,9 @@ kirin-cf = { path = "crates/kirin-cf", version = "0.1.0" }
 kirin-chumsky = { path = "crates/kirin-chumsky", version = "0.1.0" }
 kirin-cmp = { path = "crates/kirin-cmp", version = "0.1.0" }
 kirin-constant = { path = "crates/kirin-constant", version = "0.1.0" }
-kirin-constprop = { path = "crates/kirin-constprop", version = "0.1.0" }
+kirin-constprop = { path = "crates/kirin-analyses/kirin-constprop", version = "0.1.0" }
 kirin-database = { path = "crates/kirin-database", version = "0.1.0" }
-kirin-demand = { path = "crates/kirin-demand", version = "0.1.0" }
+kirin-demand = { path = "crates/kirin-analyses/kirin-demand", version = "0.1.0" }
 kirin-derive-chumsky = { path = "crates/kirin-derive-chumsky", version = "0.1.0" }
 kirin-derive-interpreter = { path = "crates/kirin-derive-interpreter", version = "0.1.0" }
 kirin-derive-ir = { path = "crates/kirin-derive-ir", version = "0.1.0" }
@@ -93,7 +93,7 @@ kirin-interval = { path = "crates/kirin-interval", version = "0.1.0" }
 # Internal crates
 kirin-ir = { path = "crates/kirin-ir", version = "0.1.0" }
 kirin-lexer = { path = "crates/kirin-lexer", version = "0.1.0" }
-kirin-liveness = { path = "crates/kirin-liveness", version = "0.1.0" }
+kirin-liveness = { path = "crates/kirin-analyses/kirin-liveness", version = "0.1.0" }
 kirin-prettyless = { path = "crates/kirin-prettyless", version = "0.1.0" }
 kirin-rewrite = { path = "crates/kirin-rewrite", version = "0.1.0" }
 kirin-scf = { path = "crates/kirin-scf", version = "0.1.0" }

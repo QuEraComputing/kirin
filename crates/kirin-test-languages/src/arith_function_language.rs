@@ -30,6 +30,21 @@ pub enum ArithFunctionLanguage {
     Return(Return<ArithType>),
 }
 
+/// How analyses and passes recognize this language's calls and returns.
+impl kirin_function::inline::FunctionOps<ArithType> for ArithFunctionLanguage {
+    /// Always `None`: this language has no call statement.
+    fn as_call(&self) -> Option<&kirin_function::Call<ArithType>> {
+        None
+    }
+
+    fn as_return(&self) -> Option<&Return<ArithType>> {
+        match self {
+            ArithFunctionLanguage::Return(ret) => Some(ret),
+            _ => None,
+        }
+    }
+}
+
 // Manual interpreter impls: the inline `Function` variant keeps this enum off
 // the `#[derive(Interpretable)]` wraps-delegation path, so the delegation is
 // written out by hand.

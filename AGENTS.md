@@ -134,7 +134,7 @@ For user-defined dialects not in this table, ask the user for domain context dur
 
 **Analysis:**
 - `kirin-interval` — Interval domain for abstract interpretation
-- `kirin-demand` — strong liveness: interprocedural per-SSA-value demand (`DemandAnalysis`, sparse backward; facts per reached callable context)
+- `kirin-demand` — strong liveness: interprocedural per-SSA-value demand (`DemandAnalysis`, sparse backward; facts per reached callable context); `StageDemand`, demand over a whole stage for the analysis database
 - `kirin-liveness` — classic per-point liveness (`DenseLiveness`, dense backward, intraprocedural)
 
 **Testing:**
