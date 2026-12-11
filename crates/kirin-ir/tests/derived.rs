@@ -147,11 +147,11 @@ fn branching_stage() -> BranchingStage {
     let target = stage.block().new();
     let branch0 = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let branch1 = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let source0 = stage.block().terminator(branch0).new();
     let source1 = stage.block().terminator(branch1).new();
@@ -215,11 +215,10 @@ fn finalize_counts_digraph_yields_as_uses() {
 fn parallel_edges_contribute_one_predecessor_entry() {
     let mut stage = new_stage();
     let target = stage.block().new();
-    let successor = Successor::from_block(target);
     // Both arms of the conditional branch land on the same block.
     let branch = stage
         .statement()
-        .definition(BuilderDialect::CondBranch(successor, successor))
+        .definition(BuilderDialect::cond_branch_no_operands(target, target))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage.cfg().add_block(source).add_block(target).new();
@@ -429,7 +428,7 @@ fn replace_statement_keeps_the_predecessor_index_in_step() {
     let new_target = stage.block().new();
     let branch = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(old_target)))
+        .definition(BuilderDialect::branch_no_operands(old_target))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage
@@ -443,10 +442,7 @@ fn replace_statement_keeps_the_predecessor_index_in_step() {
     {
         let mut rewriter = Rewriter::new(&mut stage);
         rewriter
-            .replace_statement(
-                branch,
-                BuilderDialect::Branch(Successor::from_block(new_target)),
-            )
+            .replace_statement(branch, BuilderDialect::branch_no_operands(new_target))
             .unwrap();
     }
 
@@ -466,10 +462,7 @@ fn replace_statement_handles_parallel_edges_in_both_directions() {
     let u = stage.block().new();
     let branch = stage
         .statement()
-        .definition(BuilderDialect::CondBranch(
-            Successor::from_block(t),
-            Successor::from_block(t),
-        ))
+        .definition(BuilderDialect::cond_branch_no_operands(t, t))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage
@@ -486,10 +479,7 @@ fn replace_statement_handles_parallel_edges_in_both_directions() {
     {
         let mut rewriter = Rewriter::new(&mut stage);
         rewriter
-            .replace_statement(
-                branch,
-                BuilderDialect::CondBranch(Successor::from_block(t), Successor::from_block(u)),
-            )
+            .replace_statement(branch, BuilderDialect::cond_branch_no_operands(t, u))
             .unwrap();
     }
     assert_eq!(
@@ -505,10 +495,7 @@ fn replace_statement_handles_parallel_edges_in_both_directions() {
     {
         let mut rewriter = Rewriter::new(&mut stage);
         rewriter
-            .replace_statement(
-                branch,
-                BuilderDialect::CondBranch(Successor::from_block(t), Successor::from_block(t)),
-            )
+            .replace_statement(branch, BuilderDialect::cond_branch_no_operands(t, t))
             .unwrap();
     }
     assert_eq!(
@@ -526,7 +513,7 @@ fn replace_statement_rejects_a_successor_that_is_not_live() {
     let target = stage.block().new();
     let branch = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage.cfg().add_block(source).add_block(target).new();
@@ -538,7 +525,7 @@ fn replace_statement_rejects_a_successor_that_is_not_live() {
 
     let result = {
         let mut rewriter = Rewriter::new(&mut stage);
-        rewriter.replace_statement(branch, BuilderDialect::Branch(Successor::from_block(ghost)))
+        rewriter.replace_statement(branch, BuilderDialect::branch_no_operands(ghost))
     };
     assert_eq!(result, Err(RewriteError::UnknownBlock(ghost)));
 

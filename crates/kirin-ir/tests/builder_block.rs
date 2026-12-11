@@ -356,11 +356,11 @@ fn finalize_populates_block_predecessor_index() {
 
     let branch0 = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let branch1 = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let source0 = stage.block().terminator(branch0).new();
     let source1 = stage.block().terminator(branch1).new();
@@ -384,10 +384,9 @@ fn finalize_populates_block_predecessor_index() {
 fn predecessor_index_deduplicates_edges_from_the_same_block() {
     let mut stage = new_stage();
     let target = stage.block().new();
-    let successor = Successor::from_block(target);
     let branch = stage
         .statement()
-        .definition(BuilderDialect::CondBranch(successor, successor))
+        .definition(BuilderDialect::cond_branch_no_operands(target, target))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage.cfg().add_block(source).add_block(target).new();

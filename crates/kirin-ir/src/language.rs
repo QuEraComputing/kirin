@@ -128,9 +128,10 @@ pub trait IsEdge {
 /// arguments, after MLIR's `BranchOpInterface`.
 ///
 /// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Both methods return `None` when the statement forwards nothing to that
-/// successor in an editable list: it is not a branch, `index` is out of
-/// range, or the edge carries no operand list.
+/// A branch returns `Some` for every successor position, an empty list when
+/// it forwards no operands, so rewrites can add and remove block arguments
+/// on any edge. Both methods return `None` only when the statement is not a
+/// branch or `index` is out of range.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect whose
