@@ -4,8 +4,8 @@
 use kirin::parsers::{HasParser, parse_ast};
 use kirin::prelude::*;
 use kirin_test_types::{
-    Angle, Grid, Index, Kind, Label, Marker, NestedAngle, Scalar, Shape, SimpleType, Size, Slot,
-    TypeName, Wave, Wrapper,
+    Angle, Grid, Index, Kind, Label, Marker, Match, NestedAngle, Pattern, Scalar, Shape,
+    SimpleType, Size, Slot, TypeName, Wave, Wrapper,
 };
 use kirin_test_utils::roundtrip;
 
@@ -109,6 +109,17 @@ fn trailing_optional_sections_round_trip() {
     for text in ["Grid[", "Grid[4, 2, 3, 5]", "Grid[4, 2, 3"] {
         assert!(parse_ast::<Grid>(text).is_err(), "accepted {text:?}");
     }
+}
+
+#[test]
+fn optional_parts_parse_a_field_that_starts_with_a_question_mark() {
+    assert_roundtrip(Match::Of(Pattern::Any), "Match");
+    assert_roundtrip(Match::Of(Pattern::Exact(Size::Small)), "Match[small]");
+    assert_roundtrip(Match::Of(Pattern::AnyThen(Size::Large)), "Match[? large]");
+    assert_eq!(
+        parse_ast::<Match>("Match[?]").unwrap(),
+        Match::Of(Pattern::Any)
+    );
 }
 
 #[test]
@@ -225,4 +236,5 @@ fn derived_pretty_print_uses_display() {
     assert_via_display::<NestedAngle>();
     assert_via_display::<Grid>();
     assert_via_display::<Wave>();
+    assert_via_display::<Match>();
 }

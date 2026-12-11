@@ -191,3 +191,30 @@ pub enum Wave {
     #[chumsky(format = "Wave[{kind}, {length}]")]
     Spec { kind: Kind, length: Index },
 }
+
+/// A pattern whose text may start with `?`: any value, an exact size, or any
+/// value followed by a size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Pattern {
+    #[default]
+    #[chumsky(format = "?")]
+    Any,
+    #[chumsky(format = "{0}")]
+    Exact(Size),
+    #[chumsky(format = "? {0}")]
+    AnyThen(Size),
+}
+
+/// A trailing optional section over a [`Pattern`], whose own `?` must not be
+/// taken for the section's default marker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum Match {
+    #[chumsky(format = "Match[{0}]")]
+    Of(Pattern),
+}

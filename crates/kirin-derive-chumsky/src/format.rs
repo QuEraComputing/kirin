@@ -130,7 +130,9 @@
 //! drops the longest trailing run of default parts (and the brackets when
 //! nothing remains); a non-trailing default part prints as `?`. Parsing
 //! accepts any prefix and fills the rest with `Default`, and `?` means
-//! default for every field in that part.
+//! default for every field in that part. A part's fields are parsed first and
+//! `?` only as the fallback, so a field whose own text starts with `?` is read
+//! in full.
 //!
 //! The same derive covers value enums, such as the payload of a constant: a
 //! variant with exactly one unnamed field and no format defaults to `"{0}"`.

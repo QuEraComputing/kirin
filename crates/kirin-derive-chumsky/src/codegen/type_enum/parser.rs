@@ -262,7 +262,8 @@ fn assign_part_fields(
     }
 }
 
-/// A part is `?` (all fields Default) or the literal/field sequence.
+/// A part is the literal/field sequence or, failing that, `?` (all fields
+/// Default).
 fn part_value_parser(
     part: &[Piece<'_>],
     fields: &[super::variant::VariantField],
@@ -309,7 +310,9 @@ fn part_value_parser(
         #full_chain.map(|#full_pat| #value)
     };
 
-    quote! { #question.or(#full) }
+    // The fields go first: a field whose own text starts with `?`, such as a
+    // list `?, x`, must not stop after the `?`. The bare `?` is the fallback.
+    quote! { #full.or(#question) }
 }
 
 fn pieces_length(pieces: &[Piece<'_>]) -> usize {
