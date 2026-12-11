@@ -7,7 +7,12 @@ use kirin_derive_toolkit::template::method_pattern::{Custom, MethodSpec};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Body for one statement: forward through `#[wraps]`, otherwise no operands.
+/// Body for one statement: forward through `#[wraps]`, otherwise `None`.
+///
+/// Rejects a statement with a successor: `BranchStatement` must return that
+/// successor's operands, and the derive cannot tell which field holds them,
+/// so the dialect has to mark itself `#[kirin(branch_statement)]` and
+/// implement the trait by hand.
 ///
 /// Structs bind their wrapped field with `let Self #pattern = self;`; enum
 /// variants already have it bound by the generated `match`.
@@ -19,6 +24,15 @@ fn branch_statement_body(
     mutable: bool,
 ) -> darling::Result<TokenStream> {
     if !stmt_ctx.is_wrapper {
+        if stmt_ctx.stmt.successors().next().is_some() {
+            let name = &stmt_ctx.stmt.name;
+            return Err(darling::Error::custom(format!(
+                "`{name}` has a successor, and the derive cannot tell which \
+                 field holds its operands: mark the dialect \
+                 `#[kirin(branch_statement)]` and implement `BranchStatement` by hand"
+            ))
+            .with_span(name));
+        }
         // A block, since enum variant bodies become `match` arm expressions.
         return Ok(quote! {{
             let _ = index;
@@ -85,8 +99,9 @@ fn branch_statement_method(
 /// Create a `TraitImplTemplate` that generates `impl BranchStatement for Type`.
 ///
 /// Wrapper statements forward to the wrapped type; every other statement
-/// forwards no operands. Dialects marked `#[kirin(branch_statement)]` implement the
-/// trait by hand, and the caller skips this template for them.
+/// returns `None`, and a statement with a successor is rejected. Dialects
+/// marked `#[kirin(branch_statement)]` implement the trait by hand, and the
+/// caller skips this template for them.
 pub(crate) fn branch_statement_template(
     crate_path: &syn::Path,
 ) -> TraitImplTemplate<StandardLayout> {

@@ -135,9 +135,12 @@ pub trait IsEdge {
 /// branch or `index` is out of range.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
-/// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// statements forward operands marks itself `#[kirin(branch_statement)]` and
-/// implements this trait by hand.
+/// `#[wraps]` variants and returns `None` otherwise. It rejects a statement
+/// with a successor, because it cannot tell which field holds that
+/// successor's operands. A dialect with branches gives each successor a
+/// `Vec<SSAValue>` field for its operands, marks itself
+/// `#[kirin(branch_statement)]`, and implements this trait by hand, returning
+/// those fields.
 pub trait BranchStatement {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
