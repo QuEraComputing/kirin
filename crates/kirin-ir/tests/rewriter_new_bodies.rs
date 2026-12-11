@@ -36,7 +36,7 @@ fn fill_cfg(
     let br = rewriter
         .create(
             InsertionPoint::Terminator(a),
-            BuilderDialect::Branch(Successor::from_block(b)),
+            BuilderDialect::branch_no_operands(b),
         )
         .unwrap();
     rewriter
@@ -177,7 +177,7 @@ fn erase_body_rejects_a_new_cfg_still_referenced_from_outside() {
     rewriter
         .create(
             InsertionPoint::Terminator(source),
-            BuilderDialect::Branch(Successor::from_block(a)),
+            BuilderDialect::branch_no_operands(a),
         )
         .unwrap();
     assert_eq!(
@@ -429,7 +429,7 @@ fn nested_cfg_with_outside_edge(
     rewriter
         .create(
             InsertionPoint::Terminator(source),
-            BuilderDialect::Branch(Successor::from_block(a)),
+            BuilderDialect::branch_no_operands(a),
         )
         .unwrap();
     (nested, a, source)

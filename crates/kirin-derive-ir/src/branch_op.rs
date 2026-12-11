@@ -7,7 +7,12 @@ use kirin_derive_toolkit::template::method_pattern::{Custom, MethodSpec};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Body for one statement: forward through `#[wraps]`, otherwise no operands.
+/// Body for one statement: forward through `#[wraps]`, otherwise `None`.
+///
+/// Rejects a statement with a successor: `BranchOp` must return that
+/// successor's operands, and the derive cannot tell which field holds them,
+/// so the dialect has to mark itself `#[kirin(branch_op)]` and implement the
+/// trait by hand.
 ///
 /// Structs bind their wrapped field with `let Self #pattern = self;`; enum
 /// variants already have it bound by the generated `match`.
@@ -18,6 +23,15 @@ fn branch_op_body(
     is_struct: bool,
 ) -> darling::Result<TokenStream> {
     if !stmt_ctx.is_wrapper {
+        if stmt_ctx.stmt.successors().next().is_some() {
+            let name = &stmt_ctx.stmt.name;
+            return Err(darling::Error::custom(format!(
+                "`{name}` has a successor, and the derive cannot tell which \
+                 field holds its operands: mark the dialect \
+                 `#[kirin(branch_op)]` and implement `BranchOp` by hand"
+            ))
+            .with_span(name));
+        }
         // A block, since enum variant bodies become `match` arm expressions.
         return Ok(quote! {{
             let _ = index;
@@ -80,8 +94,9 @@ fn branch_op_method(
 /// Create a `TraitImplTemplate` that generates `impl BranchOp for Type`.
 ///
 /// Wrapper statements forward to the wrapped type; every other statement
-/// forwards no operands. Dialects marked `#[kirin(branch_op)]` implement the
-/// trait by hand, and the caller skips this template for them.
+/// returns `None`, and a statement with a successor is rejected. Dialects
+/// marked `#[kirin(branch_op)]` implement the trait by hand, and the caller
+/// skips this template for them.
 pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<StandardLayout> {
     let trait_path: syn::Path = from_str("BranchOp");
     let default_crate: syn::Path = from_str("::kirin::ir");

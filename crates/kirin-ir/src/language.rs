@@ -128,14 +128,18 @@ pub trait IsEdge {
 /// arguments, after MLIR's `BranchOpInterface`.
 ///
 /// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Both methods return `None` when the statement forwards nothing to that
-/// successor in an editable list: it is not a branch, `index` is out of
-/// range, or the edge carries no operand list.
+/// A branch returns `Some` for every successor position, an empty list when
+/// it forwards no operands, so rewrites can add and remove block arguments
+/// on any edge. Both methods return `None` only when the statement is not a
+/// branch or `index` is out of range.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
-/// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// operations forward operands marks itself `#[kirin(branch_op)]` and
-/// implements this trait by hand.
+/// `#[wraps]` variants and returns `None` otherwise. It rejects a statement
+/// with a successor, because it cannot tell which field holds that
+/// successor's operands. A dialect with branches gives each successor a
+/// `Vec<SSAValue>` field for its operands, marks itself
+/// `#[kirin(branch_op)]`, and implements this trait by hand, returning those
+/// fields.
 pub trait BranchOp {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
