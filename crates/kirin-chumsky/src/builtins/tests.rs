@@ -39,6 +39,22 @@ fn test_parse_bool() {
 }
 
 #[test]
+fn borrowed_identifiers_accept_only_bare_names() {
+    use chumsky::Parser;
+    use kirin_test_utils::parser::token_stream;
+
+    let source = String::from("wire");
+    let name = <&str>::parser().parse(token_stream(&source)).unwrap();
+    assert_eq!(name, source);
+
+    for input in [r#""wire""#, "%wire", "@wire", "123"] {
+        let errors = <&str>::parser().parse(token_stream(input)).into_errors();
+        assert_eq!(errors[0].span().into_range(), 0..input.len());
+        assert!(errors[0].to_string().contains("identifier"));
+    }
+}
+
+#[test]
 fn test_parse_string() {
     assert_eq!(parse_with::<String>("hello"), Ok("hello".to_string()));
     assert_eq!(parse_with::<String>("\"quoted\""), Ok("quoted".to_string()));
