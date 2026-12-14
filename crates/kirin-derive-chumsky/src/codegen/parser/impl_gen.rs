@@ -79,7 +79,7 @@ impl Syntax<'_> {
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! {  #wrapped_ty: #crate_path::HasDialectParser<'t> });
+            .push(syn::parse_quote! {  #wrapped_ty: #crate_path::HasDialectParser<'t> + 't });
 
         wc.predicates.push(syn::parse_quote!(Self:'t));
         quote! {
@@ -175,7 +175,7 @@ impl Syntax<'_> {
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasDialectParser<'t> });
+            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasDialectParser<'t> + 't });
 
         quote! {
             #[automatically_derived]

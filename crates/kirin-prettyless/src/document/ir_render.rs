@@ -99,6 +99,13 @@ where
     /// that produce results. The dialect's `pretty_print` only handles the
     /// dialect-specific body (keyword, operands, types).
     pub fn print_statement(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
+        // Each nested body re-enters here, as deep as the parser accepts.
+        stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
+            self.print_statement_on_stack(stmt)
+        })
+    }
+
+    fn print_statement_on_stack(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
         let stmt_info = stmt.expect_info(self.stage);
         let def = stmt_info.definition();
 

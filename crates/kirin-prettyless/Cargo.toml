@@ -12,6 +12,7 @@ kirin-derive-prettyless = { workspace = true, optional = true }
 petgraph.workspace = true
 prettyless = "0.3"
 serde = { workspace = true, optional = true, features = ["derive"] }
+stacker.workspace = true
 
 [features]
 default = ["serde"]

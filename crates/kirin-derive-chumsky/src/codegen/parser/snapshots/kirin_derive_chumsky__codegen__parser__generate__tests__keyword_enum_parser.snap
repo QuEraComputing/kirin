@@ -1,6 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
-assertion_line: 316
+assertion_line: 325
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -66,8 +66,10 @@ where
         output: &<Self as ::kirin::parsers::HasParser<'t>>::Output,
         ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
     ) -> ::core::result::Result<::kirin::ir::Statement, ::kirin::parsers::EmitError> {
-        let dialect_variant: Self = output.emit_with(ctx, &|_, _| unreachable!())?;
-        Ok(ctx.stage.statement().definition(dialect_variant).new())
+        ::kirin::parsers::__stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
+            let dialect_variant: Self = output.emit_with(ctx, &|_, _| unreachable!())?;
+            Ok(ctx.stage.statement().definition(dialect_variant).new())
+        })
     }
 }
 #[automatically_derived]

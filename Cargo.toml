@@ -47,6 +47,7 @@ rust-version = "1.98"
 [workspace.dependencies]
 darling = "0.23"
 derive-where = "1"
+stacker = "0.1"
 manyhow = { version = "0.11", features = ["darling"] }
 # Proc-macro ecosystem - standardized versions
 proc-macro2 = "1.0"

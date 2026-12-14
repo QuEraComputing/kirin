@@ -91,6 +91,8 @@ pub use chumsky;
 pub use derive_where as __derive_where;
 pub use kirin_ir as ir;
 pub use kirin_lexer::Token;
+#[doc(hidden)]
+pub use stacker as __stacker;
 
 pub use ast::*;
 pub use function_text::*;

@@ -111,16 +111,17 @@ impl ImplBounds {
 
     // --- Wrapper type predicates ---
 
-    /// `Ty: HasDialectParser<'lt>` for each wrapper type.
+    /// `Ty: HasDialectParser<'lt> + 'lt` for each wrapper type. A wrapped type
+    /// parameter does not otherwise outlive the input.
     pub fn wrappers_has_dialect_parser(&self, lt: &syn::Lifetime) -> Vec<syn::WherePredicate> {
         let crate_path = &self.crate_path;
         self.wrapper_types
             .iter()
-            .map(|ty| syn::parse_quote! { #ty: #crate_path::HasDialectParser<#lt> })
+            .map(|ty| syn::parse_quote! { #ty: #crate_path::HasDialectParser<#lt> + #lt })
             .collect()
     }
 
-    /// `Ty: HasDialectEmitIR<'lt, Lang>` for each wrapper type.
+    /// `Ty: HasDialectEmitIR<'lt, Lang> + 'lt` for each wrapper type.
     pub fn wrappers_emit_ir(
         &self,
         lt: &syn::Lifetime,
@@ -131,7 +132,7 @@ impl ImplBounds {
             .iter()
             .map(|ty| {
                 syn::parse_quote! {
-                    #ty: #crate_path::HasDialectEmitIR<#lt, #language>
+                    #ty: #crate_path::HasDialectEmitIR<#lt, #language> + #lt
                 }
             })
             .collect()

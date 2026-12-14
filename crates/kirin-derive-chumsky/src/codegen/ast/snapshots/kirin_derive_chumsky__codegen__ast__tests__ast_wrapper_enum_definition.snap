@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
+assertion_line: 136
 expression: generate_ast_code(input)
 ---
 # [:: kirin :: parsers :: __derive_where :: derive_where (crate = :: kirin :: parsers :: __derive_where)]
@@ -8,8 +9,8 @@ expression: generate_ast_code(input)
 pub enum MyLanguageAST<'t, __Language = MyLanguage>
 where
     __Language: ::kirin::parsers::HasParser<'t> + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
 {
     Arith(<ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output<__Language>),
     Cf(<CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output<__Language>),

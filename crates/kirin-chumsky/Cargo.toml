@@ -7,6 +7,7 @@ edition = "2024"
 [dependencies]
 chumsky.workspace = true
 derive-where.workspace = true
+stacker.workspace = true
 kirin-ir.workspace = true
 kirin-lexer.workspace = true
 kirin-prettyless = { workspace = true, optional = true }
