@@ -1289,6 +1289,20 @@ fn test_parse_ast_string_quoted() {
     assert_eq!(*result.unwrap(), "world");
 }
 
+#[test]
+fn test_parse_ast_string_invalid_literal_reports_its_own_error() {
+    // These lex as string literals but do not unescape to a `String`. The
+    // literal's own error is reported, not an expected-string mismatch.
+    for (src, end) in [("\"\\u{D800}\"", 10), ("\"\\u{110000}\"", 12)] {
+        let errors = crate::traits::parse_ast::<String>(src).unwrap_err();
+        let errors: Vec<_> = errors
+            .iter()
+            .map(|e| (e.message.as_str(), e.span.into_range()))
+            .collect();
+        assert_eq!(errors, vec![("invalid string literal", 0..end)], "{src}");
+    }
+}
+
 // === nameof_ssa empty input ===
 
 #[test]
