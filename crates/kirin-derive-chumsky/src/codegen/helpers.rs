@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use kirin_derive_toolkit::ir::fields::FieldInfo;
 use kirin_derive_toolkit::ir::{Layout, VariantRef};
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 use crate::ChumskyStatementAttrs;
@@ -191,14 +191,45 @@ impl AstShape {
         shape
     }
 
+    /// The original generics without erased parameters. A retained bound or
+    /// default that names an erased parameter is dropped, since emission
+    /// supplies the IR constraints. Defaults are dropped entirely when the
+    /// host parameter follows them without a default of its own.
     pub fn parsed(&self, base: &syn::Generics) -> syn::Generics {
+        let erased: syn::Generics = {
+            let idents = self.erased.iter().map(|param| &param.ident);
+            syn::parse_quote!(<#(#idents),*>)
+        };
+        let names_erased = |tokens: &dyn ToTokens| {
+            crate::attribute::uses_generics(tokens.to_token_stream(), &erased)
+        };
+        let no_defaults = self.language && !self.erased.is_empty();
         let mut g = base.clone();
-        g.params = g
-            .params
+        g.params = std::mem::take(&mut g.params)
             .into_iter()
-            .filter(|p| match p {
-                syn::GenericParam::Type(t) => !self.erased.iter().any(|e| e.ident == t.ident),
-                _ => true,
+            .filter_map(|param| match param {
+                syn::GenericParam::Type(t) if self.erased.iter().any(|e| e.ident == t.ident) => {
+                    None
+                }
+                syn::GenericParam::Type(mut t) => {
+                    t.bounds = std::mem::take(&mut t.bounds)
+                        .into_iter()
+                        .filter(|bound| !names_erased(bound))
+                        .collect();
+                    if no_defaults || t.default.as_ref().is_some_and(|d| names_erased(d)) {
+                        t.eq_token = None;
+                        t.default = None;
+                    }
+                    Some(syn::GenericParam::Type(t))
+                }
+                syn::GenericParam::Const(mut c) => {
+                    if no_defaults || c.default.as_ref().is_some_and(|d| names_erased(d)) {
+                        c.eq_token = None;
+                        c.default = None;
+                    }
+                    Some(syn::GenericParam::Const(c))
+                }
+                lifetime => Some(lifetime),
             })
             .collect();
         g

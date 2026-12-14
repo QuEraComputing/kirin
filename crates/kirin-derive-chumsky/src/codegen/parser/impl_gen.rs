@@ -144,7 +144,6 @@ impl Syntax<'_> {
                 where
                     I: #crate_path::TokenInput<'t>,
                     __Language: #crate_path::HasParser<'t> + 't,
-                    <__Language as #crate_path::HasParser<'t>>::Output: 't,
                 {
                     use #crate_path::chumsky::prelude::*;
                     #parser_body.boxed()
@@ -197,7 +196,6 @@ impl Syntax<'_> {
                 where
                     I: #crate_path::TokenInput<'t>,
                     __Language: #crate_path::HasParser<'t> + 't,
-                    <__Language as #crate_path::HasParser<'t>>::Output: 't,
                 {
                     <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language, namespace)
                 }

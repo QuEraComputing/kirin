@@ -65,10 +65,8 @@ where
         + doc.print_ssa_ref(graph.ports()[0])
         + doc.text(" = ")
         + doc.print_ssa_ref(args[0])
-        + doc.text(") {")
-        + doc.indent(doc.hardline() + doc.print_ordered_statements(body) + exit)
-        + doc.hardline()
-        + doc.text("}")
+        + doc.text(") ")
+        + doc.print_ordered_block(doc.print_ordered_statements(body) + exit)
 }
 
 #[derive(Debug, Clone, PartialEq, Dialect, HasAST)]
@@ -87,10 +85,7 @@ impl<'t> HasDialectParser<'t> for Loop {
     fn namespaced_parser<I: TokenInput<'t>, L: HasParser<'t> + 't>(
         language: RecursiveParser<'t, I, L::Output>,
         namespace: &[&'static str],
-    ) -> BoxedParser<'t, I, Self::Output<L>>
-    where
-        L::Output: 't,
-    {
+    ) -> BoxedParser<'t, I, Self::Output<L>> {
         variadic_results()
             .then_ignore(namespaced_keyword(namespace, "loop"))
             .then(u32::parser())
@@ -137,10 +132,7 @@ impl<'t> HasDialectParser<'t> for Race {
     fn namespaced_parser<I: TokenInput<'t>, L: HasParser<'t> + 't>(
         language: RecursiveParser<'t, I, L::Output>,
         namespace: &[&'static str],
-    ) -> BoxedParser<'t, I, Self::Output<L>>
-    where
-        L::Output: 't,
-    {
+    ) -> BoxedParser<'t, I, Self::Output<L>> {
         namespaced_keyword(namespace, "race")
             .ignore_then(branch(language.clone(), "give", "when"))
             .then_ignore(identifier("or"))

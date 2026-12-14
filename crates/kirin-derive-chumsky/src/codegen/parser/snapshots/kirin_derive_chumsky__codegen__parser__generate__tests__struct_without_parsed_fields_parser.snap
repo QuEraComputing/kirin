@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
+assertion_line: 294
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -23,7 +24,6 @@ where
     where
         I: kirin_chumsky::TokenInput<'t>,
         __Language: kirin_chumsky::HasParser<'t> + 't,
-        <__Language as kirin_chumsky::HasParser<'t>>::Output: 't,
     {
         use kirin_chumsky::chumsky::prelude::*;
         {

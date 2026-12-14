@@ -53,6 +53,7 @@ fn roundtrip_ordered_regions() {
         "choose (%x: f64) {\n  %v = copy %x\n  return %v\n} else (%x: f64) {\n  %v = copy %x\n  finish\n} cost 7",
         "kernel @two(%x: f64, %y: f64) {\n  race (%a = %x) {\n    %p = copy %a\n    give %a when %p\n  } or (%a = %y) {\n    %p = copy %a\n    send %a if %p\n  }\n  return %x\n}",
         "kernel @empty() {\n  finish\n}",
+        "kernel @nest(%x: f64) {\n  choose (%y: f64) {\n    %v = copy %y\n    return %v\n  } else () {\n    finish\n  } cost 1\n  return %x\n}",
         "kernel @task(%x: f64) {\n  %r = loop 3 bind (%a = %x) {\n    %b = copy %a\n    give %a when %b\n  }\n  return %r\n}",
     ] {
         let (stage, statement) = roundtrip::emit_statement::<Kernel>(text, &[]);
@@ -330,4 +331,133 @@ fn erased_ir_type_keeps_where_bounds_at_emission() {
     let mut stage = BuilderStageInfo::default();
     let stmt = Count::<ArithType>::emit_parsed(&ast, &mut EmitContext::new(&mut stage)).unwrap();
     assert_eq!(stmt.definition(&stage.finalize().unwrap()).value, 3);
+}
+
+// A retained default would precede the required host parameter once another
+// parameter is erased, which Rust rejects.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum Defaulted<
+    T: Clone + PartialEq + std::fmt::Debug + kirin::pretty::PrettyPrint + 'static = u32,
+    Tag: Clone + PartialEq + std::fmt::Debug + 'static = (),
+> {
+    #[chumsky(
+        format = "$scoped {value} ({body:ports}) {{ {body:statements} finish {body:yields} }}"
+    )]
+    Scoped {
+        value: T,
+        body: DiGraph,
+        #[kirin(default)]
+        tag: std::marker::PhantomData<Tag>,
+    },
+    #[chumsky(format = "$wait {ticks}")]
+    Wait { ticks: u32 },
+}
+
+#[test]
+fn retained_defaults_coexist_with_an_erased_parameter() {
+    let text = "scoped 3 () {\n  wait 4\n  finish\n}";
+    let (stage, stmt) = roundtrip::emit_statement::<Defaulted>(text, &[]);
+    assert_eq!(roundtrip::render_statement(&stage, stmt), text);
+}
+
+// The erased parameter must not survive in a retained parameter's bound.
+trait ConvertsTo<U> {}
+impl ConvertsTo<u64> for u32 {}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+#[chumsky(format = "$convert {value}")]
+struct Convert<
+    T: Clone + PartialEq + std::fmt::Debug + kirin::pretty::PrettyPrint + ConvertsTo<U> + 'static,
+    U: Clone + PartialEq + std::fmt::Debug + 'static,
+> {
+    value: T,
+    #[kirin(default)]
+    target: std::marker::PhantomData<U>,
+}
+
+#[test]
+fn erased_parameter_is_dropped_from_retained_bounds() {
+    let (stage, stmt) = roundtrip::emit_statement::<Convert<u32, u64>>("convert 9", &[]);
+    assert_eq!(roundtrip::render_statement(&stage, stmt), "convert 9");
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum Library {
+    #[wraps]
+    #[chumsky(format = "lib")]
+    Kernels(Kernel),
+}
+
+#[test]
+fn function_definition_accepts_a_namespaced_keyword() {
+    use kirin::parsers::{FunctionDefinition, parse_ast};
+    let (name, _) =
+        parse_ast::<FunctionDefinition<Library>>("lib.kernel @f(%x: f64) {\n  return %x\n}")
+            .unwrap();
+    assert_eq!(name, "f");
+}
+
+#[test]
+fn abbreviation_collapses_ordered_bodies() {
+    use kirin::pretty::{Config, Document};
+    for (text, expected) in [
+        (
+            "choose (%x: f64) {\n  %v = copy %x\n  return %v\n} else () {\n  finish\n} cost 7",
+            "choose (%x: f64) {...} else () {...} cost 7",
+        ),
+        (
+            "race (%a = %x) {\n  %p = copy %a\n  give %a when %p\n} or (%a = %x) {\n  send %a if %a\n}",
+            "race (%a = %x) {...} or (%a = %x) {...}",
+        ),
+    ] {
+        let (stage, stmt) = roundtrip::emit_statement::<Kernel>(text, &[("x", ArithType::F64)]);
+        let doc = Document::new(Config::default(), &stage);
+        let mut rendered = String::new();
+        doc.print_statement_abbreviated(&stmt)
+            .render_fmt(80, &mut rendered)
+            .unwrap();
+        assert_eq!(rendered, expected);
+    }
+}
+
+#[test]
+fn rewritten_ordered_body_prints_definitions_before_uses() {
+    use kirin::ir::{InsertionPoint, Rewriter};
+    use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
+    let text = "choose (%x: f64) {\n  %a = copy %x\n  %b = copy %a\n  return %b\n} else () {\n  finish\n} cost 0";
+    let (mut stage, stmt) = roundtrip::emit_statement::<Kernel>(text, &[]);
+    let Kernel::Choose { left, .. } = stmt.definition(&stage).clone() else {
+        panic!()
+    };
+    let info = left.expect_info(&stage);
+    let port = SSAValue::from(info.ports()[0]);
+    let old = info.first_member().unwrap();
+    let Kernel::Copy {
+        result: old_result, ..
+    } = old.definition(&stage).clone()
+    else {
+        panic!()
+    };
+    {
+        let mut rw = Rewriter::new(&mut stage);
+        let result = rw.new_result(ArithType::F64);
+        let input = port;
+        let new = rw
+            .create(
+                InsertionPoint::DiGraph(left),
+                Kernel::Copy { input, result },
+            )
+            .unwrap();
+        rw.replace_all_uses(old_result, result).unwrap();
+        rw.erase_statement(old).unwrap();
+        assert!(left.expect_info(rw.stage()).nodes().last() == Some(new));
+    }
+    let printed = roundtrip::render_statement(&stage, stmt);
+    let ast = parse_ast::<Kernel>(&printed).unwrap();
+    let mut fresh = BuilderStageInfo::<Kernel>::default();
+    Kernel::emit_parsed(&ast, &mut EmitContext::new(&mut fresh))
+        .unwrap_or_else(|err| panic!("{err:?}\n{printed}"));
 }

@@ -104,3 +104,36 @@ fn typed_result_names_and_types_must_agree() {
         assert!(parse_ast::<Typed>(text).is_err(), "{text}");
     }
 }
+
+// Adjacent punctuation must not print as a comment opener.
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum Slashes {
+    #[chumsky(format = "$floor {lhs} / / {rhs}")]
+    Floor {
+        lhs: SSAValue,
+        rhs: SSAValue,
+        result: ResultValue,
+    },
+    #[chumsky(format = "$scale {lhs} / * {rhs}")]
+    Scale {
+        lhs: SSAValue,
+        rhs: SSAValue,
+        result: ResultValue,
+    },
+}
+
+#[test]
+fn slashes_never_print_as_comments() {
+    for source in ["%r = floor %a / / %b", "%r = scale %a / * %b"] {
+        let operands = [("a", ArithType::F64), ("b", ArithType::F64)];
+        let (stage, statement) = roundtrip::emit_statement::<Slashes>(source, &operands);
+        let printed = roundtrip::render_statement(&stage, statement);
+        let (stage, statement) = roundtrip::emit_statement::<Slashes>(&printed, &operands);
+        assert_eq!(roundtrip::render_statement(&stage, statement), printed);
+        assert!(
+            !printed.contains("//") && !printed.contains("/*"),
+            "{printed}"
+        );
+    }
+}

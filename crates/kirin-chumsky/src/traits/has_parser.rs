@@ -44,7 +44,6 @@ pub trait HasDialectParser<'t>: Sized {
     where
         I: TokenInput<'t>,
         L: HasParser<'t> + 't,
-        L::Output: 't,
     {
         Self::namespaced_parser::<I, L>(language, &[])
     }
@@ -109,7 +108,10 @@ pub struct FunctionDefinition<L>(std::marker::PhantomData<L>);
 impl<'t, L: HasParser<'t> + 't> HasParser<'t> for FunctionDefinition<L> {
     type Output = (&'t str, L::Output);
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
+        // The keyword may carry wrapper namespaces, as in `ns.kernel @f`.
         crate::any_identifier()
+            .separated_by(just(Token::Dot))
+            .at_least(1)
             .ignore_then(crate::symbol())
             .map(|symbol| symbol.name)
             .rewind()

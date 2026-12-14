@@ -73,6 +73,9 @@
 //!
 //! For custom statement syntax derive `HasAST`, implement `HasDialectParser`
 //! and `PrettyPrint`, then add the statement to its host with `#[wraps]`.
+//! Print an ordered body with `print_ordered_block` around
+//! `print_ordered_statements`, which lists each statement after the
+//! statements it reads and collapses to `{...}` when abbreviated.
 //! See `tests/support/graph_statements.rs` for a complete example.
 
 pub mod ast;

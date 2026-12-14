@@ -133,7 +133,7 @@ where
 
     /// While [`Document::print_statement_abbreviated`] runs, `placeholder`
     /// for a body printer to print instead of the body.
-    fn abbreviated_body(&'a self, placeholder: &'static str) -> Option<ArenaDoc<'a>> {
+    pub(super) fn abbreviated_body(&'a self, placeholder: &'static str) -> Option<ArenaDoc<'a>> {
         self.abbreviate_bodies.get().then(|| self.text(placeholder))
     }
 

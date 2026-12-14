@@ -93,6 +93,16 @@ impl Syntax<'_> {
         // --- helper: method-level where clause on `emit_with` ---
         let mut helper_wc =
             crate::codegen::init_where_clause(ir_input.generics.where_clause.as_ref(), None);
+        // The AST drops bounds that name erased parameters. Naming the IR
+        // type here requires all of them again.
+        for param in ir_input.generics.type_params() {
+            let (ident, bounds) = (&param.ident, &param.bounds);
+            if !bounds.is_empty() {
+                helper_wc
+                    .predicates
+                    .push(syn::parse_quote!(#ident: #bounds));
+            }
+        }
         helper_wc
             .predicates
             .push(syn::parse_quote! { __Language: #ir_path::Dialect });

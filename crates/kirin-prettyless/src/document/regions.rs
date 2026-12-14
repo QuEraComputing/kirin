@@ -1,6 +1,9 @@
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+
 use super::builder::Document;
 use crate::{ArenaDoc, PrettyPrint};
-use kirin_ir::{DiGraph, Dialect, GetInfo};
+use kirin_ir::{DiGraph, Dialect, GetInfo, Statement, Use};
 use prettyless::DocAllocator;
 
 impl<'a, L: Dialect> Document<'a, L> {
@@ -12,16 +15,88 @@ impl<'a, L: Dialect> Document<'a, L> {
             self.text(format!("{}.{keyword}", namespace.join(".")))
         }
     }
+
+    /// The nodes of `body`, each after the nodes whose results it reads,
+    /// including reads from its nested bodies. Otherwise member order is
+    /// kept. Rewrites append new nodes, so member order alone can place a
+    /// replacement producer after its consumers. Nodes on a cycle, which
+    /// only a graph with forward references can have, keep member order.
+    fn dependency_order(&self, body: &DiGraph) -> Vec<Statement> {
+        let stage = self.stage();
+        let nodes: Vec<Statement> = body.expect_info(stage).nodes().collect();
+        let position: HashMap<Statement, usize> =
+            nodes.iter().enumerate().map(|(i, &s)| (s, i)).collect();
+        let mut consumers = vec![Vec::new(); nodes.len()];
+        let mut pending = vec![0usize; nodes.len()];
+        for (producer, node) in nodes.iter().enumerate() {
+            for &result in node.results(stage) {
+                let Some(info) = result.get_info(stage) else {
+                    continue;
+                };
+                for &value_use in info.uses() {
+                    let Use::StatementOperand { stmt, .. } = value_use else {
+                        continue;
+                    };
+                    // Climb from a nested reader to its node in this body.
+                    let mut reader = Some(stmt);
+                    while let Some(current) = reader {
+                        if let Some(&consumer) = position.get(&current) {
+                            if consumer != producer {
+                                consumers[producer].push(consumer);
+                                pending[consumer] += 1;
+                            }
+                            break;
+                        }
+                        reader = current.owner(stage);
+                    }
+                }
+            }
+        }
+        let mut ready: BinaryHeap<_> = (0..nodes.len())
+            .filter(|&i| pending[i] == 0)
+            .map(Reverse)
+            .collect();
+        let mut placed = vec![false; nodes.len()];
+        let mut order = Vec::with_capacity(nodes.len());
+        while let Some(Reverse(i)) = ready.pop() {
+            placed[i] = true;
+            order.push(nodes[i]);
+            for &consumer in &consumers[i] {
+                pending[consumer] -= 1;
+                if pending[consumer] == 0 {
+                    ready.push(Reverse(consumer));
+                }
+            }
+        }
+        order.extend(
+            nodes
+                .iter()
+                .zip(&placed)
+                .filter(|(_, placed)| !**placed)
+                .map(|(&node, _)| node),
+        );
+        order
+    }
 }
 
 impl<'a, L: Dialect + PrettyPrint> Document<'a, L>
 where
     L::Type: std::fmt::Display,
 {
-    /// Emit one statement per line before a dialect-defined exit.
+    /// Wrap the lines of an ordered body in braces, one indented line each.
+    /// [`Document::print_statement_abbreviated`] collapses it to `{...}`.
+    pub fn print_ordered_block(&'a self, lines: ArenaDoc<'a>) -> ArenaDoc<'a> {
+        if let Some(elided) = self.abbreviated_body("{...}") {
+            return elided;
+        }
+        self.text("{") + self.indent(self.hardline() + lines) + self.hardline() + self.text("}")
+    }
+
+    /// Emit one statement per line before a dialect-defined exit, each
+    /// after the statements it reads, so the text reparses in order.
     pub fn print_ordered_statements(&'a self, body: &DiGraph) -> ArenaDoc<'a> {
         let mut lines = self.nil();
-        for node in body.expect_info(self.stage()).nodes() {
+        for node in self.dependency_order(body) {
             lines += self.print_statement(&node) + self.hardline();
         }
         lines

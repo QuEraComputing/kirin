@@ -56,13 +56,16 @@ fn tokens_to_string_with_spacing(
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        if i > 0
-            && !matches!(
+        let attached = i > 0
+            && (matches!(
                 token,
                 Token::LAngle | Token::RAngle | Token::Dot | Token::Slash | Token::Comma
-            )
-            && !matches!(tokens[i - 1], Token::LAngle | Token::Dot | Token::Slash)
-        {
+            ) || matches!(tokens[i - 1], Token::LAngle | Token::Dot | Token::Slash));
+        // `//` and `/*` would reparse as a comment.
+        let opens_comment = i > 0
+            && tokens[i - 1] == Token::Slash
+            && matches!(token, Token::Slash | Token::Asterisk);
+        if i > 0 && (!attached || opens_comment) {
             result.push(' ');
         }
         match token {
@@ -377,7 +380,7 @@ impl GeneratePrettyPrint {
                             ))
                         )
                     {
-                        parts.push(quote! {doc.text(" {")});
+                        parts.push(quote! {doc.text(" ")});
                         block_start = Some(parts.len());
                         continue;
                     }
@@ -385,7 +388,7 @@ impl GeneratePrettyPrint {
                         && let Some(start) = block_start.take()
                     {
                         let inner = parts.split_off(start);
-                        parts.push(quote!{doc.indent(doc.hardline() #(+ #inner)*) + doc.hardline()+doc.text("}")});
+                        parts.push(quote! { doc.print_ordered_block(doc.nil() #(+ #inner)*) });
                         continue;
                     }
                     if matches!(previous,Some(FormatElement::Token { tokens: t, .. }) if t.as_slice()==[Token::EscapedRBrace])
