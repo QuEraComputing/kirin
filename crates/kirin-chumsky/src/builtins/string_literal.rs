@@ -13,16 +13,19 @@ impl FieldParser {
     where
         T::Err: Display,
     {
-        select! {
-            Token::Identifier(id) => Some(Cow::Borrowed(id)),
-            Token::StringLit(s) => unescape_string_literal(&s).map(Cow::Owned),
-        }
-        .labelled("string")
-        .try_map_with(|text, extra| {
-            let text = text.ok_or_else(|| Rich::custom(extra.span(), "invalid string literal"))?;
-            text.parse().map_err(|err| Rich::custom(extra.span(), err))
-        })
-        .boxed()
+        // Mirror `String::parser` so errors keep its positions and labels:
+        // `try_map` records a rejection before the token, so it cannot outrank
+        // errors reached by an alternative that consumed the same token.
+        select! { Token::StringLit(s) => s }
+            .try_map(|literal, span| {
+                unescape_string_literal(&literal)
+                    .map(Cow::Owned)
+                    .ok_or_else(|| Rich::custom(span, "invalid string literal"))
+            })
+            .or(select! { Token::Identifier(id) => Cow::Borrowed(id) })
+            .labelled("string")
+            .try_map(|text, span| text.parse().map_err(|err| Rich::custom(span, err)))
+            .boxed()
     }
 }
 
@@ -68,28 +71,56 @@ macro_rules! impl_string_literal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::HasParser;
 
     #[test]
     fn validates_bare_and_decoded_text_at_the_original_span() {
         let tokens = [
             Token::Identifier("true"),
             Token::StringLit(r#""tr\u{75}e""#.into()),
-            Token::Identifier("other"),
-            Token::StringLit(r#""\q""#.into()),
         ];
         let parser = FieldParser::string_literal::<&[Token], bool>();
-        for token in &tokens[..2] {
+        for token in &tokens {
             assert!(parser.parse(std::slice::from_ref(token)).unwrap());
         }
 
         let invalid = "other".parse::<bool>().unwrap_err().to_string();
-        for (token, message) in tokens[2..]
-            .iter()
-            .zip([invalid.as_str(), "invalid string literal"])
-        {
-            let errors = parser.parse(std::slice::from_ref(token)).into_errors();
-            assert_eq!(errors[0].span().into_range(), 0..1);
-            assert!(errors[0].to_string().contains(message));
-        }
+        let errors = parser
+            .parse(&[Token::Identifier("other")][..])
+            .into_errors();
+        assert_eq!(errors[0].span().into_range(), 0..1);
+        assert!(errors[0].to_string().contains(&invalid));
+    }
+
+    #[test]
+    fn rejections_do_not_outrank_errors_after_a_backtracked_alternative() {
+        // `bool` rejects `""`, so the alternative parses it as a `String` and
+        // the real error is the trailing comma, not the abandoned rejection.
+        let tokens = [Token::StringLit(r#""""#.into()), Token::Comma];
+        let parser = FieldParser::string_literal::<&[Token], bool>()
+            .ignored()
+            .or(String::parser().ignored())
+            .then_ignore(end());
+        let errors = parser.parse(&tokens[..]).into_errors();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].span().into_range(), 1..2);
+        assert!(errors[0].to_string().contains("end of input"));
+    }
+
+    #[test]
+    fn undecodable_escapes_report_the_expected_alternatives_like_string() {
+        let tokens = [Token::StringLit(r#""\q""#.into())];
+        let parser = FieldParser::string_literal::<&[Token], bool>()
+            .ignored()
+            .or(just(Token::RBracket).ignored());
+        let expected = String::parser()
+            .ignored()
+            .or(just(Token::RBracket).ignored())
+            .parse(&tokens[..])
+            .into_errors();
+        let errors = parser.parse(&tokens[..]).into_errors();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].span(), expected[0].span());
+        assert_eq!(errors[0].to_string(), expected[0].to_string());
     }
 }
