@@ -655,17 +655,17 @@ impl Syntax<'_> {
         let crate_path = &self.crate_path;
         let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
 
-        let mut iter = tokens.iter();
-        let Some(first) = iter.next() else {
-            return quote! { #crate_path::chumsky::prelude::empty().ignored() };
-        };
-        let first_tok = map_token(first);
-        let mut parser = quote! { #crate_path::chumsky::prelude::just(#first_tok) };
-        for tok in iter {
-            let mapped = map_token(tok);
-            parser = quote! { #parser.then_ignore(#crate_path::chumsky::prelude::just(#mapped)) };
+        match tokens {
+            [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
+            [token] => {
+                let token = map_token(token);
+                quote! { #crate_path::chumsky::prelude::just(#token) }
+            }
+            _ => {
+                let tokens = tokens.iter().map(map_token);
+                quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
+            }
         }
-        parser
     }
 }
 

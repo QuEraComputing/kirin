@@ -97,6 +97,8 @@ impl Syntax<'_> {
             }
         }
 
+        let variant_parsers = self.keyword_groups(data, variant_parsers);
+
         // A left fold of `.or()` nests one type per variant, eventually
         // overflowing rustc's layout query depth. Chumsky tries a choice
         // in order. Keep small groups static, and erase each larger enum's
