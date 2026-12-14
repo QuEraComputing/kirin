@@ -8,32 +8,35 @@ Format {
             "0",
             Name,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Equal,
                 Identifier(
                     "add",
                 ),
             ],
-        ),
+            attached: false,
+        },
         Field(
             "1",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Comma,
             ],
-        ),
+            attached: true,
+        },
         Field(
             "2",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Arrow,
             ],
-        ),
+            attached: false,
+        },
         Field(
             "0",
             Type,

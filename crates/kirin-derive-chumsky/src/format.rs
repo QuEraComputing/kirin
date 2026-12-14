@@ -4,6 +4,25 @@
 //! They are specified via the `#[chumsky(format = "...")]` attribute on dialect
 //! structs or enum variants.
 //!
+//! # Ordered directed graphs
+//!
+//! ~~~text
+//! $func {:name}({body:ports}) {{ {body:statements} return {body:yields} }}
+//! ~~~
+//!
+//! The statements and yields projections form a pair. Statements are
+//! separated by whitespace and see only declared ports and earlier locals.
+//! Ports may be omitted for a graph with no inputs. The dialect supplies
+//! the exit keyword or attribute. For the standard semicolon grammar,
+//! use the existing body projection with ports and captures.
+//!
+//! # Custom statement syntax
+//!
+//! Wrap a standalone statement with #[wraps]. Derive HasAST and implement
+//! HasDialectParser and PrettyPrint for that statement. Its parser receives
+//! the enclosing language for nested statements and its own namespace.
+//! See tests/derived_graph_syntax.rs for examples with independent scopes.
+//!
 //! # EBNF Grammar
 //!
 //! ```text
@@ -20,7 +39,7 @@
 //!
 //! field_ref      ::= IDENT | INT
 //! projection     ::= 'name' | 'type' | body_proj | sig_proj
-//! body_proj      ::= 'ports' | 'captures' | 'args' | 'body'
+//! body_proj      ::= 'ports' | 'captures' | 'args' | 'body' | 'statements' | 'yields'
 //! sig_proj       ::= 'inputs' | 'return'
 //! context_name   ::= 'name'
 //!
@@ -88,8 +107,9 @@
 //!
 //! # Escaping
 //!
-//! To include a literal `{` character in the format string, use `{{`:
-//! - `"{{"` produces a literal `{` token
+//! `{{` and `}}` produce literal `{` and `}` tokens, and may only delimit a
+//! body: `{{` right before `{x:body}` or `{x:statements}`, `}}` right after
+//! `{x:body}` or `{x:yields}`. The parser treats every brace group as a body.
 //!
 //! To include a literal `[` or `]` character in the format string, use `[[` or `]]`:
 //! - `"[["` produces a literal `[` token
@@ -112,9 +132,6 @@
 //!
 //! // Block field with args/body projections:
 //! "$for ({body:args}) {{ {body:body} }}"
-//!
-//! // Literal braces via escaping:
-//! "dict {{ {key} }} = {value}"
 //! ```
 
 use chumsky::input::Stream;
@@ -133,7 +150,10 @@ pub struct Format<'src> {
 #[derive(Debug, Clone)]
 pub enum FormatElement<'src> {
     /// Literal tokens to match exactly.
-    Token(Vec<Token<'src>>),
+    Token {
+        tokens: Vec<Token<'src>>,
+        attached: bool,
+    },
     /// A field interpolation like `{name}`, `{name:type}`, or `{name:ports}`.
     Field(&'src str, FormatOption),
     /// A keyword interpolation like `$add` that gets namespace-prefixed.
@@ -166,6 +186,8 @@ pub enum BodyProjection {
     Args,
     /// `{field:body}` — inner statements only (no header, no braces).
     Body,
+    Statements,
+    Yields,
 }
 
 /// Projections for `{sig:...}` Signature field parts.
@@ -206,27 +228,51 @@ impl<'src> Format<'src> {
         &self.elements
     }
 
+    /// Yield field projections and whether their section is optional.
+    /// Nested optional sections are rejected by validation.
+    pub fn fields(&self) -> impl Iterator<Item = (&'src str, &FormatOption, bool)> {
+        self.elements.iter().flat_map(|element| {
+            let (items, optional) = match element {
+                FormatElement::Optional(items) => (items.as_slice(), true),
+                _ => (std::slice::from_ref(element), false),
+            };
+            items.iter().filter_map(move |item| match item {
+                FormatElement::Field(name, option) => Some((*name, option, optional)),
+                _ => None,
+            })
+        })
+    }
+
     /// Creates a parser for format strings.
-    fn parser<'tokens, I>()
-    -> impl Parser<'tokens, I, Format<'src>, extra::Err<Rich<'tokens, Token<'src>, SimpleSpan>>>
+    fn parser<'tokens, I>(
+        input: &'src str,
+    ) -> impl Parser<'tokens, I, Format<'src>, extra::Err<Rich<'tokens, Token<'src>, SimpleSpan>>>
     where
         'src: 'tokens,
         I: chumsky::input::ValueInput<'tokens, Token = Token<'src>, Span = SimpleSpan>,
     {
         // Parse escaped braces: {{ -> literal {, }} -> literal }
         // The lexer produces EscapedLBrace/EscapedRBrace tokens for {{ and }}
-        let escaped_lbrace =
-            just(Token::EscapedLBrace).to(FormatElement::Token(vec![Token::EscapedLBrace]));
+        let escaped_lbrace = just(Token::EscapedLBrace).to(FormatElement::Token {
+            tokens: vec![Token::EscapedLBrace],
+            attached: false,
+        });
 
-        let escaped_rbrace =
-            just(Token::EscapedRBrace).to(FormatElement::Token(vec![Token::EscapedRBrace]));
+        let escaped_rbrace = just(Token::EscapedRBrace).to(FormatElement::Token {
+            tokens: vec![Token::EscapedRBrace],
+            attached: false,
+        });
 
         // Parse escaped brackets: [[ -> literal [, ]] -> literal ]
-        let escaped_lbracket =
-            just(Token::EscapedLBracket).to(FormatElement::Token(vec![Token::EscapedLBracket]));
+        let escaped_lbracket = just(Token::EscapedLBracket).to(FormatElement::Token {
+            tokens: vec![Token::EscapedLBracket],
+            attached: false,
+        });
 
-        let escaped_rbracket =
-            just(Token::EscapedRBracket).to(FormatElement::Token(vec![Token::EscapedRBracket]));
+        let escaped_rbracket = just(Token::EscapedRBracket).to(FormatElement::Token {
+            tokens: vec![Token::EscapedRBracket],
+            attached: false,
+        });
 
         // Parse dollar keyword like $add
         let dollar_keyword = just(Token::Dollar)
@@ -254,6 +300,8 @@ impl<'src> Format<'src> {
                         .ignore_then(select! {
                             Token::Identifier("type") => FormatOption::Type,
                             Token::Identifier("name") => FormatOption::Name,
+                            Token::Identifier("statements") => FormatOption::Body(BodyProjection::Statements),
+                            Token::Identifier("yields") => FormatOption::Body(BodyProjection::Yields),
                             Token::Identifier("ports") => FormatOption::Body(BodyProjection::Ports),
                             Token::Identifier("captures") => FormatOption::Body(BodyProjection::Captures),
                             Token::Identifier("args") => FormatOption::Body(BodyProjection::Args),
@@ -286,7 +334,12 @@ impl<'src> Format<'src> {
             .repeated()
             .at_least(1)
             .collect()
-            .map(FormatElement::Token);
+            .map_with(move |tokens, extra| {
+                // Keep adjacency local to this occurrence, including inside optional sections.
+                let span: SimpleSpan = extra.span();
+                let attached = input[..span.start].ends_with('}');
+                FormatElement::Token { tokens, attached }
+            });
 
         // Inner element parser (used for both top-level and inside [...])
         let inner_element = escaped_lbrace
@@ -339,7 +392,7 @@ impl<'src> Format<'src> {
         let token_stream =
             Stream::from_iter(token_iter).map((0..input.len()).into(), |(t, s): (_, _)| (t, s));
 
-        let parser = Self::parser();
+        let parser = Self::parser(input);
 
         match parser.parse(token_stream).into_result() {
             Ok(fmt) => Ok(fmt),
@@ -361,6 +414,24 @@ impl<'src> Format<'src> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_spacing_is_local_to_each_interpolation() {
+        let format = Format::parse("{x}({a}) {x} ({b})", None).unwrap();
+        let adjacency: Vec<_> = format
+            .elements()
+            .iter()
+            .filter_map(|element| match element {
+                FormatElement::Token { tokens, attached }
+                    if tokens.first() == Some(&Token::LParen) =>
+                {
+                    Some(*attached)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(adjacency, [true, false]);
+    }
 
     #[test]
     fn test_format_parser_basic() {

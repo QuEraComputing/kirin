@@ -1,56 +1,34 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
+assertion_line: 340
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasDialectParser<'t> for MyLanguage
 where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
 {
-    type Output<__TypeOutput, __LanguageOutput>
-        = MyLanguageAST<'t, __TypeOutput, __LanguageOutput>
-    where
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't;
+    type Output = MyLanguageAST<'t>;
     #[inline]
-    fn namespaced_parser<I, __TypeOutput, __LanguageOutput>(
-        language: ::kirin::parsers::RecursiveParser<'t, I, __LanguageOutput>,
+    fn namespaced_parser<I>(
         namespace: &[&'static str],
-    ) -> ::kirin::parsers::BoxedParser<'t, I, Self::Output<__TypeOutput, __LanguageOutput>>
+    ) -> ::kirin::parsers::BoxedParser<'t, I, Self::Output>
     where
         I: ::kirin::parsers::TokenInput<'t>,
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't,
     {
         use kirin::parsers::chumsky::prelude::*;
-        {
-            let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
-            __ns.push("arith");
-            <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<
-                I,
-                __TypeOutput,
-                __LanguageOutput,
-            >(language.clone(), &__ns)
-            .map(
-                |inner| -> MyLanguageAST<'t, __TypeOutput, __LanguageOutput> {
-                    MyLanguageAST::Arith(inner)
-                },
-            )
-        }
-        .or(
-            <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<
-                I,
-                __TypeOutput,
-                __LanguageOutput,
-            >(language.clone(), namespace)
-            .map(
-                |inner| -> MyLanguageAST<'t, __TypeOutput, __LanguageOutput> {
-                    MyLanguageAST::Cf(inner)
-                },
-            ),
-        )
+        ::kirin::parsers::chumsky::prelude::choice((
+            {
+                let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
+                __ns.push("arith");
+                <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(&__ns)
+                    .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Arith(inner) })
+            },
+            <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
+                .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Cf(inner) }),
+        ))
         .boxed()
     }
 }
@@ -58,52 +36,50 @@ where
 impl<'t> ::kirin::parsers::HasParser<'t> for MyLanguage
 where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    Self: 't,
 {
-    type Output = MyLanguageASTSelf<'t, <SimpleType as ::kirin::parsers::HasParser<'t>>::Output>;
+    type Output = MyLanguageAST<'t>;
     fn parser<I>() -> ::kirin::parsers::BoxedParser<'t, I, Self::Output>
     where
         I: ::kirin::parsers::TokenInput<'t>,
     {
-        use kirin::parsers::chumsky::prelude::*;
-        ::kirin::parsers::chumsky::recursive::recursive(|language| {
-            <MyLanguage as ::kirin::parsers::HasDialectParser<'t>>::recursive_parser::<
-                I,
-                <SimpleType as ::kirin::parsers::HasParser<'t>>::Output,
-                Self::Output,
-            >(language)
-            .map(|inner| MyLanguageASTSelf::new(inner))
-        })
-        .boxed()
+        <Self as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+    }
+    fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<::kirin::parsers::Region>) {
+        ::kirin::parsers::HasRegions::regions(output, regions)
     }
 }
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasParserEmitIR<'t> for MyLanguage
 where
-    MyLanguage: ::kirin::ir::Dialect<Type = SimpleType>,
+    MyLanguage: ::kirin::ir::Dialect<Type = SimpleType> + 't,
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
         ::kirin::parsers::EmitIR<MyLanguage, Output = <MyLanguage as ::kirin::ir::Dialect>::Type>,
-    ArithOps: ::kirin::parsers::HasDialectEmitIR<
-        't,
-        MyLanguage,
-        MyLanguageASTSelf<'t, <SimpleType as ::kirin::parsers::HasParser<'t>>::Output>,
-    >,
-    CfOps: ::kirin::parsers::HasDialectEmitIR<
-        't,
-        MyLanguage,
-        MyLanguageASTSelf<'t, <SimpleType as ::kirin::parsers::HasParser<'t>>::Output>,
-    >,
+    ArithOps: ::kirin::parsers::HasDialectEmitIR<'t, MyLanguage> + 't,
+    CfOps: ::kirin::parsers::HasDialectEmitIR<'t, MyLanguage> + 't,
 {
-    fn emit_parsed(
+    fn open_body(
+        output: &<Self as ::kirin::parsers::HasParser<'t>>::Output,
+        index: usize,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<::kirin::parsers::OpenBody<Self>>,
+        ::kirin::parsers::EmitError,
+    > {
+        <Self as ::kirin::parsers::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+    }
+    fn emit_statement(
         output: &<Self as ::kirin::parsers::HasParser<'t>>::Output,
         ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
+        bodies: &mut ::kirin::parsers::Bodies,
     ) -> ::core::result::Result<::kirin::ir::Statement, ::kirin::parsers::EmitError> {
-        let dialect_variant = output.0.emit_with(ctx, &|stmt, ctx| {
-            <MyLanguage as ::kirin::parsers::HasParserEmitIR<'t>>::emit_parsed(stmt, ctx)
-        })?;
-        Ok(ctx.stage.statement().definition(dialect_variant).new())
+        let definition = <Self as ::kirin::parsers::HasDialectEmitIR<'t, Self>>::emit_output(
+            output, ctx, bodies,
+        )?;
+        Ok(ctx.stage.statement().definition(definition).new())
     }
 }
 #[automatically_derived]
@@ -121,36 +97,32 @@ where
     }
 }
 #[automatically_derived]
-impl<'tokens, Language, LanguageOutput>
-    ::kirin::parsers::HasDialectEmitIR<'tokens, Language, LanguageOutput> for MyLanguage
+impl<'t, __Language> ::kirin::parsers::HasDialectEmitIR<'t, __Language> for MyLanguage
 where
-    Language: ::kirin::ir::Dialect<Type = SimpleType>,
-    LanguageOutput: Clone + PartialEq + 'tokens,
-    SimpleType: ::kirin::parsers::HasParser<'tokens, Output = SimpleType> + 'tokens,
-    <SimpleType as ::kirin::parsers::HasParser<'tokens>>::Output:
-        ::kirin::parsers::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
-    ArithOps: ::kirin::parsers::HasDialectEmitIR<'tokens, Language, LanguageOutput>,
-    CfOps: ::kirin::parsers::HasDialectEmitIR<'tokens, Language, LanguageOutput>,
+    __Language: ::kirin::ir::Dialect<Type = SimpleType>,
+    SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
+    <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
+        ::kirin::parsers::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
+    ArithOps: ::kirin::parsers::HasDialectEmitIR<'t, __Language> + 't,
+    CfOps: ::kirin::parsers::HasDialectEmitIR<'t, __Language> + 't,
 {
     #[inline]
-    fn emit_output<__TypeOutput, __EmitLanguageOutput>(
-        output: &<Self as ::kirin::parsers::HasDialectParser<'tokens>>::Output<
-            __TypeOutput,
-            LanguageOutput,
-        >,
-        ctx: &mut ::kirin::parsers::EmitContext<'_, Language>,
-        emit_language_output: &__EmitLanguageOutput,
-    ) -> ::core::result::Result<Self, ::kirin::parsers::EmitError>
-    where
-        __TypeOutput: Clone + PartialEq + 'tokens,
-        __EmitLanguageOutput: for<'ctx> Fn(
-            &LanguageOutput,
-            &mut ::kirin::parsers::EmitContext<'ctx, Language>,
-        ) -> ::core::result::Result<
-            ::kirin::ir::Statement,
-            ::kirin::parsers::EmitError,
-        >,
-    {
-        output.emit_with(ctx, emit_language_output)
+    fn open_body(
+        output: &<Self as ::kirin::parsers::HasDialectParser<'t>>::Output,
+        index: usize,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<::kirin::parsers::OpenBody<__Language>>,
+        ::kirin::parsers::EmitError,
+    > {
+        output.open_body(index, ctx)
+    }
+    #[inline]
+    fn emit_output(
+        output: &<Self as ::kirin::parsers::HasDialectParser<'t>>::Output,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
+        bodies: &mut ::kirin::parsers::Bodies,
+    ) -> ::core::result::Result<Self, ::kirin::parsers::EmitError> {
+        output.emit_with(ctx, bodies)
     }
 }

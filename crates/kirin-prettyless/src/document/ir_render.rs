@@ -1,3 +1,4 @@
+use kirin_ir::walk::{PostOrder, WalkOrder, WalkResult};
 use kirin_ir::{
     Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
     SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
@@ -100,6 +101,29 @@ where
     /// that produce results. The dialect's `pretty_print` only handles the
     /// dialect-specific body (keyword, operands, types).
     pub fn print_statement(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
+        // Abbreviated bodies print no nested statements, and their documents
+        // differ from the full ones, so they bypass the memo.
+        if self.abbreviate_bodies.get() {
+            return self.print_one_statement(stmt);
+        }
+        if let Some(doc) = self.printed.borrow().get(stmt) {
+            return doc.clone();
+        }
+        // Visit nested statements before their owners, so each body printer
+        // finds its statements already printed. Nesting depth then costs heap,
+        // not stack.
+        PostOrder::walk(self.stage, *stmt, |_, nested| {
+            if !self.printed.borrow().contains_key(&nested) {
+                let doc = self.print_one_statement(&nested);
+                self.printed.borrow_mut().insert(nested, doc);
+            }
+            WalkResult::Advance
+        });
+        self.printed.borrow()[stmt].clone()
+    }
+
+    /// Print `stmt` alone; its body printers look up nested statements.
+    fn print_one_statement(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
         let stmt_info = stmt.expect_info(self.stage);
         let def = stmt_info.definition();
 
@@ -134,7 +158,7 @@ where
 
     /// While [`Document::print_statement_abbreviated`] runs, `placeholder`
     /// for a body printer to print instead of the body.
-    fn abbreviated_body(&'a self, placeholder: &'static str) -> Option<ArenaDoc<'a>> {
+    pub(super) fn abbreviated_body(&'a self, placeholder: &'static str) -> Option<ArenaDoc<'a>> {
         self.abbreviate_bodies.get().then(|| self.text(placeholder))
     }
 
@@ -482,7 +506,7 @@ where
         self.list(yields.iter(), ", ", |ssa| self.print_ssa_type(*ssa))
     }
 
-    /// Print a DiGraph body only: statements in id order + yield, no header,
+    /// Print a DiGraph body only: statements in dependency order + yield, no header,
     /// no braces.
     pub fn print_digraph_body_only(&'a self, digraph: &DiGraph) -> ArenaDoc<'a> {
         if let Some(elided) = self.abbreviated_body("...") {
@@ -490,9 +514,11 @@ where
         }
         let info = digraph.expect_info(self.stage);
 
+        // Definitions before uses, so a graph that allows no forward
+        // references reparses. Member order is kept where it already is.
         let mut inner = self.nil();
         let mut first = true;
-        for (stmt, _) in info.members() {
+        for stmt in self.dependency_order(digraph) {
             if !first {
                 inner += self.line_();
             }

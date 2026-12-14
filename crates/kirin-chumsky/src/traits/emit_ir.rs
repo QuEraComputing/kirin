@@ -54,6 +54,17 @@ pub struct EmitContext<'a, L: Dialect> {
     /// When set, undefined SSA references use this function to create
     /// forward-reference placeholders. Used for graph bodies with relaxed dominance.
     forward_ref_creator: Option<ForwardRefCreator<L>>,
+    /// The scope forward references are recorded in: the scope of the graph
+    /// that allows them, so a reference from a nested body survives the
+    /// nested body's scope.
+    forward_ref_scope: usize,
+    /// Forward references not yet defined, with the scope each was
+    /// recorded in.
+    pending_forward_refs: Vec<(String, kirin_ir::SSAValue, usize)>,
+    /// The innermost isolated scope. Lookups do not search below it.
+    isolated_from: usize,
+    /// The isolated scopes beneath the innermost one, restored as they pop.
+    outer_isolation: Vec<usize>,
     /// Function name extracted by `{:name}` context projection during parsing.
     /// The function text parser reads this after `parse_and_emit` completes.
     function_name: Option<String>,
@@ -66,8 +77,20 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             ssa_scopes: vec![FxHashMap::default()],
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
+            forward_ref_scope: 0,
+            pending_forward_refs: Vec::new(),
+            isolated_from: 0,
+            outer_isolation: Vec::new(),
             function_name: None,
         }
+    }
+
+    /// Push a scope that sees no outer names, for a body that may use only
+    /// its own ports and the names it defines.
+    pub fn push_isolated_scope(&mut self) {
+        self.push_scope();
+        self.outer_isolation.push(self.isolated_from);
+        self.isolated_from = self.ssa_scopes.len() - 1;
     }
 
     /// Push a new scope onto both SSA and block scope stacks.
@@ -91,13 +114,19 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             self.block_scopes.len() > 1,
             "cannot pop the root block scope"
         );
+        let popped = self.ssa_scopes.len() - 1;
+        self.pending_forward_refs
+            .retain(|(_, _, scope)| *scope < popped);
+        if self.isolated_from == popped {
+            self.isolated_from = self.outer_isolation.pop().unwrap_or(0);
+        }
         self.ssa_scopes.pop();
         self.block_scopes.pop();
     }
 
     /// Look up an SSA value by name, searching from innermost scope outward.
     pub fn lookup_ssa(&self, name: &str) -> Option<kirin_ir::SSAValue> {
-        for scope in self.ssa_scopes.iter().rev() {
+        for scope in self.ssa_scopes[self.isolated_from..].iter().rev() {
             if let Some(ssa) = scope.get(name) {
                 return Some(*ssa);
             }
@@ -117,10 +146,10 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         }
         if let Some(creator) = self.forward_ref_creator {
             let ssa = creator(self.stage, name);
-            self.ssa_scopes
-                .last_mut()
-                .expect("scope stack is never empty")
-                .insert(name.to_string(), ssa);
+            let scope = self.forward_ref_scope.min(self.ssa_scopes.len() - 1);
+            self.ssa_scopes[scope].insert(name.to_string(), ssa);
+            self.pending_forward_refs
+                .push((name.to_string(), ssa, scope));
             return Ok(ssa);
         }
         Err(EmitError::UndefinedSSA(name.to_string()))
@@ -131,11 +160,54 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     ///
     /// No `Placeholder` bound needed — forward refs use `Option<L::Type>` = `None`.
     pub fn set_relaxed_dominance(&mut self, relaxed: bool) {
-        self.forward_ref_creator = if relaxed {
-            Some(create_forward_ref::<L>)
-        } else {
-            None
-        };
+        let top = self.ssa_scopes.len() - 1;
+        self.set_forward_references(relaxed.then_some(top));
+    }
+
+    /// Record forward references in scope `scope`, or reject them.
+    pub(crate) fn set_forward_references(&mut self, scope: Option<usize>) {
+        self.forward_ref_creator = scope.map(|_| create_forward_ref::<L> as ForwardRefCreator<L>);
+        self.forward_ref_scope = scope.unwrap_or(0);
+    }
+
+    /// The forward reference to `name` recorded in the current scope, which
+    /// a definition here resolves. A definition in a nested body does not:
+    /// its name is local to that body.
+    pub(crate) fn take_forward_reference(&mut self, name: &str) -> Option<kirin_ir::SSAValue> {
+        let top = self.ssa_scopes.len() - 1;
+        let index = self
+            .pending_forward_refs
+            .iter()
+            .position(|(pending, _, scope)| pending == name && *scope == top)?;
+        Some(self.pending_forward_refs.remove(index).1)
+    }
+
+    /// Leave the current scope's forward references to `outer`, the scope
+    /// of an enclosing body that allows them, where a later definition may
+    /// still resolve them. Without one, the first is undefined.
+    pub(crate) fn close_forward_references(
+        &mut self,
+        outer: Option<usize>,
+    ) -> Result<(), EmitError> {
+        let top = self.ssa_scopes.len() - 1;
+        for (name, ssa, scope) in &mut self.pending_forward_refs {
+            if *scope != top {
+                continue;
+            }
+            match outer {
+                Some(outer) if outer < top => {
+                    self.ssa_scopes[outer].entry(name.clone()).or_insert(*ssa);
+                    *scope = outer;
+                }
+                _ => return Err(EmitError::UndefinedSSA(name.clone())),
+            }
+        }
+        Ok(())
+    }
+
+    /// The scope forward references go to, if allowed.
+    pub(crate) fn forward_references(&self) -> Option<usize> {
+        self.forward_ref_creator.map(|_| self.forward_ref_scope)
     }
 
     /// Register an SSA name in the current (top) scope.
@@ -156,7 +228,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
 
     /// Look up a block by name, searching from innermost scope outward.
     pub fn lookup_block(&self, name: &str) -> Option<kirin_ir::Block> {
-        for scope in self.block_scopes.iter().rev() {
+        for scope in self.block_scopes[self.isolated_from..].iter().rev() {
             if let Some(block) = scope.get(name) {
                 return Some(*block);
             }
