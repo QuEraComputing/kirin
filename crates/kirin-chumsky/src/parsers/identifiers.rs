@@ -1,7 +1,17 @@
 use crate::ast::*;
 use crate::traits::*;
-use chumsky::prelude::*;
+use chumsky::{error::RichPattern, prelude::*};
 use kirin_lexer::Token;
+
+// Chumsky converts the label to a pattern only when reporting an error.
+#[derive(Clone, Copy)]
+struct KeywordLabel<'a>(&'a str);
+
+impl<'t> From<KeywordLabel<'_>> for RichPattern<'t, Token<'t>> {
+    fn from(label: KeywordLabel<'_>) -> Self {
+        format!("identifier '{}'", label.0).into()
+    }
+}
 
 /// Parses a specific identifier keyword.
 ///
@@ -18,7 +28,7 @@ where
         value: id,
         span: e.span(),
     }}
-    .labelled(format!("identifier '{}'", name))
+    .labelled(KeywordLabel(name))
 }
 
 /// Parses any identifier.
@@ -64,4 +74,33 @@ pub fn namespaced_keyword<'t, I: TokenInput<'t>>(
             .boxed();
     }
     parser
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kirin_test_utils::parser::token_stream;
+
+    #[test]
+    fn keyword_errors_keep_their_labels_and_spans() {
+        for (source, span, message) in [
+            (
+                "wrong.add",
+                0..5,
+                "found 'wrong' expected identifier 'arith'",
+            ),
+            ("arith.sub", 6..9, "found 'sub' expected identifier 'add'"),
+            (
+                "arith.",
+                6..6,
+                "found end of input expected identifier 'add'",
+            ),
+        ] {
+            let errors = namespaced_keyword(&["arith"], "add")
+                .parse(token_stream(source))
+                .into_errors();
+            assert_eq!(errors[0].span().into_range(), span);
+            assert_eq!(errors[0].to_string(), message);
+        }
+    }
 }
