@@ -161,3 +161,12 @@ fn assert_error(input: &str, expected: &str) {
     let error = parse(input).expect_err("expected parse to fail");
     assert!(error.to_string().contains(expected), "{input}: {error:?}");
 }
+
+#[test]
+fn string_attributes_decode_then_validate_and_print_escaped_text() {
+    assert_rendered(
+        r#"labels [bare, "space \u{22}quote\u{22}\\path\n"]"#,
+        r#"labels ["bare", "space \"quote\"\\path\n"]"#,
+    );
+    assert_error(r#"labels ["valid", ""]"#, "empty label");
+}
