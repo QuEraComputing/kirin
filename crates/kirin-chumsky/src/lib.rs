@@ -105,6 +105,7 @@ mod builtins;
 mod function_text;
 mod module_text;
 mod parsers;
+mod token_batch;
 mod traits;
 
 /// Re-export chumsky for downstream use
@@ -118,6 +119,7 @@ pub use ast::*;
 pub use function_text::*;
 pub use module_text::*;
 pub use parsers::*;
+pub use token_batch::TokenBatch;
 pub use traits::*;
 
 // Re-export PrettyPrint trait from kirin_prettyless
