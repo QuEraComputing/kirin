@@ -1,6 +1,6 @@
 //! Errors from checking terms and building statement signatures.
 
-use kirin_ir::{Block, Function, SSAValue, Statement, Symbol};
+use kirin_ir::{Block, Function, SSAValue, Statement, Symbol, UniqueLiveSpecializationError};
 use thiserror::Error;
 
 use crate::{BaseSort, Sort, StaticTermId};
@@ -160,4 +160,15 @@ pub enum InferError<S> {
         "{statement:?}: `{shown}` is left open, but the entry function has no caller to choose or discharge it"
     )]
     EntryOpen { statement: Statement, shown: String },
+    /// A function that calls itself, directly or through other functions:
+    /// `cycle` lists them from the first one called again.
+    #[error("recursion is not supported: {cycle:?}")]
+    Recursive { cycle: Vec<Function> },
+    /// The function to infer has no unique live specialization at the stage.
+    #[error("{function:?} has no definition to infer")]
+    Definition {
+        function: Function,
+        #[source]
+        source: UniqueLiveSpecializationError,
+    },
 }

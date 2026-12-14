@@ -1,5 +1,6 @@
-//! Elaborating functions of the test dialect `InferLanguage`, shared by the
-//! elaboration and simplification tests.
+//! Parsing and elaborating functions of the test dialect `InferLanguage`,
+//! shared by the tests of elaboration, simplification, generalization and
+//! inference.
 
 use std::collections::HashMap;
 
@@ -16,6 +17,13 @@ pub type InferStatics = Statics<IntSort, InferCon>;
 /// The functions whose signatures a test supplies, by name.
 pub type Known = Vec<(&'static str, FunctionSig<IntSort>)>;
 
+/// Parses `source`, a program whose one stage is `@source`.
+pub fn parse(source: &str) -> InferProgram {
+    let mut program = InferProgram::new();
+    program.parse(source).expect("program parses");
+    program
+}
+
 /// Elaborates the function `name` of `source`, given the signatures of the
 /// functions it calls, with its parameters' indices `Runtime` if `runtime`.
 pub fn elaborate(
@@ -25,8 +33,7 @@ pub fn elaborate(
     known: Known,
     runtime: bool,
 ) -> Result<FunctionTyping, InferError<IntSort>> {
-    let mut program = InferProgram::new();
-    program.parse(source).expect("program parses");
+    let program = parse(source);
     let stage_id = program.stage_by_name("source").expect("one stage");
     let stage = program.stage(stage_id).expect("stage info");
 
