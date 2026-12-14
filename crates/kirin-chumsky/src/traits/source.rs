@@ -56,11 +56,13 @@ impl<'t> SourceTokens<'t> {
     /// their positions, so a region capture spans the same text, and finding
     /// its end takes one step instead of a scan of everything nested in it.
     ///
-    /// A group that opens with a block label or a body tag (`block`, `cfg`,
-    /// `digraph`, `ungraph`) holds a CFG's blocks or a callable's tagged
-    /// body, which the owning statement parses in place: it stays, and the
-    /// bodies inside it are folded instead. Keeping a group is always exact;
-    /// it only costs the scan of that group.
+    /// Two kinds of group are parsed in place by the statement that owns
+    /// them, so they stay, and the bodies inside them are folded instead: a
+    /// CFG's blocks, which open with a block label, and a callable's tagged
+    /// body, which opens with `block`, `digraph` or `ungraph` and ends with
+    /// that body's `}`. A body never ends with `}`: its statements end with
+    /// `;` and an ordered body with its yields. Keeping a group is always
+    /// exact; it costs the scan of that group.
     pub fn region(&self, indices: Range<usize>, fold: bool) -> RegionTokens<'t> {
         if !fold {
             return RegionTokens {
@@ -72,16 +74,16 @@ impl<'t> SourceTokens<'t> {
         let mut index = indices.start;
         while index < indices.end {
             tokens.push(self.tokens[index].clone());
-            let foldable = matches!(self.tokens[index].0, Token::LBrace)
-                && !matches!(
-                    self.tokens.get(index + 1),
-                    Some((
-                        Token::Block(_)
-                            | Token::Identifier("block" | "cfg" | "digraph" | "ungraph"),
-                        _
-                    ))
-                );
-            match self.closes[index] {
+            let close = self.closes[index];
+            let kept = match (self.tokens.get(index + 1), close) {
+                (Some((Token::Block(_), _)), _) => true,
+                (Some((Token::Identifier("block" | "digraph" | "ungraph"), _)), Some(close)) => {
+                    matches!(self.tokens[close - 1].0, Token::RBrace)
+                }
+                _ => false,
+            };
+            let foldable = matches!(self.tokens[index].0, Token::LBrace) && !kept;
+            match close {
                 // An empty group has nothing to fold.
                 Some(close) if foldable && index + 1 < close && close < indices.end => {
                     let (open, close_span) = (self.tokens[index].1, self.tokens[close].1);

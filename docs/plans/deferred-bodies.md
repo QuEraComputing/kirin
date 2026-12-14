@@ -97,23 +97,28 @@ printer only looks up its statements.
   positions. A region capture then spans the same text but finds its end in
   one step, so every token is read a constant number of times: 8,000 levels
   parse in 15 ms in a release build, where rescanning took 3.9 s.
-- A group that opens with a block label or a body tag (`block`, `cfg`,
-  `digraph`, `ungraph`) holds a CFG's blocks or a callable's tagged body,
-  which the owning statement parses in place, so it is not folded; the
-  bodies inside it are. Keeping a group is always exact and costs only its
-  own scan.
+- Two kinds of group are parsed in place by their statement, so they are
+  not folded; the bodies inside them are. A CFG's blocks open with a block
+  label, and a callable's tagged body opens with `block`, `digraph` or
+  `ungraph` and ends with that body's `}`. A body never ends with `}`, as
+  its statements end with `;` and an ordered body with its yields, so the
+  tag rule never keeps a body, and the label rule keeps one only if its
+  first statement opens with a block label. Keeping a group is always
+  exact, and the groups inside a kept group are folded, so keeping costs
+  one scan of the group.
 - Folding assumes braces delimit bodies, and a derived format may write
   `{{`/`}}` only right around a body projection. Each parse checks that
-  every group it folded was captured as a body, or lies inside one that was
-  kept whole; if one was not, or the parse errors,
-  the whole source is parsed again without folding, which is exact, so
-  errors are reported exactly as before. A
+  every group it folded was captured as a body or lies inside one; if one
+  was not, or the parse errors, the whole source is parsed again without
+  folding, which is exact, so errors are reported exactly as before. A
   parser that reads braces in place, such as a type `record {i32}`, still
-  parses, at the old quadratic cost when it nests. The one case folding
-  cannot detect needs a handwritten parser that reads braces in place,
-  competes with a body capture for the same group, is tried first, rejects
-  the folded `{ }`, and accepts the group's content: the folded parse then
-  takes the body.
+  parses, at the old quadratic cost when it nests.
+- The check cannot see a handwritten parser that reads into a group and
+  still succeeds on its folded form: one that looks ahead into a body it
+  captures, or one that reads braces in place, is tried before a body
+  capture of the same group, and rejects the folded `{ }`. Such a parser
+  sees the folded group. Derived parsers never read into a group they do
+  not capture.
 - Module text pairs its members' brackets with a stack on the heap rather
   than a recursive token tree, so a deeply nested member costs no stack
   either.

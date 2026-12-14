@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::fmt::Debug;
 
 use chumsky::input::Stream;
@@ -109,24 +108,19 @@ where
     L: HasParser<'t>,
     L::Output: 't,
 {
-    // Every folded group must be one of the regions the parse captured.
     // Every folded group must be one of the regions the parse captured, or
     // lie inside one: a body that was kept whole only brace-counts the
-    // groups in it, and its own parse folds them again.
+    // groups in it, and its own parse folds them again. The regions of one
+    // parse are disjoint, so the candidate is the last one starting at or
+    // before the group; were they not, a miss only costs the exact parse.
     let check = |folded: &[SimpleSpan], captured: &[Region]| {
-        let exact: HashSet<_> = captured
-            .iter()
-            .map(|r| (r.span.start, r.span.end))
-            .collect();
-        let inside = |s: &SimpleSpan| {
-            captured
-                .iter()
-                .any(|r| r.span.start <= s.start && s.end <= r.span.end)
+        let mut spans: Vec<_> = captured.iter().map(|r| r.span).collect();
+        spans.sort_unstable_by_key(|span| span.start);
+        let inside = |group: &SimpleSpan| {
+            let after = spans.partition_point(|span| span.start <= group.start);
+            after > 0 && group.end <= spans[after - 1].end
         };
-        match folded
-            .iter()
-            .all(|s| exact.contains(&(s.start, s.end)) || inside(s))
-        {
+        match folded.iter().all(inside) {
             true => Ok(()),
             false => Err(Vec::new()),
         }
