@@ -215,9 +215,11 @@ mod parser {
 #[pretty(crate = kirin_prettyless)]
 pub enum InferLanguage {
     /// `constant k : [] ⇒ [int(k)]`
+    #[kirin(pure)]
     #[chumsky(format = "$constant {value} -> {result:type}")]
     Constant { value: i64, result: ResultValue },
     /// `add : ∀n m:int. [int(n), int(m)] ⇒ [int(n + m)]`
+    #[kirin(pure)]
     #[chumsky(format = "$add {lhs}, {rhs} -> {result:type}")]
     Add {
         lhs: SSAValue,
@@ -225,6 +227,7 @@ pub enum InferLanguage {
         result: ResultValue,
     },
     /// `sub : ∀n m:int. [int(n), int(m)] ⇒ [int(n - m)]`
+    #[kirin(pure)]
     #[chumsky(format = "$sub {lhs}, {rhs} -> {result:type}")]
     Sub {
         lhs: SSAValue,
@@ -232,6 +235,7 @@ pub enum InferLanguage {
         result: ResultValue,
     },
     /// `ge : ∀n m:int. [int(n), int(m)] ⇒ [bool(n ≥ m)]`
+    #[kirin(pure)]
     #[chumsky(format = "$ge {lhs}, {rhs} -> {result:type}")]
     Ge {
         lhs: SSAValue,
@@ -239,6 +243,7 @@ pub enum InferLanguage {
         result: ResultValue,
     },
     /// `eq : ∀n m:int. [int(n), int(m)] ⇒ [bool(n = m)]`
+    #[kirin(pure)]
     #[chumsky(format = "$eq {lhs}, {rhs} -> {result:type}")]
     Eq {
         lhs: SSAValue,
@@ -247,6 +252,7 @@ pub enum InferLanguage {
     },
     /// `pred : ∀n:int. n ≥ 1 ⊃ [int(n)] ⇒ [int(n - 1)]`: a primitive with
     /// a guard, which flows up or becomes a check.
+    #[kirin(pure)]
     #[chumsky(format = "$pred {value} -> {result:type}")]
     Pred {
         value: SSAValue,
@@ -445,7 +451,8 @@ mod tests {
 
     use kirin_chumsky::ParseProgramText;
     use kirin_ir::{
-        HasArgumentFields, HasBlocks, HasResultFields, Program, StageInfo, Symbol, ValueField,
+        HasArgumentFields, HasBlocks, HasResultFields, IsPure, Program, StageInfo, Symbol,
+        ValueField,
     };
     use kirin_prettyless::ProgramPrintExt;
     use kirin_types::{
@@ -660,6 +667,27 @@ specialize @source fn @all(int(a), int(b), float) -> int(c) {
                 _ => StaticRole::Runtime,
             };
             assert_eq!(HasTypeSig::<IntKind, InferCon>::role(definition), expected);
+        }
+    }
+
+    /// The statements that compute a value and do nothing else are pure:
+    /// one whose results nothing uses can be erased.
+    #[test]
+    fn computations_are_pure() {
+        let program = parse(PROGRAM);
+        let stage = program.stages().next().unwrap();
+        for statement in stage.statement_arena().iter() {
+            let definition = statement.definition();
+            let expected = matches!(
+                definition,
+                InferLanguage::Constant { .. }
+                    | InferLanguage::Add { .. }
+                    | InferLanguage::Sub { .. }
+                    | InferLanguage::Ge { .. }
+                    | InferLanguage::Eq { .. }
+                    | InferLanguage::Pred { .. }
+            );
+            assert_eq!(definition.is_pure(), expected, "{definition:?}");
         }
     }
 }
