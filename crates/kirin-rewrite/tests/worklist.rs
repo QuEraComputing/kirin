@@ -10,7 +10,7 @@ use kirin_ir::walk::{
     BFS, KeepOrderReverseBFS, PostOrder, PreOrder, ReverseBFS, WalkOrder, WalkResult,
 };
 use kirin_rewrite::{
-    DriverError, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
+    DriverError, NativeRule, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::rewrite_rule;
@@ -200,7 +200,9 @@ fn a_statement_changed_before_its_turn_is_visited_once() {
     let visits: Visits = Rc::default();
     let mut rules = RuleSet::build(|stage| vec![double_neg(stage)]).unwrap();
     let counting = Rc::clone(&visits);
-    rules.add_statement_rule("count_visits", move || CountVisits::new(&counting));
+    rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+        CountVisits::new(&counting)
+    }));
     let (_, summary, statements, _) = run(&RewriteDriver::new(&rules), FOUR_NEGS);
     assert_eq!(summary.unwrap().sweeps, 2);
 
@@ -219,7 +221,7 @@ fn a_statement_changed_before_its_turn_is_visited_once() {
 #[test]
 fn a_sweep_rewriting_without_end_fails_the_run() {
     let mut rules = RuleSet::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-    rules.add_statement_rule("swap_add_operands", || SwapAddOperands);
+    rules.add_statement_rule(NativeRule::new("swap_add_operands", |_| SwapAddOperands));
     let driver = RewriteDriver::new(&rules).max_rewrites_per_sweep(10);
     let (_, outcome, statements, status) = run(&driver, ADD);
     assert_eq!(
@@ -253,7 +255,9 @@ fn run_at_visits_only_the_tree_under_its_root() {
     let visits: Visits = Rc::default();
     let mut rules = RuleSet::build(|stage| vec![double_neg(stage)]).unwrap();
     let counting = Rc::clone(&visits);
-    rules.add_statement_rule("count_visits", move || CountVisits::new(&counting));
+    rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+        CountVisits::new(&counting)
+    }));
     let driver = RewriteDriver::new(&rules);
 
     let mut program: Program<StageInfo<L>> = Program::new();
@@ -365,9 +369,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_skips_a_statement_moved_out_of_its_root() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("hoist", || Hoist);
+        rules.add_statement_rule(NativeRule::new("hoist", |_| Hoist));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -433,9 +439,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_stops_visiting_a_statement_its_rule_moves_out_of_the_root() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("hoist_self", || HoistSelf);
+        rules.add_statement_rule(NativeRule::new("hoist_self", |_| HoistSelf));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -510,9 +518,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_skips_a_statement_moved_beside_its_moved_root() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("reorder_then_hoist", || ReorderThenHoist);
+        rules.add_statement_rule(NativeRule::new("reorder_then_hoist", |_| ReorderThenHoist));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -616,9 +626,13 @@ specialize @arith fn @g(i64, i64) -> i64 cfg {
                 body = PreOrder::schedule(rewriter.stage(), f)[1..].to_vec();
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_away", move || SpliceAway { anchor });
+                rules.add_statement_rule(NativeRule::new("splice_away", move |_| SpliceAway {
+                    anchor,
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
@@ -732,10 +746,12 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     fn run_at_stops_visiting_a_statement_moved_out_with_a_loop_moved_in() {
         let visits: Rc<RefCell<HashMap<Statement, usize>>> = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-        rules.add_statement_rule("nest_in_next_loop", || NestInNextLoop);
-        rules.add_statement_rule("unnest_owner", || UnnestOwner);
+        rules.add_statement_rule(NativeRule::new("nest_in_next_loop", |_| NestInNextLoop));
+        rules.add_statement_rule(NativeRule::new("unnest_owner", |_| UnnestOwner));
         let counting = Rc::clone(&visits);
-        rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits(Rc::clone(&counting))
+        }));
         let driver = RewriteDriver::new(&rules);
 
         let mut program: Program<StageInfo<L>> = Program::new();
@@ -887,13 +903,16 @@ specialize @arith fn @h(i64) -> i64 cfg {
                 p = Some(stmt);
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_in_then_nest", move || SpliceInThenNest {
-                    source,
-                    x,
-                });
-                rules.add_statement_rule("move_loop_away", move || MoveLoopAway { x, anchor });
+                rules.add_statement_rule(NativeRule::new("splice_in_then_nest", move |_| {
+                    SpliceInThenNest { source, x }
+                }));
+                rules.add_statement_rule(NativeRule::new("move_loop_away", move |_| {
+                    MoveLoopAway { x, anchor }
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
@@ -1027,21 +1046,26 @@ specialize @arith fn @h(i64) -> i64 cfg {
                 q = Some(moved);
 
                 let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
-                rules.add_statement_rule("splice_in_then_nest_another", move || {
-                    SpliceInThenNestAnother {
+                rules.add_statement_rule(NativeRule::new(
+                    "splice_in_then_nest_another",
+                    move |_| SpliceInThenNestAnother {
                         trigger: r,
                         source,
                         x,
                         moved,
+                    },
+                ));
+                rules.add_statement_rule(NativeRule::new("move_loop_away_at", move |_| {
+                    MoveLoopAwayAt {
+                        trigger: t,
+                        x,
+                        anchor,
                     }
-                });
-                rules.add_statement_rule("move_loop_away_at", move || MoveLoopAwayAt {
-                    trigger: t,
-                    x,
-                    anchor,
-                });
+                }));
                 let counting = Rc::clone(&visits);
-                rules.add_statement_rule("count_visits", move || CountVisits(Rc::clone(&counting)));
+                rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+                    CountVisits(Rc::clone(&counting))
+                }));
                 RewriteDriver::new(&rules).run_at(rewriter, f)
             })
             .expect("the pass succeeds");
