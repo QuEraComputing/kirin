@@ -240,6 +240,53 @@ fn forward_references_resolve_only_in_their_own_scope() {
 }
 
 #[test]
+fn unresolved_names_are_reported_in_first_use_order() {
+    for text in [
+        "wrap digraph ^g(%p: f64) { sink %done, %z, %a, %z; %done = copy %p; yield %p; }",
+        // The inner graph contributes more pending names than the outer one.
+        "wrap digraph ^g(%p: f64) { sink %z; wrap digraph ^h { sink %a, %b, %z; yield %a; }; yield %p; }",
+    ] {
+        let err = emits(text).unwrap_err();
+        assert!(err.contains("UndefinedSSA(\"z\")"), "{err}");
+    }
+}
+
+#[test]
+fn nested_pending_names_share_their_eventual_definitions() {
+    emits(
+        "wrap digraph ^g(%p: f64) {
+            sink %a;
+            wrap digraph ^h {
+                sink %b;
+                wrap digraph ^i { sink %a, %b, %c, %d; yield %c; };
+                %b = copy %d;
+                yield %b;
+            };
+            %c = copy %p;
+            %d = copy %c;
+            %a = copy %d;
+            yield %a;
+        }",
+    )
+    .unwrap();
+}
+
+#[test]
+fn graph_resolves_many_pending_definitions_in_reverse_order() {
+    use std::fmt::Write;
+
+    let mut text = String::from("wrap digraph ^g(%x0: f64) {");
+    for i in (2..=2048).step_by(2) {
+        write!(text, " %x{i} = copy %x{};", i - 1).unwrap();
+    }
+    for i in (1..2048).step_by(2).rev() {
+        write!(text, " %x{i} = copy %x{};", i - 1).unwrap();
+    }
+    text.push_str(" yield %x2048; }");
+    emits(&text).unwrap();
+}
+
+#[test]
 fn abbreviating_a_deeply_nested_ordered_body_prints_nothing_nested() {
     std::thread::Builder::new()
         .stack_size(2 << 20)
