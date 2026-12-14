@@ -10,14 +10,13 @@ type Names = FxHashMap<String, SSAValue>;
 /// The SSA scope stack, innermost last. A name of scope `i` is in exactly
 /// one of `defined[i]` and `pending[i]`; a graph's unresolved uses stay
 /// separate so they can move to an enclosing graph when it closes. The two
-/// stacks are kept apart so a lookup through scopes without pending names
-/// touches one compact map per level.
+/// stacks are kept apart so a lookup touches one compact map per level, plus
+/// the pending maps of only the few levels that have pending names.
 pub(super) struct SSAScopes {
     defined: Vec<Names>,
     pending: Vec<Names>,
-    /// The number of pending names in all scopes. While none are pending,
-    /// a lookup skips `pending` entirely.
-    pending_len: usize,
+    /// The levels whose pending map is non-empty, in increasing order.
+    pending_levels: Vec<usize>,
 }
 
 impl Default for SSAScopes {
@@ -25,7 +24,7 @@ impl Default for SSAScopes {
         Self {
             defined: vec![Names::default()],
             pending: vec![Names::default()],
-            pending_len: 0,
+            pending_levels: Vec::new(),
         }
     }
 }
@@ -42,34 +41,26 @@ impl SSAScopes {
 
     pub(super) fn pop(&mut self) {
         self.defined.pop();
-        if let Some(pending) = self.pending.pop() {
-            self.pending_len -= pending.len();
-        }
+        self.pending.pop();
+        self.unmark_above(self.len());
     }
 
-    /// Search from the innermost scope out to scope `from`.
+    /// Search from the innermost scope out to scope `from`. The innermost
+    /// definition bounds the search; a pending name can shadow it only from
+    /// a deeper level, and only levels with pending names are checked.
     pub(super) fn lookup(&self, from: usize, name: &str) -> Option<SSAValue> {
-        if self.pending_len == 0 {
-            return self.defined[from..]
-                .iter()
-                .rev()
-                .find_map(|defined| defined.get(name))
-                .copied();
-        }
-        self.defined[from..]
+        let defined = self.defined[from..]
             .iter()
-            .zip(&self.pending[from..])
+            .enumerate()
             .rev()
-            .find_map(|(defined, pending)| {
-                defined.get(name).or_else(|| {
-                    if pending.is_empty() {
-                        None
-                    } else {
-                        pending.get(name)
-                    }
-                })
-            })
-            .copied()
+            .find_map(|(level, names)| names.get(name).map(|ssa| (from + level, *ssa)));
+        let floor = defined.map_or(from, |(level, _)| level + 1);
+        self.pending_levels
+            .iter()
+            .rev()
+            .take_while(|level| **level >= floor)
+            .find_map(|level| self.pending[*level].get(name).copied())
+            .or(defined.map(|(_, ssa)| ssa))
     }
 
     pub(super) fn register(&mut self, name: String, ssa: SSAValue) -> Result<(), EmitError> {
@@ -87,39 +78,62 @@ impl SSAScopes {
     }
 
     pub(super) fn record_forward_reference(&mut self, scope: usize, name: &str, ssa: SSAValue) {
-        if self.pending[scope].insert(name.to_owned(), ssa).is_none() {
-            self.pending_len += 1;
-        }
+        self.pending[scope].insert(name.to_owned(), ssa);
+        self.mark(scope);
     }
 
     pub(super) fn take_forward_reference(&mut self, name: &str) -> Option<SSAValue> {
-        let (name, ssa) = self.pending.last_mut()?.remove_entry(name)?;
-        self.pending_len -= 1;
-        self.defined.last_mut()?.insert(name, ssa);
+        let top = self.len() - 1;
+        let (name, ssa) = self.pending[top].remove_entry(name)?;
+        if self.pending[top].is_empty() {
+            self.unmark_above(top);
+        }
+        self.defined[top].insert(name, ssa);
         Some(ssa)
     }
 
     /// Leave the innermost scope's unresolved uses to scope `outer` when
     /// it encloses it, or report the first undefined name.
     pub(super) fn close(&mut self, outer: Option<usize>) -> Result<(), EmitError> {
+        let top = self.len() - 1;
         let (current, enclosing) = self
             .pending
             .split_last_mut()
             .expect("scope stack is never empty");
-        if let Some(outer) = outer.and_then(|index| enclosing.get_mut(index)) {
+        if current.is_empty() {
+            return Ok(());
+        }
+        if let Some(outer) = outer.filter(|index| *index < top) {
+            let target = &mut enclosing[outer];
             // Uses already visible in the enclosing graph share its binding,
             // so the two sets of pending names are disjoint. Move the smaller
             // set to avoid rehashing every name at each level of nesting.
-            if current.len() > outer.len() {
-                std::mem::swap(current, outer);
+            if current.len() > target.len() {
+                std::mem::swap(current, target);
             }
-            outer.extend(current.drain());
+            target.extend(current.drain());
+            self.unmark_above(top);
+            self.mark(outer);
         } else if let Some((name, _)) = current.iter().min_by_key(|(_, ssa)| **ssa) {
             // Placeholders are allocated on first use in an append-only arena.
             // Its order preserves deterministic diagnostics across map merges.
             return Err(EmitError::UndefinedSSA(name.clone()));
         }
         Ok(())
+    }
+
+    /// Record that `level` has pending names.
+    fn mark(&mut self, level: usize) {
+        if let Err(index) = self.pending_levels.binary_search(&level) {
+            self.pending_levels.insert(index, level);
+        }
+    }
+
+    /// Forget the levels at or above `level`, whose pending maps are empty
+    /// or gone.
+    fn unmark_above(&mut self, level: usize) {
+        let below = self.pending_levels.partition_point(|index| *index < level);
+        self.pending_levels.truncate(below);
     }
 }
 
@@ -134,30 +148,53 @@ mod tests {
     }
 
     #[test]
-    fn lookups_skip_pending_maps_only_while_no_name_is_pending() {
+    fn lookups_check_only_levels_with_pending_names() {
         let mut scopes = SSAScopes::default();
         scopes.register("x".into(), ssa(0)).unwrap();
         scopes.push();
         scopes.record_forward_reference(1, "x", ssa(1));
         scopes.record_forward_reference(1, "y", ssa(2));
-        assert_eq!(scopes.pending_len, 2);
+        assert_eq!(scopes.pending_levels, [1]);
         // A pending name shadows an outer definition like a defined one.
         assert_eq!(scopes.lookup(0, "x"), Some(ssa(1)));
 
         assert_eq!(scopes.take_forward_reference("x"), Some(ssa(1)));
-        assert_eq!(scopes.pending_len, 1);
+        assert_eq!(scopes.pending_levels, [1]);
         scopes.close(Some(0)).unwrap();
-        assert_eq!(scopes.pending_len, 1);
+        assert_eq!(scopes.pending_levels, [0]);
         scopes.pop();
         assert_eq!(scopes.lookup(0, "y"), Some(ssa(2)));
+
+        // An outer pending name stays visible through deep nesting, while
+        // levels without pending names are never added to the index.
+        for _ in 0..4 {
+            scopes.push();
+        }
+        assert_eq!(scopes.pending_levels, [0]);
+        assert_eq!(scopes.lookup(0, "y"), Some(ssa(2)));
+        // A deeper definition shadows the outer pending name, and a deeper
+        // pending name shadows an outer definition.
+        scopes.register("y".into(), ssa(4)).unwrap();
+        assert_eq!(scopes.lookup(0, "y"), Some(ssa(4)));
+        assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
+        scopes.record_forward_reference(3, "x", ssa(5));
+        assert_eq!(scopes.pending_levels, [0, 3]);
+        assert_eq!(scopes.lookup(0, "x"), Some(ssa(5)));
+        assert_eq!(scopes.lookup(4, "x"), None);
+        scopes.pop();
+        scopes.pop();
+        assert_eq!(scopes.pending_levels, [0]);
+        assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
+        scopes.pop();
+        scopes.pop();
 
         scopes.push();
         scopes.record_forward_reference(1, "z", ssa(3));
         scopes.pop();
-        assert_eq!(scopes.pending_len, 1);
+        assert_eq!(scopes.pending_levels, [0]);
         assert!(scopes.close(None).is_err());
         assert_eq!(scopes.take_forward_reference("y"), Some(ssa(2)));
-        assert_eq!(scopes.pending_len, 0);
+        assert!(scopes.pending_levels.is_empty());
         assert_eq!(scopes.lookup(0, "y"), Some(ssa(2)));
         assert_eq!(scopes.lookup(0, "z"), None);
     }
