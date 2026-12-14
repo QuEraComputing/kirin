@@ -1164,6 +1164,7 @@ pub enum MutationEvent {
     ChangedDiGraphYields { graph: DiGraph },
     ChangedUnGraphTopology { graph: UnGraph },
     ChangedBodyNesting { owner: Statement },
+    ChangedBlockArguments { block: Block },
     PlacedStatement { stmt: Statement },
     SplicedBlock { source: Block, dest: Block },
     SplicedCfg { source: Cfg, dest: Cfg },
@@ -1797,6 +1798,13 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         definition: L,
     ) -> Result<(), RewriteError>;
 
+    pub fn replace_with_fewer_results(
+        &mut self,
+        stmt: Statement,
+        definition: L,
+        dropped: &[usize],
+    ) -> Result<(), RewriteError>;
+
     pub fn new_block(&mut self, arg_types: impl IntoIterator<Item = L::Type>) -> Block;
 
     pub fn new_cfg(&mut self) -> CFG;
@@ -1876,6 +1884,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
     pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError>;
 
+    pub fn erase_unused_block_arg(
+        &mut self,
+        block: Block,
+        index: usize,
+    ) -> Result<(), RewriteError>;
+
     // --- Immediate change/event log (current prototype API) ---
     pub fn events(&self) -> &[MutationEvent];
     pub fn into_events(self) -> Vec<MutationEvent>;
@@ -1908,6 +1922,7 @@ stage remains valid.
 | `replace_yield` | Rewrite one `DiGraph` yield slot; move its yield use `old → new`. Topology is unchanged. | `ChangedDiGraphYields` (none if slot unchanged) | live graph and value, index in range |
 | `set_yields` | Replace a `DiGraph`'s whole yield list, which may grow or shrink; remove the old yield uses and add the new ones. Topology and the owning statement's results are unchanged. | `ChangedDiGraphYields` (none if the list is unchanged) | live graph and values |
 | `replace_statement` | Swap the definition in place, keeping id, position, and result SSA identity; fix operand uses and, for a terminator, the predecessor mirror, for a `DiGraph` member its incoming edges, or for an `UnGraph` node the wires it leaves and joins. Keeps body parents in step with the bodies the new definition names: bodies it drops are tombstoned with their contents, bodies it gains get the statement as parent. | `ErasedStatement` for each statement in a dropped body, then `ReplacedStatement`, then `ChangedTerminator` for a terminator or `ChangedDiGraphTopology` / `ChangedUnGraphTopology` for a member whose edges changed; `ChangedBodyNesting` after `ReplacedStatement` when the bodies changed | parented by a block or graph; same result arity and terminator-ness as the original; a non-terminator replacement carries no successors; an `UnGraph` member keeps its edge role, and an edge statement has no operands; every gained body is live, owned by nothing, created by this `Rewriter` (a `new_*` body or a `clone_cfg` copy), named once, and does not enclose the statement; no surviving block branches to a block nested at any depth in a dropped body, and no new successor targets one (a replaced terminator's old edges go away with it) |
+| `replace_with_fewer_results` | As `replace_statement`, but the definition drops the results at the indices in `dropped`; the kept results keep their SSA values and order and are renumbered, the dropped ones are tombstoned. | as `replace_statement` | as `replace_statement`, with one result per kept result; when dropping, the statement is in a block; each dropped index is in range and its result unused and not read by the replacement |
 | `replace_results` | Redirect every result of a statement at once, one replacement per result. | one `ChangedOperands` per affected statement, then one `ReplacedUses` per redirected result | exact arity; rewrites uses only, never the result list |
 | `append_block` / `insert_block_before` / `insert_block_after` | Allocate an empty block (no terminator) with fresh typed arguments and link it into the `Cfg` block list. | `ChangedBlockList` | anchor must be a live block of a `Cfg` list (not a statement-owned body) |
 | `erase_body` | Tombstone the body with its arguments, ports, statements, results, and nested bodies; drop their uses and outgoing edges. Accepts a block in a CFG, which is unlinked from the block list, or a body this `Rewriter` created that no statement owns, which a pattern abandons. | `ErasedStatement` for each statement in the body, nested ones first; then `ChangedBlockList`, `ChangedCfg` for a block in a CFG (none for an unowned body) | rejects a body a statement owns (erase or replace the statement instead) or a parentless body this `Rewriter` did not create; rejects if a block outside the body branches to a block it deletes, including blocks nested at any depth in its statements' bodies (branches between deleted blocks, such as a self-loop, are fine) or an argument, port, or top-level result is used outside it; retarget those edges and replace those uses first |
@@ -1916,6 +1931,7 @@ stage remains valid.
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, one `PlacedStatement` per statement moved from `succ` (the terminator last), `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
 | `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchOp`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
+| `erase_unused_block_arg` | Erase one argument of a CFG block, a statement-owned body, or a `new_block` block nothing owns yet, and renumber later ones, leaving what supplies the arguments (incoming edges, or the owner) unchanged; it supplies one value more until the caller shortens it. | `ChangedCfg` for a CFG block, `ChangedBlockArguments` otherwise | a block nothing owns must come from this `Rewriter`; the argument must be unused |
 
 Built on these operations, outside `kirin-ir`: `kirin_function::inline::inline_calls`
 inlines one level of calls in a CFG to specialized functions in the same stage,
@@ -2100,14 +2116,14 @@ axis — hence the column.
 | `ExpectedTerminator` | guard | the inserted statement is not a terminator | `create`/`insert` at `Terminator` |
 | `BlockHasTerminator(block)` | guard | the block already has a terminator | `create`/`insert` at `Terminator` |
 | `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks`, `splice_block_*` |
-| `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg` |
+| `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg`, `erase_unused_block_arg` |
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
-| `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
+| `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_unused_block_arg`, `erase_body` |
 | `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
-| `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
+| `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing; for `replace_with_fewer_results` dropping results, the statement is not in a block | `erase_statement`, `create`/`insert`, `replace_statement`, `replace_with_fewer_results` |
 | `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body; for `erase_digraph_members`, outside the erased statements); replace those uses first | `erase_statement`, `erase_body`, `erase_digraph_members` |
 | `AnchorIsTerminator(stmt)` | guard | nothing can follow a terminator, so `After` cannot anchor on one | `create`/`insert` at `After`, `move_after`, `splice_block_after` |
 | `UnexpectedTerminator` | guard | the inserted statement is a terminator where a non-terminator is required (not spliced mid-block, use `InsertionPoint::Terminator`; graphs have none) | `create`/`insert` at `Before`/`After`/`BeforeTerminator`/graphs, `move_*` |
@@ -2115,7 +2131,9 @@ axis — hence the column.
 | `CannotInsertTerminatorWithResults` | guard | the terminator declares results, which nothing could use | `create`/`insert` at `Terminator` |
 | `ResultNotFresh(value)` | guard | a result slot of the definition is not a distinct, unbound `new_result` value of this `Rewriter` | `create` |
 | `NotDetached(stmt)` | guard | the statement is not a detached statement of this `Rewriter`: it is already in the IR, or already inserted | `insert` |
-| `ResultArityMismatch { stmt, expected, found }` | guard | replacement changes the result count, orphaning/inventing result SSA values | `replace_statement` |
+| `ResultArityMismatch { stmt, expected, found }` | guard | replacement changes the result count, orphaning/inventing result SSA values (for `replace_with_fewer_results`, the count of kept results) | `replace_statement`, `replace_with_fewer_results` |
+| `ResultIndexOutOfRange { stmt, index }` | guard | a dropped result index past the statement's result list | `replace_with_fewer_results` |
+| `ResultInUse { stmt, index }` | guard | a dropped result still has uses, or the replacement reads it; replace them first | `replace_with_fewer_results` |
 | `TerminatorKindMismatch(stmt)` | guard | replacement changes terminator-ness, desyncing the block's terminator cache | `replace_statement` |
 | `EdgeRoleMismatch(stmt)` | guard | the replacement of an `UnGraph` member changes `is_edge()`; nodes and edge statements are stored differently | `replace_statement` |
 | `UnknownBody(body)` | liveness | a body the definition gains, or the body to erase, does not resolve to a live body | `create`, `replace_statement`, `erase_body` |
@@ -2125,7 +2143,7 @@ axis — hence the column.
 | `MovedIntoItself { stmt, anchor }` | guard | the anchor is nested in the moved statement, which would make it its own ancestor | `move_before`, `move_after` |
 | `CfgSplicedIntoItself { source, anchor }` | guard | the anchor block is in `source` or nested in one of its blocks, which would place `source`'s blocks inside themselves | `splice_cfg_after` |
 | `SplicedIntoItself { source, anchor }` | guard | the anchor is in `source` or nested in one of its statements, which would place a spliced statement next to or inside itself | `splice_block_before`, `splice_block_after` |
-| `BodyNotDetached(body)` | guard | the body to adopt or erase is owned by nothing but was not created by this `Rewriter` (the builder left it unowned); only `new_*` bodies and `clone_cfg` copies can be adopted or erased on their own | `create`, `replace_statement`, `erase_body` |
+| `BodyNotDetached(body)` | guard | the body to adopt, erase, or edit is owned by nothing but was not created by this `Rewriter` (the builder left it unowned); only `new_*` bodies and `clone_cfg` copies can be adopted, erased, or edited on their own | `create`, `replace_statement`, `erase_body`, `erase_unused_block_arg` |
 | `PortInUse(port)` | guard | a port of the graph being erased is still used outside it; replace those uses first | `erase_body` |
 
 The immediate `MutationEvent` vocabulary recorded by these methods is
@@ -2133,7 +2151,7 @@ The immediate `MutationEvent` vocabulary recorded by these methods is
 `ReplacedStatement`, `ChangedBlockList { cfg }`, `ChangedCfg { cfg }`,
 `ChangedTerminator { block }`, `ChangedDiGraphTopology { graph }`,
 `ChangedDiGraphYields { graph }`, `ChangedBodyNesting { owner }`,
-`PlacedStatement { stmt }`, `SplicedBlock { source, dest }`, and
+`ChangedBlockArguments { block }`, `PlacedStatement { stmt }`, `SplicedBlock { source, dest }`, and
 `SplicedCfg { source, dest }`. `ErasedStatement` is recorded for every statement
 that dies, including each one nested in an erased statement, in an erased body,
 or in a body `replace_statement` drops, with nested statements before the

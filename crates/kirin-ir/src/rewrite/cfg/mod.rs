@@ -3,7 +3,8 @@
 //! These methods add, split, and merge blocks of a [`CFG`](crate::CFG),
 //! splice one CFG's blocks into another,
 //! retarget control-flow edges, and insert or erase block arguments together
-//! with the incoming edges that forward them. Like statement surgery they
+//! with the incoming edges that forward them, or erase an unused argument
+//! alone. Like statement surgery they
 //! maintain every derived mirror on each successful edit —
 //! [`SSAInfo::uses`](crate::SSAInfo),
 //! [`BlockInfo::predecessors`](crate::BlockInfo), the block-body summary
@@ -28,7 +29,10 @@
 //! Every block-level method requires its blocks to be members of a `CFG`
 //! block list; statement-owned single-block bodies are rejected with
 //! [`RewriteError::BlockNotInCfg`](super::RewriteError::BlockNotInCfg).
-//! Blocks are erased with
+//! [`Rewriter::erase_unused_block_arg`](super::Rewriter::erase_unused_block_arg)
+//! accepts those too, as well as
+//! [`Rewriter::new_block`](super::Rewriter::new_block) blocks that nothing
+//! owns yet. Blocks are erased with
 //! [`Rewriter::erase_body`](super::Rewriter::erase_body).
 
 mod blocks;
