@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::hash_map::Entry;
 use std::hash::BuildHasher;
 
@@ -26,14 +27,16 @@ pub(super) struct SSAScopes {
 }
 
 /// The pending levels of the names with one hash.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct PendingName {
     /// How many levels have one of the names pending. Moving pending names
     /// between levels leaves it unchanged.
     levels: usize,
     /// No level deeper than this has one of the names pending. Moving
-    /// pending names outward keeps it a bound without updating it.
-    deepest: usize,
+    /// pending names outward keeps it a bound without updating it, so a
+    /// lookup that finds the only pending name of its hash lowers it to the
+    /// level it was found at.
+    deepest: Cell<usize>,
 }
 
 impl Default for SSAScopes {
@@ -77,32 +80,43 @@ impl SSAScopes {
             .rev()
             .find_map(|(level, names)| names.get(name).map(|ssa| (from + level, *ssa)));
         let floor = defined.map_or(from, |(level, _)| level + 1);
-        self.pending_levels_to_search(floor, name)
-            .find_map(|level| self.pending[level].get(name).copied())
-            .or(defined.map(|(_, ssa)| ssa))
+        let found = self.pending_name(floor, name).and_then(|pending| {
+            let (level, ssa) = self
+                .pending_levels_to_search(floor, pending)
+                .find_map(|level| self.pending[level].get(name).map(|ssa| (level, *ssa)))?;
+            if pending.levels == 1 {
+                pending.deepest.set(level);
+            }
+            Some(ssa)
+        });
+        found.or(defined.map(|(_, ssa)| ssa))
+    }
+
+    /// The pending entry of `name`'s hash when some level at or above
+    /// `floor` has pending names: none when `name` is pending nowhere, so a
+    /// defined name costs one probe per level, plus one, however many levels
+    /// have pending names.
+    fn pending_name(&self, floor: usize, name: &str) -> Option<&PendingName> {
+        match self.pending_levels.last() {
+            Some(innermost) if *innermost >= floor => self.pending_names.get(&name_hash(name)),
+            _ => None,
+        }
     }
 
     /// The levels at or above `floor`, innermost first, whose pending map may
-    /// hold `name`: none when `name` is pending nowhere, so a defined name
-    /// costs one probe per level, plus one, however many levels have pending
-    /// names; and none deeper than where `name` was pending, so a name
-    /// pending at an outer level skips the pending maps nested inside it.
-    fn pending_levels_to_search(&self, floor: usize, name: &str) -> impl Iterator<Item = usize> {
-        let candidates = match self.pending_levels.last() {
-            Some(innermost) if *innermost >= floor => {
-                match self.pending_names.get(&name_hash(name)) {
-                    Some(pending) => {
-                        let end = self
-                            .pending_levels
-                            .partition_point(|level| *level <= pending.deepest);
-                        &self.pending_levels[..end]
-                    }
-                    None => &[],
-                }
-            }
-            _ => &[],
-        };
-        candidates
+    /// hold a name of `pending`'s hash: none deeper than where it is pending,
+    /// so a name pending at an outer level skips the pending maps nested
+    /// inside it.
+    fn pending_levels_to_search(
+        &self,
+        floor: usize,
+        pending: &PendingName,
+    ) -> impl Iterator<Item = usize> {
+        let deepest = pending.deepest.get();
+        let end = self
+            .pending_levels
+            .partition_point(|level| *level <= deepest);
+        self.pending_levels[..end]
             .iter()
             .rev()
             .take_while(move |level| **level >= floor)
@@ -131,7 +145,7 @@ impl SSAScopes {
             self.defined[scope].remove(name);
             let pending = self.pending_names.entry(name_hash(name)).or_default();
             pending.levels += 1;
-            pending.deepest = pending.deepest.max(scope);
+            pending.deepest.set(pending.deepest.get().max(scope));
         }
         self.mark(scope);
     }
@@ -235,6 +249,15 @@ mod tests {
         TestSSAValue(id).into()
     }
 
+    /// The pending levels a lookup of `name` from `floor` would check.
+    fn search(scopes: &SSAScopes, floor: usize, name: &str) -> Vec<usize> {
+        scopes
+            .pending_name(floor, name)
+            .map_or_else(Vec::new, |pending| {
+                scopes.pending_levels_to_search(floor, pending).collect()
+            })
+    }
+
     #[test]
     fn lookups_check_only_levels_with_pending_names() {
         let mut scopes = SSAScopes::default();
@@ -297,10 +320,10 @@ mod tests {
         }
         assert_eq!(scopes.pending_levels, [1, 2, 3, 4, 5, 6, 7, 8]);
         // Every level has a pending name, but `p` is pending at none.
-        assert_eq!(scopes.pending_levels_to_search(1, "p").count(), 0);
+        assert!(search(&scopes, 1, "p").is_empty());
         assert_eq!(scopes.lookup(0, "p"), Some(ssa(0)));
         // A name pending at an outer level skips the levels nested inside it.
-        assert!(scopes.pending_levels_to_search(1, "f3").eq([3, 2, 1]));
+        assert_eq!(search(&scopes, 1, "f3"), [3, 2, 1]);
         assert_eq!(scopes.lookup(0, "f3"), Some(ssa(3)));
 
         // A name pending at two levels stays searchable until both resolve,
@@ -312,11 +335,7 @@ mod tests {
         assert_eq!(scopes.lookup(1, "f7"), Some(ssa(7)));
         scopes.close(Some(7)).unwrap();
         scopes.pop();
-        assert!(
-            scopes
-                .pending_levels_to_search(0, "f8")
-                .eq([7, 6, 5, 4, 3, 2, 1])
-        );
+        assert_eq!(search(&scopes, 0, "f8"), [7, 6, 5, 4, 3, 2, 1]);
         scopes.record_forward_reference(7, "f5", ssa(10));
         scopes.close(Some(5)).unwrap();
         assert_eq!(scopes.pending_names[&super::name_hash("f5")].levels, 1);
@@ -344,6 +363,38 @@ mod tests {
             scopes.pop();
             assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
             assert_eq!(scopes.pending_names[&super::name_hash("x")].levels, 1);
+        }
+    }
+
+    #[test]
+    fn finding_a_name_moved_outward_lowers_its_deepest_level() {
+        // Without and with the swap that moves the smaller set.
+        for extra in [0, 2] {
+            let mut scopes = SSAScopes::default();
+            scopes.push();
+            scopes.record_forward_reference(1, "a", ssa(0));
+            scopes.push();
+            scopes.push();
+            scopes.record_forward_reference(3, "z", ssa(1));
+            for i in 0..extra {
+                scopes.record_forward_reference(3, &format!("y{i}"), ssa(2 + i));
+            }
+            scopes.close(Some(1)).unwrap();
+            scopes.pop();
+            // A later nested graph has pending names of its own.
+            scopes.record_forward_reference(2, "b", ssa(8));
+            scopes.push();
+            scopes.record_forward_reference(3, "c", ssa(9));
+            // `z` moved to level 1, so after one lookup finds it there, the
+            // levels nested inside are no longer searched for it.
+            assert_eq!(search(&scopes, 0, "z"), [3, 2, 1]);
+            assert_eq!(scopes.lookup(0, "z"), Some(ssa(1)));
+            assert_eq!(search(&scopes, 0, "z"), [1]);
+            assert_eq!(scopes.lookup(0, "z"), Some(ssa(1)));
+            // A name pending at two levels keeps its bound.
+            scopes.record_forward_reference(3, "a", ssa(10));
+            assert_eq!(scopes.lookup(0, "a"), Some(ssa(10)));
+            assert_eq!(search(&scopes, 0, "a"), [3, 2, 1]);
         }
     }
 }
