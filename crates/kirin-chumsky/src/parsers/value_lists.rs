@@ -2,6 +2,7 @@
 use super::ssa_name;
 use crate::{HasParser, ParserError, SSAValue, Spanned, Token, TokenInput};
 use chumsky::prelude::*;
+use smallvec::SmallVec;
 
 /// Parse a nonempty list of untyped result names followed by `=`.
 pub fn result_name_list<'t, I>() -> impl Parser<'t, I, Vec<Spanned<&'t str>>, ParserError<'t>>
@@ -14,6 +15,31 @@ where
         .collect::<Vec<_>>()
         .then_ignore(just(Token::Equal))
         .labelled("result name list")
+}
+
+/// Derived parsers consume this prefix while constructing AST fields.
+/// Keep a single name inline and store longer prefixes on the heap.
+#[doc(hidden)]
+pub fn result_prefix<'t, I: TokenInput<'t>>()
+-> impl Parser<'t, I, SmallVec<[Spanned<&'t str>; 1]>, ParserError<'t>> {
+    let name = ssa_name();
+    custom::<_, I, _, ParserError<'t>>(move |input| {
+        let mut names = SmallVec::from_buf([input.parse(&name)?]);
+        while matches!(input.peek(), Some(Token::Comma)) {
+            let before = input.save();
+            input.skip();
+            // Keep the missing name's diagnostic at its original position.
+            // A result list, unlike an operand list, has no trailing comma.
+            let Some(next) = input.parse((&name).or_not())? else {
+                input.rewind(before);
+                break;
+            };
+            names.push(next);
+        }
+        Ok(names)
+    })
+    .then_ignore(just(Token::Equal))
+    .labelled("result name list")
 }
 
 /// Parse operands with optional types and an optional trailing comma.
@@ -58,6 +84,11 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
                 None
             };
             let typed = ty.is_some();
+            // Zero operands need no storage. Reserve room for unary and
+            // binary operations before falling back to geometric growth.
+            if values.is_empty() {
+                values.reserve_exact(2);
+            }
             values.push(SSAValue { name, ty });
             match next {
                 Some(Token::Comma) => {
@@ -102,6 +133,32 @@ mod tests {
     use super::*;
     use crate::ssa_value;
     use kirin_test_utils::{parse_tokens, parser::token_stream};
+
+    #[test]
+    fn inline_and_spilled_result_names_keep_spans() {
+        let one = parse_tokens!("%out =", result_prefix()).unwrap();
+        assert!(!one.spilled());
+        assert_eq!(one[0].span.into_range(), 0..4);
+        let source = format!("{}%last =", "%a, ".repeat(511));
+        let many = parse_tokens!(&source, result_prefix()).unwrap();
+        assert_eq!(many.len(), 512);
+        assert_eq!(many[511].value, "last");
+        assert_eq!(&source[many[511].span.into_range()], "%last");
+    }
+
+    #[test]
+    fn long_operand_lists_preserve_annotations_and_error_positions() {
+        let source = format!("{}%last: 42", "%a, ".repeat(511));
+        let values = parse_tokens!(&source, ssa_values::<_, i32>(true)).unwrap();
+        assert_eq!(values.len(), 512);
+        assert_eq!(values[511].ty, Some(42));
+        assert_eq!(&source[values[511].name.span.into_range()], "%last");
+        let bad = source.replace("42", "wrong");
+        let errors = ssa_values::<_, i32>(true)
+            .parse(token_stream(&bad))
+            .into_errors();
+        assert_eq!(&bad[errors[0].span().into_range()], "wrong");
+    }
 
     #[test]
     fn only_the_last_untyped_run_can_be_result_names() {
