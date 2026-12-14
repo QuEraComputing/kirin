@@ -172,3 +172,61 @@ fn distinct_output_requests_have_separate_callee_summaries() {
             .any(|facts| facts.as_slice() == [Live, Dead, Dead])
     );
 }
+
+#[test]
+fn digraph_yields_route_demand_to_ports_and_callers() {
+    use Demand::{Dead, Live};
+    let mut program = Program::<TestStage>::new();
+    ParseProgramText::parse(
+        &mut program,
+        r#"
+stage @test fn @graph(i64, i64, i64) -> i64;
+stage @test fn @caller(i64, i64, i64) -> i64;
+specialize @test fn @graph(i64, i64, i64) -> i64 digraph ^g(%x: i64, %y: i64, %z: i64) {
+  %sum = add %x, %z -> i64;
+  yield %sum, %y, %sum;
+}
+specialize @test fn @caller(i64, i64, i64) -> i64 block ^body(%a: i64, %b: i64, %c: i64) {
+  %unused, %first, %second = call.named @graph(%b, %c, %a) -> i64, i64, i64;
+  ret %first, %second;
+}
+"#,
+    )
+    .unwrap();
+
+    for (outputs, inputs) in [
+        ([Live, Dead, Dead], [Live, Dead, Live]),
+        ([Dead, Dead, Live], [Live, Dead, Live]),
+        ([Dead, Live, Dead], [Dead, Live, Dead]),
+        ([Dead, Dead, Dead], [Dead, Dead, Dead]),
+    ] {
+        let analyzed = DemandAnalysis::<TestStage>::new(&program)
+            .analyze_by_name("test", "graph", outputs)
+            .unwrap();
+        assert_eq!(
+            analyzed.response(analyzed.root()).unwrap().as_slice(),
+            &inputs
+        );
+    }
+    for (outputs, inputs) in [
+        ([Live, Dead], [Dead, Dead, Live]),
+        ([Dead, Live], [Live, Live, Dead]),
+    ] {
+        let analyzed = DemandAnalysis::<TestStage>::new(&program)
+            .analyze_by_name("test", "caller", outputs)
+            .unwrap();
+        assert_eq!(
+            analyzed.response(analyzed.root()).unwrap().as_slice(),
+            &inputs
+        );
+    }
+    assert_eq!(
+        DemandAnalysis::<TestStage>::new(&program)
+            .analyze_by_name("test", "graph", [Live])
+            .err(),
+        Some(InterpreterError::ProductArityMismatch {
+            expected: 3,
+            actual: 1
+        }),
+    );
+}
