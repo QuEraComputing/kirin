@@ -305,3 +305,56 @@ fn malformed_results_and_operands_are_rejected() {
         assert!(parse_ast::<Ordered>(source).is_err(), "{source}");
     }
 }
+
+#[test]
+fn operand_and_result_list_errors_list_every_continuation() {
+    let kernel = |body: &str| format!("kernel (%x: f64) {{ {body} return %x }}");
+    for (source, message, span) in [
+        // Result names that end the operands are reported as a whole.
+        (
+            "sink %a =".to_string(),
+            "found '%a' expected something else",
+            5..9,
+        ),
+        (
+            "sink %x %a , %a =".to_string(),
+            "found '%a' expected ':', ',', or end of input",
+            8..10,
+        ),
+        (
+            "mv %x %a = copy %x".to_string(),
+            "found '%a' expected ':', ',', '=', or end of input",
+            6..8,
+        ),
+        (
+            "sink %x: f64 %a".to_string(),
+            "found '%a' expected ',', or end of input",
+            13..15,
+        ),
+        (
+            "sink =".to_string(),
+            "found '=' expected SSA value, or end of input",
+            5..6,
+        ),
+        (
+            "sink %x, =".to_string(),
+            "found '=' expected SSA value, or end of input",
+            9..10,
+        ),
+        // A result name list can continue with `,`.
+        (
+            "%a".to_string(),
+            "found end of input expected ',', or '='",
+            2..2,
+        ),
+        (
+            kernel("sink %x %a :"),
+            "found ':' expected ',', or '='",
+            30..31,
+        ),
+    ] {
+        let errors = parse_ast::<Ordered>(&source).unwrap_err();
+        assert_eq!(errors[0].message, message, "{source}");
+        assert_eq!(errors[0].span.into_range(), span, "{source}");
+    }
+}

@@ -9,11 +9,16 @@ where
     I: TokenInput<'t>,
 {
     let name = ssa_name();
+    let comma = just(Token::Comma).or_not();
     custom::<_, I, _, ParserError<'t>>(move |input| {
         let mut names = vec![input.parse(&name)?];
-        while matches!(input.peek(), Some(Token::Comma)) {
+        // Parsing the optional comma, rather than peeking, reports `,` as
+        // an alternative when the list ends.
+        loop {
             let before = input.save();
-            input.skip();
+            if input.parse(&comma)?.is_none() {
+                break;
+            }
             // Keep the missing name's diagnostic at its original position.
             // A result list, unlike an operand list, has no trailing comma.
             let Some(next) = input.parse((&name).or_not())? else {
@@ -32,16 +37,29 @@ where
 /// At a statement boundary, a consecutive run of untyped names followed by
 /// `=` belongs to the next statement. Save only the start of that run. A
 /// negative lookahead at each operand would reparse every suffix.
+///
+/// The loop decides by peeking, which records no expected tokens. Where it
+/// stops, it replays the failing parser the combinator form would have run
+/// last, so diagnostics match `ssa_value` separated by commas behind a
+/// `result_name_list().not()` guard.
 pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
     ends_statement: bool,
 ) -> impl Parser<'t, I, Vec<SSAValue<'t, T::Output>>, ParserError<'t>> {
     let name = ssa_name();
     let annotation = just(Token::Colon).ignore_then(T::parser()).or_not();
+    let colon = just(Token::Colon).or_not();
+    let comma = just(Token::Comma).or_not();
+    let results = result_name_list().not().or_not();
     custom::<_, I, _, ParserError<'t>>(move |input| {
         let mut values = Vec::new();
         let mut start = input.save();
         let mut keep = 0;
-        while matches!(input.peek(), Some(Token::SSAValue(_))) {
+        loop {
+            if !matches!(input.peek(), Some(Token::SSAValue(_))) {
+                // No operand here: report the expected SSA value.
+                input.check((&name).or_not())?;
+                break;
+            }
             let name = input.parse(&name)?;
             let ty = if matches!(input.peek(), Some(Token::Colon)) {
                 input.parse(&annotation)?
@@ -61,9 +79,18 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
                 Some(Token::Equal) if ends_statement && !typed => {
                     input.rewind(start);
                     values.truncate(keep);
+                    // Report the result names that end the operands.
+                    input.check(&results)?;
                     break;
                 }
-                _ => break,
+                next => {
+                    // Report the annotation and comma that could continue.
+                    if !typed && !matches!(next, Some(Token::Colon)) {
+                        input.check(&colon)?;
+                    }
+                    input.check(&comma)?;
+                    break;
+                }
             }
         }
         Ok(values)
