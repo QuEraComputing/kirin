@@ -249,11 +249,18 @@ impl Syntax<'_> {
                         .next()
                         .expect("occurrence sequence mismatch");
                     after_region = opens_region(elem);
-                    // An operand that ends a statement is not followed by `=`.
-                    let ends_statement = !matches!(
-                        elements.get(index).or(after),
-                        Some(FormatElement::Token { tokens, .. }) if tokens.first() == Some(&kirin_lexer::Token::Equal)
-                    );
+                    // An operand that ends a statement is not followed by `=`,
+                    // directly or at the start of an optional section.
+                    let starts_with_equal = |element: Option<&FormatElement<'_>>| {
+                        matches!(
+                            element,
+                            Some(FormatElement::Token { tokens, .. })
+                                if tokens.first() == Some(&kirin_lexer::Token::Equal)
+                        )
+                    };
+                    let next = elements.get(index).or(after);
+                    let ends_statement = !starts_with_equal(next)
+                        && !matches!(next, Some(FormatElement::Optional(inner)) if starts_with_equal(inner.first()));
                     parser_parts.push(ParserPart::Field(
                         self.field_parser(crate_path, occurrence, ir_type, ends_statement),
                         occurrence.var_name.clone(),

@@ -37,8 +37,10 @@ allocated stack, so depth costs memory, not stack.
   - ungraph: `(edge? stmt;)*`
   - ordered: `stmt* <literal tail> names`, where the literal tail comes from
     the format, as in `{{ {body:statements} return {body:yields} }}`.
-- Ordered-body tails are literal tokens only. A dialect with several exits
-  uses one statement per exit keyword.
+- Ordered-body tails are one or more literal tokens. The tail is the only
+  separator between the statements and the yields, and the exit is the tail
+  whose yields end the body. A dialect with several exits uses one statement
+  per exit keyword.
 
 Composition is unchanged. `HasDialectParser` parses one statement of one
 dialect and loses its recursive parameter; a host's parser is still a choice

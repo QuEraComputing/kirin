@@ -57,7 +57,10 @@ pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> 
                     .iter()
                     .position(|element| !matches!(element, FormatElement::Token { .. }))
                     .map_or(elements.len(), |offset| index + 1 + offset);
-                let literal = elements[index + 1..tail].iter().all(|element| {
+                // The tail is the only separator between the statements and
+                // the yields, so it needs at least one token.
+                let nonempty = index + 1 < tail;
+                let literal = nonempty && elements[index + 1..tail].iter().all(|element| {
                     matches!(element, FormatElement::Token { tokens, .. }
                         if !tokens.iter().any(|t| matches!(t, Token::EscapedLBrace | Token::EscapedRBrace)))
                 });
@@ -67,8 +70,8 @@ pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> 
                 );
                 if !literal || !yields || !closes(elements.get(tail + 1)) {
                     return error(format!(
-                        "an ordered body is `{{{{ {{{name}:statements}} <literal tokens> {{{name}:yields}} }}}}`; \
-                         put fields outside the braces"
+                        "an ordered body is `{{{{ {{{name}:statements}} <literal tokens> {{{name}:yields}} }}}}` \
+                         with at least one literal token; put fields outside the braces"
                     ));
                 }
             }

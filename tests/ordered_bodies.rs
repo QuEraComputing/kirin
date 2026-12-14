@@ -34,6 +34,11 @@ enum Ordered {
     Assign { dsts: Vec<SSAValue>, src: SSAValue },
     #[chumsky(format = "$set[ {a} =] {b}")]
     Set { a: Option<SSAValue>, b: SSAValue },
+    #[chumsky(format = "$mv {xs}[ = {y}]")]
+    Move {
+        xs: Vec<SSAValue>,
+        y: Option<SSAValue>,
+    },
 }
 
 fn emits(text: &str) -> Result<(), String> {
@@ -84,6 +89,8 @@ fn operands_followed_by_an_equals_sign_still_parse() {
         "assign %a = %c",
         "set %a = %c",
         "set %c",
+        "mv %a = %b",
+        "mv %a, %b",
     ] {
         let (stage, stmt) = roundtrip::emit_statement::<Ordered>(text, &operands);
         assert_eq!(roundtrip::render_statement(&stage, stmt), text);

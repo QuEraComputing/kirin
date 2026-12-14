@@ -59,7 +59,7 @@
 //! number of names must agree with the number of types.
 //!
 //! Ordered graph bodies use `:statements` and `:yields` together, directly
-//! inside `{{ .. }}` with a literal exit between them, as in
+//! inside `{{ .. }}` with a non-empty literal exit between them, as in
 //! `{{ {body:statements} return {body:yields} }}`. Each body sees its ports
 //! and earlier locals. Use `:body` with ports and captures for a graph with
 //! forward references. Every body projection sits directly inside `{{ .. }}`.

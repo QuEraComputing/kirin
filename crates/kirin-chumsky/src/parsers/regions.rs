@@ -36,9 +36,15 @@ pub fn braced_region<'t, I: TokenInput<'t>>(kind: RegionKind) -> BoxedParser<'t,
 
 /// Capture an ordered body, `{ statements <tail> yields }`, whose statements
 /// end at the literal `tail`.
+///
+/// # Panics
+///
+/// If `tail` is empty: it is the only separator between the statements and
+/// the yields.
 pub fn ordered_region<'t, I: TokenInput<'t>>(
     tail: &'static [Token<'static>],
 ) -> BoxedParser<'t, I, Region> {
+    assert!(!tail.is_empty(), "an ordered body needs a literal tail");
     braced_region(RegionKind::Ordered(tail))
 }
 
