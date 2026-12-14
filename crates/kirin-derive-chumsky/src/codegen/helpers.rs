@@ -8,22 +8,6 @@ use quote::{ToTokens, quote};
 use crate::ChumskyLayout;
 use crate::ChumskyStatementAttrs;
 
-/// Type and const arguments of the original dialect, in declaration order.
-pub(crate) fn ast_arguments(generics: &syn::Generics) -> Vec<TokenStream> {
-    generics
-        .params
-        .iter()
-        .filter_map(|param| {
-            let ident = match param {
-                syn::GenericParam::Type(param) => &param.ident,
-                syn::GenericParam::Const(param) => &param.ident,
-                syn::GenericParam::Lifetime(_) => return None,
-            };
-            Some(quote! { #ident })
-        })
-        .collect()
-}
-
 /// Trait for global attrs that may provide a fallback format string.
 pub(crate) trait HasGlobalFormat {
     fn global_format(&self) -> Option<&str>;
@@ -252,7 +236,17 @@ impl AstShape {
         name: &syn::Ident,
         language: &TokenStream,
     ) -> TokenStream {
-        let mut args = ast_arguments(&self.parsed(base));
+        // Type and const arguments in declaration order; lifetimes are elided.
+        let mut args: Vec<TokenStream> = self
+            .parsed(base)
+            .params
+            .iter()
+            .filter_map(|param| match param {
+                syn::GenericParam::Type(param) => Some(param.ident.to_token_stream()),
+                syn::GenericParam::Const(param) => Some(param.ident.to_token_stream()),
+                syn::GenericParam::Lifetime(_) => None,
+            })
+            .collect();
         if self.tokens {
             args.insert(0, quote!('t));
         }

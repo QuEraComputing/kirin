@@ -3,7 +3,7 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 
-use crate::codegen::{Syntax, WhereClauseExt};
+use crate::codegen::Syntax;
 
 impl Syntax<'_> {
     /// Generates the `EmitIR` implementation.
@@ -106,7 +106,9 @@ impl Syntax<'_> {
         helper_wc
             .predicates
             .push(syn::parse_quote! { __Language: #ir_path::Dialect });
-        helper_wc.push_opt(bounds.dialect_type_bound(&lang_emit_ir));
+        helper_wc
+            .predicates
+            .extend(bounds.dialect_type_bound(&lang_emit_ir));
         helper_wc.predicates.push(syn::parse_quote! {
             __EmitLanguageOutput: for<'ctx> Fn(
                 &#lang_output,
@@ -143,7 +145,9 @@ impl Syntax<'_> {
         emit_ir_wc.predicates.push(syn::parse_quote! {
             __Language: #ir_path::Dialect + From<#original_name #original_ty_generics>
         });
-        emit_ir_wc.push_opt(bounds.dialect_type_bound(&lang_emit_ir));
+        emit_ir_wc
+            .predicates
+            .extend(bounds.dialect_type_bound(&lang_emit_ir));
         emit_ir_wc
             .predicates
             .extend(bounds.emission(&lt_t, &lang_emit_ir));

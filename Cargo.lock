@@ -819,7 +819,6 @@ dependencies = [
  "kirin-test-utils",
  "num-traits",
  "rustc-hash",
- "stacker",
  "strsim",
 ]
 
@@ -1040,7 +1039,6 @@ dependencies = [
  "petgraph",
  "prettyless",
  "serde",
- "stacker",
 ]
 
 [[package]]

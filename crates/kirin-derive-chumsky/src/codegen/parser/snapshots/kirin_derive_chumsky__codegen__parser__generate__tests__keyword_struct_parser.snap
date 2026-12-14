@@ -72,10 +72,8 @@ where
         output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
         ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
     ) -> ::core::result::Result<::kirin::ir::Statement, kirin_chumsky::EmitError> {
-        kirin_chumsky::__stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
-            let dialect_variant: Self = output.emit_with(ctx, &|_, _| unreachable!())?;
-            Ok(ctx.stage.statement().definition(dialect_variant).new())
-        })
+        let dialect_variant: Self = output.emit_with(ctx, &|_, _| unreachable!())?;
+        Ok(ctx.stage.statement().definition(dialect_variant).new())
     }
 }
 #[automatically_derived]
@@ -93,28 +91,28 @@ where
     }
 }
 #[automatically_derived]
-impl<'tokens, __Language> kirin_chumsky::HasDialectEmitIR<'tokens, __Language> for Return
+impl<'t, __Language> kirin_chumsky::HasDialectEmitIR<'t, __Language> for Return
 where
     __Language: ::kirin::ir::Dialect<Type = SimpleType>,
-    __Language: kirin_chumsky::HasParser<'tokens> + 'tokens,
-    SimpleType: kirin_chumsky::HasParser<'tokens, Output = SimpleType> + 'tokens,
-    <SimpleType as kirin_chumsky::HasParser<'tokens>>::Output:
+    __Language: kirin_chumsky::HasParser<'t> + 't,
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
+    <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
         kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
     Value: kirin_chumsky::EmitDefaultField<
-        'tokens,
-        <Value as kirin_chumsky::ParseField<'tokens, Value>>::Parsed,
+        't,
+        <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
         __Language,
     >,
 {
     #[inline]
     fn emit_output<__EmitLanguageOutput>(
-        output: &<Self as kirin_chumsky::HasDialectParser<'tokens>>::Output<__Language>,
+        output: &<Self as kirin_chumsky::HasDialectParser<'t>>::Output<__Language>,
         ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
         emit_language_output: &__EmitLanguageOutput,
     ) -> ::core::result::Result<Self, kirin_chumsky::EmitError>
     where
         __EmitLanguageOutput: for<'ctx> Fn(
-            &<__Language as kirin_chumsky::HasParser<'tokens>>::Output,
+            &<__Language as kirin_chumsky::HasParser<'t>>::Output,
             &mut kirin_chumsky::EmitContext<'ctx, __Language>,
         ) -> ::core::result::Result<
             ::kirin::ir::Statement,

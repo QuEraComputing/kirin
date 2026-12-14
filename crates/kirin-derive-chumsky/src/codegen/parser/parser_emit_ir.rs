@@ -84,11 +84,8 @@ impl Syntax<'_> {
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    // Each nested body re-enters here. Grow the stack like the parser does.
-                    #crate_path::__stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
-                        let dialect_variant: Self=output.emit_with(ctx,#callback)?;
-                        Ok(ctx.stage.statement().definition(dialect_variant).new())
-                    })
+                    let dialect_variant: Self=output.emit_with(ctx,#callback)?;
+                    Ok(ctx.stage.statement().definition(dialect_variant).new())
                 }
             }
         };
@@ -135,10 +132,8 @@ impl Syntax<'_> {
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    #crate_path::__stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
-                        let def=<Self as #crate_path::HasDialectEmitIR<'t,Self>>::emit_output(output,ctx,&Self::emit_parsed)?;
-                        Ok(ctx.stage.statement().definition(def).new())
-                    })
+                    let def=<Self as #crate_path::HasDialectEmitIR<'t,Self>>::emit_output(output,ctx,&Self::emit_parsed)?;
+                    Ok(ctx.stage.statement().definition(def).new())
                 }
             }
         };

@@ -83,13 +83,11 @@ where
         output: &<Self as ::kirin::parsers::HasParser<'t>>::Output,
         ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
     ) -> ::core::result::Result<::kirin::ir::Statement, ::kirin::parsers::EmitError> {
-        ::kirin::parsers::__stacker::maybe_grow(64 * 1024, 1024 * 1024, || {
-            let dialect_variant: Self = output.emit_with(
-                ctx,
-                &<Self as ::kirin::parsers::HasParserEmitIR<'t>>::emit_parsed,
-            )?;
-            Ok(ctx.stage.statement().definition(dialect_variant).new())
-        })
+        let dialect_variant: Self = output.emit_with(
+            ctx,
+            &<Self as ::kirin::parsers::HasParserEmitIR<'t>>::emit_parsed,
+        )?;
+        Ok(ctx.stage.statement().definition(dialect_variant).new())
     }
 }
 #[automatically_derived]
@@ -107,25 +105,25 @@ where
     }
 }
 #[automatically_derived]
-impl<'tokens, __Language> ::kirin::parsers::HasDialectEmitIR<'tokens, __Language> for MyLanguage
+impl<'t, __Language> ::kirin::parsers::HasDialectEmitIR<'t, __Language> for MyLanguage
 where
     __Language: ::kirin::ir::Dialect<Type = SimpleType>,
-    __Language: ::kirin::parsers::HasParser<'tokens> + 'tokens,
-    SimpleType: ::kirin::parsers::HasParser<'tokens, Output = SimpleType> + 'tokens,
-    <SimpleType as ::kirin::parsers::HasParser<'tokens>>::Output:
+    __Language: ::kirin::parsers::HasParser<'t> + 't,
+    SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
+    <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
         ::kirin::parsers::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
-    ArithOps: ::kirin::parsers::HasDialectEmitIR<'tokens, __Language> + 'tokens,
-    CfOps: ::kirin::parsers::HasDialectEmitIR<'tokens, __Language> + 'tokens,
+    ArithOps: ::kirin::parsers::HasDialectEmitIR<'t, __Language> + 't,
+    CfOps: ::kirin::parsers::HasDialectEmitIR<'t, __Language> + 't,
 {
     #[inline]
     fn emit_output<__EmitLanguageOutput>(
-        output: &<Self as ::kirin::parsers::HasDialectParser<'tokens>>::Output<__Language>,
+        output: &<Self as ::kirin::parsers::HasDialectParser<'t>>::Output<__Language>,
         ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
         emit_language_output: &__EmitLanguageOutput,
     ) -> ::core::result::Result<Self, ::kirin::parsers::EmitError>
     where
         __EmitLanguageOutput: for<'ctx> Fn(
-            &<__Language as ::kirin::parsers::HasParser<'tokens>>::Output,
+            &<__Language as ::kirin::parsers::HasParser<'t>>::Output,
             &mut ::kirin::parsers::EmitContext<'ctx, __Language>,
         ) -> ::core::result::Result<
             ::kirin::ir::Statement,

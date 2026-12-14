@@ -52,8 +52,6 @@ impl ImplBounds {
         }
     }
 
-    // --- IR type predicates ---
-
     /// `IrType: HasParser<'lt, Output = IrType> + 'lt`
     ///
     /// The `Output = IrType` constraint is required for Signature fields
@@ -65,23 +63,6 @@ impl ImplBounds {
         syn::parse_quote! { #ir_type: #crate_path::HasParser<#lt, Output = #ir_type> + #lt }
     }
 
-    /// `<IrType as HasParser<'lt>>::Output: EmitIR<Lang, Output = <Lang as Dialect>::Type>`
-    pub fn ir_type_emit_ir(
-        &self,
-        lt: &syn::Lifetime,
-        language: &TokenStream,
-    ) -> syn::WherePredicate {
-        let ir_type = &self.ir_type;
-        let crate_path = &self.crate_path;
-        let ir_path = &self.ir_path;
-        syn::parse_quote! {
-            <#ir_type as #crate_path::HasParser<#lt>>::Output:
-                #crate_path::EmitIR<#language, Output = <#language as #ir_path::Dialect>::Type>
-        }
-    }
-
-    // --- Value type predicates ---
-
     /// Field parser bounds for generic attribute types and adapters.
     pub fn value_types_has_parser(&self, lt: &syn::Lifetime) -> Vec<syn::WherePredicate> {
         let crate_path = &self.crate_path;
@@ -90,26 +71,6 @@ impl ImplBounds {
             .filter_map(|field| field.parse(crate_path, lt))
             .collect()
     }
-
-    /// Field parser and emission bounds for attributes that require emission.
-    pub fn value_types_all(
-        &self,
-        lt: &syn::Lifetime,
-        language: &TokenStream,
-    ) -> Vec<syn::WherePredicate> {
-        let crate_path = &self.crate_path;
-        self.value_types
-            .iter()
-            .flat_map(|field| {
-                field
-                    .parse(crate_path, lt)
-                    .into_iter()
-                    .chain(std::iter::once(field.emit(crate_path, lt, language)))
-            })
-            .collect()
-    }
-
-    // --- Wrapper type predicates ---
 
     /// `Ty: HasDialectParser<'lt> + 'lt` for each wrapper type. A wrapped type
     /// parameter does not otherwise outlive the input.
@@ -120,25 +81,6 @@ impl ImplBounds {
             .map(|ty| syn::parse_quote! { #ty: #crate_path::HasDialectParser<#lt> + #lt })
             .collect()
     }
-
-    /// `Ty: HasDialectEmitIR<'lt, Lang> + 'lt` for each wrapper type.
-    pub fn wrappers_emit_ir(
-        &self,
-        lt: &syn::Lifetime,
-        language: &TokenStream,
-    ) -> Vec<syn::WherePredicate> {
-        let crate_path = &self.crate_path;
-        self.wrapper_types
-            .iter()
-            .map(|ty| {
-                syn::parse_quote! {
-                    #ty: #crate_path::HasDialectEmitIR<#lt, #language> + #lt
-                }
-            })
-            .collect()
-    }
-
-    // --- Conditional predicates ---
 
     /// `Lang: Dialect<Type = IrType>` — when `ir_type` depends on generic parameters.
     pub fn dialect_type_bound(&self, language: &TokenStream) -> Option<syn::WherePredicate> {
@@ -151,13 +93,26 @@ impl ImplBounds {
         }
     }
 
+    /// Everything emitting parsed output into `language` requires: the IR
+    /// type's parser and emission, each attribute's parser and emission, and
+    /// each wrapped dialect's emission.
     pub fn emission(&self, lt: &syn::Lifetime, language: &TokenStream) -> Vec<syn::WherePredicate> {
+        let (path, ir_path, ir_type) = (&self.crate_path, &self.ir_path, &self.ir_type);
         let mut predicates = vec![
             self.ir_type_has_parser(lt),
-            self.ir_type_emit_ir(lt, language),
+            syn::parse_quote! {
+                <#ir_type as #path::HasParser<#lt>>::Output:
+                    #path::EmitIR<#language, Output = <#language as #ir_path::Dialect>::Type>
+            },
         ];
-        predicates.extend(self.value_types_all(lt, language));
-        predicates.extend(self.wrappers_emit_ir(lt, language));
+        for field in &self.value_types {
+            predicates.extend(field.parse(path, lt));
+            predicates.push(field.emit(path, lt, language));
+        }
+        for ty in &self.wrapper_types {
+            predicates
+                .push(syn::parse_quote! { #ty: #path::HasDialectEmitIR<#lt, #language> + #lt });
+        }
         predicates
     }
 }
@@ -176,17 +131,4 @@ pub(crate) fn init_where_clause(
             predicates: syn::punctuated::Punctuated::new(),
         }
     })
-}
-
-/// Extension trait for pushing optional predicates into a where clause.
-pub(crate) trait WhereClauseExt {
-    fn push_opt(&mut self, pred: Option<syn::WherePredicate>);
-}
-
-impl WhereClauseExt for syn::WhereClause {
-    fn push_opt(&mut self, pred: Option<syn::WherePredicate>) {
-        if let Some(p) = pred {
-            self.predicates.push(p);
-        }
-    }
 }
