@@ -14,35 +14,43 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
-        // A token tree keeps semicolons inside bodies, tuples, and lists from
-        // splitting a member. The lexer already handles strings and comments.
-        let tree = recursive(|tree| {
-            let leaf = any().filter(|token| {
-                !matches!(
-                    token,
-                    Token::LBrace
-                        | Token::RBrace
-                        | Token::LParen
-                        | Token::RParen
-                        | Token::LBracket
-                        | Token::RBracket
-                )
-            });
-            choice((
-                leaf,
-                tree.clone()
-                    .repeated()
-                    .delimited_by(just(Token::LBrace), just(Token::RBrace))
-                    .to(Token::LBrace),
-                tree.clone()
-                    .repeated()
-                    .delimited_by(just(Token::LParen), just(Token::RParen))
-                    .to(Token::LParen),
-                tree.repeated()
-                    .delimited_by(just(Token::LBracket), just(Token::RBracket))
-                    .to(Token::LBracket),
-            ))
-        });
+        // A bracketed group keeps semicolons inside bodies, tuples, and lists
+        // from splitting a member. Counting brackets needs no recursion; the
+        // member's own parse checks that they pair up. The lexer already
+        // handles strings and comments.
+        let open =
+            |token: &Token<'_>| matches!(token, Token::LBrace | Token::LParen | Token::LBracket);
+        let close =
+            |token: &Token<'_>| matches!(token, Token::RBrace | Token::RParen | Token::RBracket);
+        let group = any()
+            .filter(open)
+            .ignore_then(custom(move |input| {
+                let mut depth = 1usize;
+                loop {
+                    let start = input.cursor();
+                    match input.next() {
+                        Some(token) if open(&token) => depth += 1,
+                        Some(token) if close(&token) => {
+                            depth -= 1;
+                            if depth == 0 {
+                                return Ok(());
+                            }
+                        }
+                        Some(_) => {}
+                        None => {
+                            return Err(Rich::custom(
+                                input.span_since(&start),
+                                "unclosed delimiter",
+                            ));
+                        }
+                    }
+                }
+            }))
+            .to(Token::LBrace);
+        let tree = choice((
+            any().filter(move |token| !open(token) && !close(token)),
+            group,
+        ));
         let specialization = identifier("specialize")
             .ignore_then(identifier("fn").ignore_then(symbol()).rewind())
             .or_not();
