@@ -18,23 +18,46 @@ where
 }
 
 /// Derived parsers consume this prefix while constructing AST fields.
-/// Keep a single name inline and store longer prefixes on the heap. The
-/// combinators are those of [`result_name_list`], so the diagnostics match;
-/// only the container differs.
+/// Keep a single name inline. At `=` the list is complete, so we need no
+/// speculative comma error. Otherwise retain the diagnostic of
+/// [`result_name_list`], including a missing name after a comma.
 #[doc(hidden)]
 pub fn result_prefix<'t, I: TokenInput<'t>>()
 -> impl Parser<'t, I, SmallVec<[Spanned<&'t str>; 1]>, ParserError<'t>> {
-    ssa_name()
-        .map(|name| SmallVec::from_buf([name]))
-        .foldl(
-            just(Token::Comma).ignore_then(ssa_name()).repeated(),
-            |mut names, name| {
-                names.push(name);
-                names
-            },
-        )
-        .then_ignore(just(Token::Equal))
-        .labelled("result name list")
+    let name = ssa_name();
+    custom::<_, I, _, ParserError<'t>>(move |input| {
+        let first = if let Some(Token::SSAValue(value)) = input.peek() {
+            let before = input.cursor();
+            input.skip();
+            Spanned {
+                value,
+                span: input.span_since(&before),
+            }
+        } else {
+            input.parse(&name)?
+        };
+        let mut names = SmallVec::from_buf([first]);
+        loop {
+            match input.peek() {
+                Some(Token::Equal) => break,
+                Some(Token::Comma) => {}
+                _ => {
+                    input.check(just(Token::Comma).or_not())?;
+                    break;
+                }
+            }
+            let before = input.save();
+            input.skip();
+            let Some(next) = input.parse((&name).or_not())? else {
+                input.rewind(before);
+                break;
+            };
+            names.push(next);
+        }
+        Ok(names)
+    })
+    .then_ignore(just(Token::Equal))
+    .labelled("result name list")
 }
 
 /// Parse operands with optional types and an optional trailing comma.
@@ -49,6 +72,17 @@ pub fn result_prefix<'t, I: TokenInput<'t>>()
 pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
     ends_statement: bool,
 ) -> impl Parser<'t, I, Vec<SSAValue<'t, T::Output>>, ParserError<'t>> {
+    ssa_values_before::<I, T>(ends_statement, None)
+}
+
+/// The derive can prove the next literal will consume the delimiter. Avoid
+/// preparing a missing annotation or comma error at a known good boundary.
+/// With any other token, retain the full diagnostics of the public parser.
+#[doc(hidden)]
+pub fn ssa_values_before<'t, I: TokenInput<'t>, T: HasParser<'t>>(
+    ends_statement: bool,
+    delimiter: Option<Token<'t>>,
+) -> impl Parser<'t, I, Vec<SSAValue<'t, T::Output>>, ParserError<'t>> {
     let name = ssa_name();
     let annotation = just(Token::Colon).ignore_then(T::parser()).or_not();
     let colon = just(Token::Colon).or_not();
@@ -59,9 +93,11 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
         let mut keep = 0;
         loop {
             let before = input.cursor();
-            let Some(Token::SSAValue(value)) = input.peek() else {
-                // No operand here: report the expected SSA value.
-                input.check((&name).or_not())?;
+            let token = input.peek();
+            let Some(Token::SSAValue(value)) = token else {
+                if delimiter.is_none() || token != delimiter {
+                    input.check((&name).or_not())?;
+                }
                 break;
             };
             // A matched name records no diagnostics, so take it directly.
@@ -109,6 +145,7 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
                     input.check(skip_run.not().or_not())?;
                     break;
                 }
+                next if delimiter.is_some() && next == delimiter => break,
                 next => {
                     // Report the annotation and comma that could continue.
                     if !typed && !matches!(next, Some(Token::Colon)) {
@@ -180,6 +217,32 @@ mod tests {
         assert_eq!(two.len(), 2);
         assert_eq!(two[1].value, "b");
         assert_eq!(two[1].span.into_range(), 4..6);
+    }
+
+    #[test]
+    fn required_delimiter_preserves_operand_values_and_diagnostics() {
+        for source in [
+            ")",
+            "%x)",
+            "%x,)",
+            "%x, %y: 2)",
+            "%x, %y =",
+            "%x: wrong)",
+            "%x %y)",
+            "%x: 2",
+            "%x,",
+            "%x) extra",
+        ] {
+            let reference = ssa_values::<_, i32>(true)
+                .then_ignore(just(Token::RParen))
+                .parse(token_stream(source))
+                .into_output_errors();
+            let delimited = ssa_values_before::<_, i32>(true, Some(Token::RParen))
+                .then_ignore(just(Token::RParen))
+                .parse(token_stream(source))
+                .into_output_errors();
+            assert_eq!(delimited, reference, "{source}");
+        }
     }
 
     #[test]
