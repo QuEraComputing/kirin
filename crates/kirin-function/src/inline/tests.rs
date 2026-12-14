@@ -14,11 +14,19 @@ struct Nest {
     body: Block,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[kirin(type = ArithType)]
+struct Declaration {
+    sig: Signature<ArithType>,
+}
+
 /// A language wrapping this crate's function operations with branches and
 /// arithmetic.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
 #[kirin(type = ArithType)]
 enum TestLang {
+    #[wraps]
+    Declaration(Declaration),
     #[wraps]
     Function(Function<ArithType>),
     #[wraps]
@@ -899,17 +907,11 @@ fn calls_that_do_not_match_their_callee_are_rejected_before_any_edit() {
 fn calls_to_a_callee_with_no_cfg_body_or_an_empty_one_are_left_untouched() {
     let mut b = Builder::default();
     // A specialization whose definition has no body.
-    let x = b.block_argument().index(0);
-    let plain = Arith::<ArithType>::op_add(&mut b, x, x);
-    let plain_id = plain.id;
-    let ret = Return::<ArithType>::new(&mut b, vec![]);
-    let _holder = b
-        .block()
-        .argument(ArithType::I64)
-        .stmt(plain)
-        .terminator(ret)
+    let declaration = b
+        .statement()
+        .definition(TestLang::Declaration(Declaration { sig: signature(1) }))
         .new();
-    let bodiless = specialize(&mut b, plain_id, 1);
+    let bodiless = specialize(&mut b, declaration, 1);
     // A function whose body is a CFG with no blocks.
     let empty_body = b.cfg().new();
     let empty = define(&mut b, empty_body, 1);
