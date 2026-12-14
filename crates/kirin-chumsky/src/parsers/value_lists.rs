@@ -147,6 +147,18 @@ mod tests {
     }
 
     #[test]
+    fn public_result_name_list_returns_every_name() {
+        let one = parse_tokens!("%out =", result_name_list()).unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].value, "out");
+        assert_eq!(one[0].span.into_range(), 0..4);
+        let two = parse_tokens!("%a, %b =", result_name_list()).unwrap();
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[1].value, "b");
+        assert_eq!(two[1].span.into_range(), 4..6);
+    }
+
+    #[test]
     fn long_operand_lists_preserve_annotations_and_error_positions() {
         let source = format!("{}%last: 42", "%a, ".repeat(511));
         let values = parse_tokens!(&source, ssa_values::<_, i32>(true)).unwrap();
