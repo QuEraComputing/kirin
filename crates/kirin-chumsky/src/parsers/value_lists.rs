@@ -18,25 +18,33 @@ where
 }
 
 /// Derived parsers consume this prefix while constructing AST fields.
-/// Keep a single name inline. A longer prefix moves to the heap once with
-/// room for four names, as a `Vec` would, instead of growing from one to two
-/// to four. The combinators are those of [`result_name_list`], so the
-/// diagnostics match; only the container differs.
+/// Keep a single name inline. A longer prefix collects into a plain `Vec`
+/// with room for four names, which becomes the heap buffer of the result, so
+/// each later name costs a `Vec::push`. The combinators are those of
+/// [`result_name_list`], so the diagnostics match; only the container differs.
 #[doc(hidden)]
 pub fn result_prefix<'t, I: TokenInput<'t>>()
 -> impl Parser<'t, I, SmallVec<[Spanned<&'t str>; 1]>, ParserError<'t>> {
     ssa_name()
-        .map(|name| SmallVec::from_buf([name]))
+        .map(|first| (first, Vec::new()))
         .foldl(
             just(Token::Comma).ignore_then(ssa_name()).repeated(),
-            |mut names, name| {
-                if !names.spilled() {
-                    names.reserve_exact(3);
+            |(first, mut names): (Spanned<&'t str>, Vec<_>), name| {
+                if names.is_empty() {
+                    names.reserve_exact(4);
+                    names.push(first);
                 }
                 names.push(name);
-                names
+                (first, names)
             },
         )
+        .map(|(first, names)| {
+            if names.is_empty() {
+                SmallVec::from_buf([first])
+            } else {
+                SmallVec::from_vec(names)
+            }
+        })
         .then_ignore(just(Token::Equal))
         .labelled("result name list")
 }
