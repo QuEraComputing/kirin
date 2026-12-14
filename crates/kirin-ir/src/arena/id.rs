@@ -22,10 +22,9 @@ pub trait Identifier:
 
 /// Look up the info a node id points at.
 ///
-/// Read-only. Mutable lookup lives in the crate-private [`GetInfoMut`], because
-/// modifying nodes from outside kirin-ir should exclusively be done using
-/// [`Rewriter`](crate::Rewriter). In other words, outside this crate, IR is
-/// read through this trait [`GetInfo`] and written through the `Rewriter`.
+/// Mutable lookup stays private. Use [`Rewriter`](crate::Rewriter) for
+/// structural edits and [`StageInfo::set_ssa_type`](crate::StageInfo::set_ssa_type)
+/// to update a type annotation after inference.
 pub trait GetInfo<L: Dialect>: std::fmt::Debug {
     type Info;
     /// Get a reference to the context info for the given node pointer.

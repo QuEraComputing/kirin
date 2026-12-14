@@ -3,11 +3,11 @@ use std::ops::{Deref, DerefMut};
 #[cfg(feature = "serde")]
 use rustc_hash::FxHashSet;
 
-use crate::arena::Arena;
 #[cfg(feature = "serde")]
 use crate::arena::Id;
+use crate::arena::{Arena, GetInfoMut};
 use crate::node::ssa::SSAInfo;
-use crate::{BuilderStageInfo, Dialect, node::*};
+use crate::{BuilderStageInfo, Dialect, RewriteError, node::*};
 
 use super::arenas::Arenas;
 
@@ -15,7 +15,7 @@ use super::arenas::Arenas;
 ///
 /// `StageInfo` holds the node arenas (blocks, statements, cfgs, graphs,
 /// functions) and a clean SSA arena where every value has a resolved type and
-/// kind. It is the read-only output of [`BuilderStageInfo::finalize`].
+/// kind. Use [`Self::set_ssa_type`] to refine types after [`BuilderStageInfo::finalize`].
 ///
 /// # SSA tombstones
 ///
@@ -217,6 +217,21 @@ impl<L: Dialect> StageInfo<L> {
     /// deleted (tombstoned) items are `None`.
     pub fn ssa_arena(&self) -> &Arena<SSAValue, Option<SSAInfo<L>>> {
         &self.ssas
+    }
+
+    /// Set a live SSA value's type in place after type inference.
+    ///
+    /// Derived metadata depends on IDs and structural links, which this update
+    /// leaves intact. Callers are responsible for dialect type consistency and
+    /// invalidating any analyses that depend on types.
+    ///
+    /// Returns [`RewriteError::UnknownValue`] for a missing or deleted value.
+    pub fn set_ssa_type(&mut self, value: SSAValue, ty: L::Type) -> Result<(), RewriteError> {
+        value
+            .get_info_mut(self)
+            .ok_or(RewriteError::UnknownValue(value))?
+            .set_ty(ty);
+        Ok(())
     }
 
     /// Temporarily convert to a [`BuilderStageInfo`] for construction, then

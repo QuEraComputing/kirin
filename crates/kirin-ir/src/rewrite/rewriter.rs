@@ -598,11 +598,12 @@ impl fmt::Display for RewriteError {
 
 impl std::error::Error for RewriteError {}
 
-/// The mutation entry point for finalized IR.
+/// The structural mutation entry point for finalized IR.
 ///
-/// All rewrite edits flow through a `Rewriter` so redundant IR metadata
+/// Structural edits flow through a `Rewriter` so redundant IR metadata
 /// (use information, list links, caches) is maintained in one place and every
-/// edit is recorded as a [`MutationEvent`].
+/// edit is recorded as a [`MutationEvent`]. Type inference can update annotations
+/// separately via [`StageInfo::set_ssa_type`] without emitting rewrite events.
 pub struct Rewriter<'a, L: Dialect> {
     pub(super) stage: &'a mut StageInfo<L>,
     pub(super) events: Vec<MutationEvent>,
