@@ -1,12 +1,17 @@
+use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::hash::BuildHasher;
 
 use kirin_ir::SSAValue;
 use rustc_hash::{FxBuildHasher, FxHashMap};
+use smallvec::SmallVec;
 
 use super::EmitError;
 
-type Names = FxHashMap<String, SSAValue>;
+// A definition already has a name in the IR. Keep common short spellings
+// inline in the scope map, with byte-slice lookups for both short and long names.
+type Defined = FxHashMap<SmallVec<[u8; 8]>, SSAValue>;
+type Pending = FxHashMap<String, SSAValue>;
 
 /// The SSA scope stack, innermost last. A name of scope `i` is in exactly
 /// one of `defined[i]` and `pending[i]`; a graph's unresolved uses stay
@@ -15,8 +20,8 @@ type Names = FxHashMap<String, SSAValue>;
 /// pending maps are consulted only for a name that is pending somewhere, and
 /// then only at the levels that have pending names.
 pub(super) struct SSAScopes {
-    defined: Vec<Names>,
-    pending: Vec<Names>,
+    defined: Vec<Defined>,
+    pending: Vec<Pending>,
     /// The levels whose pending map is non-empty, in increasing order.
     pending_levels: Vec<usize>,
     /// How many levels have each pending name, keyed by the name's hash so
@@ -29,8 +34,8 @@ pub(super) struct SSAScopes {
 impl Default for SSAScopes {
     fn default() -> Self {
         Self {
-            defined: vec![Names::default()],
-            pending: vec![Names::default()],
+            defined: vec![Defined::default()],
+            pending: vec![Pending::default()],
             pending_levels: Vec::new(),
             pending_counts: FxHashMap::default(),
         }
@@ -43,8 +48,8 @@ impl SSAScopes {
     }
 
     pub(super) fn push(&mut self) {
-        self.defined.push(Names::default());
-        self.pending.push(Names::default());
+        self.defined.push(Defined::default());
+        self.pending.push(Pending::default());
     }
 
     pub(super) fn pop(&mut self) {
@@ -65,7 +70,7 @@ impl SSAScopes {
             .iter()
             .enumerate()
             .rev()
-            .find_map(|(level, names)| names.get(name).map(|ssa| (from + level, *ssa)));
+            .find_map(|(level, names)| names.get(name.as_bytes()).map(|ssa| (from + level, *ssa)));
         let floor = defined.map_or(from, |(level, _)| level + 1);
         self.pending_levels_to_search(floor, name)
             .find_map(|level| self.pending[level].get(name).copied())
@@ -92,13 +97,20 @@ impl SSAScopes {
             .copied()
     }
 
-    pub(super) fn register(&mut self, name: String, ssa: SSAValue) -> Result<(), EmitError> {
+    pub(super) fn register(&mut self, name: Cow<'_, str>, ssa: SSAValue) -> Result<(), EmitError> {
         let top = self.len() - 1;
-        if self.pending[top].contains_key(&name) {
-            return Err(EmitError::DuplicateSSA(name));
+        if self.pending[top].contains_key(name.as_ref()) {
+            return Err(EmitError::DuplicateSSA(name.into_owned()));
         }
-        match self.defined[top].entry(name) {
-            Entry::Occupied(entry) => Err(EmitError::DuplicateSSA(entry.key().clone())),
+        let key = match name {
+            Cow::Borrowed(name) => SmallVec::from_slice(name.as_bytes()),
+            Cow::Owned(name) => SmallVec::from_vec(name.into_bytes()),
+        };
+        match self.defined[top].entry(key) {
+            Entry::Occupied(entry) => {
+                let name = str::from_utf8(entry.key()).expect("keys come from UTF-8 names");
+                Err(EmitError::DuplicateSSA(name.to_owned()))
+            }
             Entry::Vacant(entry) => {
                 entry.insert(ssa);
                 Ok(())
@@ -120,7 +132,7 @@ impl SSAScopes {
             self.unmark_above(top);
         }
         self.forget_pending(&name);
-        self.defined[top].insert(name, ssa);
+        self.defined[top].insert(SmallVec::from_vec(name.into_bytes()), ssa);
         Some(ssa)
     }
 
@@ -207,6 +219,32 @@ mod tests {
 
     fn ssa(id: usize) -> SSAValue {
         TestSSAValue(id).into()
+    }
+
+    #[test]
+    fn definition_keys_preserve_entire_names_and_duplicate_errors() {
+        let mut scopes = SSAScopes::default();
+        // Include the inline boundary, a longer name sharing that prefix
+        // and a multibyte character straddling the boundary.
+        for (i, name) in ["x", "01234567", "012345678", "0123456λ"]
+            .into_iter()
+            .enumerate()
+        {
+            scopes.register(name.into(), ssa(i)).unwrap();
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+            assert_eq!(
+                scopes.register(name.to_owned().into(), ssa(i + 1)),
+                Err(super::EmitError::DuplicateSSA(name.to_owned()))
+            );
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+
+            scopes.push();
+            scopes.record_forward_reference(1, name, ssa(i + 1));
+            assert_eq!(scopes.take_forward_reference(name), Some(ssa(i + 1)));
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i + 1)));
+            scopes.pop();
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+        }
     }
 
     #[test]
