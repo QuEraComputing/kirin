@@ -72,9 +72,11 @@ impl Syntax<'_> {
                 continue;
             }
             // The first arm that matches is the first variant that can
-            // parse the head. A variant fails beyond the head, where no
-            // earlier variant reaches, unless it may stop right after its
-            // keyword while an earlier one still matches a dotted suffix.
+            // parse the head. Each arm also lists the earlier variants that
+            // must run before it, so errors come out as in ordered choice.
+            // A variant fails beyond the head, where no earlier variant
+            // reaches, unless it may stop right after its keyword while an
+            // earlier one still matches a dotted suffix.
             let arms = run.iter().enumerate().map(|(i, (head, _))| {
                 let Head {
                     keyword,
@@ -82,20 +84,34 @@ impl Syntax<'_> {
                     results,
                     counts_types,
                 } = head.as_ref().unwrap();
+                let earlier = || {
+                    run[..i]
+                        .iter()
+                        .map(|(h, _)| h.as_ref().unwrap())
+                        .enumerate()
+                };
                 let shadowed = suffix.is_none()
-                    && run[..i].iter().any(|(earlier, _)| {
-                        let earlier = earlier.as_ref().unwrap();
-                        earlier.keyword == *keyword && earlier.suffix.is_some()
-                    });
+                    && earlier().any(|(_, h)| h.keyword == *keyword && h.suffix.is_some());
                 // Counting result types runs through `try_map`, which drops
                 // the errors recorded before it when it fails. An earlier
                 // such variant must run first, as in ordered choice.
-                let erases = run[..i]
-                    .iter()
-                    .any(|(earlier, _)| earlier.as_ref().unwrap().counts_types);
-                let unchecked = !shadowed && !counts_types && !erases;
+                let erases = earlier().any(|(_, h)| h.counts_types);
+                let before: Vec<usize> = if *counts_types {
+                    // Counting fails at the statement start, where every
+                    // earlier variant may fail too.
+                    (0..i).collect()
+                } else if shadowed || erases {
+                    // Other earlier variants fail at the keyword, before
+                    // this one can stop.
+                    earlier()
+                        .filter(|(_, h)| h.keyword == *keyword || h.counts_types)
+                        .map(|(j, _)| j)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let suffix = suffix.map_or(quote!(_), |name| quote!(Some(#name)));
-                quote!((#keyword, #suffix, #results) => Some((#i, #unchecked)),)
+                quote!((#keyword, #suffix, #results) => Some((#i, &[#(#before),*])),)
             });
             let parsers = run.iter().map(|(_, p)| p);
             let tail = tail.iter().map(|(_, p)| p);
@@ -106,7 +122,7 @@ impl Syntax<'_> {
                         key: &str,
                         suffix: ::core::option::Option<&str>,
                         results: usize,
-                    ) -> ::core::option::Option<(usize, bool)> {
+                    ) -> ::core::option::Option<(usize, &'static [usize])> {
                         match (key, suffix, results) {
                             #(#arms)*
                             _ => None,

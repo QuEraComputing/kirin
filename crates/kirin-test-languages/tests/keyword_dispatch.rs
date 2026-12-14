@@ -342,3 +342,103 @@ fn wrapped_tails_parse_once_per_level() {
         assert_eq!(LEAF_PARSES.with(Cell::get), 1, "{text}");
     }
 }
+
+// `Ret` is shadowed by `Void`: it may stop right after its keyword, where
+// `Void` still fails. Ordered choice runs `Void` first and keeps its error.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Ret {
+    #[chumsky(format = "$ret.void[ {marker}]")]
+    Void { marker: Option<u32> },
+    #[chumsky(format = "$ret[ {values}]")]
+    Ret { values: Vec<SSAValue> },
+    #[chumsky(format = "$br {x}")]
+    Br { x: u32 },
+    #[chumsky(format = "$jmp {x}")]
+    Jmp { x: u32 },
+}
+
+#[test]
+fn shadowed_selection_keeps_the_earlier_variants_errors() {
+    let cases = [
+        ("ret.vod", 4..7, "found 'vod' expected 'void'"),
+        ("ret.", 4..4, "found end of input expected 'void'"),
+        (
+            "ret 1",
+            4..5,
+            "found '1' expected '.', SSA value, or end of input",
+        ),
+    ];
+    for (text, span, message) in cases {
+        assert_eq!(
+            first_error::<Ret>(text),
+            (span, message.to_string()),
+            "{text}"
+        );
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Far {
+    #[chumsky(format = "$a {x} {y} {z}")]
+    Far { x: u32, y: u32, z: u32 },
+}
+
+// `Typed::Call` drops the errors recorded before it when it fails, here
+// those of `Far`, which reach further than `Typed::A` stops.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Outer {
+    #[wraps]
+    First(Far),
+    #[wraps]
+    Second(Typed),
+}
+
+#[test]
+fn selection_after_typed_results_erases_like_ordered_choice() {
+    let cases = [
+        ("a 1 2", 4..5, "found '2' expected end of input"),
+        ("a 1 x", 4..5, "found 'x' expected end of input"),
+    ];
+    for (text, span, message) in cases {
+        assert_eq!(
+            first_error::<Outer>(text),
+            (span, message.to_string()),
+            "{text}"
+        );
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Checked {
+    #[chumsky(format = "$call {target}({args}) -> {results:type}")]
+    Call {
+        target: Symbol,
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$p {x}")]
+    P { x: Counted },
+    #[chumsky(format = "$q.r {x}")]
+    R { x: u32 },
+    #[chumsky(format = "$q {x}")]
+    Q { x: Counted },
+}
+
+// A selected variant that must keep earlier variants' diagnostics still
+// parses once.
+#[test]
+fn checked_selection_parses_once() {
+    for text in ["p 1", "q 1"] {
+        LEAF_PARSES.with(|n| n.set(0));
+        assert!(parse_ast::<Checked>(text).is_ok(), "{text}");
+        assert_eq!(LEAF_PARSES.with(Cell::get), 1, "{text}");
+    }
+}
