@@ -31,6 +31,7 @@ impl FieldCategoryExt for FieldCategory {
             FieldCategory::Value => "value",
             FieldCategory::DiGraph => "digraph",
             FieldCategory::UnGraph => "ungraph",
+            FieldCategory::Body => "body",
             FieldCategory::Signature => "signature",
         }
     }
@@ -81,6 +82,9 @@ pub fn ast_type<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         FieldCategory::UnGraph => {
             quote! { #crate_path::UnGraph<'t, #type_output, LanguageOutput> }
         }
+        FieldCategory::Body => {
+            quote! { #crate_path::Body<'t, #type_output, LanguageOutput> }
+        }
         FieldCategory::Signature => {
             // Signature<T> directly. The where clause ensures T: HasParser<'t, Output = T>.
             quote! { #crate_path::ir::Signature<#ir_type> }
@@ -105,6 +109,10 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     in_optional: bool,
 ) -> TokenStream {
     if matches!(opt, FormatOption::Callable) {
+        if field.category() == FieldCategory::Body {
+            // `callable_body` also accepts the bare tagged form.
+            return quote! { #crate_path::callable_body::<_, #ir_type, _>(language.clone()) };
+        }
         let legacy = parser_expr(
             field,
             crate_path,
@@ -219,6 +227,12 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             }
             _ => unreachable!("validation prevents other projections on UnGraph fields"),
         },
+        FieldCategory::Body => match opt {
+            FormatOption::Default => {
+                quote! { #crate_path::body::<_, #ir_type, _>(language.clone()) }
+            }
+            _ => unreachable!("validation prevents projections on Body fields"),
+        },
         FieldCategory::Signature => match opt {
             FormatOption::Default => {
                 // Whole signature: inline the parser to avoid Output = T constraint.
@@ -269,6 +283,9 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     if matches!(opt, FormatOption::Callable) {
         if field.category() == FieldCategory::CFG {
             return quote! { doc.print_callable_cfg(#field_ref) };
+        }
+        if field.category() == FieldCategory::Body {
+            return quote! { doc.print_callable_any_body(#field_ref) };
         }
         let body = print_expr(
             field,
@@ -415,6 +432,10 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             | FormatOption::Signature(_) => {
                 unreachable!("Name/Type/Signature projections are not valid on UnGraph fields")
             }
+        },
+        FieldCategory::Body => match opt {
+            FormatOption::Default => quote! { doc.print_body(#field_ref) },
+            _ => unreachable!("validation prevents projections on Body fields"),
         },
         FieldCategory::Signature => match opt {
             FormatOption::Default => {

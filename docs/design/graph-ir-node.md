@@ -64,6 +64,7 @@ string. A dialect writes `{body}` and gets the tagged canonical form:
 | `Block` | `block ^bb0(..) { .. }` | `kirin_chumsky::block` | `Document::print_block` |
 | `DiGraph` | `digraph ^dg0(..) [capture(..)] { .. }` | `kirin_chumsky::digraph` | `Document::print_digraph` |
 | `UnGraph` | `ungraph ^ug0(..) [capture(..)] { .. }` | `kirin_chumsky::ungraph` | `Document::print_ungraph` |
+| `Body` | any of the four tagged forms above | `kirin_chumsky::body` | `Document::print_body` |
 
 `cfg` and `block` share one internal untagged block grammar (and one untagged
 block-rendering helper), so the member-block form is defined in exactly one
@@ -76,6 +77,8 @@ Use `{body:callable}` in a function definition format, for example
 body kind. In a CFG, the member blocks go directly inside that pair. For a
 Block, DiGraph, or UnGraph, the ordinary tagged form goes inside it. The
 parser also accepts the older tagged forms immediately after the signature.
+A `Body` field follows the rule of the kind it holds: a CFG prints its member
+blocks inside the braces, and every other kind prints its tagged form there.
 
 #### Raw component projections
 

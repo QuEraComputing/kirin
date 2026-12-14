@@ -4,12 +4,14 @@
 //! converted to the IR representation.
 
 mod blocks;
+mod body;
 mod graphs;
 mod spanned;
 mod symbols;
 mod values;
 
 pub use blocks::*;
+pub use body::*;
 pub use graphs::*;
 pub use spanned::*;
 pub use symbols::*;

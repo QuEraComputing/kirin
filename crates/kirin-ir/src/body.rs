@@ -6,6 +6,7 @@ use crate::{Block, CFG, DiGraph, Dialect, GetInfo, StageInfo, Statement, UnGraph
 /// representation without choosing traversal, binding arguments, or requiring
 /// an interpreter. Handles are read in the stage that owns them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Body {
     Block(Block),
     CFG(CFG),
@@ -56,7 +57,7 @@ impl From<UnGraph> for Body {
 /// Discover the Kirin body explicitly designated as a definition's call implementation.
 ///
 /// `#[derive(Dialect)]` generates this capability: a direct definition marks
-/// one `Block`, `CFG`, `DiGraph`, or `UnGraph` field with
+/// one `Block`, `CFG`, `DiGraph`, `UnGraph`, or `Body` field with
 /// `#[kirin(callable_body)]`; an unmarked definition returns `None`.
 /// `#[wraps]` definitions delegate to their wrapped operation automatically.
 /// Merely owning a body does not imply callability.

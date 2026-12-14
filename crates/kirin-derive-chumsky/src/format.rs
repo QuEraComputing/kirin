@@ -45,6 +45,7 @@
 //! | Value          | yes         |         |         |          |             |         |         |           |           |
 //! | DiGraph        | yes         |         |         | yes      | yes         |         | yes     |           |           |
 //! | UnGraph        | yes         |         |         | yes      | yes         |         | yes     |           |           |
+//! | Body           | yes         |         |         |          |             |         |         |           |           |
 //! | Signature      | yes         |         |         |          |             |         |         | yes       | yes       |
 //!
 //! **Result fields**: Result names (`%name =`) are parsed generically by the
@@ -69,6 +70,11 @@
 //! | CFG            | `cfg { ^name(%arg: T, ..) { stmt; .. } .. }` |
 //! | DiGraph        | `digraph ^name(%port: T) [capture(%c: T)] { stmt; .. [yield %v;] }` |
 //! | UnGraph        | `ungraph ^name(%port: T) [capture(%c: T)] { [edge] stmt; .. }` |
+//! | Body           | any one of the four rows above |
+//!
+//! A `Body` field reads the keyword to pick its variant. A Block and a one-block
+//! CFG differ by `block` and `cfg`. A `Body` field also accepts `{body:callable}`
+//! and no projections, because each projection belongs to one body kind.
 //!
 //! A CFG's member blocks stay **untagged** — `cfg` names the body kind once for
 //! the whole container, so `cfg { block ^entry { .. } }` is not valid.

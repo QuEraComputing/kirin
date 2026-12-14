@@ -26,7 +26,7 @@ pub fn parse_derive_input(
 
     if input_requires_ir_type(&input) {
         return Err(darling::Error::custom(
-            "`#[kirin(type = ...)]` is required when using SSAValue, ResultValue, Block, or CFG fields",
+            "`#[kirin(type = ...)]` is required when using SSAValue, ResultValue, Block, CFG, or Body fields",
         )
         .with_span(&ast.ident));
     }
@@ -60,6 +60,7 @@ fn statement_requires_ir_type<L: kirin_derive_toolkit::ir::Layout>(
                 | FieldCategory::Result
                 | FieldCategory::Block
                 | FieldCategory::CFG
+                | FieldCategory::Body
         )
     })
 }
@@ -83,7 +84,7 @@ pub fn parse_pretty_derive_input(
 
     if input_requires_ir_type(&input) {
         return Err(darling::Error::custom(
-            "`#[kirin(type = ...)]` is required when using SSAValue, ResultValue, Block, or CFG fields",
+            "`#[kirin(type = ...)]` is required when using SSAValue, ResultValue, Block, CFG, or Body fields",
         )
         .with_span(&ast.ident));
     }
