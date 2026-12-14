@@ -52,6 +52,31 @@ pub struct DiGraph<'src, TypeOutput, StmtOutput> {
     pub yields: Vec<Spanned<&'src str>>,
 }
 
+impl<'src, TypeOutput: kirin_ir::Placeholder, StmtOutput> DiGraph<'src, TypeOutput, StmtOutput> {
+    /// An unnamed ordered body for a handwritten parser, with untyped ports.
+    /// Each port gets a placeholder type, which emission keeps.
+    pub fn ordered(
+        ports: impl IntoIterator<Item = Spanned<&'src str>>,
+        statements: Vec<Spanned<StmtOutput>>,
+        yields: Vec<Spanned<&'src str>>,
+    ) -> Self {
+        let ports = ports
+            .into_iter()
+            .map(|name| {
+                let ty = Spanned::new(TypeOutput::placeholder(), name.span);
+                Spanned::new(super::BlockArgument { name, ty }, name.span)
+            })
+            .collect();
+        Self {
+            name: None,
+            ports,
+            captures: Vec::new(),
+            statements,
+            yields,
+        }
+    }
+}
+
 /// An undirected graph body.
 ///
 /// Represents syntax like:

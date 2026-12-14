@@ -121,8 +121,8 @@ pub mod prelude {
     pub use crate::traits::{
         BoxedParser, ChumskyError, DirectlyParsable, EmitContext, EmitError, EmitIR, FieldParser,
         HasDialectParser, HasParser, OptionalField, ParseEmit, ParseError, ParseField,
-        ParseStatementText, ParseStatementTextExt, ParserError, RecursiveParser, SimpleParseEmit,
-        TokenInput, parse_ast,
+        ParseStatementText, ParseStatementTextExt, ParserError, RecursiveParser, RequiredField,
+        SimpleParseEmit, TokenInput, parse_ast,
     };
     pub use chumsky::prelude::*;
     pub use kirin_lexer::Token;

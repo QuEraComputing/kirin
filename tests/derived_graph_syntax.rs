@@ -45,6 +45,8 @@ enum Kernel {
         input: SSAValue,
         result: ResultValue,
     },
+    #[chumsky(format = "$guard {body}")]
+    Guard { body: Block },
 }
 
 #[test]
@@ -161,7 +163,7 @@ fn malformed_regions_are_parse_errors() {
 
 #[path = "support/graph_statements.rs"]
 mod statements;
-use statements::{Loop, Race};
+use statements::{Loop, Race, Shift};
 
 #[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
 #[kirin(type = ArithType)]
@@ -460,4 +462,68 @@ fn rewritten_ordered_body_prints_definitions_before_uses() {
     let mut fresh = BuilderStageInfo::<Kernel>::default();
     Kernel::emit_parsed(&ast, &mut EmitContext::new(&mut fresh))
         .unwrap_or_else(|err| panic!("{err:?}\n{printed}"));
+}
+
+#[test]
+fn rewritten_ordered_body_orders_reads_from_nested_blocks() {
+    use kirin::ir::{InsertionPoint, Rewriter};
+    use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
+    let text = "kernel @g(%x: f64) {\n  %a = copy %x\n  guard block ^b() {\n    %c = copy %a;\n  }\n  return %x\n}";
+    let (mut stage, stmt) = roundtrip::emit_statement::<Kernel>(text, &[]);
+    let Kernel::Entry { body, .. } = stmt.definition(&stage).clone() else {
+        panic!()
+    };
+    let info = body.expect_info(&stage);
+    let port = SSAValue::from(info.ports()[0]);
+    let old = info.first_member().unwrap();
+    let Kernel::Copy {
+        result: old_result, ..
+    } = old.definition(&stage).clone()
+    else {
+        panic!()
+    };
+    {
+        let mut rw = Rewriter::new(&mut stage);
+        let result = rw.new_result(ArithType::F64);
+        rw.create(
+            InsertionPoint::DiGraph(body),
+            Kernel::Copy {
+                input: port,
+                result,
+            },
+        )
+        .unwrap();
+        rw.replace_all_uses(old_result, result).unwrap();
+        rw.erase_statement(old).unwrap();
+    }
+    let printed = roundtrip::render_statement(&stage, stmt);
+    let guard = printed.find("guard").unwrap();
+    let copy = printed.find("copy %x").unwrap();
+    assert!(copy < guard, "{printed}");
+    let ast = parse_ast::<Kernel>(&printed).unwrap();
+    let mut fresh = BuilderStageInfo::<Kernel>::default();
+    Kernel::emit_parsed(&ast, &mut EmitContext::new(&mut fresh))
+        .unwrap_or_else(|err| panic!("{err:?}\n{printed}"));
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum Shifts {
+    #[wraps]
+    #[chumsky(format = "small")]
+    Small(Shift<u32>),
+    #[wraps]
+    Plain(Shift<u64>),
+}
+
+#[test]
+fn generic_handwritten_statement_composes_under_a_host() {
+    for text in ["%r = small.shift %x by 3", "%r = shift %x by 3"] {
+        let (stage, stmt) = roundtrip::emit_statement::<Shifts>(text, &[("x", ArithType::F64)]);
+        assert_eq!(roundtrip::render_statement(&stage, stmt), text);
+    }
+    assert!(kirin::parsers::parse_ast::<Shifts>("%r, %s = shift %x by 3").is_err());
+    let (stage, stmt) =
+        roundtrip::emit_statement::<Shift<u32>>("%r = shift %x by 3", &[("x", ArithType::F64)]);
+    assert_eq!(stmt.definition(&stage).amount, 3);
 }
