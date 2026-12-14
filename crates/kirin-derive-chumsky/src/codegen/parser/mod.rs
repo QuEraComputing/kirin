@@ -5,3 +5,4 @@ mod dialect_emit_ir;
 mod generate;
 mod impl_gen;
 mod parser_emit_ir;
+mod value;

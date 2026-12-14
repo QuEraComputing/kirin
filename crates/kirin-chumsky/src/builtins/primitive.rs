@@ -40,3 +40,19 @@ impl<'t> HasParser<'t> for String {
 }
 
 impl DirectlyParsable for String {}
+
+impl<'t> HasParser<'t> for crate::SymbolName<'t> {
+    type Output = Self;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        crate::symbol().boxed()
+    }
+}
+
+impl<'t> HasParser<'t> for crate::NameofSSAValue<'t> {
+    type Output = Self;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        crate::nameof_ssa().boxed()
+    }
+}
