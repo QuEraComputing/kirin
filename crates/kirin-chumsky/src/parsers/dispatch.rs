@@ -68,18 +68,36 @@ pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
                 return Ok(value);
             }
         }
-        // Each alternative contributed its own diagnostics. No new
-        // expectations belong to the dispatch itself.
-        let cursor = input.cursor();
-        Err(
-            <Rich<Token> as LabelError<I, RichPattern<Token>>>::expected_found(
-                [],
-                None,
-                input.span_since(&cursor),
-            ),
-        )
+        Err(no_match(input))
     })
     .boxed()
+}
+
+/// Construct the fallback parsers together when first needed.
+#[doc(hidden)]
+pub fn deferred_choice<'t, I: TokenInput<'t>, O: 't, P: Parser<'t, I, O, ParserError<'t>> + 't>(
+    namespace: &[&'static str],
+    make: fn(&[&'static str]) -> P,
+) -> impl Parser<'t, I, O, ParserError<'t>> + use<'t, I, O, P> {
+    let namespace = namespace.to_vec();
+    let cell = OnceLock::new();
+    custom::<_, I, _, ParserError<'t>>(move |input| {
+        let parser = cell.get_or_init(|| make(&namespace));
+        input.parse(parser.or_not())?.ok_or_else(|| no_match(input))
+    })
+}
+
+// The alternatives contributed their own diagnostics through or_not.
+// No new expectations belong to the dispatch itself.
+fn no_match<'t, I: TokenInput<'t>>(
+    input: &mut InputRef<'t, '_, I, ParserError<'t>>,
+) -> Rich<'t, Token<'t>> {
+    let cursor = input.cursor();
+    <Rich<Token> as LabelError<I, RichPattern<Token>>>::expected_found(
+        [],
+        None,
+        input.span_since(&cursor),
+    )
 }
 
 /// Read the head of a statement, or `None` if no keyword variant under

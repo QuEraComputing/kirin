@@ -483,3 +483,48 @@ fn builds_only_the_attempted_parsers_and_reuses_them() {
     assert!(parser.parse(&[Token::Identifier("unknown")]).has_errors());
     assert_eq!(BUILDS.get(), 2);
 }
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky, format = "$run {count}")]
+struct Command {
+    #[chumsky(with = Tracked)]
+    count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Host {
+    #[wraps]
+    Ops(Arithmetic),
+    #[wraps]
+    #[chumsky(format = "other")]
+    Other(Command),
+    #[chumsky(format = "$tail {value}")]
+    Tail {
+        #[chumsky(with = Tracked)]
+        value: u32,
+    },
+}
+
+#[test]
+fn leading_wrapper_defers_the_rest_until_its_first_miss() {
+    use Token::{Dot, Identifier, Int};
+    use kirin_chumsky::{Token, chumsky::Parser};
+
+    BUILDS.set(0);
+    let parser = Host::parser::<&[Token]>();
+    parser.parse(&[Identifier("bits"), Int("2")]).unwrap();
+    assert_eq!(BUILDS.get(), 0);
+    for _ in 0..2 {
+        parser
+            .parse(&[Identifier("other"), Dot, Identifier("run"), Int("3")])
+            .unwrap();
+    }
+    assert_eq!(BUILDS.get(), 2);
+    parser.parse(&[Identifier("tail"), Int("4")]).unwrap();
+    assert_eq!(BUILDS.get(), 2);
+    let error = parse_ast::<Host>("shift 1 later").unwrap_err();
+    assert_eq!(error[0].span.into_range(), 8..13);
+}
