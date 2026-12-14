@@ -160,6 +160,11 @@ pub enum InferError<S> {
         "{statement:?}: `{shown}` is left open, but the entry function has no caller to choose or discharge it"
     )]
     EntryOpen { statement: Statement, shown: String },
+    /// An open unknown that nothing uses: its index occurs in no objective
+    /// and in the type of no operand of a statement that runs, so no
+    /// caller's resolve will be able to set it.
+    #[error("`{shown}`, introduced by {statement:?}, is open but nothing uses it")]
+    Unused { statement: Statement, shown: String },
     /// A function that calls itself, directly or through other functions:
     /// `cycle` lists them from the first one called again.
     #[error("recursion is not supported: {cycle:?}")]

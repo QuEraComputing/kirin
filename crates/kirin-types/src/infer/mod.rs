@@ -4,6 +4,7 @@ mod generalize;
 mod inferred;
 mod simplify;
 mod typing;
+mod unused;
 
 pub use driver::Inference;
 pub use inferred::Inferred;
