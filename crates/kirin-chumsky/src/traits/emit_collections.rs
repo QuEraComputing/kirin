@@ -13,7 +13,11 @@ where
     type Output = Vec<T::Output>;
 
     fn emit(&self, ctx: &mut EmitContext<'_, L>) -> Result<Self::Output, EmitError> {
-        self.iter().map(|item| item.emit(ctx)).collect()
+        let mut values = Vec::with_capacity(self.len());
+        for item in self {
+            values.push(item.emit(ctx)?);
+        }
+        Ok(values)
     }
 }
 

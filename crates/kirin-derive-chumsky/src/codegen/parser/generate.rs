@@ -159,11 +159,11 @@ impl Syntax<'_> {
         );
         if fixed > 0 || syntax.variadic {
             let names = if fixed == 0 {
-                quote!(#crate_path::result_name_list().or_not().map(::core::option::Option::unwrap_or_default))
+                quote!(#crate_path::result_prefix().or_not().map(::core::option::Option::unwrap_or_default))
             } else if !syntax.variadic {
-                quote!(#crate_path::result_name_list().filter(|names| names.len() == #fixed))
+                quote!(#crate_path::result_prefix().filter(|names| names.len() == #fixed))
             } else {
-                quote!(#crate_path::result_name_list().filter(|names| names.len() >= #fixed))
+                quote!(#crate_path::result_prefix().filter(|names| names.len() >= #fixed))
             };
             // Count the actual types after optional sections have been unpacked.
             if let Some(types) = occurrences.iter().find(|occ| {
