@@ -79,7 +79,7 @@ impl<'t> Discharger<'t> {
                     // Each conjunct of the constraint is hanbdled on its own
                     for conjunct in statics.conjuncts(prop) {
                         // Objectives are pushed to the function guards
-                        if is_objective(statics, conjunct) {
+                        if statics.is_objective(conjunct) {
                             discharger.objective(statics, simplified, conjunct, origin)?;
                             continue;
                         }
@@ -218,17 +218,6 @@ impl<'t> Discharger<'t> {
                 .is_some_and(|index| index.role == IndexRole::Runtime)
         })
     }
-}
-
-/// Whether `prop` is headed by an objective constructor, like `minimize`.
-fn is_objective<S: IndexKind, C: StaticSig<S>>(
-    statics: &Statics<S, C>,
-    prop: StaticTermId,
-) -> bool {
-    matches!(
-        &*statics.terms[prop],
-        StaticTerm::Constructor(con, _) if con.is_solver_objective()
-    )
 }
 
 /// `goal` as a static term proposition: `Prove(p)` is `p`, and
