@@ -4,6 +4,7 @@ use kirin_bitwise::Bitwise;
 use kirin_cf::ControlFlow;
 use kirin_cmp::Cmp;
 use kirin_constant::Constant;
+use kirin_function::inline::FunctionOps;
 use kirin_function::{Call, Function, Lexical, Lifted, Return};
 use kirin_interpreter::Interpretable;
 use kirin_scf::StructuredControlFlow;
@@ -77,5 +78,23 @@ impl From<Call<ArithType>> for LowLevel {
 impl From<Return<ArithType>> for LowLevel {
     fn from(value: Return<ArithType>) -> Self {
         Self::from(Lifted::from(value))
+    }
+}
+
+/// How analyses and passes recognize the lowered language's calls and
+/// returns.
+impl FunctionOps<ArithType> for LowLevel {
+    fn as_call(&self) -> Option<&Call<ArithType>> {
+        match self {
+            LowLevel::Lifted(Lifted::Call(call)) => Some(call),
+            _ => None,
+        }
+    }
+
+    fn as_return(&self) -> Option<&Return<ArithType>> {
+        match self {
+            LowLevel::Lifted(Lifted::Return(ret)) => Some(ret),
+            _ => None,
+        }
     }
 }

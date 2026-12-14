@@ -26,7 +26,7 @@ concrete API references for the current `AbstractInterpreter` implementation.
 | Call-summary identity | `SparseForwardAnalysis::summary_key` | [Analysis contract](../../../crates/kirin-interpreter/src/engines/sparse_forward/analysis.rs) |
 | Entry merge and widening | `WideningStrategy::merge` | [Analysis contract](../../../crates/kirin-interpreter/src/engines/sparse_forward/analysis.rs) |
 | Forward abstract engine and entry point | `SparseForwardInterpreter::analyze_by_name` | [Sparse-forward engine](../../../crates/kirin-interpreter/src/engines/sparse_forward/interp.rs) |
-| Constprop analysis crate | `kirin-constprop` | [`crates/kirin-constprop/src/lib.rs`](../../../crates/kirin-constprop/src/lib.rs) |
+| Constprop analysis crate | `kirin-constprop` | [`crates/kirin-analyses/kirin-constprop/src/lib.rs`](../../../crates/kirin-analyses/kirin-constprop/src/lib.rs) |
 | Interval analysis crate | `kirin-interval` | [`crates/kirin-interval/src/lib.rs`](../../../crates/kirin-interval/src/lib.rs) |
 
 ## IV.1 Separation of Concerns

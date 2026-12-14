@@ -5,6 +5,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+kirin-database = { workspace = true }
+kirin-function = { workspace = true }
 kirin-interpreter = { workspace = true }
 kirin-ir = { workspace = true }
 
@@ -14,6 +16,7 @@ kirin-arith = { workspace = true }
 kirin-test-languages = { workspace = true, features = [
   "arith-function-language",
   "graph-function-language",
+  "scf-function-language",
   "parser",
   "interpreter",
 ] }

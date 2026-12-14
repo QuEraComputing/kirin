@@ -286,7 +286,7 @@ invalidates results, not which keys analyses take or how they ask.
 
 ```rust
 let mut db = Database::new(program);
-db.register::<ConstPropFacts>().register::<DemandFacts>();
+db.register::<ConstPropFacts>().register::<StageDemand<L>>();
 
 // The rule set says which analyses its rules read; the database computes the
 // missing ones, then runs the pass. Afterwards it drops them if anything
@@ -541,17 +541,21 @@ code:
 |---|---|
 | `AnalysisKind`, `Analysis`, `AnalysisCache`, `Requirement`, `Database` | `kirin-database` |
 | The result type, `AnalysisResults` | `kirin-interpreter` |
-| Lattices and engine aliases | `kirin-constprop`, `kirin-demand`, unchanged |
-| The analysis types (`ConstPropFacts`, `DemandFacts`) and their `Analysis<Stage>` impls | the language crate (`toy-lang`, which also holds the tests) |
+| Lattices and engine aliases | `kirin-constprop`, `kirin-demand` |
+| `StageDemand`, demand over a whole stage, and its `Analysis` impl | `kirin-demand` |
+| `ConstPropFacts` and its `Analysis<Stage>` impl | the language crate (`toy-lang`, which also holds its tests) |
 
-The impls go in the language crate because only it knows how to run an
-analysis for its stages: the linker, the error type and its frame composition
-(`ToyAbstractFrame`), as `toy-lang`'s `analyze_constprop` does today. Each
-impl runs the analysis from every root in its key and keeps the resulting
-`AnalysisResults`. The analysis crates gain nothing, and `kirin-database`
-depends on none of them. The tests live in `toy-lang` too: the test
-languages either lack `constant` and calls, or need a frame composition of
-their own before constprop can run on them.
+`StageDemand` lives in `kirin-demand` because it fixes the linker and the
+error type itself (`SameStageLinker`, `InterpreterError`) and needs no frame
+composition, so it works for any language whose calls stay in one stage.
+`ConstPropFacts` goes in the language crate because only it knows how to run
+constprop for its stages: the linker, the error type and its frame
+composition (`ToyAbstractFrame`), as `toy-lang`'s `analyze_constprop` does
+today. Each impl runs its analysis from every root in its key and keeps the
+resulting `AnalysisResults`. `kirin-database` depends on none of the analysis
+crates. The constprop tests live in `toy-lang`: the test languages either
+lack `constant` and calls, or need a frame composition of their own before
+constprop can run on them.
 
 ## Comparison with MLIR
 
