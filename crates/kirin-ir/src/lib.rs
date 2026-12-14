@@ -41,7 +41,7 @@ pub use language::{
     BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
     HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut,
     HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure,
-    IsSpeculatable, IsTerminator,
+    IsSpeculatable, IsTerminator, YieldsIntoResults,
 };
 pub use lattice::{FiniteLattice, HasBottom, HasTop, Lattice, TypeLattice, Widen};
 pub use module_symbols::{HasModuleSymbols, ModuleSymbolError, ModuleSymbolRef};

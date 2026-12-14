@@ -693,6 +693,44 @@ impl ::kirin::ir::BranchOp for MixedOps {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for MixedOps {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Add(field_0))
+            }
+            Self::Literal { value } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Add(field_0))
+            }
+            Self::Literal { value } => {
+                let _ = (dropped);
+                ::core::option::Option::None
+            }
+        }
+    }
+    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+            }
+            Self::Literal { value } => {
+                let _ = ();
+                ::core::option::Option::None
+            }
+        }
+    }
+}
 #[doc = "Which [`MixedOps`] operation a statement is."]
 #[automatically_derived]
 enum MixedOpsKind

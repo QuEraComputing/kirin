@@ -24,6 +24,8 @@ pub struct KirinStructOptions {
     #[darling(default)]
     pub branch_op: bool,
     #[darling(default)]
+    pub yields_into_results: bool,
+    #[darling(default)]
     pub no_op_equivalence: bool,
 }
 
@@ -49,6 +51,8 @@ pub struct KirinEnumOptions {
     pub edge: bool,
     #[darling(default)]
     pub branch_op: bool,
+    #[darling(default)]
+    pub yields_into_results: bool,
     #[darling(default)]
     pub no_op_equivalence: bool,
 }
@@ -178,6 +182,10 @@ pub struct GlobalOptions {
     /// Whether the type implements `BranchOp` by hand (`#[kirin(branch_op)]`),
     /// so `#[derive(Dialect)]` must not generate it.
     pub branch_op: bool,
+    /// Whether the type implements `YieldsIntoResults` by hand
+    /// (`#[kirin(yields_into_results)]`), so `#[derive(Dialect)]` must not
+    /// generate it.
+    pub yields_into_results: bool,
     /// Whether `#[derive(Dialect)]` skips the `OpEquivalence` implementation.
     pub no_op_equivalence: bool,
 }
@@ -219,6 +227,7 @@ impl From<KirinStructOptions> for GlobalOptions {
             terminator: opts.terminator,
             edge: opts.edge,
             branch_op: opts.branch_op,
+            yields_into_results: opts.yields_into_results,
             no_op_equivalence: opts.no_op_equivalence,
         }
     }
@@ -250,6 +259,7 @@ impl From<KirinEnumOptions> for GlobalOptions {
             terminator: value.terminator,
             edge: value.edge,
             branch_op: value.branch_op,
+            yields_into_results: value.yields_into_results,
             no_op_equivalence: value.no_op_equivalence,
         }
     }
