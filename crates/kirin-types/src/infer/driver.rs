@@ -100,7 +100,8 @@ where
         Ok(&self.signatures[&function])
     }
 
-    /// Elaborates, simplifies and generalizes `function`.
+    /// Elaborates, simplifies and generalizes `function`, then checks that
+    /// it uses its open unknowns.
     fn infer_new(
         &mut self,
         function: Function,
@@ -145,6 +146,7 @@ where
 
         let simplified = typing.simplify(&mut self.statics, &self.theory)?;
         let sig = typing.generalize(&simplified, &mut self.statics)?;
+        typing.check_used(stage, &simplified, &mut self.statics)?;
         Ok((sig, Inferred { typing, simplified }))
     }
 }

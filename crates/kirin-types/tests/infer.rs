@@ -1,6 +1,6 @@
 //! Inferring the signatures of the functions of a program of the test
-//! dialect: callees first, open unknowns carried up through calls,
-//! recursion, and the entry function.
+//! dialect: callees first, open unknowns carried up through calls, the
+//! unused-unknown check, recursion, and the entry function.
 
 mod common;
 
@@ -55,9 +55,10 @@ fn infer(source: &str, entry: bool) -> Result<String, InferError<IntKind>> {
     Ok(shown(&inference, f))
 }
 
-/// The `shown` of an `EntryOpen` or `Undetermined` error.
+/// The `shown` of an `Unused`, `EntryOpen` or `Undetermined` error.
 fn unknown_error(err: InferError<IntKind>) -> (&'static str, String) {
     match err {
+        InferError::Unused { shown, .. } => ("unused", shown),
         InferError::EntryOpen { shown, .. } => ("entry open", shown),
         InferError::Undetermined { shown, .. } => ("undetermined", shown),
         err => panic!("unexpected error {err:?}"),
@@ -71,6 +72,16 @@ specialize @source fn @pick() -> _ {
   ^entry() {
     %u = unknown -> _;
     ret %u;
+  }
+}
+";
+
+/// `sink(int(n)) -> int(n)`, a function to pass a value to.
+const SINK: &str = "
+stage @source fn @sink(int(n)) -> _;
+specialize @source fn @sink(int(n)) -> _ {
+  ^entry(%x: int(n)) {
+    ret %x;
   }
 }
 ";
@@ -204,6 +215,128 @@ specialize @source fn @f(int(a)) -> _ {{
     assert_eq!(
         infer(&source, false).unwrap(),
         "∀a0: int. [int(a0)] ⇒ [int(a0)]"
+    );
+}
+
+#[test]
+fn a_static_only_statement_keeps_nothing_alive() {
+    // the `ge` only computes the `require`'s condition, so it does not run
+    let source = "
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {
+  ^entry(%x: int(a)) {
+    %u = unknown -> _;
+    %c = constant 0 -> _;
+    %b = ge %u, %c -> _;
+    require %b;
+    ret %x;
+  }
+}
+";
+    assert_eq!(
+        unknown_error(infer(source, false).unwrap_err()),
+        ("unused", "%u.0".into())
+    );
+}
+
+#[test]
+fn an_equation_between_unknowns_is_not_a_use() {
+    // `same` binds `%v`'s index to `%u`'s, which stays open, but `same` is
+    // static-only, so nothing that runs uses it
+    let source = "
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {
+  ^entry(%x: int(a)) {
+    %u = unknown -> _;
+    %v = unknown -> _;
+    same %u, %v;
+    ret %x;
+  }
+}
+";
+    assert_eq!(
+        unknown_error(infer(source, false).unwrap_err()),
+        ("unused", "%u.0".into())
+    );
+}
+
+#[test]
+fn a_value_nothing_uses_is_not_a_use() {
+    let source = "
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {
+  ^entry(%x: int(a)) {
+    %u = unknown -> _;
+    %one = constant 1 -> _;
+    %z = add %u, %one -> _;
+    ret %x;
+  }
+}
+";
+    assert_eq!(
+        unknown_error(infer(source, false).unwrap_err()),
+        ("unused", "%u.0".into())
+    );
+}
+
+#[test]
+fn an_operand_of_a_call_is_a_use() {
+    // the call is impure, so it runs though its result is unused
+    let source = format!(
+        "{SINK}
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {{
+  ^entry(%x: int(a)) {{
+    %u = unknown -> _;
+    %r = call @sink(%u) -> _;
+    ret %x;
+  }}
+}}
+"
+    );
+    assert_eq!(
+        infer(&source, false).unwrap(),
+        "∀a0: int, a1: int. [int(a0); int(a1)] ⇒ [int(a0)]"
+    );
+}
+
+#[test]
+fn a_statement_that_runs_needs_its_operands_producers() {
+    let source = format!(
+        "{SINK}
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {{
+  ^entry(%x: int(a)) {{
+    %u = unknown -> _;
+    %one = constant 1 -> _;
+    %z = add %u, %one -> _;
+    %r = call @sink(%z) -> _;
+    ret %x;
+  }}
+}}
+"
+    );
+    assert_eq!(
+        infer(&source, false).unwrap(),
+        "∀a0: int, a1: int. [int(a0); int(a1)] ⇒ [int(a0)]"
+    );
+}
+
+#[test]
+fn an_objective_is_a_use() {
+    let source = "
+stage @source fn @f(int(a)) -> _;
+specialize @source fn @f(int(a)) -> _ {
+  ^entry(%x: int(a)) {
+    %u = unknown -> _;
+    minimize %u;
+    ret %x;
+  }
+}
+";
+    assert_eq!(
+        infer(source, false).unwrap(),
+        "∀a0: int, a1: int. minimize(a1) ⊃ [int(a0); int(a1)] ⇒ [int(a0)]"
     );
 }
 
