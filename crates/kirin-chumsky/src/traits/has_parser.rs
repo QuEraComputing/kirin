@@ -110,12 +110,23 @@ where
     L::Output: 't,
 {
     // Every folded group must be one of the regions the parse captured.
+    // Every folded group must be one of the regions the parse captured, or
+    // lie inside one: a body that was kept whole only brace-counts the
+    // groups in it, and its own parse folds them again.
     let check = |folded: &[SimpleSpan], captured: &[Region]| {
-        let captured: HashSet<_> = captured
+        let exact: HashSet<_> = captured
             .iter()
             .map(|r| (r.span.start, r.span.end))
             .collect();
-        match folded.iter().all(|s| captured.contains(&(s.start, s.end))) {
+        let inside = |s: &SimpleSpan| {
+            captured
+                .iter()
+                .any(|r| r.span.start <= s.start && s.end <= r.span.end)
+        };
+        match folded
+            .iter()
+            .all(|s| exact.contains(&(s.start, s.end)) || inside(s))
+        {
             true => Ok(()),
             false => Err(Vec::new()),
         }

@@ -15,35 +15,42 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
         // A bracketed group keeps semicolons inside bodies, tuples, and lists
-        // from splitting a member. Counting brackets needs no recursion; the
-        // member's own parse checks that they pair up. The lexer already
-        // handles strings and comments.
-        let open =
-            |token: &Token<'_>| matches!(token, Token::LBrace | Token::LParen | Token::LBracket);
+        // from splitting a member. Its brackets are paired with a stack on
+        // the heap, so nesting needs no recursion. The group stops before a
+        // closer of the wrong kind or the end of input, where nothing in a
+        // member can continue, so the error is reported there. The lexer
+        // already handles strings and comments.
+        let closer = |token: &Token<'_>| match token {
+            Token::LBrace => Some(Token::RBrace),
+            Token::LParen => Some(Token::RParen),
+            Token::LBracket => Some(Token::RBracket),
+            _ => None,
+        };
+        let open = move |token: &Token<'_>| closer(token).is_some();
         let close =
             |token: &Token<'_>| matches!(token, Token::RBrace | Token::RParen | Token::RBracket);
         let group = any()
             .filter(open)
+            .rewind()
             .ignore_then(custom(move |input| {
-                let mut depth = 1usize;
+                let mut expected = Vec::new();
                 loop {
-                    let start = input.cursor();
-                    match input.next() {
-                        Some(token) if open(&token) => depth += 1,
+                    match input.peek() {
+                        Some(token) if open(&token) => expected.extend(closer(&token)),
                         Some(token) if close(&token) => {
-                            depth -= 1;
-                            if depth == 0 {
+                            if expected.last() != Some(&token) {
+                                return Ok(());
+                            }
+                            expected.pop();
+                            if expected.is_empty() {
+                                input.skip();
                                 return Ok(());
                             }
                         }
                         Some(_) => {}
-                        None => {
-                            return Err(Rich::custom(
-                                input.span_since(&start),
-                                "unclosed delimiter",
-                            ));
-                        }
+                        None => return Ok(()),
                     }
+                    input.skip();
                 }
             }))
             .to(Token::LBrace);
@@ -79,6 +86,14 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
 mod tests {
     use super::ModuleText;
     use crate::traits::{SourceTokens, parse_regions};
+
+    #[test]
+    fn a_closer_of_the_wrong_kind_is_reported_where_it_stands() {
+        let input = "mod @m { g digraph ^a { leaf 0; ) ; leaf 1; }; }";
+        let source = SourceTokens::new(input);
+        let errors = parse_regions::<ModuleText<'_>>(&source, input.len(), false).unwrap_err();
+        assert_eq!(errors[0].span, (32..33).into(), "{errors:?}");
+    }
 
     #[test]
     fn member_spans_keep_nested_delimiters_strings_and_comments() {

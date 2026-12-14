@@ -56,10 +56,11 @@ impl<'t> SourceTokens<'t> {
     /// their positions, so a region capture spans the same text, and finding
     /// its end takes one step instead of a scan of everything nested in it.
     ///
-    /// A group that opens with a block label or a body tag holds a CFG's
-    /// blocks or a callable's tagged body, which the owning statement parses
-    /// in place: it stays, and the bodies inside it are folded instead.
-    /// Keeping a group is always exact; it only costs the scan.
+    /// A group that opens with a block label or a body tag (`block`, `cfg`,
+    /// `digraph`, `ungraph`) holds a CFG's blocks or a callable's tagged
+    /// body, which the owning statement parses in place: it stays, and the
+    /// bodies inside it are folded instead. Keeping a group is always exact;
+    /// it only costs the scan of that group.
     pub fn region(&self, indices: Range<usize>, fold: bool) -> RegionTokens<'t> {
         if !fold {
             return RegionTokens {
@@ -75,7 +76,8 @@ impl<'t> SourceTokens<'t> {
                 && !matches!(
                     self.tokens.get(index + 1),
                     Some((
-                        Token::Block(_) | Token::Identifier("block" | "digraph" | "ungraph"),
+                        Token::Block(_)
+                            | Token::Identifier("block" | "cfg" | "digraph" | "ungraph"),
                         _
                     ))
                 );
