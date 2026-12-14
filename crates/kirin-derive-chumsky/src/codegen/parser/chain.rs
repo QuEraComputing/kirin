@@ -180,6 +180,10 @@ impl Syntax<'_> {
     }
 
     /// Collects parser parts from format elements, recursing into optional sections.
+    ///
+    /// A body region captures its own braces, so the `{{` before it and the
+    /// `}}` after it are dropped. An ordered body is captured whole: its
+    /// statements, literal tail and yields.
     fn collect_parser_parts<'a, 'b>(
         &self,
         elements: &[FormatElement<'_>],
@@ -190,30 +194,71 @@ impl Syntax<'_> {
     ) where
         'a: 'b,
     {
-        for elem in elements {
+        use kirin_lexer::Token as T;
+        let mut after_region = false;
+        let mut index = 0;
+        while index < elements.len() {
+            let elem = &elements[index];
+            index += 1;
             match elem {
                 FormatElement::Token { tokens, .. } => {
-                    parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
+                    let mut tokens = tokens.as_slice();
+                    if after_region {
+                        tokens = tokens.strip_prefix(&[T::EscapedRBrace]).unwrap_or(tokens);
+                    }
+                    if elements.get(index).is_some_and(opens_region) {
+                        tokens = tokens.strip_suffix(&[T::EscapedLBrace]).unwrap_or(tokens);
+                    }
+                    if !tokens.is_empty() {
+                        parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
+                    }
+                    after_region = false;
                 }
                 FormatElement::Keyword(name) => {
                     parser_parts.push(ParserPart::Token(
                         quote!(#crate_path::namespaced_keyword(namespace, #name)),
                     ));
+                    after_region = false;
+                }
+                FormatElement::Field(_, FormatOption::Body(BodyProjection::Statements)) => {
+                    let occurrence = occurrence_iter
+                        .next()
+                        .expect("occurrence sequence mismatch");
+                    // Validation leaves only literal tokens before the yields.
+                    let mut tail = Vec::new();
+                    while let Some(FormatElement::Token { tokens, .. }) = elements.get(index) {
+                        tail.extend(tokens.iter().cloned());
+                        index += 1;
+                    }
+                    // The yields belong to the ordered body's content.
+                    index += 1;
+                    occurrence_iter
+                        .next()
+                        .expect("validation pairs :statements with :yields");
+                    parser_parts.push(ParserPart::Field(
+                        quote! { #crate_path::ordered_region(&[#(#tail),*]) },
+                        occurrence.var_name.clone(),
+                    ));
+                    after_region = true;
                 }
                 FormatElement::Field(_, _) => {
                     let occurrence = occurrence_iter
                         .next()
                         .expect("occurrence sequence mismatch");
+                    after_region = opens_region(elem);
                     parser_parts.push(ParserPart::Field(
                         self.field_parser(crate_path, occurrence, ir_type),
                         occurrence.var_name.clone(),
                     ));
                 }
-                FormatElement::Context(proj) => match proj {
-                    crate::format::ContextProjection::Name => {
-                        parser_parts.push(ParserPart::Token(quote! { #crate_path::symbol() }));
+                FormatElement::Context(proj) => {
+                    match proj {
+                        crate::format::ContextProjection::Name => {
+                            parser_parts.push(ParserPart::Token(quote! { #crate_path::symbol() }));
+                        }
                     }
-                },
+                    after_region = false;
+                }
                 FormatElement::Optional(inner) => {
                     let mut inner_parts = Vec::new();
                     self.collect_parser_parts(
@@ -224,6 +269,7 @@ impl Syntax<'_> {
                         ir_type,
                     );
                     parser_parts.push(ParserPart::OptionalSection(inner_parts));
+                    after_region = false;
                 }
             }
         }
@@ -481,90 +527,56 @@ impl Syntax<'_> {
                 .map(|o| &o.var_name)
         };
 
+        let list = |projection| {
+            find_var(projection)
+                .map(|v| quote! { #v })
+                .unwrap_or_else(|| quote! { ::std::vec::Vec::new() })
+        };
+        // Validation requires the body or the ordered statements.
+        let body = find_var(BodyProjection::Body)
+            .or_else(|| find_var(BodyProjection::Statements))
+            .expect("validation requires a body projection");
         match field.category() {
             FieldCategory::DiGraph => {
-                let ports_expr = find_var(BodyProjection::Ports)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let captures_expr = find_var(BodyProjection::Captures)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                // digraph_body_statements returns (Vec<Spanned<S>>, Vec<Spanned<&str>>)
-                let (stmts_expr, yields_expr) = if let Some(body) = find_var(BodyProjection::Body) {
-                    (quote! { #body.0 }, quote! { #body.1 })
-                } else {
-                    (
-                        find_var(BodyProjection::Statements)
-                            .map(|v| quote! {#v})
-                            .unwrap_or_else(|| quote! {::std::vec::Vec::new()}),
-                        find_var(BodyProjection::Yields)
-                            .map(|v| quote! {#v})
-                            .unwrap_or_else(|| quote! {::std::vec::Vec::new()}),
-                    )
-                };
-
+                let (ports, captures) =
+                    (list(BodyProjection::Ports), list(BodyProjection::Captures));
                 quote! {
                     #crate_path::DiGraph {
                         name: ::core::option::Option::None,
-                        ports: #ports_expr,
-                        captures: #captures_expr,
-                        statements: #stmts_expr,
-                        yields: #yields_expr,
+                        ports: #ports,
+                        captures: #captures,
+                        body: #body,
                     }
                 }
             }
             FieldCategory::UnGraph => {
-                let ports_expr = find_var(BodyProjection::Ports)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let captures_expr = find_var(BodyProjection::Captures)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let stmts_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
+                let (ports, captures) =
+                    (list(BodyProjection::Ports), list(BodyProjection::Captures));
                 quote! {
                     #crate_path::UnGraph {
                         name: ::core::option::Option::None,
-                        ports: #ports_expr,
-                        captures: #captures_expr,
-                        statements: #stmts_expr,
+                        ports: #ports,
+                        captures: #captures,
+                        body: #body,
                     }
                 }
             }
             FieldCategory::Block => {
-                let args_expr = find_var(BodyProjection::Args)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let stmts_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
-                // Block fields are Spanned<Block>, so we wrap in Spanned
+                let arguments = list(BodyProjection::Args);
+                // Block fields are Spanned<Block>.
                 quote! {
                     #crate_path::Spanned {
                         value: #crate_path::Block {
                             label: ::core::option::Option::None,
-                            arguments: #args_expr,
-                            statements: #stmts_expr,
+                            arguments: #arguments,
+                            body: #body,
                         },
-                        span: #crate_path::chumsky::span::SimpleSpan::from(0..0),
+                        span: #body.span,
                     }
                 }
             }
-            FieldCategory::CFG => {
-                // cfg_body returns Vec<Spanned<Block>>
-                let blocks_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
-                quote! {
-                    #crate_path::CFG {
-                        blocks: #blocks_expr,
-                    }
-                }
-            }
+            // The projection parses the whole braced CFG.
+            FieldCategory::CFG => quote! { #body },
             _ => unreachable!("body projections only valid on body field types"),
         }
     }
@@ -616,6 +628,19 @@ impl Syntax<'_> {
         }
         parser
     }
+}
+
+/// Whether `element` is a body projection, which captures its own braces:
+/// the statements of a block or graph, the blocks of a CFG, or an ordered
+/// graph.
+fn opens_region(element: &FormatElement<'_>) -> bool {
+    matches!(
+        element,
+        FormatElement::Field(
+            _,
+            FormatOption::Body(BodyProjection::Body | BodyProjection::Statements)
+        )
+    )
 }
 
 /// Builds a nested tuple pattern for field variables.

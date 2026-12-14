@@ -33,6 +33,7 @@ pub fn validate_format<'ir>(
     }
     // First, validate optional section structural rules
     validate_optional_sections(format, stmt, collected)?;
+    crate::regions::validate_regions(format, stmt.name.span())?;
     // Then run the existing visitor-based validation
     ValidationVisitor::new().validate(stmt, format, collected)
 }
@@ -866,12 +867,37 @@ mod tests {
             "$op {body:body} {body:statements} {body:yields}",
             "$op {body:captures} {body:statements} {body:yields}",
             "$op {body} {body:statements} {body:yields}",
+            // The statements are captured by counting braces.
+            "$op {body:statements} return {body:yields}",
+            "$op {{ {body:statements} return {body:yields}",
+            // An ordered tail is literal, so its end is known.
+            "$op {{ {body:statements} {body:ports} {body:yields} }}",
+            "$op {{ {body:statements} return }} {body:yields}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
         }
-        let fmt = Format::parse("$op {body:statements} return {body:yields}", None).unwrap();
-        assert!(validate_format(&stmt, &fmt, &fields).is_ok());
+        for text in [
+            "$op {{ {body:statements} return {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} {body:yields} }}",
+        ] {
+            let fmt = Format::parse(text, None).unwrap();
+            validate_format(&stmt, &fmt, &fields).unwrap_or_else(|err| panic!("{text}: {err}"));
+        }
+    }
+
+    #[test]
+    fn body_projections_are_braced_and_required() {
+        let fields = vec![make_digraph(0, "body")];
+        let stmt = make_stmt(fields.clone());
+        for text in [
+            "$op ({body:ports}) {body:body}",
+            "$op ({body:ports}) {{ {body:body} done }}",
+            "$op ({body:ports}) [{{ {body:body} }}]",
+        ] {
+            let fmt = Format::parse(text, None).unwrap();
+            assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
+        }
     }
 
     fn make_digraph(index: usize, name: &str) -> FieldInfo<ChumskyLayout> {
@@ -900,7 +926,7 @@ mod tests {
         // Only :body without :ports and :captures
         let fields = vec![make_digraph(0, "body")];
         let stmt = make_stmt(fields.clone());
-        let format = Format::parse("{body:body}", None).unwrap();
+        let format = Format::parse("{{ {body:body} }}", None).unwrap();
         let err = validate_format(&stmt, &format, &fields).unwrap_err();
         assert!(
             err.to_string().contains(":ports"),
@@ -913,7 +939,7 @@ mod tests {
     fn body_projection_on_cfg_is_valid() {
         let fields = vec![make_cfg(0, "body")];
         let stmt = make_stmt(fields.clone());
-        let format = Format::parse("{body:body}", None).unwrap();
+        let format = Format::parse("{{ {body:body} }}", None).unwrap();
         assert!(validate_format(&stmt, &format, &fields).is_ok());
     }
 
@@ -921,7 +947,7 @@ mod tests {
     fn args_projection_on_block_is_valid() {
         let fields = vec![make_block(0, "body")];
         let stmt = make_stmt(fields.clone());
-        let format = Format::parse("{body:args} {body:body}", None).unwrap();
+        let format = Format::parse("({body:args}) {{ {body:body} }}", None).unwrap();
         assert!(validate_format(&stmt, &format, &fields).is_ok());
     }
 
@@ -955,7 +981,7 @@ mod tests {
     fn body_projection_on_value_is_invalid() {
         let fields = vec![make_value(0, "body")];
         let stmt = make_stmt(fields.clone());
-        let format = Format::parse("{body:body}", None).unwrap();
+        let format = Format::parse("{{ {body:body} }}", None).unwrap();
         let err = validate_format(&stmt, &format, &fields).unwrap_err();
         assert!(
             err.to_string().contains(":body"),

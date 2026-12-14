@@ -10,9 +10,9 @@ error[E0277]: `Option<u32>` cannot be used as a required attribute field
              ArithType
              ArithValue
              Function
-             FunctionDefinition<L>
              ModuleSymbolRef
              Retry
              Signature<T>
+             SpecializedFunction
            and $N others
    = note: required for `Option<u32>` to implement `RequiredField<'t, Option<u32>>`

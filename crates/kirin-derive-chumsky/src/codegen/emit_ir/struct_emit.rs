@@ -47,7 +47,6 @@ impl Syntax<'_> {
         is_struct: bool,
     ) -> (TokenStream, TokenStream, TokenStream) {
         let is_tuple = stmt.is_tuple_style();
-        let isolated = &self.statements[&stmt.name].isolated;
         if is_tuple {
             let mut sorted_ast_fields: Vec<_> = ast_fields.to_vec();
             sorted_ast_fields.sort_by_key(|f| f.index);
@@ -63,12 +62,8 @@ impl Syntax<'_> {
                 quote! { #(#field_vars),* }
             };
 
-            let emit_calls = self.generate_field_emit_calls(
-                &sorted_ast_fields,
-                &field_vars,
-                &ir_input.generics,
-                isolated,
-            );
+            let emit_calls =
+                self.generate_field_emit_calls(&sorted_ast_fields, &field_vars, &ir_input.generics);
 
             let constructor = self.generate_dialect_constructor_with_defaults(
                 original_name,
@@ -104,12 +99,8 @@ impl Syntax<'_> {
                 quote! { #(#pat),* }
             };
 
-            let emit_calls = self.generate_field_emit_calls(
-                ast_fields,
-                &field_vars,
-                &ir_input.generics,
-                isolated,
-            );
+            let emit_calls =
+                self.generate_field_emit_calls(ast_fields, &field_vars, &ir_input.generics);
 
             let constructor = self.generate_dialect_constructor_with_defaults(
                 original_name,

@@ -112,11 +112,10 @@ where
     quote! { match self { #(#arms)* #wildcard } }
 }
 
-/// Parameters used by parsed fields. Wrapped statements inherit the host.
+/// Parameters used by parsed fields.
 #[derive(Default, Clone)]
 pub(crate) struct AstShape {
     pub tokens: bool,
-    pub language: bool,
     pub erased: Vec<syn::TypeParam>,
     pub erases_ir_type: bool,
 }
@@ -141,18 +140,10 @@ impl AstShape {
                 let ty = &wrapper.ty;
                 stored.extend(quote!(#ty));
                 shape.tokens = true;
-                shape.language = true;
                 continue;
             }
             for field in syntax[&stmt.name].ast_fields() {
                 shape.tokens |= field.category() != FieldCategory::Signature;
-                shape.language |= matches!(
-                    field.category(),
-                    FieldCategory::Block
-                        | FieldCategory::CFG
-                        | FieldCategory::DiGraph
-                        | FieldCategory::UnGraph
-                );
                 if input.generics.type_params().next().is_some() {
                     let ty = crate::field_kind::ast_type(field, crate_path, &input.attrs.ir_type);
                     stored.extend(field.collection.wrap_type(ty));
@@ -177,8 +168,7 @@ impl AstShape {
 
     /// The original generics without erased parameters. A retained bound or
     /// default that names an erased parameter is dropped, since emission
-    /// supplies the IR constraints. Defaults are dropped entirely when the
-    /// host parameter follows them without a default of its own.
+    /// supplies the IR constraints.
     pub fn parsed(&self, base: &syn::Generics) -> syn::Generics {
         let erased: syn::Generics = {
             let idents = self.erased.iter().map(|param| &param.ident);
@@ -187,7 +177,6 @@ impl AstShape {
         let names_erased = |tokens: &dyn ToTokens| {
             crate::attribute::uses_generics(tokens.to_token_stream(), &erased)
         };
-        let no_defaults = self.language && !self.erased.is_empty();
         let mut g = base.clone();
         g.params = std::mem::take(&mut g.params)
             .into_iter()
@@ -200,14 +189,14 @@ impl AstShape {
                         .into_iter()
                         .filter(|bound| !names_erased(bound))
                         .collect();
-                    if no_defaults || t.default.as_ref().is_some_and(|d| names_erased(d)) {
+                    if t.default.as_ref().is_some_and(|d| names_erased(d)) {
                         t.eq_token = None;
                         t.default = None;
                     }
                     Some(syn::GenericParam::Type(t))
                 }
                 syn::GenericParam::Const(mut c) => {
-                    if no_defaults || c.default.as_ref().is_some_and(|d| names_erased(d)) {
+                    if c.default.as_ref().is_some_and(|d| names_erased(d)) {
                         c.eq_token = None;
                         c.default = None;
                     }
@@ -224,18 +213,10 @@ impl AstShape {
         if self.tokens {
             g.params.insert(0, syn::parse_quote!('t));
         }
-        if self.language {
-            g.params.push(syn::parse_quote!(__Language));
-        }
         g
     }
 
-    pub fn reference(
-        &self,
-        base: &syn::Generics,
-        name: &syn::Ident,
-        language: &TokenStream,
-    ) -> TokenStream {
+    pub fn reference(&self, base: &syn::Generics, name: &syn::Ident) -> TokenStream {
         // Type and const arguments in declaration order; lifetimes are elided.
         let mut args: Vec<TokenStream> = self
             .parsed(base)
@@ -249,9 +230,6 @@ impl AstShape {
             .collect();
         if self.tokens {
             args.insert(0, quote!('t));
-        }
-        if self.language {
-            args.push(language.clone());
         }
         if args.is_empty() {
             quote!(#name)

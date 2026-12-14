@@ -57,13 +57,13 @@ pub fn ast_type<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             quote! { #crate_path::ResultValue<'t, #type_output> }
         }
         FieldCategory::Block => {
-            quote! { #crate_path::Spanned<#crate_path::Block<'t, #type_output, <__Language as #crate_path::HasParser<'t>>::Output>> }
+            quote! { #crate_path::Spanned<#crate_path::Block<'t, #type_output>> }
         }
         FieldCategory::Successor => {
             quote! { #crate_path::BlockLabel<'t> }
         }
         FieldCategory::CFG => {
-            quote! { #crate_path::CFG<'t, #type_output, <__Language as #crate_path::HasParser<'t>>::Output> }
+            quote! { #crate_path::CFG<'t, #type_output> }
         }
         FieldCategory::Symbol => {
             quote! { #crate_path::SymbolName<'t> }
@@ -72,10 +72,10 @@ pub fn ast_type<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             .expect("attribute field")
             .parsed(crate_path, &syn::parse_quote!('t)),
         FieldCategory::DiGraph => {
-            quote! { #crate_path::DiGraph<'t, #type_output, <__Language as #crate_path::HasParser<'t>>::Output> }
+            quote! { #crate_path::DiGraph<'t, #type_output> }
         }
         FieldCategory::UnGraph => {
-            quote! { #crate_path::UnGraph<'t, #type_output, <__Language as #crate_path::HasParser<'t>>::Output> }
+            quote! { #crate_path::UnGraph<'t, #type_output> }
         }
         FieldCategory::Signature => {
             // Signature<T> directly. The where clause ensures T: HasParser<'t, Output = T>.
@@ -107,7 +107,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             in_optional,
         );
         let canonical = if field.category() == FieldCategory::CFG {
-            quote! { #crate_path::callable_cfg::<_, #ir_type, _>(language.clone()) }
+            quote! { #crate_path::callable_cfg::<_, #ir_type>() }
         } else {
             quote! {
                 #legacy.delimited_by(
@@ -146,13 +146,13 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         },
         FieldCategory::Block => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::block::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::block::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Args) => {
                 quote! { #crate_path::block_argument_list_bare::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::block_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::Block) }
             }
             _ => unreachable!("validation prevents other projections on Block fields"),
         },
@@ -161,10 +161,10 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         }
         FieldCategory::CFG => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::cfg::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::cfg::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::cfg_body::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::callable_cfg::<_, #ir_type>() }
             }
             _ => unreachable!("validation prevents other projections on CFG fields"),
         },
@@ -183,12 +183,14 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::digraph::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::digraph::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Statements) => {
-                quote! {#crate_path::ordered_statements(language.clone())}
+                unreachable!("the parser chain captures an ordered body whole")
             }
-            FormatOption::Body(BodyProjection::Yields) => quote! {#crate_path::yield_names()},
+            FormatOption::Body(BodyProjection::Yields) => {
+                unreachable!("the parser chain captures an ordered body whole")
+            }
             FormatOption::Body(BodyProjection::Ports) => {
                 quote! { #crate_path::port_list::<_, #ir_type>() }
             }
@@ -196,13 +198,13 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                 quote! { #crate_path::capture_list::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::digraph_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::DiGraph) }
             }
             _ => unreachable!("validation prevents other projections on DiGraph fields"),
         },
         FieldCategory::UnGraph => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::ungraph::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::ungraph::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Ports) => {
                 quote! { #crate_path::port_list::<_, #ir_type>() }
@@ -211,7 +213,7 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
                 quote! { #crate_path::capture_list::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::ungraph_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::UnGraph) }
             }
             _ => unreachable!("validation prevents other projections on UnGraph fields"),
         },

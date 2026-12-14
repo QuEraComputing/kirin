@@ -1,17 +1,31 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
-assertion_line: 136
+assertion_line: 139
 expression: generate_ast_code(input)
 ---
-# [:: kirin :: parsers :: __derive_where :: derive_where (crate = :: kirin :: parsers :: __derive_where)]
-#[derive_where(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[doc(hidden)]
-pub enum MyLanguageAST<'t, __Language = MyLanguage>
+pub enum MyLanguageAST<'t>
 where
-    __Language: ::kirin::parsers::HasParser<'t> + 't,
     ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
     CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
 {
-    Arith(<ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output<__Language>),
-    Cf(<CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output<__Language>),
+    Arith(<ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output),
+    Cf(<CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output),
+}
+#[automatically_derived]
+impl<'t> ::kirin::parsers::HasRegions for MyLanguageAST<'t>
+where
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+{
+    #[allow(unused_variables)]
+    fn regions(&self, regions: &mut ::std::vec::Vec<::kirin::parsers::Region>) {
+        #[allow(unreachable_patterns)]
+        match self {
+            MyLanguageAST::Arith(inner) => ::kirin::parsers::HasRegions::regions(inner, regions),
+            MyLanguageAST::Cf(inner) => ::kirin::parsers::HasRegions::regions(inner, regions),
+            _ => {}
+        }
+    }
 }

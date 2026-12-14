@@ -1,25 +1,64 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/emit_ir/generate.rs
+assertion_line: 207
 expression: generate_emit_ir_code(input)
 ---
 impl<'t> ArithOpsAST<'t>
 where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
 {
-    fn emit_with<__Language, __EmitLanguageOutput>(
+    #[doc = r" Emit the header of the `index`-th body, if there is one."]
+    #[allow(unused_variables)]
+    fn open_body<__Language>(
+        &self,
+        index: usize,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<::kirin::parsers::OpenBody<__Language>>,
+        ::kirin::parsers::EmitError,
+    >
+    where
+        __Language: ::kirin::ir::Dialect,
+        SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
+        <SimpleType as ::kirin::parsers::HasParser<'t>>::Output: ::kirin::parsers::EmitIR<
+            __Language,
+            Output = <__Language as ::kirin::ir::Dialect>::Type,
+        >,
+        Value: ::kirin::parsers::EmitDefaultField<
+            't,
+            <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
+            __Language,
+        >,
+    {
+        #[allow(unreachable_patterns)]
+        match self {
+            ArithOpsAST::Add {
+                result: f0,
+                lhs: f1,
+                rhs: f2,
+                ..
+            } => match index {
+                _ => Ok(None),
+            },
+            ArithOpsAST::Neg {
+                result: f0,
+                operand: f1,
+                ..
+            } => match index {
+                _ => Ok(None),
+            },
+            _ => unreachable!(),
+        }
+    }
+    #[doc = r" Build the statement from its operands and finished bodies."]
+    #[allow(unused_variables)]
+    fn emit_with<__Language>(
         &self,
         ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
-        emit_language_output: &__EmitLanguageOutput,
+        bodies: &mut ::kirin::parsers::Bodies,
     ) -> ::core::result::Result<ArithOps, ::kirin::parsers::EmitError>
     where
         __Language: ::kirin::ir::Dialect,
-        __EmitLanguageOutput: for<'ctx> Fn(
-            &(),
-            &mut ::kirin::parsers::EmitContext<'ctx, __Language>,
-        ) -> ::core::result::Result<
-            ::kirin::ir::Statement,
-            ::kirin::parsers::EmitError,
-        >,
         SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
         <SimpleType as ::kirin::parsers::HasParser<'t>>::Output: ::kirin::parsers::EmitIR<
             __Language,
@@ -69,27 +108,5 @@ where
                 Ok(dialect_variant)
             }
         }
-    }
-}
-#[automatically_derived]
-impl<'t, __Language> ::kirin::parsers::EmitIR<__Language> for ArithOpsAST<'t>
-where
-    __Language: ::kirin::ir::Dialect + From<ArithOps>,
-    SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
-    <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
-        ::kirin::parsers::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
-    Value: ::kirin::parsers::EmitDefaultField<
-        't,
-        <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
-        __Language,
-    >,
-{
-    type Output = ::kirin::ir::Statement;
-    fn emit(
-        &self,
-        ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
-    ) -> ::core::result::Result<Self::Output, ::kirin::parsers::EmitError> {
-        let def = self.emit_with(ctx, &|_, _| unreachable!())?;
-        Ok(ctx.stage.statement().definition(def).new())
     }
 }

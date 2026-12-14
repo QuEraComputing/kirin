@@ -1,23 +1,27 @@
-use super::{EmitContext, EmitError, HasDialectParser, HasParser};
+use super::{Bodies, EmitContext, EmitError, HasDialectParser, OpenBody};
 
-/// Emit a dialect's parsed statement in its enclosing language.
+/// Emit a dialect's parsed statement in an enclosing language `L`.
 ///
-/// Keep dialect-specific bounds on this implementation. In particular a
-/// wrapped operation may require type or attribute emission in L. Passing
-/// recursion as a callback avoids asking the trait solver to prove that
-/// the recursive output implements EmitIR at every nesting level.
-pub trait HasDialectEmitIR<'t, L>: HasDialectParser<'t> + kirin_ir::Dialect
-where
-    L: kirin_ir::Dialect + HasParser<'t> + 't,
+/// Keep dialect-specific bounds on the implementation; a wrapped operation
+/// may require type or attribute emission in `L`. A statement's bodies are
+/// emitted by the caller between [`open_body`](Self::open_body) and
+/// [`emit_output`](Self::emit_output), so no implementation recurses.
+pub trait HasDialectEmitIR<'t, L: kirin_ir::Dialect>:
+    HasDialectParser<'t> + kirin_ir::Dialect
 {
-    fn emit_output<F>(
-        output: &<Self as HasDialectParser<'t>>::Output<L>,
+    /// Emit the header of the `index`-th body of `output`, or return `None`
+    /// once every body is open.
+    fn open_body(
+        output: &Self::Output,
+        index: usize,
         ctx: &mut EmitContext<'_, L>,
-        emit_language_output: &F,
-    ) -> Result<Self, EmitError>
-    where
-        F: for<'ctx> Fn(
-            &L::Output,
-            &mut EmitContext<'ctx, L>,
-        ) -> Result<kirin_ir::Statement, EmitError>;
+    ) -> Result<Option<OpenBody<L>>, EmitError>;
+
+    /// Build the statement from its operands and its finished bodies, in
+    /// the order they were opened.
+    fn emit_output(
+        output: &Self::Output,
+        ctx: &mut EmitContext<'_, L>,
+        bodies: &mut Bodies,
+    ) -> Result<Self, EmitError>;
 }

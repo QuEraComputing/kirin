@@ -35,7 +35,7 @@ impl Syntax<'_> {
         let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
         let crate_path = &self.crate_path;
         let has_parser_impl = self.generate_has_parser_impl(ir_input, &ast_name, crate_path);
-        let parse_emit_impl = self.generate_parse_emit_impl(ir_input, &ast_name, crate_path);
+        let parse_emit_impl = self.generate_parse_emit_impl(ir_input, crate_path);
         let dialect_emit_ir_impl = self.generate_has_dialect_emit_ir_impl(ir_input, crate_path);
 
         quote! {
@@ -143,9 +143,7 @@ impl Syntax<'_> {
             pattern,
             optional_bindings,
         } = self.build_parser_chain(format, &occurrences, crate_path, ir_type);
-        let return_type = self
-            .shape
-            .reference(&ir_input.generics, ast_name, &quote!(__Language));
+        let return_type = self.shape.reference(&ir_input.generics, ast_name);
 
         let fixed = syntax.fixed_results;
         let optional_fields = optional_rebindings(&occurrences, crate_path);
@@ -219,22 +217,20 @@ impl Syntax<'_> {
             None => quote! { #ast_name },
         };
 
-        let return_type = self
-            .shape
-            .reference(&ir_input.generics, ast_name, &quote!(__Language));
+        let return_type = self.shape.reference(&ir_input.generics, ast_name);
 
         let namespace_expr = if let Some(ns) = namespace_prefix {
             quote! {
                 {
                     let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
                     __ns.push(#ns);
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language.clone(), &__ns)
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(&__ns)
                         .map(|inner| -> #return_type { #constructor(inner) })
                 }
             }
         } else {
             quote! {
-                <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language.clone(), namespace)
+                <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
                     .map(|inner| -> #return_type { #constructor(inner) })
             }
         };

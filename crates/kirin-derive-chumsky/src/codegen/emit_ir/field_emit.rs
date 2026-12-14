@@ -13,12 +13,11 @@ impl Syntax<'_> {
         ast_fields: &[&FieldInfo<ChumskyLayout>],
         field_vars: &[syn::Ident],
         generics: &syn::Generics,
-        isolated: &std::collections::HashSet<usize>,
     ) -> TokenStream {
         let crate_path = &self.crate_path;
 
-        // Keep field-to-variable pairs intact. Inputs resolve in the parent
-        // scope before recursion. A statement cannot see its own results.
+        // Keep field-to-variable pairs intact. A statement cannot see its
+        // own results. Bodies arrive in the order `open_body` opened them.
         // Named fields use a stable tie-breaker independent of declaration order.
         let mut ordered: Vec<_> = ast_fields.iter().zip(field_vars).collect();
         ordered.sort_by_key(|(field, _)| {
@@ -51,27 +50,10 @@ impl Syntax<'_> {
                             }
                         }
                     }
-                    FieldCategory::Block => quote! {
-                        let #emitted_var = #var.value.emit_with(ctx, emit_language_output)?;
-                    },
-                    FieldCategory::CFG => quote! {
-                        let #emitted_var = #var.emit_with(ctx, emit_language_output)?;
-                    },
-                    FieldCategory::DiGraph => {
-                        let label = field.ident.as_ref()
-                            .map_or_else(|| field.index.to_string(), ToString::to_string);
-                        let scope = if isolated.contains(&field.index) {
-                            quote!(#crate_path::GraphScope::Isolated)
-                        } else {
-                            quote!(#crate_path::GraphScope::Shared)
-                        };
-                        quote! {
-                            let #emitted_var = #var.emit_field_with(ctx, emit_language_output, #label, #scope)?;
-                        }
-                    }
-                    FieldCategory::UnGraph => quote! {
-                        let #emitted_var = #var.emit_with(ctx, emit_language_output)?;
-                    },
+                    FieldCategory::Block => quote! { let #emitted_var = bodies.block()?; },
+                    FieldCategory::CFG => quote! { let #emitted_var = bodies.cfg()?; },
+                    FieldCategory::DiGraph => quote! { let #emitted_var = bodies.digraph()?; },
+                    FieldCategory::UnGraph => quote! { let #emitted_var = bodies.ungraph()?; },
                     FieldCategory::Signature => {
                         // Signature<T> is a compile-time value, not an IR node.
                         // Clone it directly — the Output = T constraint on HasParser

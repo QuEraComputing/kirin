@@ -38,9 +38,7 @@ impl Syntax<'_> {
         wc.predicates
             .extend(bounds.wrappers_has_dialect_parser(&lt_t));
 
-        let output = self
-            .shape
-            .reference(&ir_input.generics, ast_name, &quote!(Self));
+        let output = self.shape.reference(&ir_input.generics, ast_name);
         wc.predicates.push(syn::parse_quote!(Self:'t));
         quote! {
             #[automatically_derived]
@@ -53,12 +51,11 @@ impl Syntax<'_> {
                 where
                     I: #crate_path::TokenInput<'t>,
                 {
-                    use #crate_path::chumsky::prelude::*;
-                    #crate_path::chumsky::recursive::recursive(|language| {
-                        <#original_name #ty_generics as #crate_path::HasDialectParser<
-                            't,
-                        >>::recursive_parser::<I, Self>(language)
-                    }).boxed()
+                    <Self as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+                }
+
+                fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<#crate_path::Region>) {
+                    #crate_path::HasRegions::regions(output, regions)
                 }
             }
         }
@@ -85,10 +82,14 @@ impl Syntax<'_> {
         quote! {
             #[automatically_derived]
             impl #impl_generics #crate_path::HasParser<'t> for #original_name #ty_generics #wc {
-                type Output=<#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<Self>;
-                fn parser<I:#crate_path::TokenInput<'t>>() -> #crate_path::BoxedParser<'t,I,Self::Output>{
-                    use #crate_path::chumsky::prelude::*;
-                    recursive(<Self as #crate_path::HasDialectParser<'t>>::recursive_parser::<I,Self>).boxed()
+                type Output = <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output;
+
+                fn parser<I: #crate_path::TokenInput<'t>>() -> #crate_path::BoxedParser<'t, I, Self::Output> {
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+                }
+
+                fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<#crate_path::Region>) {
+                    #crate_path::HasRegions::regions(output, regions)
                 }
             }
         }
@@ -122,9 +123,7 @@ impl Syntax<'_> {
             .extend(bounds.wrappers_has_dialect_parser(&lt_t));
 
         let parser_body = self.generate_dialect_parser_body(ir_input, ast_name, crate_path);
-        let ast_type = self
-            .shape
-            .reference(&ir_input.generics, ast_name, &quote!(__Language));
+        let ast_type = self.shape.reference(&ir_input.generics, ast_name);
 
         quote! {
             #[automatically_derived]
@@ -132,18 +131,14 @@ impl Syntax<'_> {
                 for #original_name #ty_generics
             #wc
             {
-                type Output<__Language> = #ast_type
-                where
-                    __Language: #crate_path::HasParser<'t> + 't;
+                type Output = #ast_type;
 
                 #[inline]
-                fn namespaced_parser<I, __Language>(
-                    language: #crate_path::RecursiveParser<'t, I, <__Language as #crate_path::HasParser<'t>>::Output>,
+                fn namespaced_parser<I>(
                     namespace: &[&'static str],
-                ) -> #crate_path::BoxedParser<'t, I, Self::Output<__Language>>
+                ) -> #crate_path::BoxedParser<'t, I, Self::Output>
                 where
                     I: #crate_path::TokenInput<'t>,
-                    __Language: #crate_path::HasParser<'t> + 't,
                 {
                     use #crate_path::chumsky::prelude::*;
                     #parser_body.boxed()
@@ -183,21 +178,16 @@ impl Syntax<'_> {
                 for #original_name #ty_generics
             #wc
             {
-                type Output<__Language> =
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<__Language>
-                where
-                    __Language: #crate_path::HasParser<'t> + 't;
+                type Output = <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output;
 
                 #[inline]
-                fn namespaced_parser<I, __Language>(
-                    language: #crate_path::RecursiveParser<'t, I, <__Language as #crate_path::HasParser<'t>>::Output>,
+                fn namespaced_parser<I>(
                     namespace: &[&'static str],
-                ) -> #crate_path::BoxedParser<'t, I, Self::Output<__Language>>
+                ) -> #crate_path::BoxedParser<'t, I, Self::Output>
                 where
                     I: #crate_path::TokenInput<'t>,
-                    __Language: #crate_path::HasParser<'t> + 't,
                 {
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language, namespace)
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
                 }
             }
         }

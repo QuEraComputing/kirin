@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
+assertion_line: 84
 expression: generate_ast_code(input)
 ---
 #[derive(Clone, Debug, PartialEq)]
@@ -8,4 +9,16 @@ pub struct AddAST<'t> {
         kirin_chumsky::ResultValue<'t, <SimpleType as kirin_chumsky::HasParser<'t>>::Output>,
     pub lhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
     pub rhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+}
+#[automatically_derived]
+impl<'t> kirin_chumsky::HasRegions for AddAST<'t> {
+    #[allow(unused_variables)]
+    fn regions(&self, regions: &mut ::std::vec::Vec<kirin_chumsky::Region>) {
+        let Self {
+            result: f0,
+            lhs: f1,
+            rhs: f2,
+            ..
+        } = self;
+    }
 }

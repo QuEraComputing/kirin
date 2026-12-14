@@ -31,7 +31,7 @@ impl Syntax<'_> {
                     <#wrapped_ty as #crate_path_for_match::HasDialectEmitIR<'t, __Language>>::emit_output(
                         inner,
                         ctx,
-                        emit_language_output,
+                        bodies,
                     ).map(#original_name::#name)
                 }
             },

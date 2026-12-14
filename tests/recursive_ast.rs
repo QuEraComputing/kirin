@@ -7,19 +7,18 @@ use kirin_test_languages::GraphFunctionLanguage as Graph;
 use language::{BranchAST, Host, Language, LanguageAST};
 
 #[test]
-fn ast_traits_only_require_a_parser_host() {
-    fn check<'t, L: HasParser<'t> + 't>() {
-        fn assert_traits<T: Clone + PartialEq + std::fmt::Debug>() {}
-        assert_traits::<BranchAST<'t, L>>();
-        assert_traits::<LanguageAST<'t, L>>();
-    }
-    check::<Host>();
+fn asts_do_not_name_their_host() {
+    // A body's statements are parsed separately, so an AST holds only its
+    // own statement and is the same type under every host.
+    fn assert_traits<T: Clone + PartialEq + std::fmt::Debug>() {}
+    assert_traits::<BranchAST<'static>>();
+    assert_traits::<LanguageAST<'static>>();
 }
 
 #[test]
 fn alternating_graph_and_block() {
     let input = "fork digraph ^a() { scope block ^b() { fork digraph ^c() { yield; } else digraph ^d() { yield; }; }; yield; } else digraph ^e() { yield; }";
-    let tree: LanguageAST<'_> = parse_ast::<Language>(input).unwrap();
+    let tree = parse_ast::<Language>(input).unwrap();
     assert_eq!(tree, tree.clone());
     let mut stage = BuilderStageInfo::default();
     Language::emit_parsed(&tree, &mut EmitContext::new(&mut stage)).unwrap();
@@ -87,13 +86,13 @@ fn independent_borrows_and_sibling_scopes() {
     {
         let right = left.replace("^a", "^local");
         let inner = parse_ast::<Language>(&right).unwrap();
-        let LanguageAST::Branch(BranchAST::Fork { left, .. }) = &inner else {
+        let LanguageAST::Branch(BranchAST::Fork { left, .. }) = &*inner else {
             panic!()
         };
         let label = left.name.unwrap().value;
         assert!(label.contains("local"));
         assert!(right.as_bytes().as_ptr_range().contains(&label.as_ptr()));
-        let LanguageAST::Branch(BranchAST::Fork { left: original, .. }) = &outer else {
+        let LanguageAST::Branch(BranchAST::Fork { left: original, .. }) = &*outer else {
             panic!()
         };
         assert_ne!(label, original.name.unwrap().value);

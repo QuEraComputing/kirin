@@ -1,6 +1,7 @@
 //! Code generation for AST types corresponding to dialect definitions.
 
 mod definition;
+mod regions;
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -25,7 +26,9 @@ impl Syntax<'_> {
 
         let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
 
-        self.generate_ast_definition(ir_input, &ast_name)
+        let definition = self.generate_ast_definition(ir_input, &ast_name);
+        let regions = self.generate_regions_impl(ir_input, &ast_name);
+        quote! { #definition #regions }
     }
 
     fn attribute_bounds(

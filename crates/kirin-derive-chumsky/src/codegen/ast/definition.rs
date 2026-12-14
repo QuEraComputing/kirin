@@ -12,32 +12,11 @@ impl Syntax<'_> {
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         ast_name: &syn::Ident,
     ) -> TokenStream {
-        let shape = &self.shape;
-        let mut declaration = shape.generics(&ir_input.generics);
-        // An erased parameter cannot appear in the default host type.
-        if shape.language && shape.erased.is_empty() {
-            let name = &ir_input.name;
-            let (_, args, _) = ir_input.generics.split_for_impl();
-            let host = declaration.type_params_mut().last().unwrap();
-            host.eq_token = Some(Default::default());
-            host.default = Some(syn::parse_quote!(#name #args));
-        }
+        let declaration = self.shape.generics(&ir_input.generics);
 
         let crate_path = &self.crate_path;
-        let has_parser_bounds = self.attribute_bounds(ir_input);
-
-        let has_dialect_parser_bounds = self
-            .bounds
-            .wrappers_has_dialect_parser(&syn::parse_quote!('t));
-        let base_bounds = if shape.language {
-            quote! {
-                __Language: #crate_path::HasParser<'t> + 't,
-            }
-        } else {
-            quote!()
-        };
         // Parser outputs carry these bounds. Standard derives would also
-        // require them on the host language and attribute parser types.
+        // require them on the attribute parser types.
         let derive = if declaration.type_params().next().is_some() {
             quote! {
                 #[#crate_path::__derive_where::derive_where(crate = #crate_path::__derive_where)]
@@ -46,12 +25,7 @@ impl Syntax<'_> {
         } else {
             quote!(#[derive(Clone, Debug, PartialEq)])
         };
-        let bounds = quote! {
-            where
-                #base_bounds
-                #(#has_parser_bounds,)*
-                #(#has_dialect_parser_bounds,)*
-        };
+        let bounds = self.ast_where_clause(ir_input);
         match &ir_input.data {
             kirin_derive_toolkit::ir::Data::Struct(data) => {
                 let fields = self.generate_struct_fields(&data.0, true);
@@ -77,6 +51,22 @@ impl Syntax<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// The bounds the AST's field types need.
+    pub(super) fn ast_where_clause(
+        &self,
+        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
+    ) -> TokenStream {
+        let attributes = self.attribute_bounds(ir_input);
+        let wrappers = self
+            .bounds
+            .wrappers_has_dialect_parser(&syn::parse_quote!('t));
+        quote! {
+            where
+                #(#attributes,)*
+                #(#wrappers,)*
         }
     }
 
@@ -134,7 +124,7 @@ impl Syntax<'_> {
                 VariantRef::Wrapper { name, wrapper, .. } => {
                     let wrapped_ty = &wrapper.ty;
                     quote! {
-                        #name(<#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<__Language>)
+                        #name(<#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output)
                     }
                 }
                 VariantRef::Regular { name, stmt } => {

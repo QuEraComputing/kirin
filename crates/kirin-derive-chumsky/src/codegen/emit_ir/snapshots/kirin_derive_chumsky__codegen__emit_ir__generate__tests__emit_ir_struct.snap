@@ -1,25 +1,52 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/emit_ir/generate.rs
+assertion_line: 186
 expression: generate_emit_ir_code(input)
 ---
 impl<'t> AddAST<'t>
 where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
 {
-    fn emit_with<__Language, __EmitLanguageOutput>(
+    #[doc = r" Emit the header of the `index`-th body, if there is one."]
+    #[allow(unused_variables)]
+    fn open_body<__Language>(
+        &self,
+        index: usize,
+        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<kirin_chumsky::OpenBody<__Language>>,
+        kirin_chumsky::EmitError,
+    >
+    where
+        __Language: ::kirin::ir::Dialect,
+        SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
+        <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
+            kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
+        Value: kirin_chumsky::EmitDefaultField<
+            't,
+            <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+            __Language,
+        >,
+    {
+        let Self {
+            result: f0,
+            lhs: f1,
+            rhs: f2,
+            ..
+        } = self;
+        match index {
+            _ => Ok(None),
+        }
+    }
+    #[doc = r" Build the statement from its operands and finished bodies."]
+    #[allow(unused_variables)]
+    fn emit_with<__Language>(
         &self,
         ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
-        emit_language_output: &__EmitLanguageOutput,
+        bodies: &mut kirin_chumsky::Bodies,
     ) -> ::core::result::Result<Add, kirin_chumsky::EmitError>
     where
         __Language: ::kirin::ir::Dialect,
-        __EmitLanguageOutput: for<'ctx> Fn(
-            &(),
-            &mut kirin_chumsky::EmitContext<'ctx, __Language>,
-        ) -> ::core::result::Result<
-            ::kirin::ir::Statement,
-            kirin_chumsky::EmitError,
-        >,
         SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
         <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
             kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
@@ -46,27 +73,5 @@ where
             rhs: f_rhs_ir,
         };
         Ok(dialect_variant)
-    }
-}
-#[automatically_derived]
-impl<'t, __Language> kirin_chumsky::EmitIR<__Language> for AddAST<'t>
-where
-    __Language: ::kirin::ir::Dialect + From<Add>,
-    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
-    <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
-        kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
-    Value: kirin_chumsky::EmitDefaultField<
-        't,
-        <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
-        __Language,
-    >,
-{
-    type Output = ::kirin::ir::Statement;
-    fn emit(
-        &self,
-        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
-    ) -> ::core::result::Result<Self::Output, kirin_chumsky::EmitError> {
-        let def = self.emit_with(ctx, &|_, _| unreachable!())?;
-        Ok(ctx.stage.statement().definition(def).new())
     }
 }

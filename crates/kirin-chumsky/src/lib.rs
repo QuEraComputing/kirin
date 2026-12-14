@@ -58,18 +58,33 @@
 //! result must be the final result field. When types are explicit, the
 //! number of names must agree with the number of types.
 //!
-//! Ordered graph bodies use `:statements` and `:yields` together. Each body
-//! sees its ports and earlier locals. The format supplies its exit keyword.
-//! Use `:body` with ports and captures for a graph with forward references.
+//! Ordered graph bodies use `:statements` and `:yields` together, directly
+//! inside `{{ .. }}` with a literal exit between them, as in
+//! `{{ {body:statements} return {body:yields} }}`. Each body sees its ports
+//! and earlier locals. Use `:body` with ports and captures for a graph with
+//! forward references. Every body projection sits directly inside `{{ .. }}`.
+//!
+//! ## Nesting
+//!
+//! A statement's parser never parses its bodies' statements. It captures
+//! each body's braced text as an [`ast::Region`], and [`parse_ast`] parses the
+//! regions afterwards with an explicit worklist. Emission and printing walk
+//! the nesting with explicit stacks too, so nesting depth costs heap, not
+//! stack. A consequence: a statement is chosen from the text before its
+//! bodies, so two statements cannot differ only inside a body.
 //!
 //! ## Migrating a custom parser
 //!
-//! Both parser outputs now require `Clone + PartialEq + Debug`. Replace
-//! `HasDialectParser::Output<TypeOutput, LanguageOutput>` with `Output<L>`,
-//! where `L: HasParser<'t> + 't` is the enclosing language. The recursive
-//! parser returns `L::Output` directly. The generated AST has no `ASTSelf`
-//! wrapper or marker field. Type parameters used only by the IR are
-//! supplied at emission. The emission trait now takes `HasDialectEmitIR<'t, L>`.
+//! Parser outputs require `Clone + PartialEq + Debug`. A dialect's
+//! `HasDialectParser::Output` is its own AST, without the enclosing
+//! language, and `namespaced_parser` takes only the namespace. Capture a
+//! body with [`braced_region`] or [`ordered_region`] and build it with
+//! `ast::DiGraph::ordered` or the body AST types. `parse_ast` returns
+//! [`ast::Parsed`], the root statement with the content of every region;
+//! it dereferences to the root. `HasDialectEmitIR` has `open_body`, which
+//! emits a body's header, and `emit_output`, which receives the finished
+//! bodies. Type parameters used only by the IR are supplied at emission.
+//! Parse a standalone definition with `FunctionDefinition::<L>::parse`.
 //!
 //! For custom statement syntax derive `HasAST`, implement `HasDialectParser`
 //! and `PrettyPrint`, then add the statement to its host with `#[wraps]`.
@@ -121,8 +136,8 @@ pub mod prelude {
     pub use crate::traits::{
         BoxedParser, ChumskyError, DirectlyParsable, EmitContext, EmitError, EmitIR, FieldParser,
         HasDialectParser, HasParser, OptionalField, ParseEmit, ParseError, ParseField,
-        ParseStatementText, ParseStatementTextExt, ParserError, RecursiveParser, RequiredField,
-        SimpleParseEmit, TokenInput, parse_ast,
+        ParseStatementText, ParseStatementTextExt, ParserError, RequiredField, SimpleParseEmit,
+        TokenInput, parse_ast,
     };
     pub use chumsky::prelude::*;
     pub use kirin_lexer::Token;

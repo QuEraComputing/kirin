@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
+assertion_line: 124
 expression: generate_ast_code(input)
 ---
 #[derive(Clone, Debug, PartialEq)]
@@ -20,4 +21,25 @@ pub enum ArithOpsAST<'t> {
         >,
         operand: <Value as ::kirin::parsers::ParseField<'t, Value>>::Parsed,
     },
+}
+#[automatically_derived]
+impl<'t> ::kirin::parsers::HasRegions for ArithOpsAST<'t> {
+    #[allow(unused_variables)]
+    fn regions(&self, regions: &mut ::std::vec::Vec<::kirin::parsers::Region>) {
+        #[allow(unreachable_patterns)]
+        match self {
+            ArithOpsAST::Add {
+                result: f0,
+                lhs: f1,
+                rhs: f2,
+                ..
+            } => {}
+            ArithOpsAST::Neg {
+                result: f0,
+                operand: f1,
+                ..
+            } => {}
+            _ => {}
+        }
+    }
 }

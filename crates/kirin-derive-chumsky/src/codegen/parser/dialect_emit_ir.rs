@@ -26,9 +26,8 @@ impl Syntax<'_> {
         let (_, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
-        let language_parser: syn::WherePredicate =
-            syn::parse_quote! { __Language: #crate_path::HasParser<'t> + 't };
-        let body = if let kirin_derive_toolkit::ir::Data::Struct(data) = &ir_input.data
+        let (open_body, emit_output) = if let kirin_derive_toolkit::ir::Data::Struct(data) =
+            &ir_input.data
             && let Some(wrapper) = &data.0.wraps
         {
             let wrapped_ty = &wrapper.ty;
@@ -37,29 +36,23 @@ impl Syntax<'_> {
             );
             wc.predicates
                 .push(syn::parse_quote! { __Language: #ir_path::Dialect });
-            wc.predicates.push(language_parser);
-            quote! {
-                <#wrapped_ty as #crate_path::HasDialectEmitIR<'t, __Language>>::emit_output(
-                    output,
-                    ctx,
-                    emit_language_output,
-                ).map(Into::into)
-            }
+            let wrapped = quote! { <#wrapped_ty as #crate_path::HasDialectEmitIR<'t, __Language>> };
+            (
+                quote! { #wrapped::open_body(output, index, ctx) },
+                quote! { #wrapped::emit_output(output, ctx, bodies).map(Into::into) },
+            )
         } else {
             let ir_type = &ir_input.attrs.ir_type;
             wc.predicates
                 .push(syn::parse_quote! { __Language: #ir_path::Dialect<Type = #ir_type> });
-            wc.predicates.push(language_parser);
             wc.predicates.extend(
                 self.bounds
                     .emission(&syn::parse_quote!('t), &quote! { __Language }),
             );
-            let callback = if self.shape.language {
-                quote!(emit_language_output)
-            } else {
-                quote!(&|_, _| unreachable!())
-            };
-            quote! { output.emit_with(ctx, #callback) }
+            (
+                quote! { output.open_body(index, ctx) },
+                quote! { output.emit_with(ctx, bodies) },
+            )
         };
 
         quote! {
@@ -69,18 +62,24 @@ impl Syntax<'_> {
             #wc
             {
                 #[inline]
-                fn emit_output<__EmitLanguageOutput>(
-                    output: &<Self as #crate_path::HasDialectParser<'t>>::Output<__Language>,
+                fn open_body(
+                    output: &<Self as #crate_path::HasDialectParser<'t>>::Output,
+                    index: usize,
                     ctx: &mut #crate_path::EmitContext<'_, __Language>,
-                    emit_language_output: &__EmitLanguageOutput,
-                ) -> ::core::result::Result<Self, #crate_path::EmitError>
-                where
-                    __EmitLanguageOutput: for<'ctx> Fn(
-                        &<__Language as #crate_path::HasParser<'t>>::Output,
-                        &mut #crate_path::EmitContext<'ctx, __Language>,
-                    ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError>,
-                {
-                    #body
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<__Language>>,
+                    #crate_path::EmitError,
+                > {
+                    #open_body
+                }
+
+                #[inline]
+                fn emit_output(
+                    output: &<Self as #crate_path::HasDialectParser<'t>>::Output,
+                    ctx: &mut #crate_path::EmitContext<'_, __Language>,
+                    bodies: &mut #crate_path::Bodies,
+                ) -> ::core::result::Result<Self, #crate_path::EmitError> {
+                    #emit_output
                 }
             }
         }

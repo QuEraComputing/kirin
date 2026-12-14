@@ -5,6 +5,7 @@ use chumsky::prelude::*;
 use kirin_lexer::{Token, lex_source};
 
 use super::BoxedParser;
+use crate::ast::{Parsed, Region};
 
 /// An alias for token input types used in Kirin Chumsky parsers.
 pub trait TokenInput<'t>:
@@ -19,8 +20,8 @@ impl<'t, I> TokenInput<'t> for I where
 
 /// A parser for a value or a complete statement language.
 ///
-/// Nested ASTs can rely on the output's trait guarantees without requiring
-/// Rust to prove those same bounds recursively for the enclosing language.
+/// A statement language's parser parses one statement. Its bodies are
+/// [`Region`]s, which [`parse_ast`] parses afterwards with the same parser.
 pub trait HasParser<'t> {
     /// The output type of the parser.
     type Output: Clone + PartialEq + Debug;
@@ -29,32 +30,31 @@ pub trait HasParser<'t> {
     fn parser<I>() -> BoxedParser<'t, I, Self::Output>
     where
         I: TokenInput<'t>;
+
+    /// Add the regions of `output` that [`parse_ast`] still has to parse.
+    /// Only a statement language has any.
+    fn regions(_output: &Self::Output, _regions: &mut Vec<Region>) {}
 }
 
-/// Parse a statement in an enclosing language. Nested bodies receive the
-/// host's recursive parser, so they can contain any host statement.
+/// A parsed statement that may own bodies.
+pub trait HasRegions {
+    /// Add every region of this statement, in field order.
+    fn regions(&self, regions: &mut Vec<Region>);
+}
+
+/// Parse one statement of a dialect, which may be wrapped in a language.
+///
+/// The parser does not parse the statements of its bodies; it captures them
+/// as [`Region`]s. A host's parser is a choice over the parsers of the
+/// dialects it wraps, and every region is parsed with the outermost
+/// language, so a body can contain any statement of the host.
 pub trait HasDialectParser<'t>: Sized {
-    type Output<L>: Clone + PartialEq + Debug
-    where
-        L: HasParser<'t> + 't;
+    type Output: Clone + PartialEq + Debug + HasRegions;
 
-    fn recursive_parser<I, L>(
-        language: super::RecursiveParser<'t, I, L::Output>,
-    ) -> BoxedParser<'t, I, Self::Output<L>>
+    /// Parse one statement whose keyword carries the wrapper `namespace`.
+    fn namespaced_parser<I>(namespace: &[&'static str]) -> BoxedParser<'t, I, Self::Output>
     where
-        I: TokenInput<'t>,
-        L: HasParser<'t> + 't,
-    {
-        Self::namespaced_parser::<I, L>(language, &[])
-    }
-
-    fn namespaced_parser<I, L>(
-        language: super::RecursiveParser<'t, I, L::Output>,
-        namespace: &[&'static str],
-    ) -> BoxedParser<'t, I, Self::Output<L>>
-    where
-        I: TokenInput<'t>,
-        L: HasParser<'t> + 't;
+        I: TokenInput<'t>;
 }
 
 /// A parse error with location information.
@@ -77,45 +77,95 @@ impl std::fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// Parses a source string into an AST using the given language's parser.
-pub fn parse_ast<'t, L>(input: &'t str) -> Result<L::Output, Vec<ParseError>>
+/// Parse a source string with the given parser. For a statement language,
+/// parse the root statement, then every region beneath it with an explicit
+/// worklist, so nesting depth costs heap rather than stack.
+pub fn parse_ast<'t, L>(input: &'t str) -> Result<Parsed<'t, L::Output>, Vec<ParseError>>
 where
     L: HasParser<'t>,
+    L::Output: 't,
 {
-    let tokens = lex_source(input).map(|(token, span)| (token, SimpleSpan::from(span)));
+    let tokens: Vec<(Token<'t>, SimpleSpan)> = lex_source(input)
+        .map(|(token, span)| (token, SimpleSpan::from(span)))
+        .collect();
+    let root = parse_tokens(L::parser(), &tokens, 0..input.len())?;
+    let mut pending = Vec::new();
+    L::regions(&root, &mut pending);
+    // Regions are reached in an order that depends only on the statements.
+    pending.reverse();
+    let mut parsed = Parsed::new(root);
+    while let Some(region) = pending.pop() {
+        let content = parse_tokens(
+            crate::parsers::region_content::<_, L>(region.kind),
+            &tokens,
+            region.span.start..region.span.end,
+        )?;
+        let first = pending.len();
+        for statement in &content.statements {
+            L::regions(&statement.statement.value, &mut pending);
+        }
+        pending[first..].reverse();
+        parsed.insert(&region, content);
+    }
+    Ok(parsed)
+}
 
-    let eoi = SimpleSpan::from(input.len()..input.len());
-    let stream = Stream::from_iter(tokens).map(eoi, |(t, s)| (t, s));
-    let result = L::parser().parse(stream);
+/// The tokens of one region, positioned in the whole source.
+type SliceInput<'t> = chumsky::input::MappedInput<
+    Token<'t>,
+    SimpleSpan,
+    Stream<std::vec::IntoIter<(Token<'t>, SimpleSpan)>>,
+    fn((Token<'t>, SimpleSpan)) -> (Token<'t>, SimpleSpan),
+>;
 
-    match result.into_result() {
-        Ok(ast) => Ok(ast),
-        Err(errors) => Err(errors
+/// Run `parser` over the tokens inside `range` of the source.
+fn parse_tokens<'t, O>(
+    parser: BoxedParser<'t, SliceInput<'t>, O>,
+    tokens: &[(Token<'t>, SimpleSpan)],
+    range: std::ops::Range<usize>,
+) -> Result<O, Vec<ParseError>> {
+    // Tokens are ordered by position, so a region's tokens are a slice.
+    let from = tokens.partition_point(|(_, span)| span.start < range.start);
+    let to = tokens.partition_point(|(_, span)| span.start < range.end);
+    let eoi = SimpleSpan::from(range.end..range.end);
+    let identity: fn((Token<'t>, SimpleSpan)) -> (Token<'t>, SimpleSpan) = |pair| pair;
+    let stream = Stream::from_iter(tokens[from..to].to_vec()).map(eoi, identity);
+    parser.parse(stream).into_result().map_err(|errors| {
+        errors
             .into_iter()
             .map(|e| ParseError {
                 message: e.to_string(),
                 span: *e.span(),
             })
-            .collect()),
-    }
+            .collect()
+    })
 }
 
-/// Parse a standalone definition with a leading keyword and function symbol.
-/// The dialect still parses the complete statement, including its name
-/// projection. Return the symbol separately for registration by the program.
+/// A standalone definition with a leading keyword and function symbol, such
+/// as `kernel @f(..) { .. }` or `ns.kernel @f(..)`. The dialect still parses
+/// the complete statement, including its name projection.
 pub struct FunctionDefinition<L>(std::marker::PhantomData<L>);
 
-impl<'t, L: HasParser<'t> + 't> HasParser<'t> for FunctionDefinition<L> {
-    type Output = (&'t str, L::Output);
-    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
+impl<L> FunctionDefinition<L> {
+    /// Parse the definition, returning its symbol separately for the program
+    /// to register.
+    pub fn parse<'t>(input: &'t str) -> Result<(&'t str, Parsed<'t, L::Output>), Vec<ParseError>>
+    where
+        L: HasParser<'t>,
+        L::Output: 't,
+    {
+        let tokens: Vec<(Token<'t>, SimpleSpan)> = lex_source(input)
+            .map(|(token, span)| (token, SimpleSpan::from(span)))
+            .collect();
         // The keyword may carry wrapper namespaces, as in `ns.kernel @f`.
-        crate::any_identifier()
+        let name = crate::any_identifier()
             .separated_by(just(Token::Dot))
             .at_least(1)
             .ignore_then(crate::symbol())
             .map(|symbol| symbol.name)
-            .rewind()
-            .then(L::parser())
-            .boxed()
+            .then_ignore(any().repeated())
+            .boxed();
+        let name = parse_tokens(name, &tokens, 0..input.len())?;
+        Ok((name, parse_ast::<L>(input)?))
     }
 }

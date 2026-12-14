@@ -63,7 +63,9 @@ fn rejects_wrong_fixed_result_counts() {
 
 #[test]
 fn leaf_enum_is_the_parser_output() {
-    let ast: ExampleAST<'_> = kirin::parsers::parse_ast::<Example>("%a = project %v.x[0]").unwrap();
+    let ast: ExampleAST<'_> = kirin::parsers::parse_ast::<Example>("%a = project %v.x[0]")
+        .unwrap()
+        .into_root();
     match ast {
         ExampleAST::Project { index, .. } => assert_eq!(index, 0),
         ExampleAST::Call { .. } | ExampleAST::Map { .. } => panic!("expected project"),

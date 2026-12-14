@@ -18,7 +18,6 @@ impl Syntax<'_> {
     pub(super) fn generate_parse_emit_impl(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
         crate_path: &syn::Path,
     ) -> TokenStream {
         if let kirin_derive_toolkit::ir::Data::Struct(data) = &ir_input.data
@@ -27,13 +26,12 @@ impl Syntax<'_> {
             return self.generate_wrapper_struct_parse_emit_impls(ir_input, wrapper, crate_path);
         }
 
-        self.generate_regular_parse_emit_impls(ir_input, ast_name, crate_path)
+        self.generate_regular_parse_emit_impls(ir_input, crate_path)
     }
 
     fn generate_regular_parse_emit_impls(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
         crate_path: &syn::Path,
     ) -> TokenStream {
         let original_name = &ir_input.name;
@@ -45,15 +43,8 @@ impl Syntax<'_> {
         let (impl_generics_tok, _, impl_where_clause) = impl_generics.split_for_impl();
         let (_, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 
-        let shape = &self.shape;
         let language = quote! { #original_name #ty_generics };
 
-        let ast_type = shape.reference(&ir_input.generics, ast_name, &language);
-        let callback = if shape.language {
-            quote!(&<Self as #crate_path::HasParserEmitIR<'t>>::emit_parsed)
-        } else {
-            quote!(&|_, _| unreachable!())
-        };
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
         let bounds = &self.bounds;
 
@@ -62,30 +53,30 @@ impl Syntax<'_> {
             .push(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> + 't });
         wc.predicates.extend(bounds.emission(&lt_t, &language));
 
-        // Erased parameters cannot be inferred from the AST. Constrain them
-        // through the target dialect instead of a blanket EmitIR<Language>.
-        let concrete_emit=(!shape.erased.is_empty()).then(||quote!{
-            #[automatically_derived]
-            impl #impl_generics_tok #crate_path::EmitIR<#language> for #ast_type
-            #wc
-            {
-                type Output = #ir_path::Statement;
-                fn emit(&self, ctx:&mut #crate_path::EmitContext<'_, #language>) -> ::core::result::Result<Self::Output,#crate_path::EmitError> {
-                    <#language as #crate_path::HasParserEmitIR<'t>>::emit_parsed(self,ctx)
-                }
-            }
-        });
         let has_parser_emit_ir_impl = quote! {
             #[automatically_derived]
             impl #impl_generics_tok #crate_path::HasParserEmitIR<'t> for #original_name #ty_generics
             #wc
             {
-                fn emit_parsed(
+                fn open_body(
+                    output: &<Self as #crate_path::HasParser<'t>>::Output,
+                    index: usize,
+                    ctx: &mut #crate_path::EmitContext<'_, Self>,
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<Self>>,
+                    #crate_path::EmitError,
+                > {
+                    <Self as #crate_path::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+                }
+
+                fn emit_statement(
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
+                    bodies: &mut #crate_path::Bodies,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    let dialect_variant: Self=output.emit_with(ctx,#callback)?;
-                    Ok(ctx.stage.statement().definition(dialect_variant).new())
+                    let definition =
+                        <Self as #crate_path::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+                    Ok(ctx.stage.statement().definition(definition).new())
                 }
             }
         };
@@ -94,7 +85,6 @@ impl Syntax<'_> {
         let parse_emit_impl = self.generate_parse_emit_delegating_impl(ir_input, crate_path);
 
         quote! {
-            #concrete_emit
             #has_parser_emit_ir_impl
             #parse_emit_impl
         }
@@ -128,12 +118,25 @@ impl Syntax<'_> {
             impl #impl_generics_tok #crate_path::HasParserEmitIR<'t> for #original_name #ty_generics
             #wc
             {
-                fn emit_parsed(
+                fn open_body(
+                    output: &<Self as #crate_path::HasParser<'t>>::Output,
+                    index: usize,
+                    ctx: &mut #crate_path::EmitContext<'_, Self>,
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<Self>>,
+                    #crate_path::EmitError,
+                > {
+                    <Self as #crate_path::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+                }
+
+                fn emit_statement(
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
+                    bodies: &mut #crate_path::Bodies,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    let def=<Self as #crate_path::HasDialectEmitIR<'t,Self>>::emit_output(output,ctx,&Self::emit_parsed)?;
-                    Ok(ctx.stage.statement().definition(def).new())
+                    let definition =
+                        <Self as #crate_path::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+                    Ok(ctx.stage.statement().definition(definition).new())
                 }
             }
         };

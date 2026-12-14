@@ -3,4 +3,5 @@
 mod enum_emit;
 mod field_emit;
 mod generate;
+mod open_body;
 mod struct_emit;

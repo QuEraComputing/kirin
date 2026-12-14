@@ -74,7 +74,7 @@ impl PendingModule {
     where
         L: Dialect + ParseEmit<L>,
     {
-        let ast = parse_ast::<ModuleText<'_>>(input)?;
+        let ast = parse_ast::<ModuleText<'_>>(input)?.into_root();
         let name = ast
             .name
             .as_ref()

@@ -9,6 +9,7 @@ mod codegen;
 mod field_kind;
 mod format;
 mod input;
+mod regions;
 mod validation;
 mod visitor;
 

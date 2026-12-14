@@ -2,40 +2,39 @@ use kirin::prelude::*;
 use kirin_arith::ArithType;
 use kirin_test_utils::roundtrip;
 
-#[derive(Debug, Clone, PartialEq, HasParser, PrettyPrint)]
-enum Exit {
-    #[chumsky(format = "return")]
-    Return,
-    #[chumsky(format = "finish")]
-    Finish,
-}
-
+// An ordered body ends at a literal keyword, so each exit is its own
+// statement: the parser picks a statement before reading its bodies.
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
 #[kirin(type = ArithType)]
 enum Kernel {
     #[chumsky(format = "$kernel {:name}({body:ports}) {{
         {body:statements}
-        {exit} {body:yields}
+        return {body:yields}
     }}")]
     Entry {
         #[kirin(callable_body)]
         body: DiGraph,
-        exit: Exit,
+    },
+    #[chumsky(format = "$halt {:name}({body:ports}) {{
+        {body:statements}
+        finish {body:yields}
+    }}")]
+    Halt {
+        #[kirin(callable_body)]
+        body: DiGraph,
     },
     #[wraps]
     Loop(Loop),
     #[chumsky(format = "$choose ({left:ports}) {{
             {left:statements}
-            {left_exit} {left:yields}
+            return {left:yields}
         }} else ({right:ports}) {{
             {right:statements}
-            {right_exit} {right:yields}
+            finish {right:yields}
         }} cost {cost}")]
     Choose {
         right: DiGraph,
-        right_exit: Exit,
         left: DiGraph,
-        left_exit: Exit,
         cost: u32,
     },
     #[wraps]
@@ -53,10 +52,10 @@ enum Kernel {
 fn roundtrip_ordered_regions() {
     for text in [
         "choose (%x: f64) {\n  %v = copy %x\n  return %v\n} else (%x: f64) {\n  %v = copy %x\n  finish\n} cost 7",
-        "kernel @two(%x: f64, %y: f64) {\n  race (%a = %x) {\n    %p = copy %a\n    give %a when %p\n  } or (%a = %y) {\n    %p = copy %a\n    send %a if %p\n  }\n  return %x\n}",
-        "kernel @empty() {\n  finish\n}",
+        "kernel @two(%x: f64, %y: f64) {\n  race (%a = %x) {\n    %p = copy %a\n    give %a, %p\n  } or (%a = %y) {\n    %p = copy %a\n    send %a, %p\n  }\n  return %x\n}",
+        "halt @empty() {\n  finish\n}",
         "kernel @nest(%x: f64) {\n  choose (%y: f64) {\n    %v = copy %y\n    return %v\n  } else () {\n    finish\n  } cost 1\n  return %x\n}",
-        "kernel @task(%x: f64) {\n  %r = loop 3 bind (%a = %x) {\n    %b = copy %a\n    give %a when %b\n  }\n  return %r\n}",
+        "kernel @task(%x: f64) {\n  %r = loop 3 bind (%a = %x) {\n    %b = copy %a\n    give %a, %b\n  }\n  return %r\n}",
     ] {
         let (stage, statement) = roundtrip::emit_statement::<Kernel>(text, &[]);
         if let Kernel::Choose { left, right, .. } = statement.definition(&stage) {
@@ -66,9 +65,9 @@ fn roundtrip_ordered_regions() {
             }
             assert_eq!(roundtrip::render_statement(&stage, statement), text);
         } else {
-            use kirin::parsers::{FunctionDefinition, parse_ast};
+            use kirin::parsers::FunctionDefinition;
             use kirin::pretty::{Config, Document};
-            let (name, _) = parse_ast::<FunctionDefinition<Kernel>>(text).unwrap();
+            let (name, _) = FunctionDefinition::<Kernel>::parse(text).unwrap();
             let mut program = Program::<StageInfo<Kernel>>::new();
             let symbol = program.intern(name);
             let doc =
@@ -87,11 +86,11 @@ fn roundtrip_ordered_regions() {
 fn ordered_regions_reject_forward_references_and_implicit_captures() {
     use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
     for text in [
-        "choose (%a: f64) { %v = copy %a return %v } else () { return %v } cost 0",
+        "choose (%a: f64) { %v = copy %a return %v } else () { finish %v } cost 0",
         // A result-first declaration must not make the result visible in its own carry list.
-        "kernel @k(%x: f64) { %r = loop 3 bind (%a = %r) { %b = copy %a give %a when %b } return %r }",
+        "kernel @k(%x: f64) { %r = loop 3 bind (%a = %r) { %b = copy %a give %a, %b } return %r }",
         "kernel @k(%x: f64) { %a = copy %b %b = copy %x return %a }",
-        "kernel @k(%x: f64) { %r = loop 3 bind (%a = %x) { %b = copy %x give %a when %b } return %r }",
+        "kernel @k(%x: f64) { %r = loop 3 bind (%a = %x) { %b = copy %x give %a, %b } return %r }",
     ] {
         let ast = parse_ast::<Kernel>(text).unwrap();
         let mut stage = BuilderStageInfo::<Kernel>::default();
@@ -103,8 +102,8 @@ fn ordered_regions_reject_forward_references_and_implicit_captures() {
 fn sibling_regions_own_distinct_ports_and_resolve_outer_operands() {
     let (stage, root) = roundtrip::emit_statement::<Kernel>(
         "kernel @f(%x: f64, %y: f64) {
-            race (%x = %y) { %p = copy %x give %x when %p }
-            or (%x = %x) { %p = copy %x send %x if %p }
+            race (%x = %y) { %p = copy %x give %x, %p }
+            or (%x = %x) { %p = copy %x send %x, %p }
             return %x
         }",
         &[],
@@ -149,10 +148,10 @@ fn sibling_regions_own_distinct_ports_and_resolve_outer_operands() {
 #[test]
 fn malformed_regions_are_parse_errors() {
     for source in [
-        "choose () { finish } @r() { finish } cost 0",
-        "choose () { finish } else () { finish }",
-        "race (%a = %x) { give %a when %a } or (%b = %x) { give %b when %b }",
-        "loop 2 bind (%a = %b) { give %a when }",
+        "choose () { return } @r() { finish } cost 0",
+        "choose () { return } else () { finish }",
+        "race (%a = %x) { give %a, %a } or (%b = %x) { give %b, %b }",
+        "loop 2 bind (%a = %b) { give %a, }",
     ] {
         assert!(
             kirin::parsers::parse_ast::<Kernel>(source).is_err(),
@@ -185,7 +184,7 @@ enum Namespaced {
 fn namespace_selects_the_exact_wrapper() {
     for name in ["first", "second"] {
         let source =
-            format!("%r = {name}.loop 3 bind (%a = %x) {{\n  %p = copy %a\n  give %a when %p\n}}");
+            format!("%r = {name}.loop 3 bind (%a = %x) {{\n  %p = copy %a\n  give %a, %p\n}}");
         let (stage, stmt) =
             roundtrip::emit_statement::<Namespaced>(&source, &[("x", ArithType::F64)]);
         assert!(matches!(
@@ -211,10 +210,8 @@ struct Delay {
 #[test]
 fn leaf_asts_have_only_parsed_fields() {
     use kirin::parsers::parse_ast;
-    let barrier: BarrierAST = parse_ast::<Barrier>("barrier").unwrap();
-    assert_eq!(barrier, BarrierAST());
-    let delay: DelayAST<'_> = parse_ast::<Delay>("delay 4").unwrap();
-    let DelayAST { ticks } = delay;
+    assert_eq!(parse_ast::<Barrier>("barrier").unwrap(), BarrierAST());
+    let DelayAST { ticks } = parse_ast::<Delay>("delay 4").unwrap().into_root();
     assert_eq!(ticks, 4);
     let (stage, stmt) = roundtrip::emit_statement::<Barrier>("barrier", &[]);
     assert_eq!(roundtrip::render_statement(&stage, stmt), "barrier");
@@ -232,15 +229,15 @@ struct Tagged<T: Clone + PartialEq + std::fmt::Debug + 'static> {
 #[test]
 fn erased_ir_parameter_is_selected_at_emission() {
     use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
-    let parsed: TaggedAST<'_> = parse_ast::<Tagged<u32>>("tag 7").unwrap();
-    let TaggedAST { value } = parsed;
+    let parsed = parse_ast::<Tagged<u32>>("tag 7").unwrap();
+    let TaggedAST { value } = *parsed;
     assert_eq!(value, 7);
     assert_eq!(parsed, parse_ast::<Tagged<bool>>("tag 7").unwrap());
     let mut stage = BuilderStageInfo::<Tagged<bool>>::default();
     let stmt = Tagged::<bool>::emit_parsed(&parsed, &mut EmitContext::new(&mut stage)).unwrap();
     assert_eq!(stmt.definition(&stage.finalize().unwrap()).value, 7);
     let mut stage = BuilderStageInfo::<Tagged<u32>>::default();
-    let stmt = kirin::parsers::EmitIR::emit(&parsed, &mut EmitContext::new(&mut stage)).unwrap();
+    let stmt = Tagged::<u32>::emit_parsed(&parsed, &mut EmitContext::new(&mut stage)).unwrap();
     assert_eq!(stmt.definition(&stage.finalize().unwrap()).value, 7);
     let (stage, stmt) = roundtrip::emit_statement::<Tagged<u32>>("tag 7", &[]);
     assert_eq!(roundtrip::render_statement(&stage, stmt), "tag 7");
@@ -259,10 +256,10 @@ enum Region {
 fn recursive_enum_is_the_parser_output() {
     use kirin::parsers::parse_ast;
     let text = "nested () { wait 4 finish }";
-    let root: RegionAST<'_> = parse_ast::<Region>(text).unwrap();
+    let root = parse_ast::<Region>(text).unwrap();
     assert_eq!(root, root.clone());
-    match root {
-        RegionAST::Nested { body } => assert_eq!(body.statements.len(), 1),
+    match &*root {
+        RegionAST::Nested { body } => assert_eq!(root.region(&body.body).statements.len(), 1),
         RegionAST::Wait { .. } => panic!("expected nested graph"),
     }
     roundtrip::emit_statement::<Region>(text, &[]);
@@ -299,8 +296,7 @@ struct WrappedRegion(Region);
 #[test]
 fn wrapped_recursive_statement_uses_its_host() {
     use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
-    let root: RegionAST<'_, WrappedRegion> =
-        parse_ast::<WrappedRegion>("nested () { wait 4 finish }").unwrap();
+    let root = parse_ast::<WrappedRegion>("nested () { wait 4 finish }").unwrap();
     let mut stage = BuilderStageInfo::default();
     let stmt = WrappedRegion::emit_parsed(&root, &mut EmitContext::new(&mut stage)).unwrap();
     let stage = stage.finalize().unwrap();
@@ -329,7 +325,7 @@ where
 #[test]
 fn erased_ir_type_keeps_where_bounds_at_emission() {
     use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
-    let ast: CountAST<'_> = parse_ast::<Count<ArithType>>("count 3").unwrap();
+    let ast = parse_ast::<Count<ArithType>>("count 3").unwrap();
     let mut stage = BuilderStageInfo::default();
     let stmt = Count::<ArithType>::emit_parsed(&ast, &mut EmitContext::new(&mut stage)).unwrap();
     assert_eq!(stmt.definition(&stage.finalize().unwrap()).value, 3);
@@ -395,10 +391,9 @@ enum Library {
 
 #[test]
 fn function_definition_accepts_a_namespaced_keyword() {
-    use kirin::parsers::{FunctionDefinition, parse_ast};
+    use kirin::parsers::FunctionDefinition;
     let (name, _) =
-        parse_ast::<FunctionDefinition<Library>>("lib.kernel @f(%x: f64) {\n  return %x\n}")
-            .unwrap();
+        FunctionDefinition::<Library>::parse("lib.kernel @f(%x: f64) {\n  return %x\n}").unwrap();
     assert_eq!(name, "f");
 }
 
@@ -411,7 +406,7 @@ fn abbreviation_collapses_ordered_bodies() {
             "choose (%x: f64) {...} else () {...} cost 7",
         ),
         (
-            "race (%a = %x) {\n  %p = copy %a\n  give %a when %p\n} or (%a = %x) {\n  send %a if %a\n}",
+            "race (%a = %x) {\n  %p = copy %a\n  give %a, %p\n} or (%a = %x) {\n  send %a, %a\n}",
             "race (%a = %x) {...} or (%a = %x) {...}",
         ),
     ] {

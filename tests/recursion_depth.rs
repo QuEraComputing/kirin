@@ -1,5 +1,5 @@
 //! Deep and wide dialect composition must stay within rustc's default
-//! recursion limit. Runtime nesting depth is still bounded by the stack.
+//! recursion limit, and deep nesting must cost heap rather than stack.
 use kirin::prelude::*;
 use kirin_arith::ArithType;
 use kirin_test_utils::roundtrip;
@@ -268,6 +268,35 @@ fn printing_deeply_nested_ir_uses_no_recursion() {
             let stage = builder.finalize().unwrap();
             let printed = roundtrip::render_statement(&stage, stmt);
             assert_eq!(printed.matches("leaf").count(), depth);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// `depth` graphs nested in one another around a `wait`.
+fn nested(depth: usize) -> String {
+    let mut text = "wait 0;".to_owned();
+    for _ in 0..depth {
+        text = format!("leaf digraph ^g {{ {text} }};");
+    }
+    text.trim_end_matches(';').to_owned()
+}
+
+// Parsing, emission and printing walk the nesting with explicit stacks, so
+// a deeply nested program costs heap, not stack: no stack growth anywhere.
+#[test]
+fn deeply_nested_text_round_trips_on_a_small_stack() {
+    let depth = 1_000;
+    let text = nested(depth);
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            let (stage, stmt) = roundtrip::emit_statement::<Base>(&text, &[]);
+            let printed = roundtrip::render_statement(&stage, stmt);
+            assert_eq!(printed.matches("leaf").count(), depth);
+            let (stage, stmt) = roundtrip::emit_statement::<Base>(&printed, &[]);
+            assert_eq!(roundtrip::render_statement(&stage, stmt), printed);
         })
         .unwrap()
         .join()
