@@ -113,10 +113,10 @@ impl Syntax<'_> {
                 let suffix = suffix.map_or(quote!(_), |name| quote!(Some(#name)));
                 quote!((#keyword, #suffix, #results) => Some((#i, &[#(#before),*])),)
             });
-            let parsers = run.iter().map(|(_, p)| p);
-            let tail = tail.iter().map(|(_, p)| p);
+            let n = run.len();
+            let parsers = run.iter().chain(tail).map(|(_, p)| p);
             out.push(quote! {
-                #path::keyword_choice(namespace, {
+                #path::keyword_choice(namespace, #n, {
                     #[allow(unreachable_patterns)]
                     fn select(
                         key: &str,
@@ -129,7 +129,7 @@ impl Syntax<'_> {
                         }
                     }
                     select
-                }, vec![#(#parsers.boxed()),*], vec![#(#tail.boxed()),*])
+                }, &[#(|namespace| #parsers.boxed()),*])
             });
         }
         out
