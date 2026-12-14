@@ -272,7 +272,13 @@ impl Syntax<'_> {
                     };
                     let ends_statement = !followed_by_equal;
                     parser_parts.push(ParserPart::Field(
-                        self.field_parser(crate_path, occurrence, ir_type, ends_statement),
+                        self.field_parser(
+                            crate_path,
+                            occurrence,
+                            ir_type,
+                            ends_statement,
+                            elements.get(index),
+                        ),
                         occurrence.var_name.clone(),
                     ));
                 }
@@ -307,6 +313,7 @@ impl Syntax<'_> {
         occurrence: &FieldOccurrence<'_>,
         ir_type: &syn::Path,
         ends_statement: bool,
+        next: Option<&FormatElement<'_>>,
     ) -> TokenStream {
         let field = occurrence.field;
         let mut base = field_kind::parser_expr(
@@ -322,6 +329,20 @@ impl Syntax<'_> {
             && matches!(occurrence.option, FormatOption::Default)
         {
             if field.collection == Collection::Vec {
+                // Only an immediate mandatory delimiter is guaranteed to
+                // be consumed. Optional sections may rewind instead.
+                if let Some(FormatElement::Token { tokens, .. }) = next
+                    && let Some(
+                        token @ (kirin_lexer::Token::RParen
+                        | kirin_lexer::Token::EscapedRBracket
+                        | kirin_lexer::Token::EscapedRBrace),
+                    ) = tokens.first()
+                {
+                    let delimiter = self.runtime_token(token);
+                    return quote! { #crate_path::ssa_values_before::<_, #ir_type>(
+                        #ends_statement, ::core::option::Option::Some(#delimiter)
+                    ) };
+                }
                 return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
             }
             if ends_statement && occurrence.in_optional {
