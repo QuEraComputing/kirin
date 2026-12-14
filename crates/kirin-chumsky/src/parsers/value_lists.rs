@@ -18,9 +18,10 @@ where
 }
 
 /// Derived parsers consume this prefix while constructing AST fields.
-/// Keep a single name inline and store longer prefixes on the heap. The
-/// combinators are those of [`result_name_list`], so the diagnostics match;
-/// only the container differs.
+/// Keep a single name inline. A longer prefix moves to the heap once with
+/// room for four names, as a `Vec` would, instead of growing from one to two
+/// to four. The combinators are those of [`result_name_list`], so the
+/// diagnostics match; only the container differs.
 #[doc(hidden)]
 pub fn result_prefix<'t, I: TokenInput<'t>>()
 -> impl Parser<'t, I, SmallVec<[Spanned<&'t str>; 1]>, ParserError<'t>> {
@@ -29,6 +30,9 @@ pub fn result_prefix<'t, I: TokenInput<'t>>()
         .foldl(
             just(Token::Comma).ignore_then(ssa_name()).repeated(),
             |mut names, name| {
+                if !names.spilled() {
+                    names.reserve_exact(3);
+                }
                 names.push(name);
                 names
             },
@@ -79,11 +83,6 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
                 None
             };
             let typed = ty.is_some();
-            // Zero operands need no storage. Reserve room for unary and
-            // binary operations before falling back to geometric growth.
-            if values.is_empty() {
-                values.reserve_exact(2);
-            }
             values.push(SSAValue { name, ty });
             match next {
                 Some(Token::Comma) => {
@@ -139,6 +138,19 @@ mod tests {
         assert_eq!(many.len(), 512);
         assert_eq!(many[511].value, "last");
         assert_eq!(&source[many[511].span.into_range()], "%last");
+    }
+
+    #[test]
+    fn spilled_result_names_allocate_room_for_four_at_once() {
+        let two = parse_tokens!("%a, %b =", result_prefix()).unwrap();
+        assert!(two.spilled());
+        assert!(two.capacity() >= 4, "capacity {}", two.capacity());
+    }
+
+    #[test]
+    fn first_operand_allocation_holds_four_operands() {
+        let one = parse_tokens!("%a", ssa_values::<_, i32>(false)).unwrap();
+        assert!(one.capacity() >= 4, "capacity {}", one.capacity());
     }
 
     #[test]
