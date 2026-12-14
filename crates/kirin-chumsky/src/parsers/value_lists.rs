@@ -18,28 +18,23 @@ where
 }
 
 /// Derived parsers consume this prefix while constructing AST fields.
-/// Keep a single name inline and store longer prefixes on the heap.
+/// Keep a single name inline and store longer prefixes on the heap. The
+/// combinators are those of [`result_name_list`], so the diagnostics match;
+/// only the container differs.
 #[doc(hidden)]
 pub fn result_prefix<'t, I: TokenInput<'t>>()
 -> impl Parser<'t, I, SmallVec<[Spanned<&'t str>; 1]>, ParserError<'t>> {
-    let name = ssa_name();
-    custom::<_, I, _, ParserError<'t>>(move |input| {
-        let mut names = SmallVec::from_buf([input.parse(&name)?]);
-        while matches!(input.peek(), Some(Token::Comma)) {
-            let before = input.save();
-            input.skip();
-            // Keep the missing name's diagnostic at its original position.
-            // A result list, unlike an operand list, has no trailing comma.
-            let Some(next) = input.parse((&name).or_not())? else {
-                input.rewind(before);
-                break;
-            };
-            names.push(next);
-        }
-        Ok(names)
-    })
-    .then_ignore(just(Token::Equal))
-    .labelled("result name list")
+    ssa_name()
+        .map(|name| SmallVec::from_buf([name]))
+        .foldl(
+            just(Token::Comma).ignore_then(ssa_name()).repeated(),
+            |mut names, name| {
+                names.push(name);
+                names
+            },
+        )
+        .then_ignore(just(Token::Equal))
+        .labelled("result name list")
 }
 
 /// Parse operands with optional types and an optional trailing comma.
@@ -144,6 +139,35 @@ mod tests {
         assert_eq!(many.len(), 512);
         assert_eq!(many[511].value, "last");
         assert_eq!(&source[many[511].span.into_range()], "%last");
+    }
+
+    #[test]
+    fn result_prefix_reports_what_result_name_list_reports() {
+        let alphabet = ["%a", ",", "=", ":", "x"];
+        let mut sources = vec![String::new()];
+        for _ in 0..5 {
+            let longer: Vec<_> = sources
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |t| format!("{s} {t}")))
+                .collect();
+            sources.extend(longer);
+        }
+        for source in &sources {
+            let report = |errors: Vec<Rich<'_, Token<'_>>>| {
+                errors
+                    .iter()
+                    .map(|e| (e.span().into_range(), e.to_string()))
+                    .collect::<Vec<_>>()
+            };
+            let (list, list_errors) = result_name_list()
+                .parse(token_stream(source))
+                .into_output_errors();
+            let (prefix, prefix_errors) = result_prefix()
+                .parse(token_stream(source))
+                .into_output_errors();
+            assert_eq!(list, prefix.map(SmallVec::into_vec), "{source}");
+            assert_eq!(report(list_errors), report(prefix_errors), "{source}");
+        }
     }
 
     #[test]
