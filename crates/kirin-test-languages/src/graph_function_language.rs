@@ -86,6 +86,23 @@ pub enum GraphFunctionLanguage {
     Return(Return<ArithType>),
 }
 
+/// How analyses and passes recognize this language's calls and returns.
+impl kirin_function::inline::FunctionOps<ArithType> for GraphFunctionLanguage {
+    fn as_call(&self) -> Option<&Call<ArithType>> {
+        match self {
+            GraphFunctionLanguage::Call(call) => Some(call),
+            _ => None,
+        }
+    }
+
+    fn as_return(&self) -> Option<&Return<ArithType>> {
+        match self {
+            GraphFunctionLanguage::Return(ret) => Some(ret),
+            _ => None,
+        }
+    }
+}
+
 // Manual interpreter impls: the inline function/graph variants keep this
 // enum off the `#[derive(Interpretable)]` wraps-delegation path.
 #[cfg(feature = "interpreter")]
