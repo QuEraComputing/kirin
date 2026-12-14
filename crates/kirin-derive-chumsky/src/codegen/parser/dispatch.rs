@@ -2,12 +2,13 @@
 //! field-led statement. Preserve declaration order for overlapping formats.
 use crate::ChumskyLayout;
 use crate::codegen::Syntax;
-use crate::format::FormatElement;
+use crate::format::{FormatElement, FormatOption};
+use crate::validation::validate_format;
 use kirin_derive_toolkit::ir::DataEnum;
+use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use kirin_lexer::Token;
 use proc_macro2::TokenStream;
 use quote::quote;
-use std::collections::HashSet;
 
 impl Syntax<'_> {
     pub(super) fn keyword_groups(
@@ -21,23 +22,40 @@ impl Syntax<'_> {
             .iter()
             .zip(parsers)
             .map(|(variant, parser)| {
-                let head = self
-                    .statements
-                    .get(&variant.name)
-                    .and_then(|s| s.format.as_ref())
-                    .and_then(|format| {
-                        let [FormatElement::Keyword(keyword), rest @ ..] = format.elements() else {
-                            return None;
-                        };
-                        let suffix = match rest.first() {
-                            Some(FormatElement::Token { tokens, .. }) => match tokens.as_slice() {
-                                [Token::Dot, Token::Identifier(s), ..] => Some(*s),
-                                _ => None,
-                            },
+                let head = self.statements.get(&variant.name).and_then(|syntax| {
+                    let format = syntax.format.as_ref()?;
+                    let [FormatElement::Keyword(keyword), rest @ ..] = format.elements() else {
+                        return None;
+                    };
+                    let suffix = match rest.first() {
+                        Some(FormatElement::Token { tokens, .. }) => match tokens.as_slice() {
+                            [Token::Dot, Token::Identifier(s), ..] => Some(*s),
                             _ => None,
-                        };
-                        Some((*keyword, suffix))
-                    });
+                        },
+                        _ => None,
+                    };
+                    let fixed = syntax.fixed_results;
+                    let results = if syntax.variadic {
+                        quote!(#fixed..)
+                    } else {
+                        quote!(#fixed)
+                    };
+                    // Counting result types fails at the statement start.
+                    let counts_types =
+                        validate_format(variant, format, &syntax.fields).map_or(true, |v| {
+                            v.occurrences.iter().any(|occ| {
+                                occ.field.category() == FieldCategory::Result
+                                    && occ.field.collection == Collection::Vec
+                                    && matches!(occ.option, FormatOption::Type)
+                            })
+                        });
+                    Some(Head {
+                        keyword,
+                        suffix,
+                        results,
+                        counts_types,
+                    })
+                });
                 (head, parser)
             })
             .collect::<Vec<_>>();
@@ -53,24 +71,54 @@ impl Syntax<'_> {
                 out.extend(run.iter().chain(tail).map(|(_, parser)| parser.clone()));
                 continue;
             }
-            let mut seen = HashSet::new();
-            let arms = run.iter().enumerate().filter_map(|(i, (head, _))| {
-                let (keyword, suffix) = head.unwrap();
-                if seen.contains(&(keyword, None)) || !seen.insert((keyword, suffix)) {
-                    return None;
-                }
+            // The first arm that matches is the first variant that can
+            // parse the head. A variant fails beyond the head, where no
+            // earlier variant reaches, unless it may stop right after its
+            // keyword while an earlier one still matches a dotted suffix.
+            let arms = run.iter().enumerate().map(|(i, (head, _))| {
+                let Head {
+                    keyword,
+                    suffix,
+                    results,
+                    counts_types,
+                } = head.as_ref().unwrap();
+                let shadowed = suffix.is_none()
+                    && run[..i].iter().any(|(earlier, _)| {
+                        let earlier = earlier.as_ref().unwrap();
+                        earlier.keyword == *keyword && earlier.suffix.is_some()
+                    });
+                let unchecked = !shadowed && !counts_types;
                 let suffix = suffix.map_or(quote!(_), |name| quote!(Some(#name)));
-                Some(quote!((#keyword,#suffix)=>Some(#i),))
+                quote!((#keyword, #suffix, #results) => Some((#i, #unchecked)),)
             });
             let parsers = run.iter().map(|(_, p)| p);
             let tail = tail.iter().map(|(_, p)| p);
             out.push(quote! {
-                #path::keyword_choice(namespace.len(), |key,suffix| match (key,suffix) {
-                    #(#arms)*
-                    _=>None,
-                },vec![#(#parsers.boxed()),*],vec![#(#tail.boxed()),*])
+                #path::keyword_choice(namespace, {
+                    #[allow(unreachable_patterns)]
+                    fn select(
+                        key: &str,
+                        suffix: ::core::option::Option<&str>,
+                        results: usize,
+                    ) -> ::core::option::Option<(usize, bool)> {
+                        match (key, suffix, results) {
+                            #(#arms)*
+                            _ => None,
+                        }
+                    }
+                    select
+                }, vec![#(#parsers.boxed()),*], vec![#(#tail.boxed()),*])
             });
         }
         out
     }
+}
+
+/// What a keyword variant expects before its own syntax.
+struct Head<'a> {
+    keyword: &'a str,
+    suffix: Option<&'a str>,
+    /// A pattern for the number of result names.
+    results: TokenStream,
+    counts_types: bool,
 }

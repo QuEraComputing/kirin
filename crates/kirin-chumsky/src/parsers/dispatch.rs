@@ -1,57 +1,65 @@
 //! Dispatch generated statement parsers by their leading keyword.
 use crate::{BoxedParser, ParserError, Token, TokenInput};
-use chumsky::{error::RichPattern, label::LabelError, prelude::*};
+use chumsky::{error::RichPattern, input::InputRef, label::LabelError, prelude::*};
+use std::cell::Cell;
 
-/// Peek past the result prefix and namespace, then try the first possible
-/// variant. The actual parser still checks every token. Keep ordered choice
-/// for ambiguous prefixes, overloaded statements and diagnostic recovery.
+/// What `select` reads ahead of a statement: its keyword, the identifier
+/// after a dot following it, and the number of result names.
+type Head<'t> = (&'t str, Option<&'t str>, usize);
+
+/// Read the result names, the namespace and the keyword, then try the
+/// first variant that can match them. The actual parser still checks every
+/// token. Keep ordered choice for ambiguous prefixes, overloaded statements
+/// and diagnostic recovery.
+///
+/// `select` returns the variant and whether it can run unchecked. A failed
+/// parse records its errors, and Chumsky keeps the span and found token of
+/// the first error recorded at the furthest position. A variant may run
+/// unchecked when it can only fail beyond the head, further than any
+/// earlier variant can fail; errors then come out as if the alternatives
+/// ran in declaration order. Other candidates are first checked in
+/// isolation, so a failure leaves no trace.
 #[doc(hidden)]
 pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
-    depth: usize,
-    select: fn(&str, Option<&str>) -> Option<usize>,
+    namespace: &[&'static str],
+    select: fn(&str, Option<&str>, usize) -> Option<(usize, bool)>,
     parsers: Vec<BoxedParser<'t, I, O>>,
     tail: Vec<BoxedParser<'t, I, O>>,
 ) -> BoxedParser<'t, I, O> {
+    let namespace = namespace.to_vec();
     custom::<_, I, _, ParserError<'t>>(move |input| {
         let start = input.save();
-        while matches!(input.peek(), Some(Token::SSAValue(_))) {
-            input.next();
-            if !matches!(input.next(), Some(Token::Comma)) {
-                break;
-            }
-        }
-        for _ in 0..depth {
-            input.next();
-            input.next();
-        }
-        let index = match input.next() {
-            Some(Token::Identifier(keyword)) => {
-                let suffix = match input.next() {
-                    Some(Token::Dot) => match input.next() {
-                        Some(Token::Identifier(s)) => Some(s),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                select(keyword, suffix)
-            }
-            _ => None,
-        };
+        let selected = head(input, &namespace).and_then(|(key, suffix, n)| select(key, suffix, n));
         input.rewind(start);
-        // An unknown keyword cannot match this run. Try later wrappers
-        // before re-running the group to collect the normal diagnostics.
+        let mut tried = None;
+        match selected {
+            Some((i, true)) => {
+                if let Some(value) = input.parse((&parsers[i]).or_not())? {
+                    return Ok(value);
+                }
+                tried = Some(i);
+            }
+            Some((i, false)) => {
+                if succeeds(input, &parsers[i]) {
+                    return input.parse(&parsers[i]);
+                }
+            }
+            // No variant of this run can match. Later wrappers might.
+            None => {
+                for parser in &tail {
+                    if succeeds(input, parser) {
+                        return input.parse(parser);
+                    }
+                }
+            }
+        }
         // Parse through or_not so Chumsky retains earlier failures when
         // an alternative is rejected. InputRef::parse otherwise takes them.
-        let runs = match index {
-            Some(i) => [
-                &parsers[i..=i],
-                &parsers[..i],
-                &parsers[i + 1..],
-                tail.as_slice(),
-            ],
-            None => [tail.as_slice(), parsers.as_slice(), &[], &[]],
-        };
-        for parser in runs.into_iter().flatten() {
+        let rest = parsers
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| Some(i) != tried);
+        for parser in rest.map(|(_, parser)| parser).chain(&tail) {
             if let Some(value) = input.parse(parser.or_not())? {
                 return Ok(value);
             }
@@ -68,4 +76,57 @@ pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
         )
     })
     .boxed()
+}
+
+/// Read the head of a statement, or `None` if no keyword variant under
+/// `namespace` can parse it: the result names are malformed, or the
+/// namespace or the keyword is missing.
+fn head<'t, I: TokenInput<'t>>(
+    input: &mut InputRef<'t, '_, I, ParserError<'t>>,
+    namespace: &[&str],
+) -> Option<Head<'t>> {
+    let mut results = 0;
+    if matches!(input.peek(), Some(Token::SSAValue(_))) {
+        loop {
+            input.next();
+            results += 1;
+            match input.next() {
+                Some(Token::Comma) if matches!(input.peek(), Some(Token::SSAValue(_))) => {}
+                Some(Token::Equal) => break,
+                _ => return None,
+            }
+        }
+    }
+    for part in namespace {
+        if !matches!(input.next(), Some(Token::Identifier(id)) if id == *part) {
+            return None;
+        }
+        if !matches!(input.next(), Some(Token::Dot)) {
+            return None;
+        }
+    }
+    let Some(Token::Identifier(keyword)) = input.next() else {
+        return None;
+    };
+    let suffix = match (input.next(), input.next()) {
+        (Some(Token::Dot), Some(Token::Identifier(suffix))) => Some(suffix),
+        _ => None,
+    };
+    Some((keyword, suffix, results))
+}
+
+/// Whether `parser` would succeed at the current position. `not` restores
+/// the position and the pending errors, so the check leaves no trace.
+fn succeeds<'t, I: TokenInput<'t>, O: 't>(
+    input: &mut InputRef<'t, '_, I, ParserError<'t>>,
+    parser: &BoxedParser<'t, I, O>,
+) -> bool {
+    let ok = Cell::new(false);
+    let probe = custom::<_, I, (), ParserError<'t>>(|input| {
+        ok.set(input.check(parser).is_ok());
+        // Always fail, so `not` succeeds without recording an error.
+        Err(Rich::custom(input.span_since(&input.cursor()), ""))
+    });
+    let _ = input.check(probe.not());
+    ok.get()
 }

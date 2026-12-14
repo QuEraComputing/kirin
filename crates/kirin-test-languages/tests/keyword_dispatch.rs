@@ -26,6 +26,16 @@ enum Arithmetic {
     Count { count: u32 },
     #[chumsky(format = "$bits.xor({input})")]
     Alternate { input: SSAValue },
+    #[chumsky(format = "$neg {input}")]
+    Neg { input: SSAValue, out: ResultValue },
+    #[chumsky(format = "$neg {input}")]
+    Neg2 {
+        input: SSAValue,
+        low: ResultValue,
+        high: ResultValue,
+    },
+    #[chumsky(format = "$neg {input} ! {count}")]
+    Neg3 { input: SSAValue, count: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
@@ -45,6 +55,17 @@ enum Wrapped {
     #[wraps]
     #[chumsky(format = "arith")]
     Ops(Arithmetic),
+    #[chumsky(format = "$push2 {value}")]
+    Push2 { value: u32 },
+    #[chumsky(format = "$a1 {value}")]
+    A1 { value: u32 },
+    #[chumsky(format = "$a2 {value}")]
+    A2 { value: u32 },
+    #[chumsky(format = "$a3 {value}")]
+    A3 { value: u32 },
+    #[wraps]
+    #[chumsky(format = "inner")]
+    Inner(Arithmetic),
 }
 
 #[test]
@@ -87,4 +108,59 @@ fn failed_lookahead_keeps_keyword_diagnostics() {
     assert!(errors[0].message.contains("split"));
     let errors = parse_ast::<Wrapped>("push wrong").unwrap_err();
     assert_eq!(errors[0].span.into_range(), 5..10);
+}
+
+fn first_error<L: for<'t> HasParser<'t>>(text: &str) -> (std::ops::Range<usize>, String) {
+    let errors = parse_ast::<L>(text).unwrap_err();
+    (errors[0].span.into_range(), errors[0].message.clone())
+}
+
+#[test]
+fn overloads_select_by_result_count() {
+    assert!(matches!(
+        parse_ast::<Arithmetic>("%x = neg %a").unwrap().root(),
+        ArithmeticAST::Neg { .. }
+    ));
+    assert!(matches!(
+        parse_ast::<Arithmetic>("%x, %y = neg %a").unwrap().root(),
+        ArithmeticAST::Neg2 { .. }
+    ));
+    assert!(matches!(
+        parse_ast::<Arithmetic>("neg %a ! 3").unwrap().root(),
+        ArithmeticAST::Neg3 { count: 3, .. }
+    ));
+}
+
+// The errors below are those of trying every alternative in declaration
+// order. Chumsky keeps the span and found token of the first error at the
+// furthest position, so the dispatch must not record a failure early.
+#[test]
+fn result_count_mismatch_reports_like_ordered_choice() {
+    assert_eq!(
+        first_error::<Arithmetic>("%x, %y, %z = neg %a"),
+        (
+            13..16,
+            "found 'neg' expected identifier 'bits', or something else".to_string()
+        )
+    );
+    assert_eq!(
+        first_error::<Arithmetic>("bits x"),
+        (5..6, "found 'x' expected '.', or u32".to_string())
+    );
+}
+
+#[test]
+fn unknown_keyword_lists_expectations_in_declaration_order() {
+    let expected = "expected 'arith', identifier 'push', identifier 'pop', \
+        identifier 'stop', identifier 'reset', identifier 'arith', result name list, \
+        identifier 'push2', identifier 'a1', identifier 'a2', identifier 'a3', \
+        or identifier 'inner'";
+    assert_eq!(
+        first_error::<Wrapped>("zzz 1"),
+        (0..3, format!("found 'zzz' {expected}"))
+    );
+    assert_eq!(
+        first_error::<Wrapped>(""),
+        (0..0, format!("found end of input {expected}"))
+    );
 }
