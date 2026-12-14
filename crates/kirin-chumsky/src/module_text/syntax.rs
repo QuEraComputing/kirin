@@ -78,7 +78,7 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
 #[cfg(test)]
 mod tests {
     use super::ModuleText;
-    use crate::parse_ast;
+    use crate::traits::{SourceTokens, parse_regions};
 
     #[test]
     fn member_spans_keep_nested_delimiters_strings_and_comments() {
@@ -86,7 +86,8 @@ mod tests {
             first "a; } b" [1, (2, 3)] { nested; }; // ignored ; }
             second;
         }"#;
-        let ast = parse_ast::<ModuleText<'_>>(input).unwrap();
+        let source = SourceTokens::new(input);
+        let ast = parse_regions::<ModuleText<'_>>(&source, input.len(), false).unwrap();
         let members: Vec<_> = ast
             .members
             .iter()

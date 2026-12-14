@@ -9,6 +9,7 @@ mod has_parser_emit_ir;
 mod parse_emit;
 mod parse_field;
 mod parse_text;
+mod source;
 
 use chumsky::prelude::*;
 use kirin_lexer::Token;
@@ -27,3 +28,4 @@ pub use has_parser_emit_ir::*;
 pub use parse_emit::{ChumskyError, ParseEmit, SimpleParseEmit};
 pub use parse_field::{EmitDefaultField, FieldParser, OptionalField, ParseField, RequiredField};
 pub use parse_text::*;
+pub(crate) use source::SourceTokens;

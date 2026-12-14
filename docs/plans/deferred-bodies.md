@@ -91,9 +91,24 @@ printer only looks up its statements.
 - `HasDialectEmitIR` loses its recursive callback.
 - Handwritten parsers capture bodies with the region combinators instead of
   threading a recursive handle.
-- Worst-case parse time is quadratic in nesting depth, because each region
-  rescans the regions inside it to find its end: 1,000 levels take 64 ms and
-  5,000 take 1.5 s in a release build. Stack use is constant. A token tree
-  that folds each brace group once would make it linear; a CFG's braces,
-  which hold block headers rather than statements, are what stands in the
-  way.
+- Parse time is linear in the text, however deeply it nests. Lexing
+  records each `{`'s matching `}`, and each parse sees its own tokens with
+  the bodies nested in them folded to their two braces, at their original
+  positions. A region capture then spans the same text but finds its end in
+  one step, so every token is read a constant number of times: 8,000 levels
+  parse in 15 ms in a release build, where rescanning took 3.9 s.
+- A group that opens with a block label or a body tag (`block`, `digraph`,
+  `ungraph`) holds a CFG's blocks or a callable's tagged body, which the
+  owning statement parses in place, so it is not folded; the bodies inside
+  it are. Keeping a group is always exact.
+- Folding assumes braces delimit bodies. Each parse checks that every group
+  it folded was captured as a body; if one was not, or the parse errors,
+  the whole source is parsed again without folding, which is exact, so
+  errors are reported exactly as before. A
+  parser that reads braces in place, such as a type `record {i32}`, still
+  parses, at the old quadratic cost when it nests. The one case folding
+  cannot detect is a grammar in which a brace-reading parser and a body
+  capture compete for the same group, the brace reader is tried first, and
+  the group's content is valid for both: the folded parse takes the body.
+- Module text finds its members by counting brackets rather than with a
+  recursive token tree, so a deeply nested member costs no stack either.
