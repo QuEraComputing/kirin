@@ -187,7 +187,11 @@ impl Syntax<'_> {
                 };
                 Ok(quote! {{
                     use #crate_path::Token;
-                    #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
+                    // Chumsky 0.10 try_map drops the previous best error when
+                    // the inner parser fails. A keyword mismatch here must
+                    // preserve earlier alternatives' attribute diagnostics.
+                    #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
+                        let span = extra.span();
                         #optional_bindings
                         let __inferred_type = #infer;
                         #optional_fields

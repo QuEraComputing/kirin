@@ -1,0 +1,77 @@
+//! A failed variadic result parser must preserve earlier attribute errors.
+#![cfg(all(feature = "parser", feature = "simple-language"))]
+use kirin_chumsky::prelude::*;
+use kirin_ir::{Dialect, ResultValue, SSAValue};
+use kirin_test_languages::SimpleType;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Nonzero(u32);
+impl<'t> HasParser<'t> for Nonzero {
+    type Output = Self;
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        u32::parser()
+            .try_map(|x, span| {
+                if x == 0 {
+                    Err(Rich::custom(span, "invalid zero denominator"))
+                } else {
+                    Ok(Nonzero(x))
+                }
+            })
+            .boxed()
+    }
+}
+impl DirectlyParsable for Nonzero {}
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Wrapped {
+    #[chumsky(format = "$parallel ({args})[ -> {results:type}]")]
+    Parallel {
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Language {
+    #[chumsky(format = "$rotate {denominator}({args})[ -> {results:type}]")]
+    Rotate {
+        denominator: Nonzero,
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$other ({args})[ -> {results:type}]")]
+    Other {
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$draw.private {denominator}({args})[ -> {results:type}]")]
+    Draw {
+        denominator: Nonzero,
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$last ({args})[ -> {results:type}]")]
+    Last {
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[wraps]
+    Wrapped(Wrapped),
+}
+
+#[test]
+fn attribute_error_survives_later_alternatives() {
+    for input in ["%y = rotate 0(%x)", "%y = draw.private 0(%x) -> i64"] {
+        let errors = parse_ast::<Language>(input).unwrap_err();
+        assert!(
+            errors[0].message.contains("invalid zero denominator"),
+            "{errors:?}"
+        );
+        let offset = input.find('0').unwrap();
+        assert_eq!(errors[0].span.into_range(), offset..offset + 1);
+    }
+}
