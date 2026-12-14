@@ -282,3 +282,26 @@ fn no_statement_can_take_the_exit() {
     let err = parse_ast::<Ordered>("arrow (%x: f64) { f %x }").unwrap_err();
     assert!(err[0].message.contains("expected `->`"), "{err:?}");
 }
+
+#[test]
+fn variadic_operands_scale_to_long_lists() {
+    let source = format!("sink {}", vec!["%x"; 4096].join(", "));
+    let parsed = parse_ast::<Ordered>(&source).unwrap();
+    let OrderedAST::Sink { values } = parsed.root() else {
+        panic!("expected sink")
+    };
+    assert_eq!(values.len(), 4096);
+    assert_eq!(values[4095].name.span.end, source.len());
+}
+
+#[test]
+fn malformed_results_and_operands_are_rejected() {
+    for source in [
+        "% = copy %x",
+        "%x, = copy %y",
+        "sink %x,,",
+        "sink %x: missing",
+    ] {
+        assert!(parse_ast::<Ordered>(source).is_err(), "{source}");
+    }
+}

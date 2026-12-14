@@ -316,17 +316,19 @@ impl Syntax<'_> {
             ir_type,
             occurrence.in_optional,
         );
-        // A list or optional operand that ends a statement stops before the
-        // result names of the next one, which an ordered body does not
-        // separate with `;`.
-        if ends_statement
-            && field.category() == FieldCategory::Argument
+        // A trailing operand sequence can be followed immediately by
+        // the next statement's result names in an ordered body.
+        if field.category() == FieldCategory::Argument
             && matches!(occurrence.option, FormatOption::Default)
-            && (occurrence.in_optional || field.collection == Collection::Vec)
         {
-            base = quote! {
-                #crate_path::result_name_list().not().ignore_then(#base)
-            };
+            if field.collection == Collection::Vec {
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+            }
+            if ends_statement && occurrence.in_optional {
+                base = quote! {
+                    #crate_path::result_name_list().not().ignore_then(#base)
+                };
+            }
         }
         match field.collection {
             // Validation requires Option fields to be inside an optional section.

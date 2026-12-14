@@ -4,12 +4,14 @@ mod blocks;
 mod function_type;
 mod graphs;
 mod identifiers;
+mod value_lists;
 mod values;
 
 pub use blocks::*;
 pub use function_type::*;
 pub use graphs::*;
 pub use identifiers::*;
+pub use value_lists::*;
 pub use values::*;
 mod regions;
 pub use regions::*;
