@@ -4,6 +4,7 @@ use kirin_ir::{
     Dialect, Function, GetInfo, GlobalSymbol, Id, ResultValue, SSAValue, SpecializedFunction,
     StagedFunction, Successor, Symbol,
 };
+use kirin_lexer::quote_name;
 use prettyless::DocAllocator;
 
 use crate::{ArenaDoc, Document, PrettyPrint, PrettyPrintViaDisplay};
@@ -100,7 +101,7 @@ impl PrettyPrint for Symbol {
     {
         // Look up the symbol name from the context's symbol table
         if let Some(name) = doc.stage().symbol_table().resolve(*self) {
-            doc.text(format!("@{}", name))
+            doc.text(format!("@{}", quote_name(name)))
         } else {
             // Fallback: print as raw ID if not found
             doc.text(format!("@<{}>", usize::from(*self)))
@@ -120,7 +121,7 @@ impl PrettyPrint for GlobalSymbol {
         if let Some(gs) = doc.global_symbols()
             && let Some(name) = gs.resolve(*self)
         {
-            return doc.text(format!("@{}", name));
+            return doc.text(format!("@{}", quote_name(name)));
         }
         doc.text(format!("@<global:{}>", usize::from(*self)))
     }
