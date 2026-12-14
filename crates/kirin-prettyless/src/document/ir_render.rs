@@ -2,6 +2,7 @@ use kirin_ir::{
     Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
     SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
 };
+use kirin_lexer::quote_name;
 use prettyless::DocAllocator;
 
 use crate::{ArenaDoc, PrettyPrint};
@@ -26,7 +27,7 @@ where
             self.stage
                 .symbol_table()
                 .resolve(name_sym)
-                .map(|s| format!("^{}", s))
+                .map(|s| format!("^{}", quote_name(s)))
         })
         .unwrap_or_else(|| format!("{}", fallback))
     }
@@ -42,7 +43,7 @@ where
     {
         let name = self.ssa_name(value);
         let info = value.expect_info(self.stage);
-        self.text(format!("%{}: {}", name, info.ty()))
+        self.text(format!("%{}: {}", quote_name(&name), info.ty()))
     }
 
     /// Print an SSA value reference as `%name`.
@@ -53,7 +54,7 @@ where
         V: Copy + GetInfo<L, Info = SSAInfo<L>>,
         Id: From<V>,
     {
-        self.text(format!("%{}", self.ssa_name(value)))
+        self.text(format!("%{}", quote_name(&self.ssa_name(value))))
     }
 
     /// Print the type of an SSA value.
@@ -439,7 +440,8 @@ where
 
     fn resolve_global_symbol(&self, symbol: GlobalSymbol) -> String {
         self.global_symbols
-            .and_then(|symbols| symbols.resolve(symbol).cloned())
+            .and_then(|symbols| symbols.resolve(symbol))
+            .map(|name| quote_name(name).into_owned())
             .unwrap_or_else(|| usize::from(symbol).to_string())
     }
 

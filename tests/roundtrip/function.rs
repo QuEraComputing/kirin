@@ -101,6 +101,38 @@ fn test_multi_value_return_roundtrip() {
 }
 
 #[test]
+fn quoted_names_roundtrip_through_headers_calls_and_ssa() {
+    let input = r#"
+stage @"logical.v1" fn @"recover.bit"(i32) -> i32;
+specialize @"logical.v1" fn @"recover.bit"(i32) -> i32 cfg {
+  ^"entry-0"(%"after-noise": i32) {
+    ret %"after-noise";
+  }
+}
+specialize @"logical.v1" fn @main(i32) -> i32 cfg {
+  ^entry(%x: i32) {
+    %"x.y" = call.named @"recover.bit"(%x) -> i32;
+    ret %"x.y";
+  }
+}
+"#;
+    let mut program: Program<StageInfo<CallableLanguage>> = Program::new();
+    program.parse(input).expect("parse quoted names");
+    assert!(program.lookup_function_by_name("recover.bit").is_some());
+    assert!(program.stage_by_name("logical.v1").is_some());
+    let rendered = program.sprint();
+    for name in [
+        r#"@"recover.bit""#,
+        r#"%"after-noise""#,
+        r#"^"entry-0""#,
+        r#"%"x.y""#,
+    ] {
+        assert!(rendered.contains(name), "{rendered}");
+    }
+    roundtrip::assert_program_roundtrip::<CallableLanguage>(input);
+}
+
+#[test]
 fn test_lowered_function_roundtrip_print_parse_print() {
     let input = r#"
 stage @A fn @main(i32) -> i32;
