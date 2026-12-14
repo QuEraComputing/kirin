@@ -906,6 +906,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn literal_braces_only_delimit_bodies() {
+        let fields = vec![make_cfg(0, "body")];
+        let stmt = make_stmt(fields.clone());
+        for text in [
+            "$op {{ {body} }}",
+            "$op {{ }} {{ {body:body} }}",
+            "$op {{ {body:body} }} }}",
+            "$op {{ {{ {body:body} }}",
+        ] {
+            let fmt = Format::parse(text, None).unwrap();
+            assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
+        }
+    }
+
     fn make_digraph(index: usize, name: &str) -> FieldInfo<ChumskyLayout> {
         FieldInfo {
             index,

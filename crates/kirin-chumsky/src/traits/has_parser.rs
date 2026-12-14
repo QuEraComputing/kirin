@@ -2,9 +2,10 @@ use std::fmt::Debug;
 
 use chumsky::input::Stream;
 use chumsky::prelude::*;
-use kirin_lexer::{Token, lex_source};
+use kirin_lexer::Token;
 
 use super::BoxedParser;
+use super::source::SourceTokens;
 use crate::ast::{Parsed, Region};
 
 /// An alias for token input types used in Kirin Chumsky parsers.
@@ -80,26 +81,65 @@ impl std::error::Error for ParseError {}
 /// Parse a source string with the given parser. For a statement language,
 /// parse the root statement, then every region beneath it with an explicit
 /// worklist, so nesting depth costs heap rather than stack.
+///
+/// Each parse sees its own tokens with the bodies nested in them folded
+/// away, so every token is read a constant number of times however deeply
+/// it nests. Folding assumes braces delimit bodies; if a parse errors or a
+/// folded group is not captured as a body, the source is parsed again
+/// without folding, which is exact.
 pub fn parse_ast<'t, L>(input: &'t str) -> Result<Parsed<'t, L::Output>, Vec<ParseError>>
 where
     L: HasParser<'t>,
     L::Output: 't,
 {
-    let tokens: Vec<(Token<'t>, SimpleSpan)> = lex_source(input)
-        .map(|(token, span)| (token, SimpleSpan::from(span)))
-        .collect();
-    let root = parse_tokens(L::parser(), &tokens, 0..input.len())?;
+    let source = SourceTokens::new(input);
+    parse_regions::<L>(&source, input.len(), true)
+        .or_else(|_| parse_regions::<L>(&source, input.len(), false))
+}
+
+/// Parse the source, folding nested bodies if `fold` holds. A folded group
+/// that no statement captures fails the parse with no errors.
+pub(crate) fn parse_regions<'t, L>(
+    source: &SourceTokens<'t>,
+    len: usize,
+    fold: bool,
+) -> Result<Parsed<'t, L::Output>, Vec<ParseError>>
+where
+    L: HasParser<'t>,
+    L::Output: 't,
+{
+    // Every folded group must be one of the regions the parse captured, or
+    // lie inside one: a body that was kept whole only brace-counts the
+    // groups in it, and its own parse folds them again. The regions of one
+    // parse are disjoint, so the candidate is the last one starting at or
+    // before the group; were they not, a miss only costs the exact parse.
+    let check = |folded: &[SimpleSpan], captured: &[Region]| {
+        let mut spans: Vec<_> = captured.iter().map(|r| r.span).collect();
+        spans.sort_unstable_by_key(|span| span.start);
+        let inside = |group: &SimpleSpan| {
+            let after = spans.partition_point(|span| span.start <= group.start);
+            after > 0 && group.end <= spans[after - 1].end
+        };
+        match folded.iter().all(inside) {
+            true => Ok(()),
+            false => Err(Vec::new()),
+        }
+    };
+    let tokens = source.region(source.indices(0..len), fold);
+    let root = parse_tokens(L::parser(), tokens.tokens, 0..len)?;
     let mut pending = Vec::new();
     L::regions(&root, &mut pending);
+    check(&tokens.folded, &pending)?;
     // Regions are reached in an order that depends only on the statements.
     pending.reverse();
     let mut parsed = Parsed::new(root);
     while let Some(region) = pending.pop() {
-        let (mut range, mut yields) = (region.span.start..region.span.end, Vec::new());
+        let mut range = region.span.start..region.span.end;
+        let mut tokens = source.region(source.indices(range.clone()), fold);
+        let mut yields = Vec::new();
         if let crate::ast::RegionKind::Ordered(tail) = region.kind {
-            let from = tokens.partition_point(|(_, span)| span.start < range.start);
-            let to = tokens.partition_point(|(_, span)| span.start < range.end);
-            let Some((exit, names)) = crate::parsers::split_ordered_exit(&tokens[from..to], tail)
+            // The exit holds no braces, so folding leaves it in place.
+            let Some((exit, names)) = crate::parsers::split_ordered_exit(&tokens.tokens, tail)
             else {
                 let tail: Vec<String> = tail.iter().map(ToString::to_string).collect();
                 return Err(vec![ParseError {
@@ -111,13 +151,15 @@ where
                 }]);
             };
             range.end = tokens
-                .get(from + exit)
+                .tokens
+                .get(exit)
                 .map_or(range.end, |(_, span)| span.start);
+            tokens.tokens.truncate(exit);
             yields = names;
         }
         let mut content = parse_tokens(
             crate::parsers::region_content::<_, L>(region.kind),
-            &tokens,
+            tokens.tokens,
             range,
         )?;
         content.yields.extend(yields);
@@ -125,13 +167,14 @@ where
         for statement in &content.statements {
             L::regions(&statement.statement.value, &mut pending);
         }
+        check(&tokens.folded, &pending[first..])?;
         pending[first..].reverse();
         parsed.insert(&region, content);
     }
     Ok(parsed)
 }
 
-/// The tokens of one region, positioned in the whole source.
+/// The tokens of one parse, positioned in the whole source.
 type SliceInput<'t> = chumsky::input::MappedInput<
     Token<'t>,
     SimpleSpan,
@@ -139,18 +182,15 @@ type SliceInput<'t> = chumsky::input::MappedInput<
     fn((Token<'t>, SimpleSpan)) -> (Token<'t>, SimpleSpan),
 >;
 
-/// Run `parser` over the tokens inside `range` of the source.
+/// Run `parser` over `tokens`, which end at `end`.
 fn parse_tokens<'t, O>(
     parser: BoxedParser<'t, SliceInput<'t>, O>,
-    tokens: &[(Token<'t>, SimpleSpan)],
+    tokens: Vec<(Token<'t>, SimpleSpan)>,
     range: std::ops::Range<usize>,
 ) -> Result<O, Vec<ParseError>> {
-    // Tokens are ordered by position, so a region's tokens are a slice.
-    let from = tokens.partition_point(|(_, span)| span.start < range.start);
-    let to = tokens.partition_point(|(_, span)| span.start < range.end);
     let eoi = SimpleSpan::from(range.end..range.end);
     let identity: fn((Token<'t>, SimpleSpan)) -> (Token<'t>, SimpleSpan) = |pair| pair;
-    let stream = Stream::from_iter(tokens[from..to].to_vec()).map(eoi, identity);
+    let stream = Stream::from_iter(tokens).map(eoi, identity);
     parser.parse(stream).into_result().map_err(|errors| {
         errors
             .into_iter()
@@ -175,9 +215,8 @@ impl<L> FunctionDefinition<L> {
         L: HasParser<'t>,
         L::Output: 't,
     {
-        let tokens: Vec<(Token<'t>, SimpleSpan)> = lex_source(input)
-            .map(|(token, span)| (token, SimpleSpan::from(span)))
-            .collect();
+        let source = SourceTokens::new(input);
+        let tokens = source.tokens(source.indices(0..input.len())).to_vec();
         // The keyword may carry wrapper namespaces, as in `ns.kernel @f`.
         let name = crate::any_identifier()
             .separated_by(just(Token::Dot))
@@ -186,7 +225,7 @@ impl<L> FunctionDefinition<L> {
             .map(|symbol| symbol.name)
             .then_ignore(any().repeated())
             .boxed();
-        let name = parse_tokens(name, &tokens, 0..input.len())?;
+        let name = parse_tokens(name, tokens, 0..input.len())?;
         Ok((name, parse_ast::<L>(input)?))
     }
 }

@@ -62,7 +62,8 @@
 //! inside `{{ .. }}` with a non-empty literal exit between them, as in
 //! `{{ {body:statements} return {body:yields} }}`. Each body sees its ports
 //! and earlier locals. Use `:body` with ports and captures for a graph with
-//! forward references. Every body projection sits directly inside `{{ .. }}`.
+//! forward references. Every body projection sits directly inside `{{ .. }}`,
+//! and a format writes `{{`/`}}` nowhere else.
 //!
 //! ## Nesting
 //!
@@ -72,6 +73,12 @@
 //! the nesting with explicit stacks too, so nesting depth costs heap, not
 //! stack. A consequence: a statement is chosen from the text before its
 //! bodies, so two statements cannot differ only inside a body.
+//!
+//! Each parse sees its tokens with the bodies nested in them folded to
+//! their braces, so parse time is linear in the text however deeply it
+//! nests. A handwritten parser that reads braces in place, rather than
+//! capturing a body, still works: the driver notices the group it did not
+//! capture and parses the source again without folding.
 //!
 //! ## Migrating a custom parser
 //!

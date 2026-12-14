@@ -1743,3 +1743,86 @@ fn test_nested_scope_and_relaxed_dominance_guards() {
     // Outer scope name should still be visible
     assert_eq!(ctx.lookup_ssa("outer"), Some(ssa_outer));
 }
+
+// === Folded parsing ===
+//
+// The parse driver hands each parse its tokens with the bodies nested in
+// them folded away. Folding must give the exact parse, and braces that are
+// not a body must be parsed as written.
+
+/// A statement language with every kind of brace: a nested graph, a CFG
+/// whose braces hold blocks, a callable wrapping a tagged block, and a set
+/// whose braces hold values.
+#[derive(Clone, Debug, PartialEq)]
+enum Nest {
+    Leaf,
+    Graph(Region),
+    Cfg(Vec<Region>),
+    Callable(Region),
+    Set(Vec<i32>),
+}
+
+impl<'t> crate::HasParser<'t> for Nest {
+    type Output = Self;
+
+    fn parser<I: crate::TokenInput<'t>>() -> crate::BoxedParser<'t, I, Self> {
+        use kirin_lexer::Token;
+        let keyword = |name| just(Token::Identifier(name));
+        choice((
+            keyword("leaf").to(Nest::Leaf),
+            keyword("graph")
+                .ignore_then(braced_region(RegionKind::DiGraph))
+                .map(Nest::Graph),
+            cfg::<_, i32>().map(|cfg| Nest::Cfg(cfg.blocks.iter().map(|b| b.value.body).collect())),
+            keyword("fn")
+                .ignore_then(
+                    block::<_, i32>().delimited_by(just(Token::LBrace), just(Token::RBrace)),
+                )
+                .map(|block| Nest::Callable(block.value.body)),
+            keyword("set")
+                .ignore_then(
+                    select! { Token::Int(n) => n.parse().unwrap() }
+                        .separated_by(just(Token::Comma))
+                        .collect()
+                        .delimited_by(just(Token::LBrace), just(Token::RBrace)),
+                )
+                .map(Nest::Set),
+        ))
+        .boxed()
+    }
+
+    fn regions(output: &Self, regions: &mut Vec<Region>) {
+        match output {
+            Nest::Graph(region) | Nest::Callable(region) => regions.push(*region),
+            Nest::Cfg(blocks) => regions.extend(blocks),
+            Nest::Leaf | Nest::Set(_) => {}
+        }
+    }
+}
+
+fn parse_nest(text: &str, fold: bool) -> Result<Parsed<'_, Nest>, Vec<crate::ParseError>> {
+    let source = crate::traits::SourceTokens::new(text);
+    crate::traits::parse_regions::<Nest>(&source, text.len(), fold)
+}
+
+#[test]
+fn folded_parse_keeps_every_body() {
+    let text = "graph { cfg { ^a { fn { block ^b { graph { leaf; }; } }; } ^c { } }; leaf; }";
+    let folded = parse_nest(text, true).expect("every folded group is a body");
+    assert_eq!(folded, parse_nest(text, false).unwrap());
+}
+
+#[test]
+fn braces_that_are_not_a_body_are_parsed_as_written() {
+    let text = "graph { set { 1, 2 }; }";
+    // Folded, the set reads `{ }` and leaves the group uncaptured.
+    assert!(parse_nest(text, true).is_err());
+    let parsed = crate::parse_ast::<Nest>(text).unwrap();
+    let Nest::Graph(body) = *parsed.root() else {
+        panic!("expected a graph")
+    };
+    assert_eq!(
+        parsed.region(&body).statements[0].statement.value,
+        Nest::Set(vec![1, 2])
+    );
+}

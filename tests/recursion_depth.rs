@@ -1,5 +1,6 @@
 //! Deep and wide dialect composition must stay within rustc's default
 //! recursion limit, and deep nesting must cost heap rather than stack.
+use kirin::parsers::ParseModuleText;
 use kirin::prelude::*;
 use kirin_arith::ArithType;
 use kirin_test_utils::roundtrip;
@@ -287,7 +288,8 @@ fn nested(depth: usize) -> String {
 // a deeply nested program costs heap, not stack: no stack growth anywhere.
 #[test]
 fn deeply_nested_text_round_trips_on_a_small_stack() {
-    let depth = 1_000;
+    // Parsing is linear in the text, so this stays fast as it nests.
+    let depth = 10_000;
     let text = nested(depth);
     std::thread::Builder::new()
         .stack_size(2 << 20)
@@ -297,6 +299,23 @@ fn deeply_nested_text_round_trips_on_a_small_stack() {
             assert_eq!(printed.matches("leaf").count(), depth);
             let (stage, stmt) = roundtrip::emit_statement::<Base>(&printed, &[]);
             assert_eq!(roundtrip::render_statement(&stage, stmt), printed);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+// A module's members are found by counting brackets, so a deeply nested
+// member costs no stack either.
+#[test]
+fn deeply_nested_module_member_parses_on_a_small_stack() {
+    let depth = 10_000;
+    let text = format!("mod @m {{ {}; }}", nested(depth));
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            let mut stage: StageInfo<Base> = StageInfo::default();
+            ParseModuleText::parse_module(&mut stage, (), &text).unwrap();
         })
         .unwrap()
         .join()
