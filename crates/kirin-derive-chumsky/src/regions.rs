@@ -60,7 +60,19 @@ pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> 
                 // The tail is the only separator between the statements and
                 // the yields, so it needs at least one token.
                 let nonempty = index + 1 < tail;
-                let literal = nonempty && elements[index + 1..tail].iter().all(|element| {
+                let tokens: Vec<_> = elements[index + 1..tail]
+                    .iter()
+                    .flat_map(|element| match element {
+                        FormatElement::Token { tokens, .. } => tokens.clone(),
+                        _ => Vec::new(),
+                    })
+                    .collect();
+                // The exit is split off from the end, past the yields' SSA
+                // names and commas, so the tail must hold no SSA name and be
+                // more than a comma.
+                let separable = !tokens.iter().any(|t| matches!(t, Token::SSAValue(_)))
+                    && tokens.as_slice() != [Token::Comma];
+                let literal = nonempty && separable && elements[index + 1..tail].iter().all(|element| {
                     matches!(element, FormatElement::Token { tokens, .. }
                         if !tokens.iter().any(|t| matches!(t, Token::EscapedLBrace | Token::EscapedRBrace)))
                 });
@@ -71,7 +83,8 @@ pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> 
                 if !literal || !yields || !closes(elements.get(tail + 1)) {
                     return error(format!(
                         "an ordered body is `{{{{ {{{name}:statements}} <literal tokens> {{{name}:yields}} }}}}` \
-                         with at least one literal token; put fields outside the braces"
+                         with a literal tail that holds no SSA name and is not a lone `,`; \
+                         put fields outside the braces"
                     ));
                 }
             }

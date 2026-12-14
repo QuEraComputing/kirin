@@ -37,7 +37,8 @@ allocated stack, so depth costs memory, not stack.
   - ungraph: `(edge? stmt;)*`
   - ordered: `stmt* <literal tail> names`, where the literal tail comes from
     the format, as in `{{ {body:statements} return {body:yields} }}`.
-- Ordered-body tails are one or more literal tokens. The tail is the only
+- Ordered-body tails are one or more literal tokens, with no SSA name and
+  not a lone `,`. The tail is the only
   separator between the statements and the yields. The driver splits the
   exit, `tail yields`, off the end of the region before parsing statements:
   the yields are SSA names up to the end and the tail holds none, so the

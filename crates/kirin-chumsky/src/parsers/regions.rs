@@ -39,12 +39,18 @@ pub fn braced_region<'t, I: TokenInput<'t>>(kind: RegionKind) -> BoxedParser<'t,
 ///
 /// # Panics
 ///
-/// If `tail` is empty: it is the only separator between the statements and
-/// the yields.
+/// If `tail` is empty, holds an SSA name or is a lone `,`. The tail is the
+/// only separator between the statements and the yields, and the exit is
+/// split off the end past the yields' names and commas.
 pub fn ordered_region<'t, I: TokenInput<'t>>(
     tail: &'static [Token<'static>],
 ) -> BoxedParser<'t, I, Region> {
-    assert!(!tail.is_empty(), "an ordered body needs a literal tail");
+    assert!(
+        !tail.is_empty()
+            && !tail.iter().any(|t| matches!(t, Token::SSAValue(_)))
+            && tail != [Token::Comma],
+        "an ordered body needs a literal tail without SSA names that is not a lone `,`"
+    );
     braced_region(RegionKind::Ordered(tail))
 }
 

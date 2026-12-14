@@ -875,6 +875,9 @@ mod tests {
             "$op {{ {body:statements} return }} {body:yields}",
             // Without a tail nothing separates the statements from the yields.
             "$op ({body:ports}) {{ {body:statements} {body:yields} }}",
+            // The exit is split off from the end, past SSA names and commas.
+            "$op ({body:ports}) {{ {body:statements} out %done {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} , {body:yields} }}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
@@ -882,6 +885,7 @@ mod tests {
         for text in [
             "$op {{ {body:statements} return {body:yields} }}",
             "$op ({body:ports}) {{ {body:statements} return now {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} out , {body:yields} }}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             validate_format(&stmt, &fmt, &fields).unwrap_or_else(|err| panic!("{text}: {err}"));
