@@ -336,10 +336,12 @@ type Deep = Level<Level<Level<Level<Level<Level<Level<Level<Level<Level<Leaf>>>>
 
 #[test]
 fn wrapped_tails_parse_once_per_level() {
-    for text in ["leaf 1", "leaf x"] {
+    // A failed parse is repeated once without folding bodies, so an error
+    // costs two parses, however deep the wrappers nest.
+    for (text, parses) in [("leaf 1", 1), ("leaf x", 2)] {
         LEAF_PARSES.with(|n| n.set(0));
         let _ = parse_ast::<Deep>(text);
-        assert_eq!(LEAF_PARSES.with(Cell::get), 1, "{text}");
+        assert_eq!(LEAF_PARSES.with(Cell::get), parses, "{text}");
     }
 }
 
