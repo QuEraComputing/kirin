@@ -28,7 +28,23 @@ where
         <__Language as ::kirin::parsers::HasParser<'t>>::Output: 't,
     {
         use kirin::parsers::chumsky::prelude::*;
-        { let mut __ns : :: std :: vec :: Vec < & 'static str > = namespace . to_vec () ; __ns . push ("arith") ; < ArithOps as :: kirin :: parsers :: HasDialectParser < 't >> :: namespaced_parser :: < I , __Language > (language . clone () , & __ns) . map (| inner | -> MyLanguageAST < 't , __Language > { MyLanguageAST :: Arith (inner) }) } . or (< CfOps as :: kirin :: parsers :: HasDialectParser < 't >> :: namespaced_parser :: < I , __Language > (language . clone () , namespace) . map (| inner | -> MyLanguageAST < 't , __Language > { MyLanguageAST :: Cf (inner) })) . boxed ()
+        ::kirin::parsers::chumsky::prelude::choice((
+            {
+                let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
+                __ns.push("arith");
+                <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<
+                    I,
+                    __Language,
+                >(language.clone(), &__ns)
+                .map(|inner| -> MyLanguageAST<'t, __Language> { MyLanguageAST::Arith(inner) })
+            },
+            <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(
+                language.clone(),
+                namespace,
+            )
+            .map(|inner| -> MyLanguageAST<'t, __Language> { MyLanguageAST::Cf(inner) }),
+        ))
+        .boxed()
     }
 }
 #[automatically_derived]

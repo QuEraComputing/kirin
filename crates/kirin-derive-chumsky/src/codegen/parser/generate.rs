@@ -97,13 +97,22 @@ impl Syntax<'_> {
             }
         }
 
-        if variant_parsers.is_empty() {
-            quote! { #crate_path::chumsky::prelude::empty().map(|_: ()| unreachable!()) }
+        // A left fold of `.or()` nests one type per variant, eventually
+        // overflowing rustc's layout query depth. Chumsky tries a choice
+        // in order. Keep small groups static, and erase each larger enum's
+        // groups separately to bound the types rustc has to monomorphize.
+        const GROUP_SIZE: usize = 8;
+        let choice = quote! { #crate_path::chumsky::prelude::choice };
+        let group = |parsers: &[TokenStream]| match parsers {
+            [] => quote! { #crate_path::chumsky::prelude::empty().map(|_: ()| unreachable!()) },
+            [one] => one.clone(),
+            _ => quote! { #choice((#(#parsers,)*)) },
+        };
+        if variant_parsers.len() <= GROUP_SIZE {
+            group(&variant_parsers)
         } else {
-            variant_parsers
-                .into_iter()
-                .reduce(|acc, parser| quote! { #acc.or(#parser) })
-                .unwrap()
+            let groups = variant_parsers.chunks(GROUP_SIZE).map(group);
+            quote! { #choice([#(#groups.boxed(),)*]) }
         }
     }
 
