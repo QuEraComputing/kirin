@@ -1,8 +1,11 @@
 //! Fast keyword selection must preserve ordered alternatives and diagnostics.
 #![cfg(all(feature = "parser", feature = "simple-language"))]
 
-use kirin_chumsky::{HasParser, parse_ast};
-use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue};
+use std::cell::Cell;
+
+use kirin_chumsky::chumsky::prelude::{Parser, custom};
+use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput, parse_ast};
+use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue, Symbol};
 use kirin_test_languages::SimpleType;
 
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
@@ -163,4 +166,179 @@ fn unknown_keyword_lists_expectations_in_declaration_order() {
         first_error::<Wrapped>(""),
         (0..0, format!("found end of input {expected}"))
     );
+}
+
+// A typed variadic result list fails through `try_map`, which drops the
+// errors recorded before it. Ordered choice runs `Call` before the others.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Typed {
+    #[chumsky(format = "$call {target}({args}) -> {results:type}")]
+    Call {
+        target: Symbol,
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$a {x}")]
+    A { x: u32 },
+    #[chumsky(format = "$b {x}")]
+    B { x: u32 },
+    #[chumsky(format = "$c {x}")]
+    C { x: u32 },
+    #[chumsky(format = "$neg {x} -> {r:type}")]
+    Neg { x: SSAValue, r: ResultValue },
+}
+
+#[test]
+fn earlier_typed_result_list_keeps_selected_diagnostics() {
+    let cases = [
+        (
+            "%r = neg %x ->",
+            14..14,
+            "found end of input expected type annotation",
+        ),
+        ("%r = neg 1 -> i64", 9..10, "found '1' expected SSA value"),
+        (
+            "%r = neg %x i64",
+            12..15,
+            "found 'i64' expected ':', or '->'",
+        ),
+        ("a x", 2..3, "found 'x' expected u32"),
+    ];
+    for (text, span, message) in cases {
+        assert_eq!(
+            first_error::<Typed>(text),
+            (span, message.to_string()),
+            "{text}"
+        );
+    }
+}
+
+// A field-led statement after a keyword run: when no keyword matches, the
+// run's failures still count, as in ordered choice.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Pairs {
+    #[chumsky(format = "$k1 {v}")]
+    K1 {
+        v: SSAValue,
+        l: ResultValue,
+        r: ResultValue,
+    },
+    #[chumsky(format = "$k2 {v}")]
+    K2 {
+        v: SSAValue,
+        l: ResultValue,
+        r: ResultValue,
+    },
+    #[chumsky(format = "$k3 {v}")]
+    K3 {
+        v: SSAValue,
+        l: ResultValue,
+        r: ResultValue,
+    },
+    #[chumsky(format = "$k4 {v}")]
+    K4 {
+        v: SSAValue,
+        l: ResultValue,
+        r: ResultValue,
+    },
+    #[chumsky(format = "{v}")]
+    Bare { v: SSAValue },
+}
+
+#[test]
+fn unmatched_head_keeps_the_runs_diagnostics() {
+    let keywords = "identifier 'k1', identifier 'k2', identifier 'k3', or identifier 'k4'";
+    let cases = [
+        (
+            "%a, %b = zzz %c",
+            9..12,
+            format!("found 'zzz' expected {keywords}"),
+        ),
+        (
+            "%a, = k1 %c",
+            4..5,
+            "found '=' expected SSA value".to_string(),
+        ),
+        (
+            "%a %b",
+            3..5,
+            "found '%b' expected ',', '=', ':', or end of input".to_string(),
+        ),
+        (
+            "%a, %b = ",
+            9..9,
+            format!("found end of input expected {keywords}"),
+        ),
+    ];
+    for (text, span, message) in cases {
+        assert_eq!(first_error::<Pairs>(text), (span, message), "{text}");
+    }
+    assert!(matches!(
+        parse_ast::<Pairs>("%a").unwrap().root(),
+        PairsAST::Bare { .. }
+    ));
+}
+
+thread_local! {
+    static LEAF_PARSES: Cell<usize> = const { Cell::new(0) };
+}
+
+/// A `u32` that counts how often its parser runs.
+#[derive(Debug, Clone, PartialEq)]
+struct Counted(u32);
+
+impl<'t> HasParser<'t> for Counted {
+    type Output = Counted;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Counted> {
+        let value = u32::parser::<I>();
+        custom(move |input| {
+            LEAF_PARSES.with(|n| n.set(n.get() + 1));
+            input.parse(&value).map(Counted)
+        })
+        .boxed()
+    }
+}
+
+impl DirectlyParsable for Counted {}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Leaf {
+    #[chumsky(format = "$leaf {x}")]
+    Leaf { x: Counted },
+}
+
+// Four keyword variants form a run, so each level dispatches before
+// falling through to the wrapped language.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Level<L: Dialect<Type = SimpleType>> {
+    #[chumsky(format = "$p1 {x}")]
+    P1 { x: u32 },
+    #[chumsky(format = "$p2 {x}")]
+    P2 { x: u32 },
+    #[chumsky(format = "$p3 {x}")]
+    P3 { x: u32 },
+    #[chumsky(format = "$p4 {x}")]
+    P4 { x: u32 },
+    #[wraps]
+    Inner(L),
+}
+
+type Deep = Level<Level<Level<Level<Level<Level<Level<Level<Level<Level<Leaf>>>>>>>>>>;
+
+#[test]
+fn wrapped_tails_parse_once_per_level() {
+    for text in ["leaf 1", "leaf x"] {
+        LEAF_PARSES.with(|n| n.set(0));
+        let _ = parse_ast::<Deep>(text);
+        assert_eq!(LEAF_PARSES.with(Cell::get), 1, "{text}");
+    }
 }

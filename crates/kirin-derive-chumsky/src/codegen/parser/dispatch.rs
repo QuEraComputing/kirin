@@ -87,7 +87,13 @@ impl Syntax<'_> {
                         let earlier = earlier.as_ref().unwrap();
                         earlier.keyword == *keyword && earlier.suffix.is_some()
                     });
-                let unchecked = !shadowed && !counts_types;
+                // Counting result types runs through `try_map`, which drops
+                // the errors recorded before it when it fails. An earlier
+                // such variant must run first, as in ordered choice.
+                let erases = run[..i]
+                    .iter()
+                    .any(|(earlier, _)| earlier.as_ref().unwrap().counts_types);
+                let unchecked = !shadowed && !counts_types && !erases;
                 let suffix = suffix.map_or(quote!(_), |name| quote!(Some(#name)));
                 quote!((#keyword, #suffix, #results) => Some((#i, #unchecked)),)
             });

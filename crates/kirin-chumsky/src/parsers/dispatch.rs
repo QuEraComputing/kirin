@@ -16,9 +16,11 @@ type Head<'t> = (&'t str, Option<&'t str>, usize);
 /// parse records its errors, and Chumsky keeps the span and found token of
 /// the first error recorded at the furthest position. A variant may run
 /// unchecked when it can only fail beyond the head, further than any
-/// earlier variant can fail; errors then come out as if the alternatives
-/// ran in declaration order. Other candidates are first checked in
-/// isolation, so a failure leaves no trace.
+/// earlier variant can fail, and no earlier variant discards recorded errors
+/// when it fails (a `try_map` does); errors then come out as if the
+/// alternatives ran in declaration order. Other candidates are first checked
+/// in isolation, so a failure leaves no trace. Without a candidate, every
+/// alternative runs in declaration order.
 #[doc(hidden)]
 pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
     namespace: &[&'static str],
@@ -32,6 +34,10 @@ pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
         let selected = head(input, &namespace).and_then(|(key, suffix, n)| select(key, suffix, n));
         input.rewind(start);
         let mut tried = None;
+        // Without a candidate, every alternative runs in declaration order:
+        // ordered choice records the run's failures before a later
+        // alternative runs, and they can lie beyond where that one stops.
+        // Probing the tail first would also parse it twice per wrapper level.
         match selected {
             Some((i, true)) => {
                 if let Some(value) = input.parse((&parsers[i]).or_not())? {
@@ -39,19 +45,10 @@ pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
                 }
                 tried = Some(i);
             }
-            Some((i, false)) => {
-                if succeeds(input, &parsers[i]) {
-                    return input.parse(&parsers[i]);
-                }
+            Some((i, false)) if succeeds(input, &parsers[i]) => {
+                return input.parse(&parsers[i]);
             }
-            // No variant of this run can match. Later wrappers might.
-            None => {
-                for parser in &tail {
-                    if succeeds(input, parser) {
-                        return input.parse(parser);
-                    }
-                }
-            }
+            Some(_) | None => {}
         }
         // Parse through or_not so Chumsky retains earlier failures when
         // an alternative is rejected. InputRef::parse otherwise takes them.
