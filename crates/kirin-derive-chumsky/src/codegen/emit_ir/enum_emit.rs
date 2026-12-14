@@ -72,13 +72,7 @@ impl Syntax<'_> {
             false,
         );
 
-        let full_pattern = if ast_fields.is_empty() {
-            if is_tuple {
-                quote! { #ast_name::#variant_name }
-            } else {
-                quote! { #ast_name::#variant_name {} }
-            }
-        } else if is_tuple {
+        let full_pattern = if is_tuple {
             quote! { #ast_name::#variant_name(#pattern) }
         } else {
             quote! { #ast_name::#variant_name { #pattern } }
