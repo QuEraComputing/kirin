@@ -168,10 +168,15 @@ where
             compile_stage: self.compile_stage,
             target,
             args: Vec::new(),
-            result_count: 0,
+            results: CallResults::Anonymous(0),
             marker: std::marker::PhantomData,
         }
     }
+}
+
+enum CallResults {
+    Anonymous(usize),
+    Named(Vec<String>),
 }
 
 pub struct CallTargetBuilder<'a, Lang, T>
@@ -183,7 +188,7 @@ where
     compile_stage: Option<CompileStage>,
     target: CallTarget,
     args: Vec<SSAValue>,
-    result_count: usize,
+    results: CallResults,
     marker: std::marker::PhantomData<T>,
 }
 
@@ -198,23 +203,38 @@ where
         self
     }
 
+    /// Allocate `count` anonymous results, replacing any previous result specification.
     pub fn results(mut self, count: usize) -> Self {
-        self.result_count = count;
+        self.results = CallResults::Anonymous(count);
+        self
+    }
+
+    /// Allocate one SSA result per name in order, replacing any previous result
+    /// specification. Names are interned in the caller's stage on insertion.
+    pub fn named_results(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.results = CallResults::Named(names.into_iter().map(Into::into).collect());
         self
     }
 
     pub fn insert(self) -> call_build_result::Call {
         let statement = self.stage.statement_arena().next_id();
-        let results: Vec<ResultValue> = (0..self.result_count)
-            .map(|index| {
-                self.stage
-                    .ssa()
-                    .ty(T::placeholder().into())
-                    .kind(BuilderSSAKind::Result(statement, index))
-                    .new()
-                    .into()
-            })
-            .collect();
+        let mut allocate = |index, name: Option<String>| {
+            self.stage
+                .ssa()
+                .maybe_name(name)
+                .ty(T::placeholder().into())
+                .kind(BuilderSSAKind::Result(statement, index))
+                .new()
+                .into()
+        };
+        let results: Vec<ResultValue> = match self.results {
+            CallResults::Anonymous(count) => (0..count).map(|i| allocate(i, None)).collect(),
+            CallResults::Named(names) => names
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| allocate(i, Some(name)))
+                .collect(),
+        };
         let definition = self
             .target
             .into_call(self.compile_stage, self.args, results.clone());

@@ -87,3 +87,48 @@ fn arguments_matches_args() {
     assert_eq!(args[0], TestSSAValue(0).into());
     assert_eq!(args[1], TestSSAValue(1).into());
 }
+
+#[test]
+fn named_results_keep_order_owner_and_placeholder_type() {
+    let mut stage = BuilderStageInfo::<Call<UnitType>>::default();
+    let target = stage.symbol_table_mut().intern("callee".into());
+    let names = ["left".to_owned(), "right".to_owned()];
+    let call = Call::<UnitType>::build(&mut stage)
+        .named(target)
+        .results(1)
+        .named_results(&names)
+        .insert();
+    let stage = stage.finalize().unwrap();
+    assert_eq!(call.results.len(), names.len());
+    for (i, result) in call.results.into_iter().enumerate() {
+        let info = SSAValue::from(result).expect_info(&stage);
+        assert_eq!(
+            stage.symbol_table().resolve(info.name().unwrap()),
+            Some(&names[i])
+        );
+        assert_eq!(info.kind(), &SSAKind::Result(call.id, i));
+        assert_eq!(info.ty(), &UnitType);
+    }
+}
+
+#[test]
+fn explicit_count_replaces_names_and_empty_names_give_no_results() {
+    let mut stage = BuilderStageInfo::<Call<UnitType>>::default();
+    let target = stage.symbol_table_mut().intern("callee".into());
+    let empty = Call::<UnitType>::build(&mut stage)
+        .named(target)
+        .named_results(std::iter::empty::<String>())
+        .insert();
+    assert!(empty.results.is_empty());
+
+    let call = Call::<UnitType>::build(&mut stage)
+        .named(target)
+        .named_results(["ignored"])
+        .results(2)
+        .insert();
+    let stage = stage.finalize().unwrap();
+    assert_eq!(call.results.len(), 2);
+    for result in call.results {
+        assert_eq!(SSAValue::from(result).expect_info(&stage).name(), None);
+    }
+}
