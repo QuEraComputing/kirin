@@ -247,3 +247,29 @@ fn wide_recursive_language_reaches_its_last_alternative() {
     let (stage, stmt) = roundtrip::emit_statement::<WideRecursive>(&printed, &[]);
     assert_eq!(roundtrip::render_statement(&stage, stmt), printed);
 }
+
+// Printing visits nested statements innermost first, so nesting depth costs
+// heap rather than stack.
+#[test]
+fn printing_deeply_nested_ir_uses_no_recursion() {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(|| {
+            let depth = 20_000;
+            let mut builder = BuilderStageInfo::<Base>::default();
+            let mut stmt = builder
+                .statement()
+                .definition(Base::Wait { ticks: 0 })
+                .new();
+            for _ in 0..depth {
+                let body = builder.digraph().node(stmt).new();
+                stmt = builder.statement().definition(Base::Leaf { body }).new();
+            }
+            let stage = builder.finalize().unwrap();
+            let printed = roundtrip::render_statement(&stage, stmt);
+            assert_eq!(printed.matches("leaf").count(), depth);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

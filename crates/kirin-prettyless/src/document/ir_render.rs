@@ -1,3 +1,4 @@
+use kirin_ir::walk::{PostOrder, WalkOrder, WalkResult};
 use kirin_ir::{
     Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
     SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
@@ -99,6 +100,29 @@ where
     /// that produce results. The dialect's `pretty_print` only handles the
     /// dialect-specific body (keyword, operands, types).
     pub fn print_statement(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
+        // Abbreviated bodies print no nested statements, and their documents
+        // differ from the full ones, so they bypass the memo.
+        if self.abbreviate_bodies.get() {
+            return self.print_one_statement(stmt);
+        }
+        if let Some(doc) = self.printed.borrow().get(stmt) {
+            return doc.clone();
+        }
+        // Visit nested statements before their owners, so each body printer
+        // finds its statements already printed. Nesting depth then costs heap,
+        // not stack.
+        PostOrder::walk(self.stage, *stmt, |_, nested| {
+            if !self.printed.borrow().contains_key(&nested) {
+                let doc = self.print_one_statement(&nested);
+                self.printed.borrow_mut().insert(nested, doc);
+            }
+            WalkResult::Advance
+        });
+        self.printed.borrow()[stmt].clone()
+    }
+
+    /// Print `stmt` alone; its body printers look up nested statements.
+    fn print_one_statement(&'a self, stmt: &Statement) -> ArenaDoc<'a> {
         let stmt_info = stmt.expect_info(self.stage);
         let def = stmt_info.definition();
 
