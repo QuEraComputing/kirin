@@ -182,13 +182,27 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         Some(self.pending_forward_refs.remove(index).1)
     }
 
-    /// A forward reference recorded in the current scope and never defined.
-    pub(crate) fn undefined_forward_reference(&self) -> Option<&str> {
+    /// Leave the current scope's forward references to `outer`, the scope
+    /// of an enclosing body that allows them, where a later definition may
+    /// still resolve them. Without one, the first is undefined.
+    pub(crate) fn close_forward_references(
+        &mut self,
+        outer: Option<usize>,
+    ) -> Result<(), EmitError> {
         let top = self.ssa_scopes.len() - 1;
-        self.pending_forward_refs
-            .iter()
-            .find(|(_, _, scope)| *scope == top)
-            .map(|(name, _, _)| name.as_str())
+        for (name, ssa, scope) in &mut self.pending_forward_refs {
+            if *scope != top {
+                continue;
+            }
+            match outer {
+                Some(outer) if outer < top => {
+                    self.ssa_scopes[outer].entry(name.clone()).or_insert(*ssa);
+                    *scope = outer;
+                }
+                _ => return Err(EmitError::UndefinedSSA(name.clone())),
+            }
+        }
+        Ok(())
     }
 
     /// The scope forward references go to, if allowed.

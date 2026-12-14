@@ -29,6 +29,11 @@ enum Ordered {
     Wrap { body: DiGraph },
     #[chumsky(format = "$two {b} then {a}")]
     Two { a: Block, b: Block },
+    // Operand lists and optional operands followed by a literal `=`.
+    #[chumsky(format = "$assign {dsts} = {src}")]
+    Assign { dsts: Vec<SSAValue>, src: SSAValue },
+    #[chumsky(format = "$set[ {a} =] {b}")]
+    Set { a: Option<SSAValue>, b: SSAValue },
 }
 
 fn emits(text: &str) -> Result<(), String> {
@@ -53,6 +58,36 @@ fn the_exit_ends_the_statements_even_when_a_statement_shares_its_keyword() {
     }
     let (stage, stmt) = roundtrip::emit_statement::<Ordered>("return %x", &[("x", ArithType::F64)]);
     assert!(matches!(stmt.definition(&stage), Ordered::Return(_)));
+}
+
+#[test]
+fn a_statement_may_start_with_the_exit_keyword_before_the_exit() {
+    // The exit is the tail whose yields end the body.
+    let text = "kernel (%x: f64) {\n  %v = copy %x\n  return %x\n  return %v\n}";
+    let (stage, stmt) = roundtrip::emit_statement::<Ordered>(text, &[]);
+    assert_eq!(roundtrip::render_statement(&stage, stmt), text);
+    let Ordered::Kernel { body } = stmt.definition(&stage) else {
+        panic!()
+    };
+    assert_eq!(body.expect_info(&stage).nodes().count(), 2);
+}
+
+#[test]
+fn operands_followed_by_an_equals_sign_still_parse() {
+    let operands = [
+        ("a", ArithType::F64),
+        ("b", ArithType::F64),
+        ("c", ArithType::F64),
+    ];
+    for text in [
+        "assign %a, %b = %c",
+        "assign %a = %c",
+        "set %a = %c",
+        "set %c",
+    ] {
+        let (stage, stmt) = roundtrip::emit_statement::<Ordered>(text, &operands);
+        assert_eq!(roundtrip::render_statement(&stage, stmt), text);
+    }
 }
 
 #[test]
@@ -163,8 +198,11 @@ fn an_isolated_graph_prints_definitions_before_uses() {
 
 #[test]
 fn forward_references_resolve_only_in_their_own_scope() {
-    // A graph member may read a later member.
+    // A graph member may read a later member, from a nested block or a
+    // nested graph too.
     emits("wrap digraph ^g(%p: f64) { %a = copy %b; %b = copy %p; yield %a; }").unwrap();
+    emits("wrap digraph ^g(%p: f64) { two block ^x() { %q = copy %b; } then block ^y() { }; %b = copy %p; yield %b; }").unwrap();
+    emits("wrap digraph ^g(%p: f64) { wrap digraph ^a { %q = copy %b; yield %q; }; %b = copy %p; yield %b; }").unwrap();
     for text in [
         // A block-local definition does not resolve a reference from
         // another body.
@@ -172,6 +210,9 @@ fn forward_references_resolve_only_in_their_own_scope() {
         // A reference that is never defined is an error, not a placeholder.
         "wrap digraph ^g(%p: f64) { two block ^x() { %q = copy %zz; } then block ^y() { }; yield %p; }",
         "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }",
+        "wrap digraph ^g(%p: f64) { wrap digraph ^a { %q = copy %zz; yield %q; }; yield %p; }",
+        // A block is dominance ordered, even inside a graph.
+        "wrap digraph ^g(%p: f64) { two block ^x() { %q = copy %b; %b = copy %p; } then block ^y() { }; yield %p; }",
     ] {
         let err = emits(text).expect_err(text);
         assert!(err.contains("UndefinedSSA"), "{text}: {err}");

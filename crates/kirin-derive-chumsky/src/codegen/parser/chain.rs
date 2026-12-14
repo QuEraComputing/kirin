@@ -55,6 +55,7 @@ impl Syntax<'_> {
         let mut optional_bindings = TokenStream::new();
         self.collect_parser_parts(
             format.elements(),
+            None,
             &mut occurrence_iter,
             &mut parser_parts,
             crate_path,
@@ -187,6 +188,7 @@ impl Syntax<'_> {
     fn collect_parser_parts<'a, 'b>(
         &self,
         elements: &[FormatElement<'_>],
+        after: Option<&FormatElement<'_>>,
         occurrence_iter: &mut impl Iterator<Item = &'b FieldOccurrence<'a>>,
         parser_parts: &mut Vec<ParserPart>,
         crate_path: &syn::Path,
@@ -247,8 +249,13 @@ impl Syntax<'_> {
                         .next()
                         .expect("occurrence sequence mismatch");
                     after_region = opens_region(elem);
+                    // An operand that ends a statement is not followed by `=`.
+                    let ends_statement = !matches!(
+                        elements.get(index).or(after),
+                        Some(FormatElement::Token { tokens, .. }) if tokens.first() == Some(&kirin_lexer::Token::Equal)
+                    );
                     parser_parts.push(ParserPart::Field(
-                        self.field_parser(crate_path, occurrence, ir_type),
+                        self.field_parser(crate_path, occurrence, ir_type, ends_statement),
                         occurrence.var_name.clone(),
                     ));
                 }
@@ -264,6 +271,7 @@ impl Syntax<'_> {
                     let mut inner_parts = Vec::new();
                     self.collect_parser_parts(
                         inner,
+                        elements.get(index).or(after),
                         occurrence_iter,
                         &mut inner_parts,
                         crate_path,
@@ -281,15 +289,28 @@ impl Syntax<'_> {
         crate_path: &syn::Path,
         occurrence: &FieldOccurrence<'_>,
         ir_type: &syn::Path,
+        ends_statement: bool,
     ) -> TokenStream {
         let field = occurrence.field;
-        let base = field_kind::parser_expr(
+        let mut base = field_kind::parser_expr(
             field,
             crate_path,
             &occurrence.option,
             ir_type,
             occurrence.in_optional,
         );
+        // A list or optional operand that ends a statement stops before the
+        // result names of the next one, which an ordered body does not
+        // separate with `;`.
+        if ends_statement
+            && field.category() == FieldCategory::Argument
+            && matches!(occurrence.option, FormatOption::Default)
+            && (occurrence.in_optional || field.collection == Collection::Vec)
+        {
+            base = quote! {
+                #crate_path::result_name_list().not().ignore_then(#base)
+            };
+        }
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.

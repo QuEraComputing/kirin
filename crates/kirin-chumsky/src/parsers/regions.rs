@@ -85,22 +85,22 @@ where
             .map(move |statements| content(statements, Vec::new()))
             .labelled("ungraph body statements")
             .boxed(),
-        RegionKind::Ordered(tail_tokens) => {
-            let tail = tail_tokens.iter().fold(empty().boxed(), |parser, token| {
+        RegionKind::Ordered(tail) => {
+            let tail = tail.iter().fold(empty().boxed(), |parser, token| {
                 parser.then_ignore(just(token.clone())).boxed()
             });
-            // The tail ends the statements, even where a statement of the
-            // language starts with the same keyword.
-            let statement = if tail_tokens.is_empty() {
-                statement.boxed()
-            } else {
-                tail.clone().not().ignore_then(statement).boxed()
-            };
-            statement
+            let yields = ssa_name()
+                .separated_by(just(Token::Comma))
+                .collect::<Vec<_>>();
+            // The exit is the tail whose yields end the region, so a
+            // statement may start with the tail's keyword anywhere before it.
+            let exit = tail.ignore_then(yields).then_ignore(end()).boxed();
+            exit.clone()
+                .not()
+                .ignore_then(statement)
                 .repeated()
                 .collect()
-                .then_ignore(tail)
-                .then(ssa_name().separated_by(just(Token::Comma)).collect())
+                .then(exit)
                 .map(move |(statements, yields)| content(statements, yields))
                 .boxed()
         }

@@ -124,7 +124,13 @@ fn drive<'t, L: HasParserEmitIR<'t>>(
                 else {
                     unreachable!()
                 };
-                let body = close_region(parsed, ctx, target, region, emitted)?;
+                // A graph leaves unresolved forward references to the body
+                // its statement is in, if that body allows them.
+                let outer = match stack.last() {
+                    Some(Frame::Statement { forward, .. }) => *forward,
+                    _ => None,
+                };
+                let body = close_region(parsed, ctx, target, region, emitted, outer)?;
                 match (stack.last_mut(), body) {
                     (Some(Frame::Cfg { blocks, .. }), Body::Block(block)) => blocks.push(block),
                     (Some(Frame::Statement { bodies, .. }), body) => bodies.push(body),
