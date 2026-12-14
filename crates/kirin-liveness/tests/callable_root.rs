@@ -369,17 +369,14 @@ fn malformed_custom_targets_return_errors_without_panicking() {
 fn unsupported_graph_roots_fail_instead_of_producing_empty_facts() {
     let program = parse(GRAPH_PROGRAM);
 
+    let (stage, callee) = function_callee(&program, "undirected");
+    assert!(matches!(
+        DemandAnalysis::<TestStage>::new(&program).analyze(stage, callee, [Demand::Live]),
+        Err(InterpreterError::NoDefaultWalker(Body::UnGraph(_)))
+    ));
+
     for name in ["directed", "undirected"] {
         let (stage, callee) = function_callee(&program, name);
-        let demand_error = DemandAnalysis::<TestStage>::new(&program)
-            .analyze(stage, callee, [Demand::Live])
-            .err()
-            .expect("graph demand is not implemented");
-        assert!(matches!(
-            demand_error,
-            InterpreterError::NoDefaultWalker(Body::DiGraph(_) | Body::UnGraph(_))
-        ));
-
         let dense_error = DenseLiveness::<TestStage>::new(&program)
             .analyze(stage, callee)
             .err()

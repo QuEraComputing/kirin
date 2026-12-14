@@ -171,6 +171,39 @@ where
     }
 }
 
+/// A digraph's inputs and outputs in boundary order. Sparse backward
+/// propagation needs no execution schedule or topological sort.
+pub enum DiGraphBoundary {
+    Ports(kirin_ir::DiGraph),
+    Yields(kirin_ir::DiGraph),
+}
+
+impl<S, L> StageAction<S, L> for DiGraphBoundary
+where
+    S: StageMeta + HasStageInfo<L>,
+    L: Dialect,
+{
+    type Output = Vec<SSAValue>;
+    type Error = InterpreterError;
+
+    fn run(
+        &mut self,
+        stage: CompileStage,
+        info: &StageInfo<L>,
+    ) -> Result<Self::Output, Self::Error> {
+        let graph = match *self {
+            Self::Ports(graph) | Self::Yields(graph) => graph,
+        };
+        let graph = graph
+            .get_info(info)
+            .ok_or(InterpreterError::MissingDiGraph { stage, graph })?;
+        Ok(match self {
+            Self::Ports(_) => graph.ports().iter().copied().map(SSAValue::from).collect(),
+            Self::Yields(_) => graph.yields().to_vec(),
+        })
+    }
+}
+
 /// Everything the default digraph walker needs: the boundary ports, the
 /// node statements in topological order, and the graph's yields.
 #[derive(Clone, Debug)]
@@ -667,6 +700,7 @@ pub trait StageQuery:
     + SupportsStageDispatch<ValueUnits, (UnitChain, Vec<UnitChain>), InterpreterError>
     + SupportsStageDispatch<DirectBodyBlocks, Vec<Block>, InterpreterError>
     + SupportsStageDispatch<BodyContentsQuery, BodyContents, InterpreterError>
+    + SupportsStageDispatch<DiGraphBoundary, Vec<SSAValue>, InterpreterError>
     + SupportsStageDispatch<DiGraphWalkQuery, GraphWalkPlan, InterpreterError>
 {
 }
@@ -696,6 +730,7 @@ impl<S> StageQuery for S where
         + SupportsStageDispatch<ValueUnits, (UnitChain, Vec<UnitChain>), InterpreterError>
         + SupportsStageDispatch<DirectBodyBlocks, Vec<Block>, InterpreterError>
         + SupportsStageDispatch<BodyContentsQuery, BodyContents, InterpreterError>
+        + SupportsStageDispatch<DiGraphBoundary, Vec<SSAValue>, InterpreterError>
         + SupportsStageDispatch<DiGraphWalkQuery, GraphWalkPlan, InterpreterError>
 {
 }

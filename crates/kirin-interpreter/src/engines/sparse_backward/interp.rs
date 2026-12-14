@@ -36,10 +36,12 @@
 //! - a statement **result** → the defining statement's backward rule;
 //! - a **block argument** → its directly owning structured statement, or each
 //!   indexed CFG predecessor block's terminator;
-//! - a graph **port** → the statement owning the graph boundary.
+//! - a nested graph **port** → the statement owning the graph boundary;
+//! - a callable graph **port** → its registered callers.
 //!
 //! Requested outputs merge directly into the operands of the context's return
-//! sites (declared through [`declare_return`](SparseBackwardInterp::declare_return)).
+//! sites (declared through [`declare_return`](SparseBackwardInterp::declare_return))
+//! or the ordered yields of a callable digraph.
 //!
 //! Call rules return [`SparseBackwardEffect::Call`]; the [`DemandFrame`]
 //! summarizes the call: it selects the callee's context (allocating its
@@ -474,12 +476,16 @@ where
         env: EnvIndex,
         value: SSAValue,
     ) -> Result<Vec<DemandWork>, E> {
-        let stage = self.contexts.get(&env).ok_or(UNDISCOVERED)?.target.stage;
+        let context = self.contexts.get(&env).ok_or(UNDISCOVERED)?;
+        let stage = context.target.stage;
         let statements = match query::value_kind(self.program, stage, value)? {
             SSAKind::Result(statement, _) => vec![statement],
             SSAKind::BlockArgument(block, _) => {
                 query::block_argument_predecessors(self.program, stage, block)?.into_vec()
             }
+            // Callable ports propagate through registered callers. Only nested
+            // graphs have an enclosing operation to re-run in this context.
+            SSAKind::Port(_, i) if context.params.get(i) == Some(&value) => Vec::new(),
             SSAKind::Port(parent, _) => {
                 vec![query::graph_port_owner(self.program, stage, parent)?]
             }
@@ -498,25 +504,23 @@ where
             .collect()
     }
 
-    /// `target`'s callable body and entry block. Unsupported bodies fail here
-    /// rather than producing empty facts.
-    fn callable_entry(&self, target: LinkTarget) -> Result<(Body, Block), E> {
+    /// Callable parameters are entry block arguments or graph ports.
+    fn callable_entry(&self, target: LinkTarget) -> Result<(Body, Vec<SSAValue>), E> {
         let body = target.body(self.program)?;
-        let entry = match body {
-            Body::CFG(cfg) => query::cfg_entry(self.program, target.stage, cfg)?
-                .ok_or(InterpreterError::EmptyCFG)?,
-            Body::Block(block) => block,
-            Body::DiGraph(_) | Body::UnGraph(_) => {
-                return Err(E::from(InterpreterError::NoDefaultWalker(body)));
+        let stage = target.stage;
+        let params = match body {
+            Body::CFG(cfg) => {
+                let entry = query::cfg_entry(self.program, stage, cfg)?
+                    .ok_or(InterpreterError::EmptyCFG)?;
+                query::block_params(self.program, stage, entry)?
             }
+            Body::Block(block) => query::block_params(self.program, stage, block)?,
+            Body::DiGraph(graph) => {
+                query::dispatch(self.program, stage, query::DiGraphBoundary::Ports(graph))?
+            }
+            Body::UnGraph(_) => return Err(E::from(InterpreterError::NoDefaultWalker(body))),
         };
-        Ok((body, entry))
-    }
-
-    /// `target`'s entry parameters — what callers map onto arguments.
-    pub(super) fn entry_params(&self, target: LinkTarget) -> Result<Vec<SSAValue>, E> {
-        let (_, entry) = self.callable_entry(target)?;
-        Ok(query::block_params(self.program, target.stage, entry)?)
+        Ok((body, params))
     }
 }
 
@@ -622,12 +626,19 @@ where
             }
             return Ok(());
         }
-        let (body, entry) = self.inner().callable_entry(target)?;
+        let (body, params) = self.inner().callable_entry(target)?;
         let stage = target.stage;
-        let params = query::block_params(self.inner().program, stage, entry)?;
-        self.inner_mut()
-            .contexts
-            .insert(env, CallableContext::new(target, params));
+        let mut context = CallableContext::new(target, params);
+        // A callable digraph declares one implicit return, in yield-slot order.
+        if let Body::DiGraph(graph) = body {
+            let yields = query::dispatch(
+                self.inner().program,
+                stage,
+                query::DiGraphBoundary::Yields(graph),
+            )?;
+            context.add_return(&yields)?;
+        }
+        self.inner_mut().contexts.insert(env, context);
 
         let mut bodies = VecDeque::from([body]);
         let mut visited = HashSet::new();
@@ -679,7 +690,12 @@ where
         let work = *self
             .current_work()
             .ok_or_else(|| E::from(CALL_OUTSIDE_WORK))?;
-        let params = self.inner().entry_params(target)?;
+        // Subscribe before the first deferred discovery scan. Later visits
+        // can reuse the same context's parameter list.
+        let params = match self.inner().contexts.get(&callee) {
+            Some(context) => context.params.clone(),
+            None => self.inner().callable_entry(target)?.1,
+        };
         if params.len() != call.outputs.len() {
             return Err(E::from(InterpreterError::ProductArityMismatch {
                 expected: params.len(),
