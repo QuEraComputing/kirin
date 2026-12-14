@@ -49,7 +49,7 @@ pub enum SortError<B> {
     )]
     NotPrenex { term: StaticTermId, shown: String },
     /// A statement signature's quantifier that no argument or result
-    /// mentions, and that is not implicit: nothing at a use could fix it.
+    /// mentions, and that is not implicit: nothing at a use could determine it.
     #[error("quantifier `a{index}` of `{shown}` occurs in no argument or result")]
     UnusedQuantifier { index: usize, shown: String },
     #[error(

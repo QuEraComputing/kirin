@@ -249,7 +249,7 @@ fn statements_run_unless_they_say_otherwise() {
 
 #[test]
 fn a_quantifier_no_entry_mentions_is_rejected() {
-    // `∀n m: int. [int(n)] ⇒ [int(n)]`: nothing at a use could fix `m`
+    // `∀n m: int. [int(n)] ⇒ [int(n)]`: nothing at a use could determine `m`
     let mut f = Fixture::new();
     let n = f.bound(1);
     let int_n = f.int_con(IntStaticCon::IntOf, vec![n]);
@@ -269,8 +269,8 @@ fn a_quantifier_no_entry_mentions_is_rejected() {
 
 #[test]
 fn a_quantifier_only_a_guard_mentions_is_rejected() {
-    // `∀n: int. n ≥ 1 ⊃ [] ⇒ []`: the guard constrains `n`, but fixes it
-    // at no use
+    // `∀n: int. n ≥ 1 ⊃ [] ⇒ []`: the guard constrains `n`, but determines
+    // it at no use
     let mut f = Fixture::new();
     let (n, one) = (f.bound(0), f.lit(1));
     let positive = f.int_con(IntStaticCon::Geq, vec![n, one]);
