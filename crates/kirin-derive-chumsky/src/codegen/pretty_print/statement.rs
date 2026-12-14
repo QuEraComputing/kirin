@@ -86,7 +86,7 @@ pub(crate) fn tokens_to_string_with_spacing(
 }
 
 /// Returns whether a field-like element after these tokens needs a space.
-pub(crate) fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
+fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
     tokens.last().is_some_and(|token| {
         !matches!(
             token,
