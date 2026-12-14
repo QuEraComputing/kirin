@@ -100,12 +100,12 @@ printer only looks up its statements.
 - Two kinds of group are parsed in place by their statement, so they are
   not folded; the bodies inside them are. A CFG's blocks open with a block
   label, and a callable's tagged body opens with `block`, `digraph` or
-  `ungraph` and ends with that body's `}`. A body never ends with `}`, as
-  its statements end with `;` and an ordered body with its yields, so the
-  tag rule never keeps a body, and the label rule keeps one only if its
-  first statement opens with a block label. Keeping a group is always
-  exact, and the groups inside a kept group are folded, so keeping costs
-  one scan of the group.
+  `ungraph`; both end with a body's `}`. A body never ends with `}`, as its
+  statements end with `;` and an ordered body with its yields, so no body
+  is kept, every group inside a kept one is folded, and keeping costs one
+  scan of the group. Keeping is always exact. A CFG written with `;` after
+  its last block, which the printer never emits, is folded and takes the
+  exact parse.
 - Folding assumes braces delimit bodies, and a derived format may write
   `{{`/`}}` only right around a body projection. Each parse checks that
   every group it folded was captured as a body or lies inside one; if one

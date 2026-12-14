@@ -59,10 +59,12 @@ impl<'t> SourceTokens<'t> {
     /// Two kinds of group are parsed in place by the statement that owns
     /// them, so they stay, and the bodies inside them are folded instead: a
     /// CFG's blocks, which open with a block label, and a callable's tagged
-    /// body, which opens with `block`, `digraph` or `ungraph` and ends with
-    /// that body's `}`. A body never ends with `}`: its statements end with
-    /// `;` and an ordered body with its yields. Keeping a group is always
-    /// exact; it costs the scan of that group.
+    /// body, which opens with `block`, `digraph` or `ungraph`. Both end with
+    /// a body's `}`, which a body never does: its statements end with `;`
+    /// and an ordered body with its yields. So no body is kept, every group
+    /// inside a kept one is folded, and keeping costs one scan of the group.
+    /// Keeping is always exact; a CFG written with `;` after its last block
+    /// is folded and takes the exact parse.
     pub fn region(&self, indices: Range<usize>, fold: bool) -> RegionTokens<'t> {
         if !fold {
             return RegionTokens {
@@ -76,10 +78,10 @@ impl<'t> SourceTokens<'t> {
             tokens.push(self.tokens[index].clone());
             let close = self.closes[index];
             let kept = match (self.tokens.get(index + 1), close) {
-                (Some((Token::Block(_), _)), _) => true,
-                (Some((Token::Identifier("block" | "digraph" | "ungraph"), _)), Some(close)) => {
-                    matches!(self.tokens[close - 1].0, Token::RBrace)
-                }
+                (
+                    Some((Token::Block(_) | Token::Identifier("block" | "digraph" | "ungraph"), _)),
+                    Some(close),
+                ) => matches!(self.tokens[close - 1].0, Token::RBrace),
                 _ => false,
             };
             let foldable = matches!(self.tokens[index].0, Token::LBrace) && !kept;
