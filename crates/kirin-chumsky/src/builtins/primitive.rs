@@ -3,6 +3,16 @@ use kirin_lexer::{Token, unescape_string_literal};
 
 use crate::traits::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 
+/// Borrow one bare identifier from the input. Use `String` for fields that
+/// also accept quoted text, since decoding escapes can require storage.
+impl<'t> HasParser<'t> for &'t str {
+    type Output = Self;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        crate::any_identifier().map(|id| id.value).boxed()
+    }
+}
+
 impl<'t> HasParser<'t> for bool {
     type Output = bool;
 
