@@ -35,9 +35,15 @@ pub struct TokenBatch<'src, K> {
 impl<'src, K> TokenBatch<'src, K> {
     /// Start an empty batch without allocating.
     pub fn new() -> Self {
+        Self::with_capacity(0, 0)
+    }
+
+    /// Reserve space for at least `records` records and `tokens` total
+    /// tokens. Both buffers can grow and retain their capacity on clear.
+    pub fn with_capacity(records: usize, tokens: usize) -> Self {
         Self {
-            tokens: Vec::new(),
-            records: Vec::new(),
+            tokens: Vec::with_capacity(tokens),
+            records: Vec::with_capacity(records),
         }
     }
 
@@ -73,5 +79,26 @@ impl<'src, K> TokenBatch<'src, K> {
 impl<K> Default for TokenBatch<'_, K> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preallocated_buffers_survive_clear() {
+        let mut batch = TokenBatch::with_capacity(2, 8);
+        let reserved = (batch.records.capacity(), batch.tokens.capacity());
+        assert!(reserved.0 >= 2 && reserved.1 >= 8);
+        assert_eq!(batch.token_count(), 0);
+        assert_eq!(batch.records().len(), 0);
+        batch.push(1, std::iter::repeat_n(Token::Int("1"), 8));
+        batch.push(2, []);
+        batch.clear();
+        assert_eq!(
+            (batch.records.capacity(), batch.tokens.capacity()),
+            reserved
+        );
     }
 }
