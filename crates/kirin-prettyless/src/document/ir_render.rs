@@ -504,7 +504,7 @@ where
         self.list(yields.iter(), ", ", |ssa| self.print_ssa_type(*ssa))
     }
 
-    /// Print a DiGraph body only: statements in id order + yield, no header,
+    /// Print a DiGraph body only: statements in dependency order + yield, no header,
     /// no braces.
     pub fn print_digraph_body_only(&'a self, digraph: &DiGraph) -> ArenaDoc<'a> {
         if let Some(elided) = self.abbreviated_body("...") {
@@ -512,9 +512,11 @@ where
         }
         let info = digraph.expect_info(self.stage);
 
+        // Definitions before uses, so a graph that allows no forward
+        // references reparses. Member order is kept where it already is.
         let mut inner = self.nil();
         let mut first = true;
-        for (stmt, _) in info.members() {
+        for stmt in self.dependency_order(digraph) {
             if !first {
                 inner += self.line_();
             }

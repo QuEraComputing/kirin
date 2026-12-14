@@ -125,6 +125,18 @@ pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
             FormatOption::Type => {
                 quote! { #crate_path::typeof_ssa::<_, #ir_type>() }
             }
+            // A list or optional operand ends before the result names of
+            // the next statement, which an ordered body does not separate.
+            FormatOption::Default
+                if in_optional
+                    || field.collection == kirin_derive_toolkit::ir::fields::Collection::Vec =>
+            {
+                quote! {
+                    #crate_path::result_name_list()
+                        .not()
+                        .ignore_then(#crate_path::ssa_value::<_, #ir_type>())
+                }
+            }
             FormatOption::Default => {
                 quote! { #crate_path::ssa_value::<_, #ir_type>() }
             }

@@ -85,10 +85,17 @@ where
             .map(move |statements| content(statements, Vec::new()))
             .labelled("ungraph body statements")
             .boxed(),
-        RegionKind::Ordered(tail) => {
-            let tail = tail.iter().fold(empty().boxed(), |parser, token| {
+        RegionKind::Ordered(tail_tokens) => {
+            let tail = tail_tokens.iter().fold(empty().boxed(), |parser, token| {
                 parser.then_ignore(just(token.clone())).boxed()
             });
+            // The tail ends the statements, even where a statement of the
+            // language starts with the same keyword.
+            let statement = if tail_tokens.is_empty() {
+                statement.boxed()
+            } else {
+                tail.clone().not().ignore_then(statement).boxed()
+            };
             statement
                 .repeated()
                 .collect()

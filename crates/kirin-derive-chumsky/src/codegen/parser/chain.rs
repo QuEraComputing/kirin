@@ -235,6 +235,7 @@ impl Syntax<'_> {
                     occurrence_iter
                         .next()
                         .expect("validation pairs :statements with :yields");
+                    let tail = tail.iter().map(|token| self.runtime_token(token));
                     parser_parts.push(ParserPart::Field(
                         quote! { #crate_path::ordered_region(&[#(#tail),*]) },
                         occurrence.var_name.clone(),
@@ -597,24 +598,24 @@ impl Syntax<'_> {
         quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
     }
 
-    pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
+    /// The runtime token a format token matches. In the format string `{{`
+    /// is `EscapedLBrace`, but input text lexes a literal `{` as `LBrace`;
+    /// `[[` likewise stands for a literal `[`.
+    fn runtime_token(&self, token: &kirin_lexer::Token<'_>) -> TokenStream {
         use kirin_lexer::Token as T;
         let crate_path = &self.crate_path;
+        match token {
+            T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
+            T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
+            T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
+            T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
+            other => quote! { #other },
+        }
+    }
 
-        // Map format-string escape tokens to their runtime equivalents.
-        // In the format string, {{ produces EscapedLBrace, but at runtime
-        // the input lexer produces LBrace for literal {.
-        // Similarly, [[ produces EscapedLBracket, but at runtime
-        // the input lexer produces LBracket for literal [.
-        let map_token = |tok: &kirin_lexer::Token<'_>| -> TokenStream {
-            match tok {
-                T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
-                T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
-                T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
-                T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-                other => quote! { #other },
-            }
-        };
+    pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
+        let crate_path = &self.crate_path;
+        let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
 
         let mut iter = tokens.iter();
         let Some(first) = iter.next() else {

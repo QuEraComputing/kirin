@@ -58,6 +58,9 @@ pub struct EmitContext<'a, L: Dialect> {
     /// that allows them, so a reference from a nested body survives the
     /// nested body's scope.
     forward_ref_scope: usize,
+    /// Forward references not yet defined, with the scope each was
+    /// recorded in.
+    pending_forward_refs: Vec<(String, kirin_ir::SSAValue, usize)>,
     /// The innermost isolated scope. Lookups do not search below it.
     isolated_from: usize,
     /// The isolated scopes beneath the innermost one, restored as they pop.
@@ -75,6 +78,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
             forward_ref_scope: 0,
+            pending_forward_refs: Vec::new(),
             isolated_from: 0,
             outer_isolation: Vec::new(),
             function_name: None,
@@ -110,7 +114,10 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             self.block_scopes.len() > 1,
             "cannot pop the root block scope"
         );
-        if self.isolated_from == self.ssa_scopes.len() - 1 {
+        let popped = self.ssa_scopes.len() - 1;
+        self.pending_forward_refs
+            .retain(|(_, _, scope)| *scope < popped);
+        if self.isolated_from == popped {
             self.isolated_from = self.outer_isolation.pop().unwrap_or(0);
         }
         self.ssa_scopes.pop();
@@ -141,6 +148,8 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             let ssa = creator(self.stage, name);
             let scope = self.forward_ref_scope.min(self.ssa_scopes.len() - 1);
             self.ssa_scopes[scope].insert(name.to_string(), ssa);
+            self.pending_forward_refs
+                .push((name.to_string(), ssa, scope));
             return Ok(ssa);
         }
         Err(EmitError::UndefinedSSA(name.to_string()))
@@ -159,6 +168,27 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     pub(crate) fn set_forward_references(&mut self, scope: Option<usize>) {
         self.forward_ref_creator = scope.map(|_| create_forward_ref::<L> as ForwardRefCreator<L>);
         self.forward_ref_scope = scope.unwrap_or(0);
+    }
+
+    /// The forward reference to `name` recorded in the current scope, which
+    /// a definition here resolves. A definition in a nested body does not:
+    /// its name is local to that body.
+    pub(crate) fn take_forward_reference(&mut self, name: &str) -> Option<kirin_ir::SSAValue> {
+        let top = self.ssa_scopes.len() - 1;
+        let index = self
+            .pending_forward_refs
+            .iter()
+            .position(|(pending, _, scope)| pending == name && *scope == top)?;
+        Some(self.pending_forward_refs.remove(index).1)
+    }
+
+    /// A forward reference recorded in the current scope and never defined.
+    pub(crate) fn undefined_forward_reference(&self) -> Option<&str> {
+        let top = self.ssa_scopes.len() - 1;
+        self.pending_forward_refs
+            .iter()
+            .find(|(_, _, scope)| *scope == top)
+            .map(|(name, _, _)| name.as_str())
     }
 
     /// The scope forward references go to, if allowed.
