@@ -38,12 +38,12 @@ allocated stack, so depth costs memory, not stack.
   - ordered: `stmt* <literal tail> names`, where the literal tail comes from
     the format, as in `{{ {body:statements} return {body:yields} }}`.
 - Ordered-body tails are one or more literal tokens, with no SSA name and
-  not a lone `,`. The tail is the only
-  separator between the statements and the yields. The driver splits the
-  exit, `tail yields`, off the end of the region before parsing statements:
-  the yields are SSA names up to the end and the tail holds none, so the
-  split is exact and no statement can take the exit. A dialect with several
-  exits uses one statement per exit keyword.
+  not a lone `,`. The tail is the only separator between the statements and
+  the yields. The driver splits the exit, `tail yields`, off the end of the
+  region before parsing statements: the yields are SSA names up to the end
+  and the tail holds none, so the split is exact and no statement can take
+  the exit. A dialect with several exits uses one statement per exit
+  keyword.
 
 Composition is unchanged. `HasDialectParser` parses one statement of one
 dialect and loses its recursive parameter; a host's parser is still a choice
