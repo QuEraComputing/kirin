@@ -8,22 +8,32 @@ use super::EmitError;
 
 type Names = FxHashMap<String, SSAValue>;
 
-/// The SSA scope stack, innermost last. A name of scope `i` is in exactly
-/// one of `defined[i]` and `pending[i]`; a graph's unresolved uses stay
-/// separate so they can move to an enclosing graph when it closes. The two
-/// stacks are kept apart so a lookup touches one compact map per level. The
-/// pending maps are consulted only for a name that is pending somewhere, and
-/// then only at the levels that have pending names.
+/// The SSA scope stack, innermost last. A graph's unresolved uses stay
+/// apart from its definitions so they can move to an enclosing graph when it
+/// closes. The two stacks are kept apart so a lookup touches one compact map
+/// per level. The pending maps are consulted only for a name that is pending
+/// somewhere, and then only at the levels that have pending names and are no
+/// deeper than the deepest level the name was pending at.
 pub(super) struct SSAScopes {
     defined: Vec<Names>,
     pending: Vec<Names>,
     /// The levels whose pending map is non-empty, in increasing order.
     pending_levels: Vec<usize>,
-    /// How many levels have each pending name, keyed by the name's hash so
-    /// recording a name allocates nothing. Names sharing a hash share a
-    /// count, which can only send a lookup to the pending maps needlessly.
-    /// Moving pending names between levels leaves it unchanged.
-    pending_counts: FxHashMap<u64, usize>,
+    /// Where each pending name may be pending, keyed by the name's hash so
+    /// recording a name allocates nothing. Names sharing a hash share an
+    /// entry, which can only send a lookup to the pending maps needlessly.
+    pending_names: FxHashMap<u64, PendingName>,
+}
+
+/// The pending levels of the names with one hash.
+#[derive(Clone, Copy, Default)]
+struct PendingName {
+    /// How many levels have one of the names pending. Moving pending names
+    /// between levels leaves it unchanged.
+    levels: usize,
+    /// No level deeper than this has one of the names pending. Moving
+    /// pending names outward keeps it a bound without updating it.
+    deepest: usize,
 }
 
 impl Default for SSAScopes {
@@ -32,7 +42,7 @@ impl Default for SSAScopes {
             defined: vec![Names::default()],
             pending: vec![Names::default()],
             pending_levels: Vec::new(),
-            pending_counts: FxHashMap::default(),
+            pending_names: FxHashMap::default(),
         }
     }
 }
@@ -75,13 +85,20 @@ impl SSAScopes {
     /// The levels at or above `floor`, innermost first, whose pending map may
     /// hold `name`: none when `name` is pending nowhere, so a defined name
     /// costs one probe per level, plus one, however many levels have pending
-    /// names.
+    /// names; and none deeper than where `name` was pending, so a name
+    /// pending at an outer level skips the pending maps nested inside it.
     fn pending_levels_to_search(&self, floor: usize, name: &str) -> impl Iterator<Item = usize> {
         let candidates = match self.pending_levels.last() {
-            Some(innermost)
-                if *innermost >= floor && self.pending_counts.contains_key(&name_hash(name)) =>
-            {
-                self.pending_levels.as_slice()
+            Some(innermost) if *innermost >= floor => {
+                match self.pending_names.get(&name_hash(name)) {
+                    Some(pending) => {
+                        let end = self
+                            .pending_levels
+                            .partition_point(|level| *level <= pending.deepest);
+                        &self.pending_levels[..end]
+                    }
+                    None => &[],
+                }
             }
             _ => &[],
         };
@@ -106,9 +123,15 @@ impl SSAScopes {
         }
     }
 
+    /// Record a use of `name` at `scope` whose definition is still to come.
+    /// It replaces any binding of `name` at `scope`, which an isolated scope
+    /// above it may have hidden from the use.
     pub(super) fn record_forward_reference(&mut self, scope: usize, name: &str, ssa: SSAValue) {
         if self.pending[scope].insert(name.to_owned(), ssa).is_none() {
-            *self.pending_counts.entry(name_hash(name)).or_default() += 1;
+            self.defined[scope].remove(name);
+            let pending = self.pending_names.entry(name_hash(name)).or_default();
+            pending.levels += 1;
+            pending.deepest = pending.deepest.max(scope);
         }
         self.mark(scope);
     }
@@ -140,11 +163,12 @@ impl SSAScopes {
             // Uses already visible in the enclosing graph share its binding,
             // so the two sets of pending names are disjoint. Move the smaller
             // set to avoid rehashing every name at each level of nesting.
-            if current.len() > target.len() {
+            let swapped = current.len() > target.len();
+            if swapped {
                 std::mem::swap(current, target);
             }
             // Should a name still be pending in both, it stays pending at
-            // one level fewer.
+            // one level fewer, under the enclosing graph's binding.
             let mut merged = Vec::new();
             for (name, ssa) in current.drain() {
                 match target.entry(name) {
@@ -152,7 +176,9 @@ impl SSAScopes {
                         entry.insert(ssa);
                     }
                     Entry::Occupied(mut entry) => {
-                        entry.insert(ssa);
+                        if swapped {
+                            entry.insert(ssa);
+                        }
                         merged.push(entry.key().clone());
                     }
                 }
@@ -172,10 +198,10 @@ impl SSAScopes {
 
     /// Record that one level no longer has `name` pending.
     fn forget_pending(&mut self, name: &str) {
-        if let Entry::Occupied(mut count) = self.pending_counts.entry(name_hash(name)) {
-            *count.get_mut() -= 1;
-            if *count.get() == 0 {
-                count.remove();
+        if let Entry::Occupied(mut pending) = self.pending_names.entry(name_hash(name)) {
+            pending.get_mut().levels -= 1;
+            if pending.get().levels == 0 {
+                pending.remove();
             }
         }
     }
@@ -273,17 +299,14 @@ mod tests {
         // Every level has a pending name, but `p` is pending at none.
         assert_eq!(scopes.pending_levels_to_search(1, "p").count(), 0);
         assert_eq!(scopes.lookup(0, "p"), Some(ssa(0)));
-        assert!(
-            scopes
-                .pending_levels_to_search(1, "f3")
-                .eq([8, 7, 6, 5, 4, 3, 2, 1])
-        );
+        // A name pending at an outer level skips the levels nested inside it.
+        assert!(scopes.pending_levels_to_search(1, "f3").eq([3, 2, 1]));
         assert_eq!(scopes.lookup(0, "f3"), Some(ssa(3)));
 
         // A name pending at two levels stays searchable until both resolve,
         // whether by definition, by merging or by popping.
         scopes.record_forward_reference(5, "f8", ssa(9));
-        assert_eq!(scopes.pending_counts[&super::name_hash("f8")], 2);
+        assert_eq!(scopes.pending_names[&super::name_hash("f8")].levels, 2);
         assert_eq!(scopes.take_forward_reference("f8"), Some(ssa(8)));
         assert_eq!(scopes.lookup(1, "f8"), Some(ssa(8)));
         assert_eq!(scopes.lookup(1, "f7"), Some(ssa(7)));
@@ -296,13 +319,31 @@ mod tests {
         );
         scopes.record_forward_reference(7, "f5", ssa(10));
         scopes.close(Some(5)).unwrap();
-        assert_eq!(scopes.pending_counts[&super::name_hash("f5")], 1);
+        assert_eq!(scopes.pending_names[&super::name_hash("f5")].levels, 1);
         scopes.pop();
         while scopes.len() > 1 {
             scopes.pop();
         }
-        assert!(scopes.pending_counts.is_empty());
+        assert!(scopes.pending_names.is_empty());
         assert!(scopes.pending_levels.is_empty());
         assert_eq!(scopes.lookup(0, "f8"), None);
+    }
+
+    #[test]
+    fn merging_a_name_pending_in_both_keeps_the_enclosing_binding() {
+        // Without and with the swap that moves the smaller set.
+        for extra in [0, 2] {
+            let mut scopes = SSAScopes::default();
+            scopes.record_forward_reference(0, "x", ssa(0));
+            scopes.push();
+            scopes.record_forward_reference(1, "x", ssa(1));
+            for i in 0..extra {
+                scopes.record_forward_reference(1, &format!("y{i}"), ssa(2 + i));
+            }
+            scopes.close(Some(0)).unwrap();
+            scopes.pop();
+            assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
+            assert_eq!(scopes.pending_names[&super::name_hash("x")].levels, 1);
+        }
     }
 }
