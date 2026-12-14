@@ -171,12 +171,27 @@ impl Syntax<'_> {
                     && occ.field.collection == Collection::Vec
                     && matches!(occ.option, crate::format::FormatOption::Type)
             }) {
+                // Check presence before an omitted section becomes an empty Vec.
+                let optional = types.in_optional;
                 let types = &types.var_name;
+                let infer = if optional {
+                    quote! {
+                        if #types.is_none() && __result_names.len() > #fixed {
+                            <#ir_type as #crate_path::HasParser<'t>>::inferred_result_type()
+                        } else {
+                            None
+                        }
+                    }
+                } else {
+                    quote!(None)
+                };
                 Ok(quote! {{
                     use #crate_path::Token;
                     #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
-                        #rebindings
-                        if __result_names.len() != #fixed + #types.len() {
+                        #optional_bindings
+                        let __inferred_type = #infer;
+                        #optional_fields
+                        if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
                             return Err(#crate_path::chumsky::error::Rich::custom(span,
                                 "result names and result types have different lengths"));
                         }
