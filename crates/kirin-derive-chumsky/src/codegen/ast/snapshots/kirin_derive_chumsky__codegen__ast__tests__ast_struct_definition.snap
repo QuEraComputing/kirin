@@ -3,33 +3,9 @@ source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
 expression: generate_ast_code(input)
 ---
 #[derive(Clone, Debug, PartialEq)]
-#[doc(hidden)]
-pub struct AddAST<'t, TypeOutput, LanguageOutput>
-where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-{
+pub struct AddAST<'t> {
     pub result:
         kirin_chumsky::ResultValue<'t, <SimpleType as kirin_chumsky::HasParser<'t>>::Output>,
     pub lhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
     pub rhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
-    #[doc(hidden)]
-    _marker: ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)>,
-}
-#[derive(Clone, Debug, PartialEq)]
-#[doc(hidden)]
-pub struct AddASTSelf<'t, TypeOutput>(
-    pub AddAST<'t, TypeOutput, AddASTSelf<'t, TypeOutput>>,
-    ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput)>,
-)
-where
-    TypeOutput: Clone + PartialEq;
-impl<'t, TypeOutput> AddASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-{
-    #[doc = r" Creates a new ASTSelf wrapper."]
-    pub fn new(inner: AddAST<'t, TypeOutput, AddASTSelf<'t, TypeOutput>>) -> Self {
-        Self(inner, ::core::marker::PhantomData)
-    }
 }

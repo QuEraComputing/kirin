@@ -129,7 +129,7 @@ fn diagnoses_a_duplicate_map_key_in_a_kirin_program() {
 #[test]
 fn defaulted_generic_array_roundtrips() {
     let ast = parse_ast::<SizedSamples>("sized [1, 2]").expect("AST should parse");
-    assert!(format!("{:?}", ast.0).contains("[1, 2]"));
+    assert!(format!("{ast:?}").contains("[1, 2]"));
     assert!(parse_ast::<SizedSamples<u32, 3>>("sized [1, 2]").is_err());
     assert!(parse_ast::<SizedSamples<u16, 0>>("sized []").is_ok());
     let (stage, statement) = roundtrip::emit_statement::<SizedSamples>("sized [1, 2]", &[]);

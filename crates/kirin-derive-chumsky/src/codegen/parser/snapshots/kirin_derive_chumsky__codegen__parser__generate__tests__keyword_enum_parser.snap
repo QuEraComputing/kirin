@@ -7,43 +7,44 @@ impl<'t> ::kirin::parsers::HasDialectParser<'t> for ArithOps
 where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
 {
-    type Output<__TypeOutput, __LanguageOutput>
-        = ArithOpsAST<'t, __TypeOutput, __LanguageOutput>
+    type Output<__Language>
+        = ArithOpsAST<'t>
     where
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't;
+        __Language: ::kirin::parsers::HasParser<'t> + 't;
     #[inline]
-    fn namespaced_parser<I, __TypeOutput, __LanguageOutput>(
-        language: ::kirin::parsers::RecursiveParser<'t, I, __LanguageOutput>,
+    fn namespaced_parser<I, __Language>(
+        language: ::kirin::parsers::RecursiveParser<
+            't,
+            I,
+            <__Language as ::kirin::parsers::HasParser<'t>>::Output,
+        >,
         namespace: &[&'static str],
-    ) -> ::kirin::parsers::BoxedParser<'t, I, Self::Output<__TypeOutput, __LanguageOutput>>
+    ) -> ::kirin::parsers::BoxedParser<'t, I, Self::Output<__Language>>
     where
         I: ::kirin::parsers::TokenInput<'t>,
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't,
+        __Language: ::kirin::parsers::HasParser<'t> + 't,
+        <__Language as ::kirin::parsers::HasParser<'t>>::Output: 't,
     {
         use kirin::parsers::chumsky::prelude::*;
-        { use :: kirin :: parsers :: Token ; :: kirin :: parsers :: result_name_list () . then ({ let __keyword_parser : :: kirin :: parsers :: BoxedParser < 't , I , _ > = if namespace . is_empty () { :: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier ("add")) . boxed () } else { let mut __parts : :: std :: vec :: Vec < & 'static str > = namespace . to_vec () ; __parts . push ("add") ; let mut __p : :: kirin :: parsers :: BoxedParser < 't , I , _ > = :: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier (__parts [0])) . boxed () ; for & __part in & __parts [1 ..] { __p = __p . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Dot)) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier (__part))) . boxed () ; } __p } ; __keyword_parser } . ignore_then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Comma)) . then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Arrow)) . then (:: kirin :: parsers :: typeof_ssa :: < _ , SimpleType > ())) . map (| (__result_names , ((lhs , rhs) , result_type)) | -> ArithOpsAST < 't , __TypeOutput , __LanguageOutput > { ArithOpsAST :: Add { result : :: kirin :: parsers :: ResultValue { name : __result_names [0usize] . clone () , ty : Some (result_type . ty . clone ()) , result_index : 0usize , } , lhs : lhs , rhs : rhs } }) } . or ({ use :: kirin :: parsers :: Token ; :: kirin :: parsers :: result_name_list () . then ({ let __keyword_parser : :: kirin :: parsers :: BoxedParser < 't , I , _ > = if namespace . is_empty () { :: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier ("sub")) . boxed () } else { let mut __parts : :: std :: vec :: Vec < & 'static str > = namespace . to_vec () ; __parts . push ("sub") ; let mut __p : :: kirin :: parsers :: BoxedParser < 't , I , _ > = :: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier (__parts [0])) . boxed () ; for & __part in & __parts [1 ..] { __p = __p . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Dot)) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (:: kirin :: parsers :: Token :: Identifier (__part))) . boxed () ; } __p } ; __keyword_parser } . ignore_then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Comma)) . then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Arrow)) . then (:: kirin :: parsers :: typeof_ssa :: < _ , SimpleType > ())) . map (| (__result_names , ((lhs , rhs) , result_type)) | -> ArithOpsAST < 't , __TypeOutput , __LanguageOutput > { ArithOpsAST :: Sub { result : :: kirin :: parsers :: ResultValue { name : __result_names [0usize] . clone () , ty : Some (result_type . ty . clone ()) , result_index : 0usize , } , lhs : lhs , rhs : rhs } }) }) . boxed ()
+        { use :: kirin :: parsers :: Token ; :: kirin :: parsers :: result_name_list () . filter (| names | names . len () == 1usize) . then (:: kirin :: parsers :: namespaced_keyword (namespace , "add") . ignore_then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Comma)) . then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Arrow)) . then (:: kirin :: parsers :: typeof_ssa :: < _ , SimpleType > ())) . map (| (__result_names , ((lhs , rhs) , result_type)) | -> ArithOpsAST < 't > { ArithOpsAST :: Add { result : :: kirin :: parsers :: ResultValue { name : __result_names [0usize] . clone () , ty : Some (result_type . ty . clone ()) , result_index : 0usize , } , lhs , rhs } }) } . or ({ use :: kirin :: parsers :: Token ; :: kirin :: parsers :: result_name_list () . filter (| names | names . len () == 1usize) . then (:: kirin :: parsers :: namespaced_keyword (namespace , "sub") . ignore_then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Comma)) . then (< Value as :: kirin :: parsers :: RequiredField < 't , Value >> :: parse_required_field ()) . then_ignore (:: kirin :: parsers :: chumsky :: prelude :: just (Token :: Arrow)) . then (:: kirin :: parsers :: typeof_ssa :: < _ , SimpleType > ())) . map (| (__result_names , ((lhs , rhs) , result_type)) | -> ArithOpsAST < 't > { ArithOpsAST :: Sub { result : :: kirin :: parsers :: ResultValue { name : __result_names [0usize] . clone () , ty : Some (result_type . ty . clone ()) , result_index : 0usize , } , lhs , rhs } }) }) . boxed ()
     }
 }
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasParser<'t> for ArithOps
 where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
+    Self: 't,
 {
-    type Output = ArithOpsASTSelf<'t, <SimpleType as ::kirin::parsers::HasParser<'t>>::Output>;
+    type Output = ArithOpsAST<'t>;
     fn parser<I>() -> ::kirin::parsers::BoxedParser<'t, I, Self::Output>
     where
         I: ::kirin::parsers::TokenInput<'t>,
     {
         use kirin::parsers::chumsky::prelude::*;
         ::kirin::parsers::chumsky::recursive::recursive(|language| {
-            <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::recursive_parser::<
-                I,
-                <SimpleType as ::kirin::parsers::HasParser<'t>>::Output,
-                Self::Output,
-            >(language)
-            .map(|inner| ArithOpsASTSelf::new(inner))
+            <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::recursive_parser::<I, Self>(
+                language,
+            )
         })
         .boxed()
     }
@@ -51,7 +52,7 @@ where
 #[automatically_derived]
 impl<'t> ::kirin::parsers::HasParserEmitIR<'t> for ArithOps
 where
-    ArithOps: ::kirin::ir::Dialect<Type = SimpleType>,
+    ArithOps: ::kirin::ir::Dialect<Type = SimpleType> + 't,
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as ::kirin::parsers::HasParser<'t>>::Output:
         ::kirin::parsers::EmitIR<ArithOps, Output = <ArithOps as ::kirin::ir::Dialect>::Type>,
@@ -65,9 +66,7 @@ where
         output: &<Self as ::kirin::parsers::HasParser<'t>>::Output,
         ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
     ) -> ::core::result::Result<::kirin::ir::Statement, ::kirin::parsers::EmitError> {
-        let dialect_variant = output.0.emit_with(ctx, &|stmt, ctx| {
-            <ArithOps as ::kirin::parsers::HasParserEmitIR<'t>>::emit_parsed(stmt, ctx)
-        })?;
+        let dialect_variant: Self = output.emit_with(ctx, &|_, _| unreachable!())?;
         Ok(ctx.stage.statement().definition(dialect_variant).new())
     }
 }
@@ -86,39 +85,34 @@ where
     }
 }
 #[automatically_derived]
-impl<'tokens, Language, LanguageOutput>
-    ::kirin::parsers::HasDialectEmitIR<'tokens, Language, LanguageOutput> for ArithOps
+impl<'tokens, __Language> ::kirin::parsers::HasDialectEmitIR<'tokens, __Language> for ArithOps
 where
-    Language: ::kirin::ir::Dialect<Type = SimpleType>,
-    LanguageOutput: Clone + PartialEq + 'tokens,
+    __Language: ::kirin::ir::Dialect<Type = SimpleType>,
+    __Language: ::kirin::parsers::HasParser<'tokens> + 'tokens,
     SimpleType: ::kirin::parsers::HasParser<'tokens, Output = SimpleType> + 'tokens,
     <SimpleType as ::kirin::parsers::HasParser<'tokens>>::Output:
-        ::kirin::parsers::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
+        ::kirin::parsers::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
     Value: ::kirin::parsers::EmitDefaultField<
         'tokens,
         <Value as ::kirin::parsers::ParseField<'tokens, Value>>::Parsed,
-        Language,
+        __Language,
     >,
 {
     #[inline]
-    fn emit_output<__TypeOutput, __EmitLanguageOutput>(
-        output: &<Self as ::kirin::parsers::HasDialectParser<'tokens>>::Output<
-            __TypeOutput,
-            LanguageOutput,
-        >,
-        ctx: &mut ::kirin::parsers::EmitContext<'_, Language>,
+    fn emit_output<__EmitLanguageOutput>(
+        output: &<Self as ::kirin::parsers::HasDialectParser<'tokens>>::Output<__Language>,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, __Language>,
         emit_language_output: &__EmitLanguageOutput,
     ) -> ::core::result::Result<Self, ::kirin::parsers::EmitError>
     where
-        __TypeOutput: Clone + PartialEq + 'tokens,
         __EmitLanguageOutput: for<'ctx> Fn(
-            &LanguageOutput,
-            &mut ::kirin::parsers::EmitContext<'ctx, Language>,
+            &<__Language as ::kirin::parsers::HasParser<'tokens>>::Output,
+            &mut ::kirin::parsers::EmitContext<'ctx, __Language>,
         ) -> ::core::result::Result<
             ::kirin::ir::Statement,
             ::kirin::parsers::EmitError,
         >,
     {
-        output.emit_with(ctx, emit_language_output)
+        output.emit_with(ctx, &|_, _| unreachable!())
     }
 }

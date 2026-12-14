@@ -16,6 +16,15 @@ pub struct GraphHeader<'src, TypeOutput> {
     pub captures: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
 }
 
+/// Name visibility and SSA dominance for a directed graph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphScope {
+    /// Inherit the parent context and allow forward references.
+    Shared,
+    /// Start with just the ports and resolve locals in statement order.
+    Isolated,
+}
+
 /// A directed graph body.
 ///
 /// Represents syntax like:
@@ -174,10 +183,56 @@ impl<'src, TypeOutput, StmtOutput> DiGraph<'src, TypeOutput, StmtOutput> {
         IR::Type: Clone,
         TypeOutput: EmitIR<IR, Output = IR::Type>,
     {
+        self.emit_field_with(ctx, emit_statement, "projected", GraphScope::Shared)
+    }
+
+    /// Use the Rust field label unless the graph declares an explicit name.
+    /// Isolated regions see only their ports and previously emitted locals.
+    pub fn emit_field_with<IR>(
+        &self,
+        ctx: &mut EmitContext<'_, IR>,
+        emit_statement: &impl for<'ctx> Fn(
+            &StmtOutput,
+            &mut EmitContext<'ctx, IR>,
+        ) -> Result<kirin_ir::Statement, EmitError>,
+        field_label: &str,
+        scope: GraphScope,
+    ) -> Result<kirin_ir::DiGraph, EmitError>
+    where
+        IR: Dialect + IsEdge,
+        IR::Type: Clone,
+        TypeOutput: EmitIR<IR, Output = IR::Type>,
+    {
+        match scope {
+            GraphScope::Shared => self.emit_in_context(ctx, emit_statement, field_label, scope),
+            GraphScope::Isolated => self.emit_in_context(
+                &mut EmitContext::new(ctx.stage),
+                emit_statement,
+                field_label,
+                scope,
+            ),
+        }
+    }
+
+    fn emit_in_context<IR>(
+        &self,
+        ctx: &mut EmitContext<'_, IR>,
+        emit_statement: &impl for<'ctx> Fn(
+            &StmtOutput,
+            &mut EmitContext<'ctx, IR>,
+        ) -> Result<kirin_ir::Statement, EmitError>,
+        field_label: &str,
+        scope: GraphScope,
+    ) -> Result<kirin_ir::DiGraph, EmitError>
+    where
+        IR: Dialect + IsEdge,
+        IR::Type: Clone,
+        TypeOutput: EmitIR<IR, Output = IR::Type>,
+    {
         let graph_name = self
             .name
             .map(|n| n.value.to_string())
-            .unwrap_or_else(|| "projected".to_string());
+            .unwrap_or_else(|| field_label.to_owned());
 
         // Collect all port/capture types eagerly (before borrowing ctx.stage via builder)
         let (port_names, port_types) = collect_port_info(&self.ports, ctx)?;
@@ -224,12 +279,13 @@ impl<'src, TypeOutput, StmtOutput> DiGraph<'src, TypeOutput, StmtOutput> {
             guard.register_ssa(name.clone(), ssa)?;
         }
 
-        // Phase 3: Emit all statements with relaxed dominance.
+        // Phase 3: Emit statements under the chosen dominance policy.
         // Graph bodies allow forward SSA references — a statement may reference
         // SSAs defined by later statements (e.g. cycles in signal processing graphs).
         // Use RAII guard so relaxed dominance is always restored, even on error.
         let node_stmts = {
             let mut rd_guard = guard.relaxed_dominance_scope();
+            rd_guard.set_relaxed_dominance(scope == GraphScope::Shared);
             let mut stmts = Vec::new();
             for stmt_ast in &self.statements {
                 let stmt = emit_statement(&stmt_ast.value, &mut rd_guard)?;

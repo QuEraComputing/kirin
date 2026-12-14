@@ -14,7 +14,7 @@ mod visitor;
 
 use attrs::{ChumskyFieldAttrs, ChumskyGlobalAttrs, ChumskyStatementAttrs, PrettyGlobalAttrs};
 use codegen::type_enum::{GenerateTypeEnum, is_type_enum};
-use codegen::{GenerateAST, GenerateEmitIR, GenerateHasDialectParser, GeneratePrettyPrint};
+use codegen::{GeneratePrettyPrint, Syntax};
 use input::{parse_derive_input, parse_pretty_derive_input};
 
 use kirin_derive_toolkit::ir::Layout;
@@ -72,6 +72,22 @@ impl Layout for PrettyPrintLayout {
 
 #[proc_macro_derive(HasParser, attributes(kirin, chumsky, wraps))]
 pub fn derive_has_parser(input: TokenStream) -> TokenStream {
+    derive_syntax(input, true)
+}
+
+/// Generate the named AST and emission implementations for a handwritten
+/// HasDialectParser. Use this instead of deriving HasParser. For a statement
+/// with a graph, use FooAST<'t, L> for the enclosing language L.
+/// Standalone parsers return the same AST with L set to their own dialect.
+/// Generic types used only by defaulted IR fields are selected at emission.
+/// Use #[chumsky(isolated)] for
+/// ordered directed graphs that may access only ports and prior locals.
+#[proc_macro_derive(HasAST, attributes(kirin, chumsky, wraps))]
+pub fn derive_has_ast(input: TokenStream) -> TokenStream {
+    derive_syntax(input, false)
+}
+
+fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
 
     let ir_input = match parse_derive_input(&ast) {
@@ -80,17 +96,29 @@ pub fn derive_has_parser(input: TokenStream) -> TokenStream {
     };
 
     // Type enums get a simpler codegen path: Display + HasParser + DirectlyParsable
-    if is_type_enum(&ir_input) {
+    if !derive_parser && ir_input.extra_attrs.format.is_some() {
+        return syn::Error::new_spanned(
+            &ast.ident,
+            "HasAST uses a handwritten parser. Use HasParser for a format string.",
+        )
+        .to_compile_error()
+        .into();
+    }
+    if derive_parser && is_type_enum(&ir_input) {
         return GenerateTypeEnum::generate(&ir_input).into();
     }
 
-    let ast_generator = GenerateAST::new(&ir_input);
-    let parser_generator = GenerateHasDialectParser::new(&ir_input);
-    let emit_generator = GenerateEmitIR::new(&ir_input);
-
-    let ast_tokens = ast_generator.generate(&ir_input);
-    let parser_tokens = parser_generator.generate(&ir_input);
-    let emit_tokens = emit_generator.generate(&ir_input);
+    let syntax = match Syntax::new(&ir_input) {
+        Ok(syntax) => syntax,
+        Err(err) => return err.into_compile_error().into(),
+    };
+    let ast_tokens = syntax.generate_ast(&ir_input);
+    let parser_tokens = if derive_parser {
+        syntax.generate_parser(&ir_input)
+    } else {
+        syntax.generate_support(&ir_input)
+    };
+    let emit_tokens = syntax.generate_emit(&ir_input);
 
     let output = quote! {
         #ast_tokens

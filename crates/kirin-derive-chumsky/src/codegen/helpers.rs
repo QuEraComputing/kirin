@@ -7,81 +7,6 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 use crate::ChumskyStatementAttrs;
-use crate::field_kind::fields_in_format;
-use crate::format::Format;
-
-/// Builds AST generics shared by AST and EmitIR generators.
-pub(crate) fn build_ast_generics(
-    base_generics: &syn::Generics,
-    include_language: bool,
-) -> syn::Generics {
-    use proc_macro2::Span;
-
-    let mut generics = build_ast_self_generics(base_generics);
-    let lang_output_ident = syn::Ident::new("LanguageOutput", Span::call_site());
-    if !generics
-        .params
-        .iter()
-        .any(|p| matches!(p, syn::GenericParam::Type(t) if t.ident == lang_output_ident))
-    {
-        generics
-            .params
-            .push(syn::GenericParam::Type(syn::TypeParam::from(
-                lang_output_ident,
-            )));
-    }
-
-    if include_language {
-        let language_ident = syn::Ident::new("Language", Span::call_site());
-        if !generics
-            .params
-            .iter()
-            .any(|p| matches!(p, syn::GenericParam::Type(t) if t.ident == language_ident))
-        {
-            generics
-                .params
-                .push(syn::GenericParam::Type(syn::TypeParam::from(
-                    language_ident,
-                )));
-        }
-    }
-
-    generics
-}
-
-/// Builds generics for the standalone AST wrapper.
-pub(crate) fn build_ast_self_generics(base_generics: &syn::Generics) -> syn::Generics {
-    use proc_macro2::Span;
-
-    let mut generics = base_generics.clone();
-
-    let t_lt = syn::Lifetime::new("'t", Span::call_site());
-    if !generics
-        .params
-        .iter()
-        .any(|p| matches!(p, syn::GenericParam::Lifetime(l) if l.lifetime.ident == "t"))
-    {
-        generics.params.insert(
-            0,
-            syn::GenericParam::Lifetime(syn::LifetimeParam::new(t_lt)),
-        );
-    }
-
-    let type_output_ident = syn::Ident::new("TypeOutput", Span::call_site());
-    if !generics
-        .params
-        .iter()
-        .any(|p| matches!(p, syn::GenericParam::Type(t) if t.ident == type_output_ident))
-    {
-        generics
-            .params
-            .push(syn::GenericParam::Type(syn::TypeParam::from(
-                type_output_ident,
-            )));
-    }
-
-    generics
-}
 
 /// Type and const arguments of the original dialect, in declaration order.
 pub(crate) fn ast_arguments(generics: &syn::Generics) -> Vec<TokenStream> {
@@ -101,50 +26,35 @@ pub(crate) fn ast_arguments(generics: &syn::Generics) -> Vec<TokenStream> {
 
 /// Trait for global attrs that may provide a fallback format string.
 pub(crate) trait HasGlobalFormat {
-    fn global_format(&self) -> Option<String>;
+    fn global_format(&self) -> Option<&str>;
 }
 
 impl HasGlobalFormat for crate::ChumskyGlobalAttrs {
-    fn global_format(&self) -> Option<String> {
-        self.format.clone()
+    fn global_format(&self) -> Option<&str> {
+        self.format.as_deref()
     }
 }
 
 impl HasGlobalFormat for crate::PrettyGlobalAttrs {
-    fn global_format(&self) -> Option<String> {
-        self.format.clone()
+    fn global_format(&self) -> Option<&str> {
+        self.format.as_deref()
     }
 }
 
 /// Gets the format string for a statement from a layout that uses `ChumskyStatementAttrs`.
-pub(crate) fn format_for_statement<L>(
-    ir_input: &kirin_derive_toolkit::ir::Input<L>,
-    stmt: &kirin_derive_toolkit::ir::Statement<L>,
-) -> Option<String>
+pub(crate) fn format_for_statement<'a, L>(
+    ir_input: &'a kirin_derive_toolkit::ir::Input<L>,
+    stmt: &'a kirin_derive_toolkit::ir::Statement<L>,
+) -> Option<&'a str>
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,
     L::ExtraGlobalAttrs: HasGlobalFormat,
 {
     stmt.extra_attrs
         .format
-        .clone()
-        .or(stmt.attrs.format.clone())
+        .as_deref()
+        .or(stmt.attrs.format.as_deref())
         .or(ir_input.extra_attrs.global_format())
-}
-
-/// Gets the set of field indices that are in the format string.
-pub(crate) fn get_fields_in_format(
-    ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    stmt: &kirin_derive_toolkit::ir::Statement<ChumskyLayout>,
-) -> HashSet<usize> {
-    let Some(format_str) = format_for_statement(ir_input, stmt) else {
-        return stmt.collect_fields().iter().map(|f| f.index).collect();
-    };
-
-    match Format::parse(&format_str, None) {
-        Ok(format) => fields_in_format(&format, stmt),
-        Err(_) => stmt.collect_fields().iter().map(|f| f.index).collect(),
-    }
 }
 
 /// Collects all wrapper types from structs and enum variants.
@@ -188,7 +98,7 @@ pub(crate) fn generate_enum_match<L: Layout, F, G>(
     data: &kirin_derive_toolkit::ir::DataEnum<L>,
     wrapper_handler: F,
     regular_handler: G,
-    marker_handler: Option<TokenStream>,
+    include_hidden: bool,
 ) -> TokenStream
 where
     F: Fn(
@@ -213,24 +123,115 @@ where
         })
         .collect();
 
-    let wildcard = if data.has_hidden_variants && marker_handler.is_none() {
-        Some(quote! { _ => unreachable!() })
-    } else {
-        marker_handler
-    };
+    let wildcard =
+        (include_hidden && data.has_hidden_variants).then(|| quote! { _ => unreachable!() });
+    quote! { match self { #(#arms)* #wildcard } }
+}
 
-    if let Some(wildcard) = wildcard {
-        quote! {
-            match self {
-                #(#arms)*
-                #wildcard
+/// Parameters used by parsed fields. Wrapped statements inherit the host.
+#[derive(Default, Clone)]
+pub(crate) struct AstShape {
+    pub tokens: bool,
+    pub language: bool,
+    pub erased: Vec<syn::TypeParam>,
+    pub erases_ir_type: bool,
+}
+
+impl AstShape {
+    pub fn of(
+        input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
+        crate_path: &syn::Path,
+        syntax: &super::Statements<'_>,
+    ) -> Self {
+        use kirin_derive_toolkit::ir::Data;
+        use kirin_derive_toolkit::ir::fields::FieldCategory;
+        let mut shape = Self::default();
+        let mut stored = TokenStream::new();
+        let statements = match &input.data {
+            Data::Struct(data) => std::slice::from_ref(&data.0),
+            Data::Enum(data) => data.variants.as_slice(),
+        };
+
+        for stmt in statements {
+            if let Some(wrapper) = &stmt.wraps {
+                let ty = &wrapper.ty;
+                stored.extend(quote!(#ty));
+                shape.tokens = true;
+                shape.language = true;
+                continue;
+            }
+            for field in syntax[&stmt.name].ast_fields() {
+                shape.tokens |= field.category() != FieldCategory::Signature;
+                shape.language |= matches!(
+                    field.category(),
+                    FieldCategory::Block
+                        | FieldCategory::CFG
+                        | FieldCategory::DiGraph
+                        | FieldCategory::UnGraph
+                );
+                if input.generics.type_params().next().is_some() {
+                    let ty = crate::field_kind::ast_type(field, crate_path, &input.attrs.ir_type);
+                    stored.extend(field.collection.wrap_type(ty));
+                }
             }
         }
-    } else {
-        quote! {
-            match self {
-                #(#arms)*
+        // Defaulted IR-only fields do not determine the identity of parsed data.
+        for param in input.generics.type_params() {
+            let ident = &param.ident;
+            if !crate::attribute::uses_generics(stored.clone(), &syn::parse_quote!(<#ident>)) {
+                let mut param = param.clone();
+                param.default = None;
+                param.eq_token = None;
+                let ir_type = &input.attrs.ir_type;
+                shape.erases_ir_type |=
+                    crate::attribute::uses_generics(quote!(#ir_type), &syn::parse_quote!(<#ident>));
+                shape.erased.push(param);
             }
+        }
+        shape
+    }
+
+    pub fn parsed(&self, base: &syn::Generics) -> syn::Generics {
+        let mut g = base.clone();
+        g.params = g
+            .params
+            .into_iter()
+            .filter(|p| match p {
+                syn::GenericParam::Type(t) => !self.erased.iter().any(|e| e.ident == t.ident),
+                _ => true,
+            })
+            .collect();
+        g
+    }
+
+    pub fn generics(&self, base: &syn::Generics) -> syn::Generics {
+        let mut g = self.parsed(base);
+        if self.tokens {
+            g.params.insert(0, syn::parse_quote!('t));
+        }
+        if self.language {
+            g.params.push(syn::parse_quote!(__Language));
+        }
+        g
+    }
+
+    pub fn reference(
+        &self,
+        base: &syn::Generics,
+        name: &syn::Ident,
+        language: &TokenStream,
+    ) -> TokenStream {
+        let mut args = ast_arguments(&self.parsed(base));
+        if self.tokens {
+            args.insert(0, quote!('t));
+        }
+        if self.language {
+            args.push(language.clone());
+        }
+        if args.is_empty() {
+            quote!(#name)
+        } else {
+            quote!(#name<#(#args),*>)
         }
     }
 }

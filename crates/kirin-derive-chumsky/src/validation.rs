@@ -18,6 +18,19 @@ pub fn validate_format<'ir>(
     format: &Format<'_>,
     collected: &'ir [FieldInfo<ChumskyLayout>],
 ) -> syn::Result<ValidationResult<'ir>> {
+    let mut variadic = false;
+    for field in collected
+        .iter()
+        .filter(|f| f.category() == FieldCategory::Result)
+    {
+        if variadic {
+            return Err(syn::Error::new(
+                stmt.name.span(),
+                "a variadic result must be the final result field",
+            ));
+        }
+        variadic = field.collection == Collection::Vec;
+    }
     // First, validate optional section structural rules
     validate_optional_sections(format, stmt, collected)?;
     // Then run the existing visitor-based validation
@@ -336,6 +349,17 @@ impl<'ir> ValidationVisitor<'ir> {
             if let Some(projs) = self.body_projections.get(&field.index) {
                 use crate::format::BodyProjection;
                 let has = |p: BodyProjection| projs.contains(&p);
+                if has(BodyProjection::Statements) || has(BodyProjection::Yields) {
+                    if !has(BodyProjection::Statements)
+                        || !has(BodyProjection::Yields)
+                        || has(BodyProjection::Body)
+                        || has(BodyProjection::Captures)
+                        || self.default_occurrences.contains(&field.index)
+                    {
+                        self.add_error(format!("ordered graph '{field}' requires :statements and :yields, with optional :ports only"));
+                    }
+                    continue;
+                }
                 let (required, field_kind): (&[BodyProjection], &str) = match field.category() {
                     FieldCategory::DiGraph => (
                         &[
@@ -367,6 +391,8 @@ impl<'ir> ValidationVisitor<'ir> {
                         BodyProjection::Captures => ":captures",
                         BodyProjection::Args => ":args",
                         BodyProjection::Body => ":body",
+                        BodyProjection::Statements => ":statements",
+                        BodyProjection::Yields => ":yields",
                     })
                     .collect();
                 if !missing.is_empty() {
@@ -419,6 +445,8 @@ impl<'ir> ValidationVisitor<'ir> {
                     crate::format::BodyProjection::Ports => format!("{}_ports", field),
                     crate::format::BodyProjection::Captures => format!("{}_captures", field),
                     crate::format::BodyProjection::Args => format!("{}_args", field),
+                    crate::format::BodyProjection::Statements => format!("{}_statements", field),
+                    crate::format::BodyProjection::Yields => format!("{}_yields", field),
                     crate::format::BodyProjection::Body => format!("{}_body", field),
                 };
                 syn::Ident::new(&suffix, proc_macro2::Span::call_site())
@@ -508,6 +536,10 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
             use crate::format::BodyProjection;
             let category = field.category();
             let valid = match proj {
+                BodyProjection::Statements | BodyProjection::Yields => {
+                    matches!(category, FieldCategory::DiGraph)
+                        && matches!(field.collection, Collection::Single)
+                }
                 BodyProjection::Ports | BodyProjection::Captures => {
                     matches!(category, FieldCategory::DiGraph | FieldCategory::UnGraph)
                 }
@@ -531,8 +563,11 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
                     BodyProjection::Captures => ":captures",
                     BodyProjection::Args => ":args",
                     BodyProjection::Body => ":body",
+                    BodyProjection::Statements => ":statements",
+                    BodyProjection::Yields => ":yields",
                 };
                 let valid_on = match proj {
+                    BodyProjection::Statements | BodyProjection::Yields => "single DiGraph",
                     BodyProjection::Ports | BodyProjection::Captures => "DiGraph or UnGraph",
                     BodyProjection::Args => "Block",
                     BodyProjection::Body => "DiGraph, UnGraph, CFG, or Block",
@@ -550,6 +585,14 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
 
         // Track body projections per field for completeness checking
         if let FormatOption::Body(proj) = option {
+            if self
+                .body_projections
+                .get(&field.index)
+                .is_some_and(|seen| seen.contains(proj))
+            {
+                self.add_error(format!("duplicate graph projection {proj:?} on '{field}'"));
+                return Ok(());
+            }
             self.body_projections
                 .entry(field.index)
                 .or_default()
@@ -761,6 +804,17 @@ mod tests {
     }
 
     #[test]
+    fn variadic_result_must_be_last() {
+        for last in [make_result(1, "last"), make_vec_result(1, "last")] {
+            let fields = vec![make_vec_result(0, "rest"), last];
+            let stmt = make_stmt(fields.clone());
+            let format = Format::parse("$op", None).unwrap();
+            let err = validate_format(&stmt, &format, &fields).unwrap_err();
+            assert!(err.to_string().contains("final result field"));
+        }
+    }
+
+    #[test]
     fn multi_result_type_only_is_valid() {
         // Format: "$cnot {ctrl}, {tgt} -> {ctrl_out:type}, {tgt_out:type}"
         // Two ResultValue fields with only :type -> valid
@@ -799,6 +853,25 @@ mod tests {
             collection: Collection::Single,
             data: FieldData::CFG,
         }
+    }
+
+    #[test]
+    fn ordered_graph_projections_require_a_consistent_pair() {
+        let fields = vec![make_digraph(0, "body")];
+        let stmt = make_stmt(fields.clone());
+        for text in [
+            "$op {body:statements}",
+            "$op {body:yields}",
+            "$op {body:statements} {body:statements} {body:yields}",
+            "$op {body:body} {body:statements} {body:yields}",
+            "$op {body:captures} {body:statements} {body:yields}",
+            "$op {body} {body:statements} {body:yields}",
+        ] {
+            let fmt = Format::parse(text, None).unwrap();
+            assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
+        }
+        let fmt = Format::parse("$op {body:statements} return {body:yields}", None).unwrap();
+        assert!(validate_format(&stmt, &fmt, &fields).is_ok());
     }
 
     fn make_digraph(index: usize, name: &str) -> FieldInfo<ChumskyLayout> {
@@ -905,14 +978,12 @@ mod tests {
     }
 
     #[test]
-    fn yields_is_not_a_body_projection() {
-        // :yields was removed as a body projection — it's now {:return} (context).
-        // {body:yields} should fail to parse.
-        let result = Format::parse("{body:yields}", None);
-        assert!(
-            result.is_err(),
-            "yields should not be a valid body projection"
-        );
+    fn yields_requires_a_directed_graph() {
+        let fields = vec![make_value(0, "body")];
+        let stmt = make_stmt(fields.clone());
+        let format = Format::parse("{body:yields}", None).unwrap();
+        let err = validate_format(&stmt, &format, &fields).unwrap_err();
+        assert!(err.to_string().contains("single DiGraph"));
     }
 
     // ---- Optional section validation tests ----

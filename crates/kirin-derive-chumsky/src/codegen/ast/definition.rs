@@ -4,167 +4,76 @@ use quote::quote;
 use crate::ChumskyLayout;
 use crate::field_kind;
 
-use crate::codegen::{collect_wrapper_types, filter_ast_fields, get_fields_in_format};
+use crate::codegen::Syntax;
 
-use super::GenerateAST;
-
-impl GenerateAST {
+impl Syntax<'_> {
     pub(super) fn generate_ast_definition(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         ast_name: &syn::Ident,
     ) -> TokenStream {
-        let ast_generics = crate::codegen::build_ast_generics(&ir_input.generics, false);
-        let (impl_generics, _, _) = ast_generics.split_for_impl();
+        let shape = &self.shape;
+        let mut declaration = shape.generics(&ir_input.generics);
+        // An erased parameter cannot appear in the default host type.
+        if shape.language && shape.erased.is_empty() {
+            let name = &ir_input.name;
+            let (_, args, _) = ir_input.generics.split_for_impl();
+            let host = declaration.type_params_mut().last().unwrap();
+            host.eq_token = Some(Default::default());
+            host.default = Some(syn::parse_quote!(#name #args));
+        }
 
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
-        let has_original_type_params = !type_params.is_empty();
-
-        let phantom = if has_original_type_params {
-            quote! { ::core::marker::PhantomData<fn() -> (&'t (), #(#type_params,)* TypeOutput, LanguageOutput)> }
-        } else {
-            quote! { ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)> }
-        };
-
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
         let has_parser_bounds = self.attribute_bounds(ir_input);
 
-        let wrapper_types = collect_wrapper_types(ir_input);
-        let has_dialect_parser_bounds: Vec<_> = wrapper_types
-            .iter()
-            .map(|ty| quote! { #ty: #crate_path::HasDialectParser<'t> })
-            .collect();
-        let has_wrapper_variants = !wrapper_types.is_empty();
-
-        let base_bounds = quote! {
-            TypeOutput: Clone + PartialEq + 't,
-            LanguageOutput: Clone + PartialEq + 't,
+        let has_dialect_parser_bounds = self
+            .bounds
+            .wrappers_has_dialect_parser(&syn::parse_quote!('t));
+        let base_bounds = if shape.language {
+            quote! {
+                __Language: #crate_path::HasParser<'t> + 't,
+            }
+        } else {
+            quote!()
         };
-
-        let needs_manual_impls =
-            has_original_type_params || has_wrapper_variants || !has_parser_bounds.is_empty();
-
+        // Parser outputs carry these bounds. Standard derives would also
+        // require them on the host language and attribute parser types.
+        let derive = if declaration.type_params().next().is_some() {
+            quote! {
+                #[#crate_path::__derive_where::derive_where(crate = #crate_path::__derive_where)]
+                #[derive_where(Clone, Debug, PartialEq)]
+            }
+        } else {
+            quote!(#[derive(Clone, Debug, PartialEq)])
+        };
+        let bounds = quote! {
+            where
+                #base_bounds
+                #(#has_parser_bounds,)*
+                #(#has_dialect_parser_bounds,)*
+        };
         match &ir_input.data {
             kirin_derive_toolkit::ir::Data::Struct(data) => {
-                let fields = self.generate_struct_fields(ir_input, &data.0, true, ast_name);
+                let fields = self.generate_struct_fields(&data.0, true);
                 let is_tuple = data.0.is_tuple_style();
-
-                if needs_manual_impls {
-                    let manual_impls = self.generate_manual_struct_trait_impls(
-                        ir_input,
-                        &data.0,
-                        ast_name,
-                        &ast_generics,
-                        &base_bounds,
-                        &has_parser_bounds,
-                        is_tuple,
-                    );
-
-                    if is_tuple {
-                        quote! {
-                            #[doc(hidden)]
-                            pub struct #ast_name #impl_generics (
-                                #fields,
-                                #phantom,
-                            )
-                            where
-                                #base_bounds
-                                #(#has_parser_bounds,)*;
-
-                            #manual_impls
-                        }
-                    } else {
-                        quote! {
-                            #[doc(hidden)]
-                            pub struct #ast_name #impl_generics
-                            where
-                                #base_bounds
-                                #(#has_parser_bounds,)*
-                            {
-                                #fields
-                                #[doc(hidden)]
-                                _marker: #phantom,
-                            }
-
-                            #manual_impls
-                        }
-                    }
-                } else if is_tuple {
-                    quote! {
-                        #[derive(Clone, Debug, PartialEq)]
-                        #[doc(hidden)]
-                        pub struct #ast_name #impl_generics (
-                            #fields,
-                            #phantom,
-                        )
-                        where
-                            #base_bounds
-                            #(#has_parser_bounds,)*;
-                    }
+                let body = if is_tuple {
+                    quote!((#fields) #bounds;)
                 } else {
-                    quote! {
-                        #[derive(Clone, Debug, PartialEq)]
-                        #[doc(hidden)]
-                        pub struct #ast_name #impl_generics
-                        where
-                            #base_bounds
-                            #(#has_parser_bounds,)*
-                        {
-                            #fields
-                            #[doc(hidden)]
-                            _marker: #phantom,
-                        }
-                    }
+                    quote!(#bounds {#fields})
+                };
+                quote! {
+                    #derive
+                    pub struct #ast_name #declaration #body
                 }
             }
             kirin_derive_toolkit::ir::Data::Enum(data) => {
-                let variants = self.generate_enum_variants(ir_input, data, ast_name);
+                let variants = self.generate_enum_variants(data);
 
-                if needs_manual_impls {
-                    let manual_impls = self.generate_manual_trait_impls_for_wrapper_enum(
-                        ir_input,
-                        data,
-                        ast_name,
-                        &ast_generics,
-                        &base_bounds,
-                        &has_parser_bounds,
-                    );
-
-                    quote! {
-                        #[doc(hidden)]
-                        pub enum #ast_name #impl_generics
-                        where
-                            #base_bounds
-                            #(#has_parser_bounds,)*
-                            #(#has_dialect_parser_bounds,)*
-                        {
-                            #variants
-                            #[doc(hidden)]
-                            __Marker(#phantom, ::core::convert::Infallible),
-                        }
-
-                        #manual_impls
-                    }
-                } else {
-                    quote! {
-                        #[derive(Clone, Debug, PartialEq)]
-                        #[doc(hidden)]
-                        pub enum #ast_name #impl_generics
-                        where
-                            #base_bounds
-                            #(#has_parser_bounds,)*
-                        {
-                            #variants
-                            #[doc(hidden)]
-                            __Marker(#phantom, ::core::convert::Infallible),
-                        }
+                quote! {
+                    #derive
+                    #[doc(hidden)]
+                    pub enum #ast_name #declaration #bounds {
+                        #variants
                     }
                 }
             }
@@ -173,25 +82,12 @@ impl GenerateAST {
 
     pub(super) fn generate_struct_fields(
         &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         stmt: &kirin_derive_toolkit::ir::Statement<ChumskyLayout>,
         with_pub: bool,
-        ast_name: &syn::Ident,
     ) -> TokenStream {
-        let collected = stmt.collect_fields();
-        let fields_in_fmt = get_fields_in_format(ir_input, stmt);
         let is_tuple = stmt.is_tuple_style();
 
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
-
-        let mut filtered: Vec<_> = filter_ast_fields(&collected, &fields_in_fmt);
+        let mut filtered: Vec<_> = self.statements[&stmt.name].ast_fields();
 
         if is_tuple {
             filtered.sort_by_key(|f| f.index);
@@ -200,7 +96,11 @@ impl GenerateAST {
         let mut fields = Vec::new();
 
         for field in &filtered {
-            let ty = self.field_ast_type(field, &field.collection, ast_name, &type_params);
+            let ty = field.collection.wrap_type(field_kind::ast_type(
+                field,
+                &self.crate_path,
+                &self.ir_type,
+            ));
             if let Some(ident) = &field.ident {
                 if with_pub {
                     fields.push(quote! { pub #ident: #ty });
@@ -223,12 +123,10 @@ impl GenerateAST {
 
     pub(super) fn generate_enum_variants(
         &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         data: &kirin_derive_toolkit::ir::DataEnum<ChumskyLayout>,
-        ast_name: &syn::Ident,
     ) -> TokenStream {
         use kirin_derive_toolkit::ir::VariantRef;
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
 
         let variants: Vec<TokenStream> = data
             .iter_variants()
@@ -236,11 +134,11 @@ impl GenerateAST {
                 VariantRef::Wrapper { name, wrapper, .. } => {
                     let wrapped_ty = &wrapper.ty;
                     quote! {
-                        #name(<#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>)
+                        #name(<#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<__Language>)
                     }
                 }
                 VariantRef::Regular { name, stmt } => {
-                    let fields = self.generate_struct_fields(ir_input, stmt, false, ast_name);
+                    let fields = self.generate_struct_fields(stmt, false);
                     let is_tuple = stmt.is_tuple_style();
 
                     if is_tuple {
@@ -253,22 +151,5 @@ impl GenerateAST {
             .collect();
 
         quote! { #(#variants,)* }
-    }
-
-    pub(super) fn field_ast_type(
-        &self,
-        field: &kirin_derive_toolkit::ir::fields::FieldInfo<ChumskyLayout>,
-        collection: &kirin_derive_toolkit::ir::fields::Collection,
-        ast_name: &syn::Ident,
-        type_params: &[TokenStream],
-    ) -> TokenStream {
-        let base = field_kind::ast_type(
-            field,
-            &self.config.crate_path,
-            ast_name,
-            &self.config.ir_type,
-            type_params,
-        );
-        collection.wrap_type(base)
     }
 }

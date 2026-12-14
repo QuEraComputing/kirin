@@ -23,10 +23,8 @@ where
 /// Type alias for the parsed statement output of a dialect.
 ///
 /// The `D` parameter is the dialect being parsed.
-/// The `TypeOutput` parameter is the parsed type representation.
-/// The `LanguageOutput` parameter is the AST type for nested statements.
-pub type StmtOutput<'t, D, TypeOutput, LanguageOutput> =
-    <D as HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>;
+/// The `L` parameter is the enclosing language.
+pub type StmtOutput<'t, D, L> = <D as HasDialectParser<'t>>::Output<L>;
 
 /// Parses a block argument.
 ///

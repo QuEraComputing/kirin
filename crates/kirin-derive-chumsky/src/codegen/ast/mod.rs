@@ -1,32 +1,18 @@
 //! Code generation for AST types corresponding to dialect definitions.
 
 mod definition;
-mod trait_impls;
-mod wrapper;
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 
-use crate::attribute::{AttributeBound, uses_generics};
-use crate::codegen::GeneratorConfig;
+use crate::attribute::uses_generics;
+use crate::codegen::Syntax;
 
-/// Generator for AST type definitions.
-pub struct GenerateAST {
-    pub(in crate::codegen) config: GeneratorConfig,
-}
-
-impl GenerateAST {
-    /// Creates a new generator.
-    pub fn new(ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>) -> Self {
-        Self {
-            config: GeneratorConfig::new(ir_input),
-        }
-    }
-
+impl Syntax<'_> {
     /// Generates the AST type definition with derive(Clone, Debug, PartialEq).
-    pub fn generate(
+    pub fn generate_ast(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> TokenStream {
@@ -39,28 +25,29 @@ impl GenerateAST {
 
         let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
 
-        let ast_def = self.generate_ast_definition(ir_input, &ast_name);
-        let ast_self = self.generate_ast_self_wrapper(ir_input, &ast_name);
-
-        quote! {
-            #ast_def
-            #ast_self
-        }
+        self.generate_ast_definition(ir_input, &ast_name)
     }
 
     fn attribute_bounds(
         &self,
         input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> Vec<TokenStream> {
-        let path = &self.config.crate_path;
+        let path = &self.crate_path;
         let lt = syn::parse_quote!('t);
-        let mut bounds: Vec<_> = AttributeBound::collect(input)
-            .iter()
-            .filter_map(|field| field.parse(path, &lt))
+        let mut bounds: Vec<_> = self
+            .bounds
+            .value_types_has_parser(&lt)
+            .into_iter()
             .map(|predicate| quote!(#predicate))
             .collect();
-        let ir_type = &self.config.ir_type;
-        if uses_generics(ir_type.to_token_stream(), &input.generics) {
+        let ir_type = &self.ir_type;
+        if !self.shape.erases_ir_type
+            && uses_generics(
+                ir_type.to_token_stream(),
+                &self.shape.parsed(&input.generics),
+            )
+            && self.shape.tokens
+        {
             bounds.push(quote! { #ir_type: #path::HasParser<'t> + 't });
         }
         bounds
@@ -75,8 +62,8 @@ mod tests {
 
     fn generate_ast_code(input: syn::DeriveInput) -> String {
         let ir_input = parse_derive_input(&input).expect("Failed to parse derive input");
-        let generator = GenerateAST::new(&ir_input);
-        let tokens = generator.generate(&ir_input);
+        let generator = Syntax::new(&ir_input).unwrap();
+        let tokens = generator.generate_ast(&ir_input);
         rustfmt(tokens.to_string())
     }
 
@@ -104,7 +91,7 @@ mod tests {
             }
         };
         let input = parse_derive_input(&input).unwrap();
-        let bounds = GenerateAST::new(&input).attribute_bounds(&input);
+        let bounds = Syntax::new(&input).unwrap().attribute_bounds(&input);
         let expected = quote! { MyType::<T>: kirin_chumsky::HasParser<'t> + 't };
         assert!(
             bounds

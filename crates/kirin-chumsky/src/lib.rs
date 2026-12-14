@@ -44,13 +44,36 @@
 //! use kirin::parsers::{HasParser, PrettyPrint};
 //! use kirin::ir::Dialect;
 //!
-//! #[derive(Dialect, HasParser, PrettyPrint)]
+//! #[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
 //! #[kirin(type = MyType)]
 //! pub enum MyDialect {
-//!     #[chumsky(format = "{res:name} = add {lhs}, {rhs}")]
+//!     #[chumsky(format = "$add {lhs}, {rhs} -> {res:type}")]
 //!     Add { res: ResultValue, lhs: SSAValue, rhs: SSAValue },
+//!     #[chumsky(format = "$scope ({body:ports}) {{ {body:statements} return {body:yields} }}")]
+//!     Scope { body: DiGraph },
 //! }
 //! ```
+//!
+//! The result prefix in `%sum = add %x, %y -> i64` is automatic. A variadic
+//! result must be the final result field. When types are explicit, the
+//! number of names must agree with the number of types.
+//!
+//! Ordered graph bodies use `:statements` and `:yields` together. Each body
+//! sees its ports and earlier locals. The format supplies its exit keyword.
+//! Use `:body` with ports and captures for a graph with forward references.
+//!
+//! ## Migrating a custom parser
+//!
+//! Both parser outputs now require `Clone + PartialEq + Debug`. Replace
+//! `HasDialectParser::Output<TypeOutput, LanguageOutput>` with `Output<L>`,
+//! where `L: HasParser<'t> + 't` is the enclosing language. The recursive
+//! parser returns `L::Output` directly. The generated AST has no `ASTSelf`
+//! wrapper or marker field. Type parameters used only by the IR are
+//! supplied at emission. The emission trait now takes `HasDialectEmitIR<'t, L>`.
+//!
+//! For custom statement syntax derive `HasAST`, implement `HasDialectParser`
+//! and `PrettyPrint`, then add the statement to its host with `#[wraps]`.
+//! See `tests/support/graph_statements.rs` for a complete example.
 
 pub mod ast;
 mod builtins;
@@ -61,6 +84,8 @@ mod traits;
 
 /// Re-export chumsky for downstream use
 pub use chumsky;
+#[doc(hidden)]
+pub use derive_where as __derive_where;
 pub use kirin_ir as ir;
 pub use kirin_lexer::Token;
 
@@ -77,7 +102,7 @@ pub use kirin_prettyless::PrettyPrint;
 // When derive feature is enabled, also export derive macros with the same names as traits
 // This allows `use kirin::parsers::HasParser` to import both trait AND derive
 #[cfg(feature = "derive")]
-pub use kirin_derive_chumsky::HasParser;
+pub use kirin_derive_chumsky::{HasAST, HasParser};
 
 #[cfg(all(feature = "derive", feature = "pretty"))]
 pub use kirin_derive_chumsky::PrettyPrint;
@@ -105,7 +130,7 @@ pub mod prelude {
     pub use kirin_derive_chumsky::PrettyPrint;
 
     #[cfg(feature = "derive")]
-    pub use kirin_derive_chumsky::HasParser;
+    pub use kirin_derive_chumsky::{HasAST, HasParser};
 }
 
 #[cfg(test)]

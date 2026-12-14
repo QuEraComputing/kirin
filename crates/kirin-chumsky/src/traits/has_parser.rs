@@ -1,3 +1,5 @@
+use std::fmt::Debug;
+
 use chumsky::input::Stream;
 use chumsky::prelude::*;
 use kirin_lexer::{Token, lex_source};
@@ -15,13 +17,13 @@ impl<'t, I> TokenInput<'t> for I where
 {
 }
 
-/// Trait for types that have an associated parser (non-recursive).
+/// A parser for a value or a complete statement language.
 ///
-/// This is used for simple types like type lattices that don't need
-/// recursive parsing.
+/// Nested ASTs can rely on the output's trait guarantees without requiring
+/// Rust to prove those same bounds recursively for the enclosing language.
 pub trait HasParser<'t> {
     /// The output type of the parser.
-    type Output: Clone + PartialEq;
+    type Output: Clone + PartialEq + Debug;
 
     /// Returns a parser for this type.
     fn parser<I>() -> BoxedParser<'t, I, Self::Output>
@@ -29,60 +31,31 @@ pub trait HasParser<'t> {
         I: TokenInput<'t>;
 }
 
-/// Trait for dialect types that can be parsed with chumsky.
-///
-/// This trait provides recursive parsing capabilities for dialects.
-/// The AST type is parameterized by `TypeOutput` (for type annotations) and
-/// `LanguageOutput` (for nested statements in blocks/cfgs).
-///
-/// Using explicit type parameters instead of GAT projections avoids infinite
-/// compilation times when the Language type is self-referential.
-///
-/// Note: This trait is implemented by the original dialect type (e.g., `SimpleLang`).
+/// Parse a statement in an enclosing language. Nested bodies receive the
+/// host's recursive parser, so they can contain any host statement.
 pub trait HasDialectParser<'t>: Sized {
-    /// The AST type produced by parsing this dialect.
-    ///
-    /// - `TypeOutput`: The parsed representation of type annotations
-    /// - `LanguageOutput`: The AST type for statements in blocks/cfgs
-    type Output<TypeOutput, LanguageOutput>: Clone + PartialEq
+    type Output<L>: Clone + PartialEq + Debug
     where
-        TypeOutput: Clone + PartialEq + 't,
-        LanguageOutput: Clone + PartialEq + 't;
+        L: HasParser<'t> + 't;
 
-    /// Returns a recursive parser for this dialect.
-    ///
-    /// The `language` parameter is a recursive parser handle that can be used
-    /// to parse nested language constructs (like statements within blocks).
-    ///
-    /// - `TypeOutput`: The parsed type representation (e.g., from type lattice)
-    /// - `LanguageOutput`: The outer language's AST type for recursive parsing
-    ///
-    /// This is a convenience method that delegates to [`namespaced_parser`](Self::namespaced_parser)
-    /// with an empty namespace.
-    fn recursive_parser<I, TypeOutput, LanguageOutput>(
-        language: super::RecursiveParser<'t, I, LanguageOutput>,
-    ) -> BoxedParser<'t, I, Self::Output<TypeOutput, LanguageOutput>>
+    fn recursive_parser<I, L>(
+        language: super::RecursiveParser<'t, I, L::Output>,
+    ) -> BoxedParser<'t, I, Self::Output<L>>
     where
         I: TokenInput<'t>,
-        TypeOutput: Clone + PartialEq + 't,
-        LanguageOutput: Clone + PartialEq + 't,
+        L: HasParser<'t> + 't,
+        L::Output: 't,
     {
-        Self::namespaced_parser::<I, TypeOutput, LanguageOutput>(language, &[])
+        Self::namespaced_parser::<I, L>(language, &[])
     }
 
-    /// Returns a recursive parser for this dialect, filtered by namespace.
-    ///
-    /// When `namespace` is non-empty, only statements whose keyword matches
-    /// one of the namespace prefixes are parsed. An empty namespace means
-    /// all statements are eligible (no filtering).
-    fn namespaced_parser<I, TypeOutput, LanguageOutput>(
-        language: super::RecursiveParser<'t, I, LanguageOutput>,
+    fn namespaced_parser<I, L>(
+        language: super::RecursiveParser<'t, I, L::Output>,
         namespace: &[&'static str],
-    ) -> BoxedParser<'t, I, Self::Output<TypeOutput, LanguageOutput>>
+    ) -> BoxedParser<'t, I, Self::Output<L>>
     where
         I: TokenInput<'t>,
-        TypeOutput: Clone + PartialEq + 't,
-        LanguageOutput: Clone + PartialEq + 't;
+        L: HasParser<'t> + 't;
 }
 
 /// A parse error with location information.
@@ -125,5 +98,22 @@ where
                 span: *e.span(),
             })
             .collect()),
+    }
+}
+
+/// Parse a standalone definition with a leading keyword and function symbol.
+/// The dialect still parses the complete statement, including its name
+/// projection. Return the symbol separately for registration by the program.
+pub struct FunctionDefinition<L>(std::marker::PhantomData<L>);
+
+impl<'t, L: HasParser<'t> + 't> HasParser<'t> for FunctionDefinition<L> {
+    type Output = (&'t str, L::Output);
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
+        crate::any_identifier()
+            .ignore_then(crate::symbol())
+            .map(|symbol| symbol.name)
+            .rewind()
+            .then(L::parser())
+            .boxed()
     }
 }

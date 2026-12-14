@@ -1,16 +1,12 @@
-use std::collections::HashSet;
-
 use kirin_derive_toolkit::ir::fields::FieldInfo;
 use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::ChumskyLayout;
 
-use crate::codegen::{filter_ast_fields, get_fields_in_format};
+use crate::codegen::Syntax;
 
-use super::GenerateEmitIR;
-
-impl GenerateEmitIR {
+impl Syntax<'_> {
     pub(super) fn generate_struct_emit(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
@@ -19,18 +15,16 @@ impl GenerateEmitIR {
         original_ty_generics: &syn::TypeGenerics<'_>,
         variant_name: Option<&syn::Ident>,
     ) -> TokenStream {
-        let collected = stmt.collect_fields();
-        let fields_in_fmt = get_fields_in_format(ir_input, stmt);
-        let ast_fields = filter_ast_fields(&collected, &fields_in_fmt);
+        let syntax = &self.statements[&stmt.name];
+        let ast_fields = syntax.ast_fields();
 
         let (pattern, emit_calls, constructor) = self.build_emit_components(
             ir_input,
             stmt,
             original_name,
             variant_name,
-            &collected,
+            &syntax.fields,
             &ast_fields,
-            &fields_in_fmt,
             true,
         );
 
@@ -50,11 +44,10 @@ impl GenerateEmitIR {
         variant_name: Option<&syn::Ident>,
         collected: &[FieldInfo<ChumskyLayout>],
         ast_fields: &[&FieldInfo<ChumskyLayout>],
-        fields_in_fmt: &HashSet<usize>,
         is_struct: bool,
     ) -> (TokenStream, TokenStream, TokenStream) {
         let is_tuple = stmt.is_tuple_style();
-
+        let isolated = &self.statements[&stmt.name].isolated;
         if is_tuple {
             let mut sorted_ast_fields: Vec<_> = ast_fields.to_vec();
             sorted_ast_fields.sort_by_key(|f| f.index);
@@ -74,7 +67,7 @@ impl GenerateEmitIR {
                 &sorted_ast_fields,
                 &field_vars,
                 &ir_input.generics,
-                true,
+                isolated,
             );
 
             let constructor = self.generate_dialect_constructor_with_defaults(
@@ -83,7 +76,6 @@ impl GenerateEmitIR {
                 collected,
                 &sorted_ast_fields,
                 &field_vars,
-                fields_in_fmt,
                 true,
             );
 
@@ -112,8 +104,12 @@ impl GenerateEmitIR {
                 quote! { #(#pat),* }
             };
 
-            let emit_calls =
-                self.generate_field_emit_calls(ast_fields, &field_vars, &ir_input.generics, false);
+            let emit_calls = self.generate_field_emit_calls(
+                ast_fields,
+                &field_vars,
+                &ir_input.generics,
+                isolated,
+            );
 
             let constructor = self.generate_dialect_constructor_with_defaults(
                 original_name,
@@ -121,7 +117,6 @@ impl GenerateEmitIR {
                 collected,
                 ast_fields,
                 &field_vars,
-                fields_in_fmt,
                 false,
             );
 

@@ -76,6 +76,10 @@ pub enum Token<'src> {
     Dollar,
     #[token("*")]
     Asterisk,
+    #[token("!")]
+    Bang,
+    #[token("/")]
+    Slash,
     #[token("?")]
     QuestionMark,
     #[token(":")]
@@ -125,6 +129,8 @@ impl std::fmt::Display for Token<'_> {
             Token::RAngle => write!(f, ">"),
             Token::Dollar => write!(f, "$"),
             Token::Asterisk => write!(f, "*"),
+            Token::Bang => write!(f, "!"),
+            Token::Slash => write!(f, "/"),
             Token::QuestionMark => write!(f, "?"),
             Token::Colon => write!(f, ":"),
             Token::Comma => write!(f, ","),
@@ -250,6 +256,12 @@ impl quote::ToTokens for Token<'_> {
             }
             Token::Asterisk => {
                 tokens.extend(quote::quote! { Token::Asterisk });
+            }
+            Token::Bang => {
+                tokens.extend(quote::quote! { Token::Bang });
+            }
+            Token::Slash => {
+                tokens.extend(quote::quote! { Token::Slash });
             }
             Token::QuestionMark => {
                 tokens.extend(quote::quote! { Token::QuestionMark });
@@ -535,6 +547,25 @@ mod tests {
     }
 
     #[test]
+    fn bang_and_slash_with_comments() {
+        let source = "!logical /* comment */ pi/4 // comment\n!io";
+        assert_eq!(
+            lex_source(source)
+                .map(|(token, _)| token)
+                .collect::<Vec<_>>(),
+            [
+                Token::Bang,
+                Token::Identifier("logical"),
+                Token::Identifier("pi"),
+                Token::Slash,
+                Token::Int("4"),
+                Token::Bang,
+                Token::Identifier("io"),
+            ]
+        );
+    }
+
+    #[test]
     fn test_double_colon() {
         let input = "foo::bar";
         let mut lexer = Token::lexer(input);
@@ -655,6 +686,8 @@ mod tests {
         assert_eq!(Token::RAngle.to_string(), ">");
         assert_eq!(Token::Dollar.to_string(), "$");
         assert_eq!(Token::Asterisk.to_string(), "*");
+        assert_eq!(Token::Bang.to_string(), "!");
+        assert_eq!(Token::Slash.to_string(), "/");
         assert_eq!(Token::QuestionMark.to_string(), "?");
         assert_eq!(Token::Colon.to_string(), ":");
         assert_eq!(Token::Comma.to_string(), ",");
@@ -935,7 +968,7 @@ mod tests {
 
     #[test]
     fn test_multiple_error_tokens() {
-        let tokens: Vec<_> = lex("~ ! `").collect();
+        let tokens: Vec<_> = lex("~ | `").collect();
         assert_eq!(tokens.len(), 3);
         for tok in &tokens {
             assert!(tok.is_err());

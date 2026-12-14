@@ -14,7 +14,15 @@ use crate::field_kind;
 use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 use crate::validation::FieldOccurrence;
 
-use super::GenerateHasDialectParser;
+use crate::codegen::Syntax;
+
+fn named_field(name: &syn::Ident, value: TokenStream) -> TokenStream {
+    if syn::parse2::<syn::Ident>(value.clone()).is_ok_and(|var| var == *name) {
+        quote! { #name }
+    } else {
+        quote! { #name: #value }
+    }
+}
 
 /// Represents a part of the parser chain.
 enum ParserPart {
@@ -32,31 +40,27 @@ pub(super) struct ParserChain {
     pub optional_bindings: TokenStream,
 }
 
-impl GenerateHasDialectParser {
+impl Syntax<'_> {
     /// Builds a parser chain from the format string and field occurrences.
     pub(super) fn build_parser_chain(
         &self,
         format: &Format<'_>,
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
     ) -> ParserChain {
         let mut occurrence_iter = occurrences.iter();
         let mut parser_parts: Vec<ParserPart> = Vec::new();
 
+        let mut optional_bindings = TokenStream::new();
         self.collect_parser_parts(
             format.elements(),
             &mut occurrence_iter,
             &mut parser_parts,
             crate_path,
-            ast_name,
             ir_type,
-            type_params,
         );
 
-        let mut optional_bindings = TokenStream::new();
         let parts =
             Self::flatten_optional_sections(parser_parts, crate_path, &mut optional_bindings);
         ParserChain {
@@ -182,26 +186,26 @@ impl GenerateHasDialectParser {
         occurrence_iter: &mut impl Iterator<Item = &'b FieldOccurrence<'a>>,
         parser_parts: &mut Vec<ParserPart>,
         crate_path: &syn::Path,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
     ) where
         'a: 'b,
     {
         for elem in elements {
             match elem {
-                FormatElement::Token(tokens) => {
+                FormatElement::Token { tokens, .. } => {
                     parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
                 }
                 FormatElement::Keyword(name) => {
-                    parser_parts.push(ParserPart::Token(self.keyword_parser(name)));
+                    parser_parts.push(ParserPart::Token(
+                        quote!(#crate_path::namespaced_keyword(namespace, #name)),
+                    ));
                 }
                 FormatElement::Field(_, _) => {
                     let occurrence = occurrence_iter
                         .next()
                         .expect("occurrence sequence mismatch");
                     parser_parts.push(ParserPart::Field(
-                        self.field_parser(crate_path, occurrence, ast_name, ir_type, type_params),
+                        self.field_parser(crate_path, occurrence, ir_type),
                         occurrence.var_name.clone(),
                     ));
                 }
@@ -217,9 +221,7 @@ impl GenerateHasDialectParser {
                         occurrence_iter,
                         &mut inner_parts,
                         crate_path,
-                        ast_name,
                         ir_type,
-                        type_params,
                     );
                     parser_parts.push(ParserPart::OptionalSection(inner_parts));
                 }
@@ -231,18 +233,14 @@ impl GenerateHasDialectParser {
         &self,
         crate_path: &syn::Path,
         occurrence: &FieldOccurrence<'_>,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
     ) -> TokenStream {
         let field = occurrence.field;
         let base = field_kind::parser_expr(
             field,
             crate_path,
             &occurrence.option,
-            ast_name,
             ir_type,
-            type_params,
             occurrence.in_optional,
         );
         match field.collection {
@@ -262,10 +260,10 @@ impl GenerateHasDialectParser {
         &self,
         ast_name: &syn::Ident,
         variant: Option<&syn::Ident>,
-        collected: &[FieldInfo<ChumskyLayout>],
+        syntax: &crate::codegen::StatementSyntax<'_>,
+        tuple: bool,
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
-        type_params: &[TokenStream],
     ) -> TokenStream {
         let mut field_occurrences: HashMap<usize, Vec<&FieldOccurrence>> = HashMap::new();
         for occ in occurrences {
@@ -275,193 +273,55 @@ impl GenerateHasDialectParser {
                 .push(occ);
         }
 
-        let ast_fields: Vec<_> = collected
-            .iter()
-            .filter(|f| field_occurrences.contains_key(&f.index) || !f.has_default())
-            .collect();
-
-        let has_named = collected.iter().any(|f| f.ident.is_some());
-
-        let phantom_data = if type_params.is_empty() {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), __TypeOutput, __LanguageOutput)> }
-        } else {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), #(#type_params,)* __TypeOutput, __LanguageOutput)> }
+        // Named and positional fields use the same result numbering.
+        let mut result_index = 0;
+        let mut fields = syntax.ast_fields();
+        if tuple {
+            fields.sort_by_key(|field| field.index);
+        }
+        let values = fields.into_iter().map(|field| {
+            let value = match (field.category(), &field.collection) {
+                (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
+                    field,
+                    &field_occurrences,
+                    crate_path,
+                    result_index,
+                ),
+                (FieldCategory::Result, _) => {
+                    let value = self.build_result_value(
+                        field,
+                        &field_occurrences,
+                        crate_path,
+                        result_index,
+                    );
+                    result_index += 1;
+                    value
+                }
+                _ => self.build_field_value(field, &field_occurrences, crate_path, None),
+            };
+            match &field.ident {
+                Some(name) => named_field(name, value),
+                None => value,
+            }
+        });
+        let constructor = match variant {
+            Some(name) => quote!(#ast_name::#name),
+            None => quote!(#ast_name),
         };
-
-        // Track result index for multi-result support
-        let mut result_idx = 0usize;
-
-        if has_named {
-            let assigns: Vec<_> = ast_fields
-                .iter()
-                .map(|field| {
-                    let name = field.ident.as_ref().unwrap();
-                    let ri = if field.category() == FieldCategory::Result {
-                        let idx = result_idx;
-                        result_idx += 1;
-                        Some(idx)
-                    } else {
-                        None
-                    };
-                    let value = self.build_field_value(field, &field_occurrences, crate_path, ri);
-                    quote! { #name: #value }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v { #(#assigns),* } },
-                None => quote! { #ast_name { #(#assigns,)* _marker: #phantom_data } },
-            }
+        if tuple {
+            quote!(#constructor(#(#values),*))
         } else {
-            let mut sorted_ast_fields: Vec<_> = ast_fields.clone();
-            sorted_ast_fields.sort_by_key(|f| f.index);
-
-            let values: Vec<_> = sorted_ast_fields
-                .iter()
-                .map(|field| {
-                    let ri = if field.category() == FieldCategory::Result {
-                        let idx = result_idx;
-                        result_idx += 1;
-                        Some(idx)
-                    } else {
-                        None
-                    };
-                    self.build_field_value(field, &field_occurrences, crate_path, ri)
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v ( #(#values),* ) },
-                None => quote! { #ast_name ( #(#values,)* #phantom_data ) },
-            }
+            quote!(#constructor { #(#values),* })
         }
     }
 
-    /// Builds an AST constructor for new-format mode where result names
-    /// come from the generic `result_name_list()` parser.
-    ///
-    /// The `__result_names` variable is a `Vec<Spanned<&'t str>>` available
-    /// in the generated code, containing the parsed result names in order.
-    pub(super) fn ast_constructor_new_format(
-        &self,
-        ast_name: &syn::Ident,
-        variant: Option<&syn::Ident>,
-        collected: &[FieldInfo<ChumskyLayout>],
-        occurrences: &[FieldOccurrence<'_>],
-        crate_path: &syn::Path,
-        type_params: &[TokenStream],
-    ) -> TokenStream {
-        let mut field_occurrences: HashMap<usize, Vec<&FieldOccurrence>> = HashMap::new();
-        for occ in occurrences {
-            field_occurrences
-                .entry(occ.field.index)
-                .or_default()
-                .push(occ);
-        }
-
-        let ast_fields: Vec<_> = collected
-            .iter()
-            .filter(|f| {
-                // In new-format, result fields are always included (even without occurrences)
-                f.category() == FieldCategory::Result
-                    || field_occurrences.contains_key(&f.index)
-                    || !f.has_default()
-            })
-            .collect();
-
-        let has_named = collected.iter().any(|f| f.ident.is_some());
-
-        let phantom_data = if type_params.is_empty() {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), __TypeOutput, __LanguageOutput)> }
-        } else {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), #(#type_params,)* __TypeOutput, __LanguageOutput)> }
-        };
-
-        // Count result fields to generate index-based access into __result_names
-        let mut result_idx = 0usize;
-
-        if has_named {
-            let assigns: Vec<_> = ast_fields
-                .iter()
-                .map(|field| {
-                    let name = field.ident.as_ref().unwrap();
-                    if field.category() == FieldCategory::Result {
-                        let value = match field.collection {
-                            Collection::Vec => {
-                                // Don't increment result_idx — Vec consumes all remaining results
-                                self.build_vec_result_values(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                )
-                            }
-                            _ => {
-                                let v = self.build_new_format_result_value(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                );
-                                result_idx += 1;
-                                v
-                            }
-                        };
-                        quote! { #name: #value }
-                    } else {
-                        let value =
-                            self.build_field_value(field, &field_occurrences, crate_path, None);
-                        quote! { #name: #value }
-                    }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v { #(#assigns),* } },
-                None => quote! { #ast_name { #(#assigns,)* _marker: #phantom_data } },
-            }
-        } else {
-            let mut sorted_ast_fields: Vec<_> = ast_fields.clone();
-            sorted_ast_fields.sort_by_key(|f| f.index);
-
-            let values: Vec<_> = sorted_ast_fields
-                .iter()
-                .map(|field| {
-                    if field.category() == FieldCategory::Result {
-                        match field.collection {
-                            Collection::Vec => self.build_vec_result_values(
-                                field,
-                                &field_occurrences,
-                                crate_path,
-                                result_idx,
-                            ),
-                            _ => {
-                                let v = self.build_new_format_result_value(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                );
-                                result_idx += 1;
-                                v
-                            }
-                        }
-                    } else {
-                        self.build_field_value(field, &field_occurrences, crate_path, None)
-                    }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v ( #(#values),* ) },
-                None => quote! { #ast_name ( #(#values,)* #phantom_data ) },
-            }
-        }
-    }
-
-    /// Builds a ResultValue AST field for new-format mode.
+    /// Builds a fixed ResultValue AST field.
     ///
     /// The name comes from `__result_names[idx]` and the type comes from
     /// the `:type` occurrence in the format string (if present). When no
     /// `:type` projection is in the format, falls back to the `#[kirin(type = expr)]`
     /// annotation to ensure the SSA always gets a type during emission.
-    fn build_new_format_result_value(
+    fn build_result_value(
         &self,
         field: &FieldInfo<ChumskyLayout>,
         field_occurrences: &HashMap<usize, Vec<&FieldOccurrence>>,
@@ -513,34 +373,21 @@ impl GenerateHasDialectParser {
             // Has :type occurrence — zip type list with result names
             let var = &type_occ.var_name;
             quote! {
-                #var.iter().enumerate().map(|(i, ty_val)| {
+                __result_names.iter().skip(#base_idx).zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
                     #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
+                        name: name.clone(),
                         ty: Some(ty_val.ty.clone()),
                         result_index: #base_idx + i,
                     }
                 }).collect::<::std::vec::Vec<_>>()
             }
-        } else if let Some(ssa_type) = field.ssa_type() {
-            // No :type in format, but has #[kirin(type = expr)]
-            quote! {
-                (0..__result_names.len()).map(|i| {
-                    #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
-                        ty: Some(#ssa_type),
-                        result_index: #base_idx + i,
-                    }
-                }).collect::<::std::vec::Vec<_>>()
-            }
         } else {
-            // No type info — use None (auto-placeholder will be applied by builder)
+            let ty = field
+                .ssa_type()
+                .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)));
             quote! {
-                (0..__result_names.len()).map(|i| {
-                    #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
-                        ty: None,
-                        result_index: #base_idx + i,
-                    }
+                __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
+                    #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
                 }).collect::<::std::vec::Vec<_>>()
             }
         }
@@ -647,8 +494,12 @@ impl GenerateHasDialectParser {
                     (quote! { #body.0 }, quote! { #body.1 })
                 } else {
                     (
-                        quote! { ::std::vec::Vec::new() },
-                        quote! { ::std::vec::Vec::new() },
+                        find_var(BodyProjection::Statements)
+                            .map(|v| quote! {#v})
+                            .unwrap_or_else(|| quote! {::std::vec::Vec::new()}),
+                        find_var(BodyProjection::Yields)
+                            .map(|v| quote! {#v})
+                            .unwrap_or_else(|| quote! {::std::vec::Vec::new()}),
                     )
                 };
 
@@ -721,7 +572,7 @@ impl GenerateHasDialectParser {
     /// Reconstruct a `Signature` from its `{sig:inputs}` and `{sig:return}` projection variables.
     fn build_projected_signature_value(&self, occs: &[&FieldOccurrence]) -> TokenStream {
         use crate::format::SignatureProjection;
-        let ir_path = &self.config.ir_path;
+        let ir_path = &self.ir_path;
         let find_sig_var = |proj: SignatureProjection| -> Option<&syn::Ident> {
             occs.iter()
                 .find(|o| matches!(&o.option, FormatOption::Signature(p) if *p == proj))
@@ -736,7 +587,7 @@ impl GenerateHasDialectParser {
 
     pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
         use kirin_lexer::Token as T;
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
 
         // Map format-string escape tokens to their runtime equivalents.
         // In the format string, {{ produces EscapedLBrace, but at runtime
@@ -764,33 +615,6 @@ impl GenerateHasDialectParser {
             parser = quote! { #parser.then_ignore(#crate_path::chumsky::prelude::just(#mapped)) };
         }
         parser
-    }
-
-    fn keyword_parser(&self, name: &str) -> TokenStream {
-        let crate_path = &self.config.crate_path;
-        quote! {
-            {
-                let __keyword_parser: #crate_path::BoxedParser<'t, I, _> = if namespace.is_empty() {
-                    #crate_path::chumsky::prelude::just(#crate_path::Token::Identifier(#name)).boxed()
-                } else {
-                    let mut __parts: ::std::vec::Vec<&'static str> = namespace.to_vec();
-                    __parts.push(#name);
-                    let mut __p: #crate_path::BoxedParser<'t, I, _> = #crate_path::chumsky::prelude::just(
-                        #crate_path::Token::Identifier(__parts[0])
-                    ).boxed();
-                    for &__part in &__parts[1..] {
-                        __p = __p
-                            .then_ignore(#crate_path::chumsky::prelude::just(#crate_path::Token::Dot))
-                            .then_ignore(#crate_path::chumsky::prelude::just(
-                                #crate_path::Token::Identifier(__part)
-                            ))
-                            .boxed();
-                    }
-                    __p
-                };
-                __keyword_parser
-            }
-        }
     }
 }
 

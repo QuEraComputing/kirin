@@ -5,42 +5,40 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 
 use crate::ChumskyLayout;
 use crate::attribute::Attribute;
-use crate::format::Format;
+
 use crate::validation::{FieldOccurrence, validate_format};
 
-use crate::codegen::{GeneratorConfig, format_for_statement};
+use crate::codegen::{Syntax, format_for_statement};
 
 use super::chain;
 
-/// Generator for the `HasDialectParser` trait implementation.
-pub struct GenerateHasDialectParser {
-    pub(super) config: GeneratorConfig,
-}
-
-impl GenerateHasDialectParser {
-    /// Creates a new generator.
-    pub fn new(ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>) -> Self {
-        Self {
-            config: GeneratorConfig::new(ir_input),
-        }
-    }
-
+impl Syntax<'_> {
     /// Generates the `HasDialectParser` implementation.
-    pub fn generate(
+    pub fn generate_parser(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> TokenStream {
         let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
 
         let dialect_parser_impl =
             self.generate_dialect_parser_impl(ir_input, &ast_name, crate_path);
+        let support = self.generate_support(ir_input);
+        quote! {#dialect_parser_impl #support}
+    }
+
+    /// Wiring common to generated and handwritten recursive parsers.
+    pub fn generate_support(
+        &self,
+        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
+    ) -> TokenStream {
+        let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
+        let crate_path = &self.crate_path;
         let has_parser_impl = self.generate_has_parser_impl(ir_input, &ast_name, crate_path);
         let parse_emit_impl = self.generate_parse_emit_impl(ir_input, &ast_name, crate_path);
         let dialect_emit_ir_impl = self.generate_has_dialect_emit_ir_impl(ir_input, crate_path);
 
         quote! {
-            #dialect_parser_impl
             #has_parser_impl
             #parse_emit_impl
             #dialect_emit_ir_impl
@@ -122,102 +120,72 @@ impl GenerateHasDialectParser {
                 .build_wrapper_parser(ir_input, stmt, ast_name, variant, wrapper, crate_path);
         }
 
-        let format_str = format_for_statement(ir_input, stmt)
+        let syntax = &self.statements[&stmt.name];
+        let format = syntax
+            .format
+            .as_ref()
             .ok_or_else(|| syn::Error::new(stmt.name.span(), "missing chumsky format attribute"))?;
-
-        let format = Format::parse(&format_str, None)?;
-        let collected = stmt.collect_fields();
-
-        let validation_result = validate_format(stmt, &format, &collected)?;
-        let occurrences = validation_result.occurrences;
-
+        let collected = &syntax.fields;
+        let occurrences = validate_format(stmt, format, collected)?.occurrences;
         let ir_type = &ir_input.attrs.ir_type;
-
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
 
         let chain::ParserChain {
             parser: parser_expr,
             pattern,
             optional_bindings,
-        } = self.build_parser_chain(
-            &format,
-            &occurrences,
-            crate_path,
-            ast_name,
-            ir_type,
-            &type_params,
-        );
+        } = self.build_parser_chain(format, &occurrences, crate_path, ir_type);
+        let return_type = self
+            .shape
+            .reference(&ir_input.generics, ast_name, &quote!(__Language));
 
-        let type_output = quote! { __TypeOutput };
-        let language_output = quote! { __LanguageOutput };
-        let return_type =
-            self.build_ast_type_reference(ir_input, ast_name, &type_output, &language_output);
-
-        // Count result fields
-        let result_field_count = collected
-            .iter()
-            .filter(|f| f.category() == FieldCategory::Result)
-            .count();
-
+        let fixed = syntax.fixed_results;
         let optional_fields = optional_rebindings(&occurrences, crate_path);
         let rebindings = quote! { #optional_bindings #optional_fields };
 
-        if result_field_count > 0 {
-            // Parse result names generically, then the format body
-            let constructor = self.ast_constructor_new_format(
-                ast_name,
-                variant,
-                &collected,
-                &occurrences,
-                crate_path,
-                &type_params,
-            );
-
-            // When all result fields are Vec (dynamic count), the result name
-            // list is optional — 0 results means no `%name = ` prefix.
-            let all_results_are_vec = collected
-                .iter()
-                .filter(|f| f.category() == FieldCategory::Result)
-                .all(|f| matches!(f.collection, Collection::Vec));
-
-            if all_results_are_vec {
+        let constructor = self.ast_constructor(
+            ast_name,
+            variant,
+            syntax,
+            stmt.is_tuple_style(),
+            &occurrences,
+            crate_path,
+        );
+        if fixed > 0 || syntax.variadic {
+            let names = if fixed == 0 {
+                quote!(#crate_path::result_name_list().or_not().map(::core::option::Option::unwrap_or_default))
+            } else if !syntax.variadic {
+                quote!(#crate_path::result_name_list().filter(|names| names.len() == #fixed))
+            } else {
+                quote!(#crate_path::result_name_list().filter(|names| names.len() >= #fixed))
+            };
+            // Count the actual types after optional sections have been unpacked.
+            if let Some(types) = occurrences.iter().find(|occ| {
+                occ.field.category() == FieldCategory::Result
+                    && occ.field.collection == Collection::Vec
+                    && matches!(occ.option, crate::format::FormatOption::Type)
+            }) {
+                let types = &types.var_name;
                 Ok(quote! {{
                     use #crate_path::Token;
-                    #crate_path::result_name_list()
-                        .or_not()
-                        .then(#parser_expr)
-                        .map(|(__result_names_opt, #pattern)| -> #return_type {
-                            let __result_names = __result_names_opt.unwrap_or_default();
-                            #rebindings
-                            #constructor
-                        })
+                    #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
+                        #rebindings
+                        if __result_names.len() != #fixed + #types.len() {
+                            return Err(#crate_path::chumsky::error::Rich::custom(span,
+                                "result names and result types have different lengths"));
+                        }
+                        Ok(#constructor)
+                    })
                 }})
             } else {
                 Ok(quote! {{
                     use #crate_path::Token;
-                    #crate_path::result_name_list()
-                        .then(#parser_expr)
-                        .map(|(__result_names, #pattern)| -> #return_type { #rebindings #constructor })
+                    #names.then(#parser_expr).map(|(__result_names, #pattern)| -> #return_type {
+                        #rebindings
+                        #constructor
+                    })
                 }})
             }
         } else {
-            // No result fields: original behavior
-            let constructor = self.ast_constructor(
-                ast_name,
-                variant,
-                &collected,
-                &occurrences,
-                crate_path,
-                &type_params,
-            );
-
             Ok(quote! {{
                 use #crate_path::Token;
                 #parser_expr.map(|#pattern| -> #return_type { #rebindings #constructor })
@@ -242,23 +210,22 @@ impl GenerateHasDialectParser {
             None => quote! { #ast_name },
         };
 
-        let type_output = quote! { __TypeOutput };
-        let language_output = quote! { __LanguageOutput };
-        let return_type =
-            self.build_ast_type_reference(ir_input, ast_name, &type_output, &language_output);
+        let return_type = self
+            .shape
+            .reference(&ir_input.generics, ast_name, &quote!(__Language));
 
         let namespace_expr = if let Some(ns) = namespace_prefix {
             quote! {
                 {
                     let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
                     __ns.push(#ns);
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __TypeOutput, __LanguageOutput>(language.clone(), &__ns)
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language.clone(), &__ns)
                         .map(|inner| -> #return_type { #constructor(inner) })
                 }
             }
         } else {
             quote! {
-                <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __TypeOutput, __LanguageOutput>(language.clone(), namespace)
+                <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __Language>(language.clone(), namespace)
                     .map(|inner| -> #return_type { #constructor(inner) })
             }
         };
@@ -295,8 +262,8 @@ mod tests {
     /// Helper: parse DeriveInput, run parser codegen, rustfmt the output.
     fn generate_parser_code(input: syn::DeriveInput) -> String {
         let ir_input = parse_derive_input(&input).expect("Failed to parse derive input");
-        let generator = GenerateHasDialectParser::new(&ir_input);
-        let tokens = generator.generate(&ir_input);
+        let generator = Syntax::new(&ir_input).unwrap();
+        let tokens = generator.generate_parser(&ir_input);
         rustfmt(tokens.to_string())
     }
 

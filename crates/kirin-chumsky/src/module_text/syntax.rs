@@ -4,7 +4,7 @@ use crate::{BoxedParser, HasParser, SymbolName, Token, TokenInput, identifier, s
 
 /// Only the container syntax is parsed here. Member spans are handed to the
 /// dialect's existing statement parser, including any nested body syntax.
-#[derive(Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct ModuleText<'t> {
     pub name: Option<SymbolName<'t>>,
     pub members: Vec<(Option<SymbolName<'t>>, SimpleSpan)>,

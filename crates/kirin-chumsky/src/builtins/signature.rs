@@ -8,7 +8,7 @@ impl<T> DirectlyParsable for Signature<T> where T: DirectlyParsable + Clone + Pa
 
 impl<'t, T> HasParser<'t> for Signature<T>
 where
-    T: HasParser<'t, Output = T> + Clone + PartialEq + 'static,
+    T: HasParser<'t, Output = T> + Clone + PartialEq + std::fmt::Debug + 'static,
 {
     type Output = Signature<T>;
 
