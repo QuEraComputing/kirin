@@ -258,9 +258,19 @@ impl Syntax<'_> {
                                 if tokens.first() == Some(&kirin_lexer::Token::Equal)
                         )
                     };
-                    let next = elements.get(index).or(after);
-                    let ends_statement = !starts_with_equal(next)
-                        && !matches!(next, Some(FormatElement::Optional(inner)) if starts_with_equal(inner.first()));
+                    // Optional sections may be absent, so look past them.
+                    let mut rest = elements[index..].iter().chain(after);
+                    let followed_by_equal = loop {
+                        match rest.next() {
+                            Some(FormatElement::Optional(inner)) => {
+                                if starts_with_equal(inner.first()) {
+                                    break true;
+                                }
+                            }
+                            next => break starts_with_equal(next),
+                        }
+                    };
+                    let ends_statement = !followed_by_equal;
                     parser_parts.push(ParserPart::Field(
                         self.field_parser(crate_path, occurrence, ir_type, ends_statement),
                         occurrence.var_name.clone(),

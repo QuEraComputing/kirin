@@ -39,6 +39,17 @@ enum Ordered {
         xs: Vec<SSAValue>,
         y: Option<SSAValue>,
     },
+    #[chumsky(format = "$mt {xs}[ : {t}][ = {y}]")]
+    MoveTyped {
+        xs: Vec<SSAValue>,
+        t: Option<u32>,
+        y: Option<SSAValue>,
+    },
+    // The exit's keyword can also continue an optional section.
+    #[chumsky(format = "$arrow ({body:ports}) {{ {body:statements} -> {body:yields} }}")]
+    Arrow { body: DiGraph },
+    #[chumsky(format = "$f {a}[ -> {b}]")]
+    F { a: SSAValue, b: Option<SSAValue> },
 }
 
 fn emits(text: &str) -> Result<(), String> {
@@ -91,6 +102,8 @@ fn operands_followed_by_an_equals_sign_still_parse() {
         "set %c",
         "mv %a = %b",
         "mv %a, %b",
+        "mt %a = %b",
+        "mt %a : 3 = %b",
     ] {
         let (stage, stmt) = roundtrip::emit_statement::<Ordered>(text, &operands);
         assert_eq!(roundtrip::render_statement(&stage, stmt), text);
@@ -254,4 +267,18 @@ fn abbreviating_a_deeply_nested_ordered_body_prints_nothing_nested() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn no_statement_can_take_the_exit() {
+    for text in [
+        "arrow (%x: f64) {\n  f %x\n  -> %x\n}",
+        "arrow (%x: f64) {\n  f %x -> %x\n  -> %x\n}",
+        "arrow (%x: f64) {\n  f %x\n  ->\n}",
+    ] {
+        let (stage, stmt) = roundtrip::emit_statement::<Ordered>(text, &[]);
+        assert_eq!(roundtrip::render_statement(&stage, stmt), text);
+    }
+    let err = parse_ast::<Ordered>("arrow (%x: f64) { f %x }").unwrap_err();
+    assert!(err[0].message.contains("expected `->`"), "{err:?}");
 }

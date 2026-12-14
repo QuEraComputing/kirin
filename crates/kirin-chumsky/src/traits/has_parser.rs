@@ -95,11 +95,32 @@ where
     pending.reverse();
     let mut parsed = Parsed::new(root);
     while let Some(region) = pending.pop() {
-        let content = parse_tokens(
+        let (mut range, mut yields) = (region.span.start..region.span.end, Vec::new());
+        if let crate::ast::RegionKind::Ordered(tail) = region.kind {
+            let from = tokens.partition_point(|(_, span)| span.start < range.start);
+            let to = tokens.partition_point(|(_, span)| span.start < range.end);
+            let Some((exit, names)) = crate::parsers::split_ordered_exit(&tokens[from..to], tail)
+            else {
+                let tail: Vec<String> = tail.iter().map(ToString::to_string).collect();
+                return Err(vec![ParseError {
+                    message: format!(
+                        "expected `{}` and the yields to end the body",
+                        tail.join(" ")
+                    ),
+                    span: SimpleSpan::from(range.end..range.end),
+                }]);
+            };
+            range.end = tokens
+                .get(from + exit)
+                .map_or(range.end, |(_, span)| span.start);
+            yields = names;
+        }
+        let mut content = parse_tokens(
             crate::parsers::region_content::<_, L>(region.kind),
             &tokens,
-            region.span.start..region.span.end,
+            range,
         )?;
+        content.yields.extend(yields);
         let first = pending.len();
         for statement in &content.statements {
             L::regions(&statement.statement.value, &mut pending);

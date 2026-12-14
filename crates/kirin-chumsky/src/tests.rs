@@ -1494,16 +1494,26 @@ fn test_digraph_multiple_yields() {
 }
 
 #[test]
-fn ordered_region_ends_at_its_literal_tail() {
-    let content = test_parse!(
-        "1 2 return %a , %b",
-        region_content::<_, i32>(RegionKind::Ordered(&[kirin_lexer::Token::Identifier(
-            "return"
-        )]))
-    )
-    .unwrap();
-    assert_eq!(content.statements.len(), 2);
-    assert_eq!(content.yields.len(), 2);
+fn ordered_exit_is_split_off_the_end() {
+    let lex = |text| -> Vec<_> {
+        kirin_lexer::lex_source(text)
+            .map(|(token, span)| (token, chumsky::span::SimpleSpan::from(span)))
+            .collect()
+    };
+    let tail = &[kirin_lexer::Token::Identifier("return")];
+    // A statement may start with the tail keyword before the exit.
+    let tokens = lex("1 return 2 return %a , %b");
+    let (end, yields) = split_ordered_exit(&tokens, tail).unwrap();
+    assert_eq!(end, 3);
+    assert_eq!(
+        yields.iter().map(|y| y.value).collect::<Vec<_>>(),
+        ["a", "b"]
+    );
+    // No yields.
+    let tokens = lex("1 return");
+    assert_eq!(split_ordered_exit(&tokens, tail).unwrap().0, 1);
+    // No exit.
+    assert!(split_ordered_exit(&lex("1 2 %a"), tail).is_none());
 }
 
 // === Body Kind Discriminator Tests ===
