@@ -397,7 +397,7 @@ fn erase_body_rejects_an_unowned_new_block_still_in_use() {
     rewriter
         .create(
             InsertionPoint::Terminator(source),
-            BuilderDialect::Branch(Successor::from_block(target)),
+            BuilderDialect::branch_no_operands(target),
         )
         .unwrap();
     assert_eq!(

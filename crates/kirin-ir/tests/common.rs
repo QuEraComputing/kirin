@@ -48,14 +48,17 @@ impl Placeholder for TestType {
 /// - `Compute(a, r)`: one operand, one result — a non-terminator that both
 ///   reads and defines values
 /// - `Isolated`: no operands, no results (ungraph isolated node)
-/// - `Branch(target)`: one-successor control-flow terminator
-/// - `CondBranch(a, b)`: two-successor control-flow terminator
+/// - `Branch(target, args)`: one-successor terminator forwarding `args` to
+///   the target's block arguments
+/// - `CondBranch(a, a_args, b, b_args)`: two-successor terminator forwarding
+///   `a_args` and `b_args` to its targets' block arguments
 /// - `Invoke(r)`: a terminator defining a result, which an
 ///   `InsertionPoint::Terminator` rejects
 /// - `Fork(target)`: a non-terminator carrying a successor, which is invalid
 ///   IR; exists to test that verification reports it
-/// - `Jump(target, args)`: one-successor terminator forwarding `args` to the
-///   target's block arguments
+/// - `BadBranch(target)`: a terminator whose `BranchOp` breaks the contract
+///   by giving no operand list; exists to test that block-argument edits
+///   reject it
 /// - `OwnBlocks(a, b)`: structurally owns two blocks
 /// - `OwnCFG(cfg)`: structurally owns one CFG
 /// - `OwnGraphs(dg, ug)`: structurally owns one directed and one undirected graph
@@ -74,11 +77,11 @@ pub enum BuilderDialect {
     Split(ResultValue, ResultValue),
     Compute(SSAValue, ResultValue),
     Isolated,
-    Branch(Successor),
-    CondBranch(Successor, Successor),
+    Branch(Successor, Vec<SSAValue>),
+    CondBranch(Successor, Vec<SSAValue>, Successor, Vec<SSAValue>),
     Invoke(ResultValue),
-    Jump(Successor, Vec<SSAValue>),
     Fork(Successor),
+    BadBranch(Successor),
     OwnBlocks(Block, Block),
     OwnCFG(CFG),
     OwnGraphs(DiGraph, UnGraph),
@@ -95,7 +98,10 @@ impl<'a> HasArguments<'a> for BuilderDialect {
             | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
-            BuilderDialect::Jump(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::Branch(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::CondBranch(_, a, _, b) => {
+                a.iter().chain(b).collect::<Vec<_>>().into_iter()
+            }
             _ => vec![].into_iter(),
         }
     }
@@ -110,7 +116,10 @@ impl<'a> HasArgumentsMut<'a> for BuilderDialect {
             | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
-            BuilderDialect::Jump(_, args) => args.iter_mut().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::Branch(_, args) => args.iter_mut().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::CondBranch(_, a, _, b) => {
+                a.iter_mut().chain(b).collect::<Vec<_>>().into_iter()
+            }
             _ => vec![].into_iter(),
         }
     }
@@ -182,10 +191,10 @@ impl<'a> HasSuccessors<'a> for BuilderDialect {
     type Iter = std::vec::IntoIter<&'a Successor>;
     fn successors(&'a self) -> Self::Iter {
         match self {
-            BuilderDialect::Branch(target)
-            | BuilderDialect::Jump(target, _)
-            | BuilderDialect::Fork(target) => vec![target].into_iter(),
-            BuilderDialect::CondBranch(a, b) => vec![a, b].into_iter(),
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
+            BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
     }
@@ -195,10 +204,10 @@ impl<'a> HasSuccessorsMut<'a> for BuilderDialect {
     type IterMut = std::vec::IntoIter<&'a mut Successor>;
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
-            BuilderDialect::Branch(target)
-            | BuilderDialect::Jump(target, _)
-            | BuilderDialect::Fork(target) => vec![target].into_iter(),
-            BuilderDialect::CondBranch(a, b) => vec![a, b].into_iter(),
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
+            BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
     }
@@ -230,9 +239,9 @@ impl IsTerminator for BuilderDialect {
             self,
             BuilderDialect::Return
                 | BuilderDialect::Yield(_)
-                | BuilderDialect::Branch(_)
-                | BuilderDialect::CondBranch(_, _)
-                | BuilderDialect::Jump(_, _)
+                | BuilderDialect::Branch(..)
+                | BuilderDialect::CondBranch(..)
+                | BuilderDialect::BadBranch(_)
                 | BuilderDialect::Invoke(_)
         )
     }
@@ -313,18 +322,41 @@ impl IsEdge for BuilderDialect {
     }
 }
 
-/// Only `Jump` forwards operands; `Branch`/`CondBranch` carry none.
+#[allow(dead_code)]
+impl BuilderDialect {
+    /// An unconditional branch to `target` that forwards no operands.
+    pub fn branch_no_operands(target: Block) -> Self {
+        BuilderDialect::Branch(Successor::from_block(target), vec![])
+    }
+
+    /// A conditional branch to `a` or `b` that forwards no operands.
+    pub fn cond_branch_no_operands(a: Block, b: Block) -> Self {
+        BuilderDialect::CondBranch(
+            Successor::from_block(a),
+            vec![],
+            Successor::from_block(b),
+            vec![],
+        )
+    }
+}
+
+/// Every successor slot of a branch exposes its operand list, except
+/// `BadBranch`'s, which breaks the contract on purpose.
 impl BranchOp for BuilderDialect {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match (self, index) {
-            (BuilderDialect::Jump(_, args), 0) => Some(args),
+            (BuilderDialect::Branch(_, args), 0)
+            | (BuilderDialect::CondBranch(_, args, _, _), 0)
+            | (BuilderDialect::CondBranch(_, _, _, args), 1) => Some(args),
             _ => None,
         }
     }
 
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
         match (self, index) {
-            (BuilderDialect::Jump(_, args), 0) => Some(args),
+            (BuilderDialect::Branch(_, args), 0)
+            | (BuilderDialect::CondBranch(_, args, _, _), 0)
+            | (BuilderDialect::CondBranch(_, _, _, args), 1) => Some(args),
             _ => None,
         }
     }

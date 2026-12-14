@@ -73,7 +73,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Reads only the predecessors' terminators, not the rest of their blocks.
     ///
     /// Rejects, leaving the stage untouched, if `index` is past the end of the
-    /// argument list, an incoming edge has no editable operand list
+    /// argument list, an incoming edge's `BranchOp` gives no operand list
     /// ([`RewriteError::NoSuccessorOperands`]), an edge's operand list is
     /// shorter than `index`, or a forwarded value is not live.
     ///
@@ -119,8 +119,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`BranchOp`](crate::BranchOp)). The argument must have no uses.
     ///
     /// Rejects, leaving the stage untouched, if `index` is out of range, the
-    /// argument is still used, an incoming edge has no editable operand list,
-    /// or an edge's operand list has no operand at `index`.
+    /// argument is still used, an incoming edge's `BranchOp` gives no operand
+    /// list, or an edge's operand list has no operand at `index`.
     ///
     /// Reads only the predecessors' terminators, not the rest of their blocks.
     ///

@@ -388,7 +388,10 @@ fn erase_statement_erases_a_terminator_and_its_edges() {
     let a = stage.block_argument().index(0);
     let jump = stage
         .statement()
-        .definition(BuilderDialect::Jump(Successor::from_block(target), vec![a]))
+        .definition(BuilderDialect::Branch(
+            Successor::from_block(target),
+            vec![a],
+        ))
         .new();
     let entry = stage
         .block()
@@ -918,7 +921,7 @@ fn replace_statement_rejects_illegal_edits() {
     let target = stage.block().new();
     let branch = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(target)))
+        .definition(BuilderDialect::branch_no_operands(target))
         .new();
     let source = stage
         .block()
@@ -974,10 +977,7 @@ fn replace_statement_rejects_illegal_edits() {
     );
     // ...and so must successor targets, or the new edge would dangle.
     assert_eq!(
-        rw.replace_statement(
-            branch,
-            BuilderDialect::Branch(Successor::from_block(dead_block))
-        ),
+        rw.replace_statement(branch, BuilderDialect::branch_no_operands(dead_block)),
         Err(RewriteError::UnknownBlock(dead_block))
     );
 
@@ -985,7 +985,7 @@ fn replace_statement_rejects_illegal_edits() {
     assert_eq!(uses_set(rw.stage(), real_x), HashSet::from([so(plain, 0)]));
     assert_eq!(target.expect_info(rw.stage()).predecessors(), [source]);
     match branch.definition(rw.stage()) {
-        BuilderDialect::Branch(successor) => assert_eq!(successor.target(), target),
+        BuilderDialect::Branch(successor, _) => assert_eq!(successor.target(), target),
         other => panic!("expected Branch, got {other:?}"),
     }
 }
@@ -998,7 +998,7 @@ fn replace_statement_maintains_predecessors_when_retargeting() {
     let new_target = stage.block().new();
     let branch = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(old_target)))
+        .definition(BuilderDialect::branch_no_operands(old_target))
         .new();
     let source = stage.block().terminator(branch).new();
     let _cfg = stage
@@ -1013,11 +1013,8 @@ fn replace_statement_maintains_predecessors_when_retargeting() {
 
     let events = {
         let mut rw = Rewriter::new(&mut stage);
-        rw.replace_statement(
-            branch,
-            BuilderDialect::Branch(Successor::from_block(new_target)),
-        )
-        .unwrap();
+        rw.replace_statement(branch, BuilderDialect::branch_no_operands(new_target))
+            .unwrap();
         rw.events().to_vec()
     };
 
