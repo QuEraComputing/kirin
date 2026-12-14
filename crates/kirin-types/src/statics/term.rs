@@ -300,6 +300,15 @@ impl<S: IndexSort, C: StaticSig<S>> Statics<S, C> {
         }
     }
 
+    /// Whether `prop` is headed by an objective constructor, like
+    /// `minimize`: a request to the resolver, not a proposition to prove.
+    pub(crate) fn is_objective(&self, prop: StaticTermId) -> bool {
+        matches!(
+            &*self.terms[prop],
+            StaticTerm::Constructor(con, _) if con.is_solver_objective()
+        )
+    }
+
     /// The two sides of the proposition `prop`, if it is an equation `l = r`.
     pub(crate) fn as_equation(&self, prop: StaticTermId) -> Option<(StaticTermId, StaticTermId)> {
         let StaticTerm::Constructor(con, args) = &*self.terms[prop] else {
