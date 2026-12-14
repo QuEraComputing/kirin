@@ -34,8 +34,8 @@ struct PendingName {
     levels: usize,
     /// No level deeper than this has one of the names pending. Moving
     /// pending names outward keeps it a bound without updating it, so a
-    /// lookup that finds the only pending name of its hash lowers it to the
-    /// level it was found at.
+    /// lookup that reaches the pending maps for the only pending name of its
+    /// hash lowers it to the level the name is pending at.
     deepest: Cell<usize>,
 }
 
@@ -70,26 +70,41 @@ impl SSAScopes {
         self.unmark_above(self.len());
     }
 
-    /// Search from the innermost scope out to scope `from`. The innermost
-    /// definition bounds the search; a pending name can shadow it only from
-    /// a deeper level, and only levels with pending names are checked.
+    /// Search from the innermost scope out to scope `from`. Only levels no
+    /// deeper than the name's deepest pending level can hold it pending, so
+    /// the definitions above that bound are checked first, then the pending
+    /// levels, then only the definitions that would shadow the pending name.
     pub(super) fn lookup(&self, from: usize, name: &str) -> Option<SSAValue> {
-        let defined = self.defined[from..]
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(level, names)| names.get(name).map(|ssa| (from + level, *ssa)));
-        let floor = defined.map_or(from, |(level, _)| level + 1);
-        let found = self.pending_name(floor, name).and_then(|pending| {
-            let (level, ssa) = self
-                .pending_levels_to_search(floor, pending)
-                .find_map(|level| self.pending[level].get(name).map(|ssa| (level, *ssa)))?;
-            if pending.levels == 1 {
-                pending.deepest.set(level);
-            }
-            Some(ssa)
-        });
-        found.or(defined.map(|(_, ssa)| ssa))
+        let defined = |low: usize, high: usize| {
+            self.defined[low..high]
+                .iter()
+                .rev()
+                .find_map(|names| names.get(name).copied())
+        };
+        let top = self.len();
+        let Some(pending) = self
+            .pending_name(from, name)
+            .filter(|pending| pending.deepest.get() >= from)
+        else {
+            return defined(from, top);
+        };
+        let bound = (pending.deepest.get() + 1).min(top);
+        if let Some(ssa) = defined(bound, top) {
+            return Some(ssa);
+        }
+        // The only pending name of its hash is searched for past `from`, so
+        // its bound becomes exact even when it is pending further out.
+        let only = pending.levels == 1;
+        let found = self
+            .pending_levels_to_search(if only { 0 } else { from }, pending)
+            .find_map(|level| self.pending[level].get(name).map(|ssa| (level, *ssa)));
+        if let (true, Some((level, _))) = (only, found) {
+            pending.deepest.set(level);
+        }
+        match found.filter(|(level, _)| *level >= from) {
+            Some((level, ssa)) => defined(level + 1, bound).or(Some(ssa)),
+            None => defined(from, bound),
+        }
     }
 
     /// The pending entry of `name`'s hash when some level at or above
@@ -331,11 +346,12 @@ mod tests {
         scopes.record_forward_reference(5, "f8", ssa(9));
         assert_eq!(scopes.pending_names[&super::name_hash("f8")].levels, 2);
         assert_eq!(scopes.take_forward_reference("f8"), Some(ssa(8)));
+        // The lookup also lowers the bound to where `f8` is still pending.
         assert_eq!(scopes.lookup(1, "f8"), Some(ssa(8)));
         assert_eq!(scopes.lookup(1, "f7"), Some(ssa(7)));
         scopes.close(Some(7)).unwrap();
         scopes.pop();
-        assert_eq!(search(&scopes, 0, "f8"), [7, 6, 5, 4, 3, 2, 1]);
+        assert_eq!(search(&scopes, 0, "f8"), [5, 4, 3, 2, 1]);
         scopes.record_forward_reference(7, "f5", ssa(10));
         scopes.close(Some(5)).unwrap();
         assert_eq!(scopes.pending_names[&super::name_hash("f5")].levels, 1);
@@ -396,5 +412,27 @@ mod tests {
             assert_eq!(scopes.lookup(0, "a"), Some(ssa(10)));
             assert_eq!(search(&scopes, 0, "a"), [3, 2, 1]);
         }
+    }
+
+    #[test]
+    fn a_lookup_a_definition_satisfies_lowers_a_moved_names_bound() {
+        let mut scopes = SSAScopes::default();
+        scopes.push();
+        scopes.push();
+        scopes.record_forward_reference(2, "x", ssa(0));
+        scopes.close(Some(0)).unwrap();
+        scopes.pop();
+        // `x` moved to level 0, and a definition at level 1 shadows it.
+        scopes.register("x".into(), ssa(1)).unwrap();
+        scopes.push();
+        scopes.record_forward_reference(2, "y", ssa(2));
+        assert_eq!(search(&scopes, 2, "x"), [2]);
+        assert_eq!(scopes.lookup(0, "x"), Some(ssa(1)));
+        // The lookup found `x` pending only below its floor, so levels
+        // nested inside the definition are no longer searched for it.
+        assert!(search(&scopes, 2, "x").is_empty());
+        assert_eq!(search(&scopes, 0, "x"), [0]);
+        assert_eq!(scopes.lookup(0, "x"), Some(ssa(1)));
+        assert_eq!(scopes.lookup(2, "x"), None);
     }
 }
