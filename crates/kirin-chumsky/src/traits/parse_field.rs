@@ -1,6 +1,6 @@
 use kirin_ir::Dialect;
 
-use super::{BoxedParser, EmitContext, EmitError, HasParser, TokenInput};
+use super::{BoxedParser, EmitContext, EmitError, HasParser, ParserError, TokenInput};
 use chumsky::prelude::*;
 
 /// Parses the contents of a dialect attribute field.
@@ -45,6 +45,23 @@ pub trait OptionalField<'t, T>: ParseField<'t, T> {
 pub struct FieldParser;
 
 impl FieldParser {
+    /// A trailing section starting with a literal cannot match at EOF.
+    /// Avoid a speculative error there. For nonempty input, preserve the
+    /// normal backtracking and diagnostics of the entire optional section.
+    #[doc(hidden)]
+    pub fn optional_tail<'t, I: TokenInput<'t>, O>(
+        parser: impl Parser<'t, I, O, ParserError<'t>>,
+    ) -> impl Parser<'t, I, Option<O>, ParserError<'t>> {
+        let optional = parser.or_not();
+        custom::<_, I, _, ParserError<'t>>(move |input| {
+            if input.peek().is_none() {
+                Ok(None)
+            } else {
+                input.parse(&optional)
+            }
+        })
+    }
+
     /// Parse an ordered, comma-separated list, accepting a trailing comma.
     pub fn list<'t, I: TokenInput<'t>, T: 't>(
         item: BoxedParser<'t, I, T>,
@@ -73,5 +90,25 @@ where
 {
     fn emit_default_field(parsed: &T, _: &mut EmitContext<'_, L>) -> Result<Self, EmitError> {
         Ok(parsed.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kirin_lexer::Token;
+
+    #[test]
+    fn skips_empty_tail_but_keeps_incomplete_suffix_diagnostics() {
+        let tokens = [Token::Arrow, Token::Int("1")];
+        let arrow = custom::<_, &[Token], _, ParserError>(|input| {
+            assert!(input.peek().is_some(), "attempted a token after EOF");
+            input.parse(just(Token::Arrow))
+        });
+        let tail = FieldParser::optional_tail(arrow.ignore_then(just(Token::Int("1"))));
+        assert_eq!(tail.parse(&[]).unwrap(), None);
+        assert_eq!(tail.parse(&tokens).unwrap(), Some(Token::Int("1")));
+        let errors = tail.parse(&tokens[..1]).into_errors();
+        assert_eq!(errors[0].span().into_range(), 1..1);
     }
 }

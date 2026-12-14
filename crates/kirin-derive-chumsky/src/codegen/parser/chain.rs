@@ -87,6 +87,7 @@ impl Syntax<'_> {
         path: &syn::Path,
         bindings: &mut TokenStream,
     ) -> Vec<ParserPart> {
+        let count = parts.len();
         parts
             .into_iter()
             .enumerate()
@@ -97,7 +98,14 @@ impl Syntax<'_> {
                 // Validation rejects nested optional sections.
                 let inner_parser = Self::build_chain_from_flat_parts(&inner, path);
                 let fields = Self::field_names(&inner);
-                let parser = quote! { (#inner_parser).or_not() };
+                // A field parser can accept empty input. Only skip sections
+                // that require a token and have no following required parts.
+                let parser =
+                    if index + 1 == count && matches!(inner.first(), Some(ParserPart::Token(_))) {
+                        quote! { #path::FieldParser::optional_tail(#inner_parser) }
+                    } else {
+                        quote! { (#inner_parser).or_not() }
+                    };
                 match fields.as_slice() {
                     [] => ParserPart::Token(quote! { #parser.ignored() }),
                     [field] => ParserPart::Field(parser, field.clone()),
