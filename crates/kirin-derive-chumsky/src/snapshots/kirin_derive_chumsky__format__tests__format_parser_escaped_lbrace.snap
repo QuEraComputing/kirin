@@ -10,10 +10,16 @@ Format {
                     "dict",
                 ),
             ],
+            [
+                false,
+            ],
         ),
         Token(
             [
                 EscapedLBrace,
+            ],
+            [
+                false,
             ],
         ),
         Field(
@@ -24,10 +30,16 @@ Format {
             [
                 EscapedRBrace,
             ],
+            [
+                false,
+            ],
         ),
         Token(
             [
                 Equal,
+            ],
+            [
+                false,
             ],
         ),
         Field(

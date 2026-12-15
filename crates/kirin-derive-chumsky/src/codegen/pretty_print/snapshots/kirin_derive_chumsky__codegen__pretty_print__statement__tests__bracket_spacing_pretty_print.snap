@@ -1,0 +1,88 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/pretty_print/statement.rs
+expression: generate_pretty_print_code(input)
+---
+#[automatically_derived]
+impl ::kirin::pretty::PrettyPrint for ArrayOps {
+    fn namespaced_pretty_print<'a, __L: ::kirin::ir::Dialect + ::kirin::pretty::PrettyPrint>(
+        &self,
+        doc: &'a ::kirin::pretty::Document<'a, __L>,
+        namespace: &[&str],
+    ) -> ::kirin::pretty::ArenaDoc<'a>
+    where
+        __L::Type: ::core::fmt::Display,
+    {
+        use kirin::pretty::DocAllocator;
+        match self {
+            ArrayOps::FromElements {
+                elements: f_elements,
+                result: f_result,
+                ty: f_ty,
+            } => {
+                (if namespace.is_empty() {
+                    doc.text("from_elements")
+                } else {
+                    let mut __s = namespace.join(".");
+                    __s.push('.');
+                    __s.push_str("from_elements");
+                    doc.text(__s)
+                }) + doc.text(" [")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_elements, doc)
+                    + doc.text("]")
+                    + doc.text(" -> ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_ty, doc)
+            }
+            ArrayOps::Set {
+                source: f_source,
+                indices: f_indices,
+                value: f_value,
+                result: f_result,
+            } => {
+                (if namespace.is_empty() {
+                    doc.text("set")
+                } else {
+                    let mut __s = namespace.join(".");
+                    __s.push('.');
+                    __s.push_str("set");
+                    doc.text(__s)
+                }) + doc.text(" ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_source, doc)
+                    + doc.text("[")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_indices, doc)
+                    + doc.text("]")
+                    + doc.text(", ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_value, doc)
+                    + doc.text(" -> ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print_type(f_result, doc)
+            }
+            ArrayOps::Reshape {
+                source: f_source,
+                extents: f_extents,
+                result: f_result,
+                ty: f_ty,
+            } => {
+                (if namespace.is_empty() {
+                    doc.text("reshape")
+                } else {
+                    let mut __s = namespace.join(".");
+                    __s.push('.');
+                    __s.push_str("reshape");
+                    doc.text(__s)
+                }) + doc.text(" ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_source, doc)
+                    + (if !f_extents.is_empty() {
+                        doc.text(" shape(")
+                            + ::kirin::pretty::PrettyPrint::pretty_print(f_extents, doc)
+                            + doc.text(")")
+                    } else {
+                        doc.nil()
+                    })
+                    + doc.text(" -> ")
+                    + ::kirin::pretty::PrettyPrint::pretty_print(f_ty, doc)
+            }
+        }
+    }
+    fn prints_result_names(&self) -> bool {
+        false
+    }
+}

@@ -1,4 +1,5 @@
 mod arith;
+mod array;
 mod bitwise;
 mod body_kinds;
 mod cf;

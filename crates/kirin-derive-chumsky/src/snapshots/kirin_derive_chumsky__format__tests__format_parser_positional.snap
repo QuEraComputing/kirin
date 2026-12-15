@@ -15,6 +15,10 @@ Format {
                     "add",
                 ),
             ],
+            [
+                false,
+                false,
+            ],
         ),
         Field(
             "1",
@@ -24,6 +28,9 @@ Format {
             [
                 Comma,
             ],
+            [
+                true,
+            ],
         ),
         Field(
             "2",
@@ -32,6 +39,9 @@ Format {
         Token(
             [
                 Arrow,
+            ],
+            [
+                false,
             ],
         ),
         Field(

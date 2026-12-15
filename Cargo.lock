@@ -705,6 +705,7 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-bool",
  "kirin-cf",
@@ -719,6 +720,7 @@ dependencies = [
  "kirin-prettyless",
  "kirin-scf",
  "kirin-test-languages",
+ "kirin-test-types",
  "kirin-test-utils",
  "kirin-tuple",
  "serde",
@@ -741,6 +743,10 @@ name = "kirin-array"
 version = "0.1.0"
 dependencies = [
  "kirin",
+ "kirin-demand",
+ "kirin-function",
+ "kirin-interpreter",
+ "kirin-liveness",
  "kirin-test-types",
  "serde",
 ]
@@ -1059,6 +1065,7 @@ dependencies = [
 name = "kirin-test-types"
 version = "0.1.0"
 dependencies = [
+ "kirin-array",
  "kirin-chumsky",
  "kirin-ir",
  "kirin-lexer",

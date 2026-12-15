@@ -155,7 +155,7 @@ impl GenerateHasDialectParser {
     {
         for elem in elements {
             match elem {
-                FormatElement::Token(tokens) => {
+                FormatElement::Token(tokens, _) => {
                     parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
                 }
                 FormatElement::Keyword(name) => {

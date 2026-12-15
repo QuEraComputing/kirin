@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/format.rs
-assertion_line: 464
 expression: format
 ---
 Format {
@@ -18,6 +17,9 @@ Format {
                     "then",
                 ),
             ],
+            [
+                false,
+            ],
         ),
         Field(
             "then_body",
@@ -29,6 +31,9 @@ Format {
                     "else",
                 ),
             ],
+            [
+                false,
+            ],
         ),
         Field(
             "else_body",
@@ -39,6 +44,9 @@ Format {
                 Token(
                     [
                         Arrow,
+                    ],
+                    [
+                        false,
                     ],
                 ),
                 Field(

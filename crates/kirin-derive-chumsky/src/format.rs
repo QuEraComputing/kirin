@@ -132,8 +132,10 @@ pub struct Format<'src> {
 /// An element in a format string.
 #[derive(Debug, Clone)]
 pub enum FormatElement<'src> {
-    /// Literal tokens to match exactly.
-    Token(Vec<Token<'src>>),
+    /// Literal tokens to match exactly, with whether each token is attached:
+    /// written right after the preceding text, without whitespace. The
+    /// printer keeps an attached opening bracket, as in `{source}[[{index}]]`.
+    Token(Vec<Token<'src>>, Vec<bool>),
     /// A field interpolation like `{name}`, `{name:type}`, or `{name:ports}`.
     Field(&'src str, FormatOption),
     /// A keyword interpolation like `$add` that gets namespace-prefixed.
@@ -207,26 +209,30 @@ impl<'src> Format<'src> {
     }
 
     /// Creates a parser for format strings.
-    fn parser<'tokens, I>()
-    -> impl Parser<'tokens, I, Format<'src>, extra::Err<Rich<'tokens, Token<'src>, SimpleSpan>>>
+    fn parser<'tokens, I>(
+        input: &'src str,
+    ) -> impl Parser<'tokens, I, Format<'src>, extra::Err<Rich<'tokens, Token<'src>, SimpleSpan>>>
     where
         'src: 'tokens,
         I: chumsky::input::ValueInput<'tokens, Token = Token<'src>, Span = SimpleSpan>,
     {
+        let attached = move |span: SimpleSpan| {
+            span.start > 0 && !input[..span.start].ends_with(char::is_whitespace)
+        };
+        let escaped = move |token: Token<'src>| {
+            just(token.clone()).map_with(move |_, extra| {
+                FormatElement::Token(vec![token.clone()], vec![attached(extra.span())])
+            })
+        };
+
         // Parse escaped braces: {{ -> literal {, }} -> literal }
         // The lexer produces EscapedLBrace/EscapedRBrace tokens for {{ and }}
-        let escaped_lbrace =
-            just(Token::EscapedLBrace).to(FormatElement::Token(vec![Token::EscapedLBrace]));
-
-        let escaped_rbrace =
-            just(Token::EscapedRBrace).to(FormatElement::Token(vec![Token::EscapedRBrace]));
+        let escaped_lbrace = escaped(Token::EscapedLBrace);
+        let escaped_rbrace = escaped(Token::EscapedRBrace);
 
         // Parse escaped brackets: [[ -> literal [, ]] -> literal ]
-        let escaped_lbracket =
-            just(Token::EscapedLBracket).to(FormatElement::Token(vec![Token::EscapedLBracket]));
-
-        let escaped_rbracket =
-            just(Token::EscapedRBracket).to(FormatElement::Token(vec![Token::EscapedRBracket]));
+        let escaped_lbracket = escaped(Token::EscapedLBracket);
+        let escaped_rbracket = escaped(Token::EscapedRBracket);
 
         // Parse dollar keyword like $add
         let dollar_keyword = just(Token::Dollar)
@@ -283,10 +289,14 @@ impl<'src> Format<'src> {
                         | Token::RBracket
                 )
             })
+            .map_with(move |token, extra| (token, attached(extra.span())))
             .repeated()
             .at_least(1)
-            .collect()
-            .map(FormatElement::Token);
+            .collect::<Vec<_>>()
+            .map(|tokens| {
+                let (tokens, attached) = tokens.into_iter().unzip();
+                FormatElement::Token(tokens, attached)
+            });
 
         // Inner element parser (used for both top-level and inside [...])
         let inner_element = escaped_lbrace
@@ -339,7 +349,7 @@ impl<'src> Format<'src> {
         let token_stream =
             Stream::from_iter(token_iter).map((0..input.len()).into(), |(t, s): (_, _)| (t, s));
 
-        let parser = Self::parser();
+        let parser = Self::parser(input);
 
         match parser.parse(token_stream).into_result() {
             Ok(fmt) => Ok(fmt),

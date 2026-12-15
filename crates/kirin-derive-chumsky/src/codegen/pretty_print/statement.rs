@@ -27,29 +27,68 @@ fn build_field_map(
     map
 }
 
+/// What precedes a run of literal tokens in the printed output.
+enum Leading<'a, 'src> {
+    /// Nothing, or a piece that never takes a space after it.
+    Nothing,
+    /// A field, keyword, context projection, or optional section.
+    FieldLike,
+    /// The last token of the previous literal run.
+    Token(&'a Token<'src>),
+}
+
+/// Whether a space separates `next` from the token or field before it. No
+/// space goes before `,` or a closing bracket, after an opening bracket, or
+/// before an opening bracket the format attaches, as in `{source}[[{index}]]`.
+fn space_before(previous: Option<&Token>, next: &Token, attached: bool) -> bool {
+    let opening = |token: &Token| {
+        matches!(
+            token,
+            Token::LParen | Token::LBracket | Token::EscapedLBracket
+        )
+    };
+    !matches!(
+        next,
+        Token::Comma | Token::RParen | Token::RBracket | Token::EscapedRBracket
+    ) && !previous.is_some_and(opening)
+        && !(attached && opening(next))
+}
+
+fn is_brace(token: &Token) -> bool {
+    matches!(
+        token,
+        Token::LBrace | Token::RBrace | Token::EscapedLBrace | Token::EscapedRBrace
+    )
+}
+
 fn tokens_to_string_with_spacing(
     tokens: &[Token],
-    add_leading_space: bool,
+    attached: &[bool],
+    leading: Leading<'_, '_>,
     add_trailing_space: bool,
 ) -> String {
     let mut result = String::new();
 
-    if add_leading_space && !tokens.is_empty() {
-        let needs_leading_space = !matches!(
-            tokens.first(),
-            Some(Token::Comma)
-                | Some(Token::RBrace)
-                | Some(Token::RParen)
-                | Some(Token::RBracket)
-                | Some(Token::EscapedRBracket)
-        );
+    if let Some(first) = tokens.first() {
+        let needs_leading_space = match leading {
+            Leading::Nothing => false,
+            Leading::FieldLike => {
+                !matches!(first, Token::RBrace) && space_before(None, first, attached[0])
+            }
+            // Keep braces from adjacent runs together, as before.
+            Leading::Token(previous) => {
+                !is_brace(previous)
+                    && !is_brace(first)
+                    && space_before(Some(previous), first, attached[0])
+            }
+        };
         if needs_leading_space {
             result.push(' ');
         }
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        if i > 0 {
+        if i > 0 && space_before(Some(&tokens[i - 1]), token, attached[i]) {
             result.push(' ');
         }
         match token {
@@ -322,7 +361,7 @@ impl GeneratePrettyPrint {
         for (i, elem) in elements.iter().enumerate() {
             let previous = i.checked_sub(1).map(|index| &elements[index]);
             let prev_is_field_like = match previous {
-                Some(FormatElement::Token(_)) => false,
+                Some(FormatElement::Token(..)) => false,
                 Some(_) => true,
                 None => space_before_first,
             };
@@ -337,13 +376,18 @@ impl GeneratePrettyPrint {
             );
 
             match elem {
-                FormatElement::Token(tokens) => {
-                    let arrow_after_bracket = matches!(tokens.first(), Some(Token::Arrow))
-                        && matches!(previous, Some(FormatElement::Token(tokens))
-                            if matches!(tokens.last(), Some(Token::EscapedRBracket)));
+                FormatElement::Token(tokens, attached) => {
+                    let leading = match previous {
+                        Some(FormatElement::Token(previous, _)) => {
+                            previous.last().map_or(Leading::Nothing, Leading::Token)
+                        }
+                        _ if prev_is_field_like => Leading::FieldLike,
+                        _ => Leading::Nothing,
+                    };
                     let text = tokens_to_string_with_spacing(
                         tokens,
-                        prev_is_field_like || arrow_after_bracket,
+                        attached,
+                        leading,
                         next_is_field_like,
                     );
                     parts.push(quote! { doc.text(#text) });
@@ -466,18 +510,18 @@ impl GeneratePrettyPrint {
     ) -> Option<TokenStream> {
         let condition = Self::optional_section_condition(inner_elements, field_map, field_vars)?;
         let space_before_section = match previous {
-            Some(FormatElement::Token(tokens)) => tokens_need_trailing_space(tokens),
+            Some(FormatElement::Token(tokens, _)) => tokens_need_trailing_space(tokens),
             _ => previous.is_some(),
         };
         let starts_with_closing_brace = |element: Option<&FormatElement<'_>>| {
             matches!(
                 element,
-                Some(FormatElement::Token(tokens)) if matches!(tokens.first(), Some(Token::RBrace))
+                Some(FormatElement::Token(tokens, _)) if matches!(tokens.first(), Some(Token::RBrace))
             )
         };
         let previous_is_closing_brace = matches!(
             previous,
-            Some(FormatElement::Token(tokens))
+            Some(FormatElement::Token(tokens, _))
                 if matches!(tokens.last(), Some(Token::RBrace | Token::EscapedRBrace))
         );
 
@@ -491,7 +535,7 @@ impl GeneratePrettyPrint {
         // Keep consecutive braces separate because the lexer recognizes `}}` as one token.
         let inner_print = if starts_with_closing_brace(inner_elements.first())
             && (previous_is_closing_brace
-                || previous.is_some_and(|element| !matches!(element, FormatElement::Token(_))))
+                || previous.is_some_and(|element| !matches!(element, FormatElement::Token(..))))
         {
             quote! { doc.text(" ") + #inner_print }
         } else {
@@ -663,6 +707,39 @@ mod tests {
                 Arith(ArithOps),
                 #[wraps]
                 Cf(CfOps),
+            }
+        };
+        insta::assert_snapshot!(generate_pretty_print_code(input));
+    }
+
+    /// Literal brackets keep the format's spacing: a space between `]]` and
+    /// `->`, none before `,` or inside the brackets, and none before an opening
+    /// bracket or parenthesis that the format attaches.
+    #[test]
+    fn test_bracket_spacing_pretty_print() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            enum ArrayOps {
+                #[chumsky(format = "$from_elements [[{elements}]] -> {ty}")]
+                FromElements {
+                    elements: Vec<SSAValue>,
+                    result: ResultValue,
+                    ty: SimpleType,
+                },
+                #[chumsky(format = "$set {source}[[{indices}]], {value} -> {result:type}")]
+                Set {
+                    source: SSAValue,
+                    indices: Vec<SSAValue>,
+                    value: SSAValue,
+                    result: ResultValue,
+                },
+                #[chumsky(format = "$reshape {source}[ shape({extents})] -> {ty}")]
+                Reshape {
+                    source: SSAValue,
+                    extents: Vec<SSAValue>,
+                    result: ResultValue,
+                    ty: SimpleType,
+                },
             }
         };
         insta::assert_snapshot!(generate_pretty_print_code(input));

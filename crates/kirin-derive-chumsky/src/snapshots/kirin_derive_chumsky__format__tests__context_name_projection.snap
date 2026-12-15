@@ -10,6 +10,9 @@ Format {
                     "fn",
                 ),
             ],
+            [
+                false,
+            ],
         ),
         Context(
             Name,
@@ -17,6 +20,9 @@ Format {
         Token(
             [
                 LParen,
+            ],
+            [
+                true,
             ],
         ),
         Field(
@@ -28,6 +34,9 @@ Format {
         Token(
             [
                 RParen,
+            ],
+            [
+                true,
             ],
         ),
     ],

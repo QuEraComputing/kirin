@@ -111,7 +111,7 @@ fn visit_elements<'ir, V: FormatVisitor<'ir>>(
 ) -> syn::Result<()> {
     for elem in elements {
         match elem {
-            FormatElement::Token(tokens) => {
+            FormatElement::Token(tokens, _) => {
                 visitor.visit_tokens(tokens)?;
             }
             FormatElement::Field(name, option) => {

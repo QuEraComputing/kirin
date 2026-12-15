@@ -11,6 +11,9 @@ Format {
             [
                 LParen,
             ],
+            [
+                true,
+            ],
         ),
         Field(
             "angle",
@@ -19,6 +22,9 @@ Format {
         Token(
             [
                 RParen,
+            ],
+            [
+                true,
             ],
         ),
         Field(

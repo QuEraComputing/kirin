@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/format.rs
-assertion_line: 486
 expression: format
 ---
 Format {
@@ -18,6 +17,9 @@ Format {
                     [
                         Arrow,
                     ],
+                    [
+                        false,
+                    ],
                 ),
                 Field(
                     "a",
@@ -30,6 +32,9 @@ Format {
                 Token(
                     [
                         Arrow,
+                    ],
+                    [
+                        false,
                     ],
                 ),
                 Field(

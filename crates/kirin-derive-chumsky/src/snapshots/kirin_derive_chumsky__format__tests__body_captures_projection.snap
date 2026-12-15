@@ -10,6 +10,9 @@ Format {
                     "fn",
                 ),
             ],
+            [
+                false,
+            ],
         ),
         Context(
             Name,
@@ -17,6 +20,9 @@ Format {
         Token(
             [
                 LParen,
+            ],
+            [
+                true,
             ],
         ),
         Field(
@@ -30,6 +36,10 @@ Format {
                 RParen,
                 Arrow,
             ],
+            [
+                true,
+                false,
+            ],
         ),
         Field(
             "sig",
@@ -40,6 +50,9 @@ Format {
         Token(
             [
                 LParen,
+            ],
+            [
+                false,
             ],
         ),
         Field(
@@ -56,6 +69,11 @@ Format {
                 ),
                 LParen,
             ],
+            [
+                true,
+                false,
+                false,
+            ],
         ),
         Field(
             "body",
@@ -67,10 +85,16 @@ Format {
             [
                 RParen,
             ],
+            [
+                true,
+            ],
         ),
         Token(
             [
                 EscapedLBrace,
+            ],
+            [
+                false,
             ],
         ),
         Field(
@@ -82,6 +106,9 @@ Format {
         Token(
             [
                 EscapedRBrace,
+            ],
+            [
+                false,
             ],
         ),
     ],

@@ -15,6 +15,9 @@ Format {
             [
                 Comma,
             ],
+            [
+                true,
+            ],
         ),
         Field(
             "tgt",
@@ -24,6 +27,9 @@ Format {
             [
                 Arrow,
             ],
+            [
+                false,
+            ],
         ),
         Field(
             "ctrl_out",
@@ -32,6 +38,9 @@ Format {
         Token(
             [
                 Comma,
+            ],
+            [
+                true,
             ],
         ),
         Field(
