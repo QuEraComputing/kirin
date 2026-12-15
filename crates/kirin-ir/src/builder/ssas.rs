@@ -169,6 +169,21 @@ impl<L: Dialect> BuilderSSAs<L> {
         finished.map(SSARef::Finished).chain(layer)
     }
 
+    pub(crate) fn begin_frame(&mut self) {
+        self.finished.begin_frame();
+        self.layer.begin_frame();
+    }
+
+    pub(crate) fn rollback_frame(&mut self) {
+        self.finished.rollback_frame();
+        self.layer.rollback_frame();
+    }
+
+    pub(crate) fn commit_frame(&mut self) {
+        self.finished.commit_frame();
+        self.layer.commit_frame();
+    }
+
     /// Check that every value the builder created may enter a finalized
     /// stage, reporting the first that may not. Costs the number of new
     /// values: the stage's own are typed and resolved already.

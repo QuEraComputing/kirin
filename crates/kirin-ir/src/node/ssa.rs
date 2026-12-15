@@ -437,11 +437,11 @@ impl_from_test!(Port);
 /// `StageInfo` (clean types with `L::Type` and `SSAKind`).
 ///
 /// Returns `None` when the arena lookup misses (a deleted ID, or one this
-/// stage never allocated), or when a live slot holds `None`. Live `None`
-/// slots are values a [`StageInfo::with_builder`](crate::StageInfo::with_builder)
-/// session created that failed its end-of-session check (unresolved, a test
-/// placeholder, or untyped); the session reports the first of them as a
-/// [`FinalizeError`](crate::FinalizeError).
+/// stage never allocated), or when a live slot holds `None`. A
+/// [`StageInfo::with_builder`](crate::StageInfo::with_builder) session never
+/// leaves one: a session that created a value failing its end-of-session
+/// check (unresolved, a test placeholder, or untyped) reports it as a
+/// [`FinalizeError`](crate::FinalizeError) and is undone.
 impl<L: Dialect, T> GetInfo<L> for T
 where
     T: Into<SSAValue> + Identifier,

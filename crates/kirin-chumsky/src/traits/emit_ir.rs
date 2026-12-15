@@ -95,10 +95,10 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         }
     }
 
-    /// Parse `input` and emit one statement. If either step fails, every
-    /// item the attempt created is discarded: a statement it emitted may read
-    /// a forward reference that was never defined, and left in the stage it
-    /// would fail the end-of-session check of every later session.
+    /// Parse `input` and emit one statement. If either step fails, the
+    /// attempt is undone: the builder is as it was before, so a statement
+    /// reading a forward reference that was never defined is not left behind,
+    /// even on a builder that is not in a session.
     pub(crate) fn parse_and_emit(
         &mut self,
         input: &str,
@@ -106,10 +106,11 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     where
         L: ParseEmit<L>,
     {
-        let checkpoint = self.stage.checkpoint();
+        let savepoint = self.stage.savepoint();
         let emitted = L::parse_and_emit(input, self);
-        if emitted.is_err() {
-            self.stage.discard_since(checkpoint);
+        match emitted {
+            Ok(_) => self.stage.release(savepoint),
+            Err(_) => self.stage.rollback_to(savepoint),
         }
         emitted
     }

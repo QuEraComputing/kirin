@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut};
 
 use crate::builder::ssas::{BuilderSSAs, SSAMut, SSARef};
 use crate::builder::ungraph::UnGraphRole;
-use crate::derived::{Since, derive_mirrors, install_derived_mirrors, install_mirrors};
+use crate::derived::{Since, derive_mirrors, derive_partial, install_mirrors};
 use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAKind, SSAValue};
 use crate::node::stmt::StatementParent;
 use crate::stage::arenas::Arenas;
@@ -234,6 +234,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
             nodes: self.nodes,
             ssas: self.ssas.into_finished(),
         };
+        // A savepoint left open has nothing left to return to.
+        stage.commit_session();
         let mirrors = derive_mirrors(&stage)
             .map_err(|e| FinalizeError::MalformedIR(e.findings().to_vec()))?;
         install_mirrors(&mut stage, mirrors);
@@ -241,29 +243,46 @@ impl<L: Dialect> BuilderStageInfo<L> {
     }
 
     /// End a [`StageInfo::with_builder`] session: put the IR back in a
-    /// [`StageInfo`] and check it.
+    /// [`StageInfo`], and either keep and check it or undo the session.
     ///
-    /// The stage comes back either way. A value that fails the SSA check is
-    /// left as an empty slot, which lookups treat as absent, and metadata is
-    /// installed for everything that could be derived. The check reports the
-    /// first SSA value the builder created that may not be finalized, and
-    /// otherwise every [`Finding`] about the derived IR (an operand, yield,
-    /// successor, or parent naming something that is not live) as
+    /// If `keep` is false, or the check fails, the session is rolled back:
+    /// the stage is exactly as it was when the session began, sealed as it
+    /// was, at the cost of what the session did. The check reports the first
+    /// SSA value the builder created that may not be finalized, and otherwise
+    /// every [`Finding`] about the derived IR (an operand, yield, successor,
+    /// or parent naming something that is not live) as
     /// [`FinalizeError::MalformedIR`]. Only what the builder created is
     /// checked, converted, and, unless something older changed, derived; see
-    /// [`Since::incremental`]. A stage left with a finding derives in full,
-    /// and so reports it again, at the end of every later session until the
-    /// reference resolves or the holder is removed.
-    pub(crate) fn finish_session(self) -> (StageInfo<L>, Result<(), FinalizeError>) {
-        let checked = self.ssas.check();
+    /// [`Since::incremental`].
+    pub(crate) fn finish_session(self, keep: bool) -> (StageInfo<L>, Result<(), FinalizeError>) {
+        let checked = if keep { self.ssas.check() } else { Ok(()) };
         let mut stage = StageInfo {
             nodes: self.nodes,
             ssas: self.ssas.into_finished(),
         };
-        let since = Since::incremental(&stage);
-        let derived =
-            install_derived_mirrors(&mut stage, since).map_err(FinalizeError::MalformedIR);
-        (stage, checked.and(derived))
+        if !keep {
+            stage.rollback_session();
+            return (stage, Ok(()));
+        }
+        let derived = checked.and_then(|()| {
+            let (mirrors, findings) = derive_partial(&stage, Since::incremental(&stage));
+            match findings.is_empty() {
+                true => Ok(mirrors),
+                false => Err(FinalizeError::MalformedIR(findings)),
+            }
+        });
+        match derived {
+            Ok(mirrors) => {
+                // Installing writes older items; nothing is left to undo.
+                stage.commit_session();
+                install_mirrors(&mut stage, mirrors);
+                (stage, Ok(()))
+            }
+            Err(error) => {
+                stage.rollback_session();
+                (stage, Err(error))
+            }
+        }
     }
 }
 

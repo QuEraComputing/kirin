@@ -9,6 +9,9 @@ impl InternKey for usize {}
 pub struct InternTable<T: Clone + Eq + std::hash::Hash, Key: InternKey = usize> {
     items: Vec<T>,
     item_map: rustc_hash::FxHashMap<T, Key>,
+    /// The table's length when each open builder-session frame began,
+    /// innermost last.
+    frames: Vec<usize>,
 }
 
 impl<T, K> Default for InternTable<T, K>
@@ -20,6 +23,7 @@ where
         Self {
             items: Vec::new(),
             item_map: rustc_hash::FxHashMap::default(),
+            frames: Vec::new(),
         }
     }
 }
@@ -29,6 +33,7 @@ impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> InternTable<T, Key> {
         Self {
             items: Vec::new(),
             item_map: rustc_hash::FxHashMap::default(),
+            frames: Vec::new(),
         }
     }
 
@@ -59,6 +64,27 @@ impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> InternTable<T, Key> {
         Q: Eq + std::hash::Hash + ?Sized,
     {
         self.item_map.get(item).copied()
+    }
+
+    /// Open a builder-session frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.frames.push(self.items.len());
+    }
+
+    /// Close the innermost frame, forgetting every item interned since it
+    /// began. Costs the number of those items.
+    pub(crate) fn rollback_frame(&mut self) {
+        let Some(len) = self.frames.pop() else {
+            return;
+        };
+        for item in self.items.drain(len..) {
+            self.item_map.remove(&item);
+        }
+    }
+
+    /// Close the innermost frame, keeping what was interned since it began.
+    pub(crate) fn commit_frame(&mut self) {
+        self.frames.pop();
     }
 }
 

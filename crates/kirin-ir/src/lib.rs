@@ -30,7 +30,7 @@ pub use builder::error::{
     DuplicateSpecialization, InterfaceMismatch, ProgramError, ProgramStagedError, SpecializeError,
     StagedFunctionConflictKind, StagedFunctionError, UnknownSpecialization,
 };
-pub use builder::{AsBuildStage, BuilderStageInfo, Checkpoint, FinalizeError, SSAMut, SSARef};
+pub use builder::{AsBuildStage, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint};
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
 pub use derived::{
     BlockBody, ChainDefect, ChainFinding, DanglingParent, DeriveError, Finding, Mismatch,

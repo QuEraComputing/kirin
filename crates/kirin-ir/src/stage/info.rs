@@ -236,6 +236,14 @@ impl<L: Dialect> StageInfo<L> {
     /// anything that already existed, the whole stage is derived again. So a
     /// call costs what it builds, not the size of the stage.
     ///
+    /// A session is all-or-nothing. If it fails, it is undone: the stage is
+    /// exactly as it was before the call. Everything the session created is
+    /// removed, so the next ids are as they were, and every item that existed
+    /// before is restored, including its derived metadata. Undoing costs what
+    /// the session did, and leaves the stage sealed as it was, so the next
+    /// session again costs only what it builds. To undo part of a session
+    /// and go on, use a [`Savepoint`](crate::Savepoint).
+    ///
     /// # Errors
     ///
     /// The first SSA value the session created that is unresolved, a test
@@ -247,61 +255,56 @@ impl<L: Dialect> StageInfo<L> {
     /// [`Finding`](crate::Finding) as
     /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
     /// Like the derivation, the check covers only what the session added
-    /// unless it changed something older.
+    /// unless it changed something older. Either way the session is undone.
     ///
     /// IR ids carry no stage, so an id taken from another stage is caught
     /// only when its index names nothing live here. If it does, it is
     /// indistinguishable from that local item and silently refers to it.
     ///
-    /// The stage still holds everything that was built, with failed values
-    /// left as empty slots, which lookups treat as absent. A stage left
-    /// holding a dangling reference is derived in full by every later
-    /// session, which reports it again, until the reference resolves (a later
-    /// session allocates the id it names) or its holder is removed.
+    /// # Panics
     ///
-    /// # Panics and partial construction
-    ///
-    /// A panic inside `f` resumes after the stage has been put back, so `self`
-    /// holds whatever had been built when the panic struck, as on an error.
-    ///
-    /// Derived metadata is reinstalled on every path for everything that
-    /// could be derived, so a half-built stage comes back with mirrors
-    /// derived from whatever state it is in.
+    /// A panic inside `f` undoes the session, as an error does, and then
+    /// resumes.
     pub fn with_builder<R>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
     ) -> Result<R, crate::FinalizeError> {
-        let (value, checked) = self.lend(f);
+        let (value, checked) = self.lend(f, |_| true);
         checked.map(|()| value)
     }
 
     /// [`with_builder`](Self::with_builder) for a fallible session. If `f`
-    /// fails, its error is returned, since a session that stopped part way
-    /// may well leave values unresolved; otherwise the end-of-session check
-    /// is, converted into `E`. The stage comes back either way.
+    /// fails, the session is undone and its error returned; otherwise the
+    /// end-of-session check is, converted into `E`, and a failed check also
+    /// undoes the session.
     pub fn try_with_builder<T, E: From<crate::FinalizeError>>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let (value, checked) = self.lend(f);
+        let (value, checked) = self.lend(f, Result::is_ok);
         let value = value?;
         checked?;
         Ok(value)
     }
 
-    /// Run `f` on the stage as a builder, put the stage back, and return
-    /// `f`'s value with the end-of-session check.
+    /// Run `f` on the stage as a builder and put the stage back, keeping
+    /// the session if `keep` accepts `f`'s value and it passes the
+    /// end-of-session check, and undoing it otherwise. Returns `f`'s value
+    /// with the check.
     fn lend<R>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
+        keep: impl FnOnce(&R) -> bool,
     ) -> (R, Result<(), crate::FinalizeError>) {
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
+        builder.begin_frame();
 
         // `builder` outlives the catch, so the stage can be put back on both
-        // paths. We hand back the half-built IR rather than lose it.
+        // paths.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
-        let (stage, checked) = builder.finish_session();
+        let keep = result.as_ref().is_ok_and(keep);
+        let (stage, checked) = builder.finish_session(keep);
         *self = stage;
 
         match result {

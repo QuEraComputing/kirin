@@ -1,0 +1,243 @@
+//! A `StageInfo::with_builder` session is all-or-nothing: when it fails, the
+//! stage is exactly as it was before the session, and the next session still
+//! derives only what it adds.
+
+mod common;
+
+use common::*;
+use kirin_ir::*;
+
+/// Every arena's length (tombstones included) and every live item, printed.
+/// Equal snapshots mean equal IR, equal metadata and equal next ids.
+fn snapshot(stage: &StageInfo<BuilderDialect>) -> Vec<String> {
+    let mut out = vec![format!(
+        "lengths {:?}",
+        [
+            stage.ssa_arena().len(),
+            stage.statement_arena().len(),
+            stage.block_arena().len(),
+            stage.cfg_arena().len(),
+            stage.digraph_arena().len(),
+            stage.ungraph_arena().len(),
+            stage.staged_function_arena().len(),
+            stage.module_arena().len(),
+        ]
+    )];
+    out.extend(stage.ssa_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(stage.statement_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(stage.block_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(stage.cfg_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(stage.digraph_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(stage.ungraph_arena().iter().map(|i| format!("{:?}", **i)));
+    out.extend(
+        stage
+            .staged_function_arena()
+            .iter()
+            .map(|i| format!("{:?}", **i)),
+    );
+    out.extend(stage.module_arena().iter().map(|i| format!("{:?}", **i)));
+    out
+}
+
+/// The stage equals `before`, its mirrors match a full derivation, and a
+/// later session builds on it.
+fn assert_unchanged(stage: &mut StageInfo<BuilderDialect>, before: &[String]) {
+    assert_eq!(snapshot(stage), before);
+    verify_derived(stage).expect("mirrors match the IR");
+    let full = BuilderStageInfo::from(stage.clone())
+        .finalize()
+        .expect("the stage is valid IR");
+    assert_eq!(snapshot(&full), before);
+    stage
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().terminator(ret).new();
+        })
+        .expect("a later session succeeds");
+    verify_derived(stage).expect("mirrors match the IR");
+}
+
+/// `entry(x: i32) { use x; return }` and an empty block.
+fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Block) {
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let reader = stage.statement().definition(BuilderDialect::Use(x)).new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(reader)
+        .terminator(ret)
+        .new();
+    let empty = stage.block().new();
+    let stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+    (stage, x, empty)
+}
+
+#[test]
+fn a_failed_session_removes_what_it_created() {
+    let (mut stage, x, _) = stage_with_x();
+    let before = snapshot(&stage);
+    let err = stage
+        .with_builder(|b| {
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().stmt(reader).terminator(ret).new();
+            let placeholder = b.block_argument().index(0);
+            b.statement()
+                .definition(BuilderDialect::Use(placeholder))
+                .new();
+        })
+        .expect_err("the placeholder is never resolved");
+    assert!(matches!(err, FinalizeError::UnresolvedSSA(_)), "{err}");
+    assert_eq!(x.expect_info(&stage).uses().len(), 1);
+    assert_unchanged(&mut stage, &before);
+}
+
+#[test]
+fn a_failed_session_undoes_its_writes_to_older_items() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    stage
+        .with_builder(|b| {
+            b.ssa_mut(x).expect("x is live").set_ty(TestType::I64);
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[reader], None);
+            let placeholder = b.block_argument().index(0);
+            b.statement()
+                .definition(BuilderDialect::Use(placeholder))
+                .new();
+        })
+        .expect_err("the placeholder is never resolved");
+    assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+    assert_eq!(empty.expect_info(&stage).statements().len(), 0);
+    assert_unchanged(&mut stage, &before);
+}
+
+#[test]
+fn a_session_with_a_dangling_reference_is_undone() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    stage
+        .with_builder(|b| {
+            let future = b.next_ssa_id();
+            let reader = b.statement().definition(BuilderDialect::Use(future)).new();
+            let user = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[user, reader], None);
+        })
+        .expect_err("the operand names a value that does not exist");
+    assert_unchanged(&mut stage, &before);
+}
+
+#[test]
+fn try_with_builder_undoes_a_session_whose_closure_fails() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let err = stage
+        .try_with_builder(|b| {
+            b.ssa_mut(x).expect("x is live").set_ty(TestType::I64);
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().stmt(reader).terminator(ret).new();
+            let other = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[other], None);
+            Err::<(), _>(FinalizeError::TestSSA(x))
+        })
+        .expect_err("the closure fails");
+    assert_eq!(err, FinalizeError::TestSSA(x));
+    assert_unchanged(&mut stage, &before);
+}
+
+#[test]
+fn a_panicking_session_is_undone() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stage.with_builder(|b| {
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[reader], None);
+            panic!("construction failed halfway");
+        })
+    }));
+    let payload = caught.expect_err("the panic must not be swallowed");
+    assert_eq!(
+        payload.downcast_ref::<&'static str>(),
+        Some(&"construction failed halfway")
+    );
+    assert_unchanged(&mut stage, &before);
+}
+
+/// Sessions on a stage of `n` blocks, before and after a failed one, take
+/// about the same time: the failure leaves the stage sealed.
+#[test]
+fn sessions_after_a_failed_one_cost_what_they_add() {
+    const N: usize = 20_000;
+    const SESSIONS: usize = 200;
+    let mut stage = new_stage();
+    let blocks: Vec<Block> = (0..N)
+        .map(|_| {
+            let ret = stage.statement().definition(BuilderDialect::Return).new();
+            stage.block().argument(TestType::I32).terminator(ret).new()
+        })
+        .collect();
+    let mut stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(blocks[0].expect_info(&stage).arguments()[0]);
+    let run = |stage: &mut StageInfo<BuilderDialect>| {
+        let start = std::time::Instant::now();
+        for _ in 0..SESSIONS {
+            stage
+                .with_builder(|b| {
+                    let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+                    let ret = b.statement().definition(BuilderDialect::Return).new();
+                    b.block().stmt(reader).terminator(ret).new();
+                })
+                .expect("the session builds valid IR");
+        }
+        start.elapsed()
+    };
+    let before = run(&mut stage);
+    stage
+        .with_builder(|b| {
+            b.ssa_mut(x).expect("x is live").set_ty(TestType::I64);
+            let placeholder = b.block_argument().index(0);
+            b.statement()
+                .definition(BuilderDialect::Use(placeholder))
+                .new();
+        })
+        .expect_err("the placeholder is never resolved");
+    let after = run(&mut stage);
+    // A full derivation of the stage costs far more than a session, so a
+    // stage left unsealed takes orders of magnitude longer.
+    assert!(
+        after < before * 20 + std::time::Duration::from_millis(50),
+        "before {before:?}, after {after:?}"
+    );
+    verify_derived(&stage).expect("mirrors match the IR");
+}
+
+#[test]
+fn a_failed_session_forgets_its_modules_and_symbols() {
+    let (mut stage, x, _) = stage_with_x();
+    let before = snapshot(&stage);
+    stage
+        .with_builder(|b| {
+            let name = b.symbol_table_mut().intern("m".to_string());
+            b.module().name(name).new();
+            b.set_name(None);
+            b.block_argument().index(0);
+        })
+        .expect_err("the placeholder is never resolved");
+    assert_eq!(snapshot(&stage), before);
+    assert_eq!(stage.symbol_table().lookup("m"), None);
+    stage
+        .with_builder(|b| {
+            let name = b.symbol_table_mut().intern("m".to_string());
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.block().stmt(reader).new();
+            b.module().name(name).new()
+        })
+        .expect("the name is free again");
+    let name = stage.symbol_table().lookup("m").expect("interned");
+    assert!(stage.module_by_name(name).is_some());
+}

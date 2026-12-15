@@ -60,6 +60,11 @@ pub(crate) struct Modules {
     by_name: FxHashMap<Symbol, Module>,
     /// Named members, keyed by their module and declared name.
     symbols: FxHashMap<(Module, Symbol), Statement>,
+    /// The `symbols` keys inserted while a builder-session frame is open,
+    /// so rolling a frame back can remove them.
+    inserted: Vec<(Module, Symbol)>,
+    /// The length of `inserted` when each open frame began, innermost last.
+    frames: Vec<usize>,
 }
 
 impl Modules {
@@ -79,6 +84,9 @@ impl Modules {
             std::collections::hash_map::Entry::Occupied(_) => Err(name),
             std::collections::hash_map::Entry::Vacant(entry) => {
                 entry.insert(member);
+                if !self.frames.is_empty() {
+                    self.inserted.push((module, name));
+                }
                 Ok(())
             }
         }
@@ -94,6 +102,41 @@ impl Modules {
 
     pub(crate) fn by_name(&self, name: Symbol) -> Option<Module> {
         self.by_name.get(&name).copied()
+    }
+
+    /// Open a builder-session frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.arena.begin_frame();
+        self.frames.push(self.inserted.len());
+    }
+
+    /// Close the innermost frame, undoing what was done since it began: the
+    /// modules allocated and the members named since are forgotten, and a
+    /// changed module is restored. Costs what the frame did.
+    pub(crate) fn rollback_frame(&mut self) {
+        let Some(mark) = self.frames.pop() else {
+            return;
+        };
+        let base = self.arena.frame_base().unwrap_or(self.arena.len());
+        for item in &self.arena.items[base..] {
+            if let Some(name) = item.name
+                && self.by_name.get(&name) == Some(&item.id)
+            {
+                self.by_name.remove(&name);
+            }
+        }
+        self.arena.rollback_frame();
+        for key in self.inserted.drain(mark..) {
+            self.symbols.remove(&key);
+        }
+    }
+
+    /// Close the innermost frame, keeping what was done since it began.
+    pub(crate) fn commit_frame(&mut self) {
+        self.arena.commit_frame();
+        if self.frames.pop().is_some() && self.frames.is_empty() {
+            self.inserted.clear();
+        }
     }
 
     /// Allocate an empty module, or return `Err(name)` if the stage already
@@ -140,6 +183,8 @@ impl<'de> serde::Deserialize<'de> for Modules {
             by_name,
             // Filled by `StageInfo` deserialization, which has the members.
             symbols: FxHashMap::default(),
+            inserted: Vec::new(),
+            frames: Vec::new(),
         })
     }
 }

@@ -39,7 +39,14 @@ pub struct Arenas<L: Dialect> {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) modules: Modules,
     pub(crate) symbols: InternTable<String, Symbol>,
+    /// The name, stage id and name policy when each open builder-session
+    /// frame began, innermost last.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) frames: Vec<StageScalars>,
 }
+
+/// The fields of [`Arenas`] that are not arenas, as a frame saves them.
+pub(crate) type StageScalars = (Option<GlobalSymbol>, Option<CompileStage>, StagedNamePolicy);
 
 impl<L> Default for Arenas<L>
 where
@@ -58,6 +65,7 @@ where
             ungraphs: Arena::default(),
             modules: Modules::default(),
             symbols: InternTable::default(),
+            frames: Vec::new(),
         }
     }
 }
@@ -80,6 +88,7 @@ where
             ungraphs: self.ungraphs.clone(),
             modules: self.modules.clone(),
             symbols: self.symbols.clone(),
+            frames: self.frames.clone(),
         }
     }
 }

@@ -349,12 +349,11 @@ fn reading_a_widely_used_older_value_costs_what_the_session_adds() {
     );
 }
 
-/// An older statement may name a value id that does not exist yet. The
-/// session that built it is rejected for that operand, and its mirrors do not
-/// cover it; the session that later allocates the id must still record the
-/// older use.
+/// A statement may name a value id that does not exist yet. The session that
+/// built it is rejected and undone, so the session that later allocates the
+/// id finds no older reader of it.
 #[test]
-fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
+fn an_operand_naming_a_later_value_is_undone_with_its_session() {
     let mut stage = BuilderStageInfo::<BuilderDialect>::default()
         .finalize()
         .unwrap();
@@ -376,11 +375,11 @@ fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
     assert_matches_full_derivation(&stage, 2);
 }
 
-/// An older terminator may target a block id that does not exist yet. The
-/// session that built it is rejected; the session that allocates the block
-/// must still record the older predecessor.
+/// A terminator may target a block id that does not exist yet. The session
+/// that built it is rejected and undone, so the session that allocates the
+/// block finds no older predecessor.
 #[test]
-fn an_older_successor_naming_a_later_block_is_recorded_when_it_appears() {
+fn a_successor_naming_a_later_block_is_undone_with_its_session() {
     let mut stage = BuilderStageInfo::<BuilderDialect>::default()
         .finalize()
         .unwrap();
@@ -607,10 +606,10 @@ fn a_yield_naming_a_never_allocated_value_is_rejected() {
 }
 
 /// With no graph of a kind in the stage yet, a statement claiming membership
-/// of one must still be rejected; once a later session creates the graph,
-/// the older member is in its mirror.
+/// of one must still be rejected. The session is undone, so the graph a later
+/// session creates has only its own member.
 #[test]
-fn a_statement_in_a_future_ungraph_is_rejected_and_recorded_when_it_appears() {
+fn a_statement_in_a_future_ungraph_is_rejected_and_undone() {
     let (mut stage, x, _) = stage_with_x();
     let err = stage
         .with_builder(|b| {
@@ -628,16 +627,19 @@ fn a_statement_in_a_future_ungraph_is_rejected_and_recorded_when_it_appears() {
             let other = b.statement().definition(BuilderDialect::Use(x)).new();
             b.ungraph().node(other).new();
         })
-        .expect("the older node's ungraph now exists");
+        .expect("the session builds valid IR");
+    let graph = stage.ungraph_arena().iter().next().expect("one ungraph");
+    assert_eq!(graph.members().count(), 1);
     assert_matches_full_derivation(&stage, 2);
 }
 
-/// A stage a rejected session left broken is reported broken by every later
-/// session, rather than each silently deriving everything again; once the
-/// reference resolves, sessions are accepted again.
+/// A rejected session is undone, so a later session neither reports what it
+/// left nor sees it: a value the later session allocates under the id the
+/// rejected operand named has no reader.
 #[test]
-fn later_sessions_report_a_reference_an_earlier_session_left_dangling() {
+fn a_session_after_a_rejected_one_does_not_see_it() {
     let (mut stage, x, _) = stage_with_x();
+    let before = dump(&stage);
     let mut future = None;
     stage
         .with_builder(|b| {
@@ -648,18 +650,9 @@ fn later_sessions_report_a_reference_an_earlier_session_left_dangling() {
             b.attach_statements_to_block(block, &[reader], None);
         })
         .expect_err("the operand names a value that does not exist");
+    assert_eq!(dump(&stage), before);
     let future = future.expect("the session ran");
-    let err = stage
-        .with_builder(|b| {
-            let ret = b.statement().definition(BuilderDialect::Return).new();
-            b.block().terminator(ret).new();
-        })
-        .expect_err("the stage still holds the dangling operand");
-    assert!(
-        matches!(&err, FinalizeError::MalformedIR(f) if matches!(f.as_slice(), [Finding::DanglingOperand { value, .. }] if *value == future)),
-        "{err}"
-    );
-    // A block argument takes the id the operand names.
+    // A block argument takes the id the operand named.
     stage
         .with_builder(|b| {
             let ret = b.statement().definition(BuilderDialect::Return).new();
@@ -669,12 +662,13 @@ fn later_sessions_report_a_reference_an_earlier_session_left_dangling() {
                 future
             );
         })
-        .expect("the operand now names a live value");
+        .expect("the session builds valid IR");
+    assert!(future.expect_info(&stage).uses().is_empty());
     stage
         .with_builder(|b| {
             let reader = b.statement().definition(BuilderDialect::Use(x)).new();
             b.block().stmt(reader).new();
         })
         .expect("the session builds valid IR");
-    assert_matches_full_derivation(&stage, 4);
+    assert_matches_full_derivation(&stage, 3);
 }

@@ -1,5 +1,6 @@
 use super::id::{Id, Identifier};
 use super::item::Item;
+use super::journal::Frame;
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -20,6 +21,10 @@ pub struct Arena<I: Identifier, T> {
     /// Whether a sealed slot has been mutably borrowed since the last seal.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) written: bool,
+    /// The open builder-session frames, innermost last, which can undo what
+    /// was done since each began. See [`begin_frame`](Self::begin_frame).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) frames: Vec<Frame<T>>,
     marker: std::marker::PhantomData<I>,
 }
 
@@ -35,6 +40,7 @@ impl<I: Identifier, T> Arena<I, T> {
             items,
             sealed: 0,
             written: false,
+            frames: Vec::new(),
             marker: std::marker::PhantomData,
         }
     }
@@ -44,13 +50,6 @@ impl<I: Identifier, T> Arena<I, T> {
     /// so derivation can tell whether only slots allocated since need it.
     pub(crate) fn seal(&mut self) {
         self.sealed = self.items.len();
-        self.written = false;
-    }
-
-    /// Seal no slot: the stage's derived metadata may be wrong anywhere, so
-    /// the next derivation must cover every slot.
-    pub(crate) fn unseal(&mut self) {
-        self.sealed = 0;
         self.written = false;
     }
 
@@ -111,12 +110,16 @@ impl<I: Identifier, T> Arena<I, T> {
     /// Mutable counterpart of [`get`](Self::get): live items only.
     pub fn get_mut(&mut self, id: impl Into<I>) -> Option<&mut Item<T>> {
         let raw = id.into().into().raw();
-        let item = self
+        if self
             .items
-            .get_mut(raw)
-            .filter(|arena_item| !arena_item.deleted)?;
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
         self.written |= raw < self.sealed;
-        Some(item)
+        self.record(raw);
+        Some(&mut self.items[raw])
     }
 
     #[must_use]
@@ -134,6 +137,7 @@ impl<I: Identifier, T> Arena<I, T> {
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
         self.written |= self.sealed > 0;
+        self.record_all();
         self.items
             .iter_mut()
             .filter(|arena_item| !arena_item.deleted)

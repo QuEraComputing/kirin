@@ -28,9 +28,8 @@ a made-up kind, without saying so.
    `with_builder` returns `Result<R, FinalizeError>` naming the first value
    that fails; `try_with_builder` takes a fallible session and returns its
    own error first, since a session that stopped part way may well leave
-   values unresolved. Either way the stage comes back holding what was
-   built, with any failing value as an empty slot, which lookups treat as
-   absent. A panic also puts the stage back, then resumes.
+   values unresolved. A failed session is undone (design item 6), and so is
+   one that panics, before the panic resumes.
 3. **Sealed slots.** Each `Arena` records how many slots the mirrors cover
    (`seal`, called whenever mirrors are installed), and whether any of them
    has been mutably borrowed since (`get_mut`, `IndexMut`, `iter_mut`,
@@ -47,20 +46,28 @@ a made-up kind, without saying so.
    a successor (also on a detached terminator) naming a block that is not
    live, or a parent naming a container that is not live, each reported in
    `FinalizeError::MalformedIR`. The incremental derivation finds them in
-   what the session added. A stage left with a finding is unsealed, because
-   a reference past the end of an arena may name an item a later session
-   allocates, and only a full derivation revisits the older item holding
-   it. So every later session derives in full, costing the size of the
-   stage, and reports the finding again, until the reference resolves or
-   its holder is removed.
-6. **Discarding a failed attempt.** `BuilderStageInfo::checkpoint` marks
-   where the SSA, statement, block, CFG and graph arenas end, and
-   `discard_since` tombstones everything allocated after it, at the cost of
-   what it discards. The parsers wrap each statement emission in one: a
-   failed emission may have created a statement reading a forward reference
-   that was never defined, and left in the stage that statement would fail
-   the check of every later session. Only allocations are undone; an older
-   item the attempt changed keeps its change.
+   what the session added, and the session is undone, so no stage keeps a
+   dangling reference a later session would have to look for.
+6. **All-or-nothing sessions.** A session that fails (the closure of
+   `try_with_builder` returns `Err`, the end-of-session check fails, or the
+   closure panics) is rolled back: the stage is exactly as it was before
+   the call. Each arena, the symbol table and the module index keep a stack
+   of *frames* (`arena/journal.rs`, `builder/session.rs`). A frame records
+   the arena's length, its seal, and, the first time a slot older than the
+   frame is mutably borrowed, that slot's prior value; `get_mut` (and so
+   `IndexMut` and `delete`) records it, and `iter_mut` records every older
+   slot. Rolling back truncates each arena to its length, which also
+   restores the next ids, and puts back the recorded values and the seal,
+   so the derived metadata of older items is restored with them and the
+   next session takes the incremental path again. A successful session
+   drops its frames before the mirrors are installed. Both cost what the
+   session did, not the size of the stage. `BuilderStageInfo::savepoint`
+   opens a nested frame inside a session (or on a builder that is not in
+   one): `rollback_to` undoes what was done since, and `release` keeps it
+   while the enclosing frame can still undo it. The parsers wrap each
+   statement emission in a savepoint, so a failed emission leaves no
+   statement reading a forward reference that was never defined, even on a
+   builder that is not in a session.
 7. **Same result.** Under those conditions an older container's mirror
    cannot change, and new statements and graphs come after older ones in
    arena order, so inserting an older value's new statement uses before its
@@ -80,12 +87,11 @@ created and bound within one emission. The `Rewriter`'s `new_result`, deep
 copy and inlining work on a finalized `StageInfo`, not a builder. Sessions
 that only create a staged function, a specialization or a module create no
 values, so their SSA check cannot fail, but they still end with the
-reference check: on a stage that holds a dangling reference they return
-`FinalizeError::MalformedIR`. `Program::staged_function` reports it as
+reference check. `Program::staged_function` reports a failure as
 `ProgramStagedError::Finalize`, `PendingModule::attach` returns it, and the
-function-text parser turns it into a `FunctionParseError`. The parsers
-discard a failed emission (design item 6), so a parse error does not leave
-such a reference behind.
+function-text parser turns it into a `FunctionParseError`. Since a failed
+session is undone (design item 6), a stage never holds a reference a
+session rejected.
 
 ## Costs
 
@@ -93,8 +99,9 @@ A `with_builder` call costs what it builds: moving the arenas, checking and
 appending the layer, and deriving the new slots, plus one insertion per new
 use of an older value. A session that changes older IR, or a stage edited by a
 `Rewriter` since it was last finalized, pays for a full derivation once. A
-stage left holding a dangling reference pays for a full derivation at the
-end of every session until the reference is repaired.
+session records the prior value of each older item it writes, once, and a
+failed session costs what it did to undo; afterwards the stage is sealed as
+before, so later sessions still cost what they build.
 
 ## API breaks and migration
 
@@ -110,6 +117,8 @@ end of every session until the reference is repaired.
   still untyped.
 - `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
   `ProgramStagedError` gains a `Finalize` variant.
-- `BuilderStageInfo::checkpoint` and `discard_since` (with the `Checkpoint`
-  type) are new.
+- A session that fails, or panics, is undone rather than leaving what it
+  built in the stage.
+- `BuilderStageInfo::savepoint`, `rollback_to` and `release` (with the
+  `Savepoint` type) are new.
 - `StageInfo`, `SSAInfo` and their serialized form are unchanged.

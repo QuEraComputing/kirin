@@ -22,20 +22,20 @@
 
 mod block;
 mod cfg;
-mod checkpoint;
 mod context;
 pub mod digraph;
 pub mod error;
 mod graph_common;
 mod module;
 mod redefine;
+mod session;
 mod specialization;
 mod ssas;
 mod stage_info;
 mod staged;
 pub mod ungraph;
 
-pub use checkpoint::Checkpoint;
+pub use session::Savepoint;
 pub use ssas::{SSAMut, SSARef};
 pub use stage_info::{AsBuildStage, BuilderStageInfo, FinalizeError};
 

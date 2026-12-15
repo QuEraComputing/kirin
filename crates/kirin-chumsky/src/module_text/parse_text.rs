@@ -65,8 +65,8 @@ impl PendingModule {
     ///
     /// # Errors
     ///
-    /// The end-of-session check, if the stage holds malformed IR. The module
-    /// is created either way.
+    /// The end-of-session check, if the session built malformed IR. The
+    /// session is then undone, so the module is not created.
     pub fn attach<L: Dialect>(
         self,
         stage: &mut StageInfo<L>,

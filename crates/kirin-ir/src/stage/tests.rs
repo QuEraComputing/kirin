@@ -983,9 +983,9 @@ mod session_check {
             .expect_err("a value without a type cannot be finalized");
         let untyped = untyped.expect("the session ran");
         assert_eq!(err, FinalizeError::MissingType(untyped));
-        // The stage keeps what was built; the value reads as absent.
-        assert_eq!(stage.statement_arena().len(), 2);
-        assert!(untyped.get_info(&stage).is_none());
+        // The session is undone: what it built is gone.
+        assert_eq!(stage.statement_arena().len(), 1);
+        assert_eq!(stage.ssa_arena().len(), crate::Id::from(untyped).raw());
         assert!(x.get_info(&stage).is_some());
         // Later sessions work as usual.
         stage
@@ -1042,34 +1042,68 @@ mod session_check {
     }
 
     #[test]
-    fn a_discarded_attempt_leaves_nothing_to_report() {
+    fn a_rolled_back_savepoint_leaves_nothing_to_report() {
         let (mut stage, x) = stage_with_a_value();
         let mut kept = None;
         let mut discarded = None;
+        let lengths = |s: &StageInfo<TestLang>| {
+            (
+                s.ssa_arena().len(),
+                s.statement_arena().len(),
+                s.block_arena().len(),
+            )
+        };
+        let before = lengths(&stage);
         stage
             .with_builder(|b| {
                 kept = Some(b.statement().definition(TestLang::Use(x)).new());
-                let checkpoint = b.checkpoint();
+                let savepoint = b.savepoint();
                 // A reader of a placeholder that is never resolved would
-                // dangle once the session ends.
+                // fail the end-of-session check.
                 let placeholder = b.block_argument().index(0);
                 let reader = b.statement().definition(TestLang::Use(placeholder)).new();
                 let block = b.block().new();
+                // Older items written after the savepoint are restored.
+                b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
+                b.statements[kept.expect("built")].definition = TestLang::Use(placeholder);
                 discarded = Some((placeholder, reader, block));
-                b.discard_since(checkpoint);
+                b.rollback_to(savepoint);
+                assert_eq!(b.next_ssa_id(), placeholder, "ids are reused");
             })
-            .expect("nothing discarded is checked");
+            .expect("nothing rolled back is checked");
         let (placeholder, reader, block) = discarded.expect("the session ran");
         assert!(placeholder.get_info(&stage).is_none());
         assert!(stage.statement_arena().get(reader).is_none());
         assert!(stage.block_arena().get(block).is_none());
+        assert_eq!(lengths(&stage), (before.0, before.1 + 1, before.2));
         let kept = kept.expect("the session ran");
-        assert!(stage.statement_arena().get(kept).is_some());
+        assert_eq!(stage.statement_arena()[kept].definition, TestLang::Use(x));
+        assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
         assert_eq!(x.get_info(&stage).map(|info| info.uses().len()), Some(2));
         crate::verify_derived(&stage).expect("mirrors match the IR");
         stage
             .with_builder(|_| ())
             .expect("a later session finds nothing to report");
+    }
+
+    #[test]
+    fn a_released_savepoint_is_undone_with_its_failed_session() {
+        let (mut stage, x) = stage_with_a_value();
+        let before = format!("{:?}", (&stage.nodes.statements, &stage.ssas));
+        stage
+            .with_builder(|b| {
+                let savepoint = b.savepoint();
+                b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
+                b.statement().definition(TestLang::Use(x)).new();
+                b.release(savepoint);
+                b.block_argument().index(0);
+            })
+            .expect_err("the placeholder is never resolved");
+        assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+        assert_eq!(
+            format!("{:?}", (&stage.nodes.statements, &stage.ssas)),
+            before
+        );
     }
 
     #[test]
@@ -1092,7 +1126,7 @@ mod session_check {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_panic_inside_with_builder_keeps_what_was_built() {
+fn a_panic_inside_with_builder_undoes_the_session() {
     let mut stage: StageInfo<LangA> = StageInfo::default();
     stage
         .with_builder(|b| {
@@ -1118,11 +1152,11 @@ fn a_panic_inside_with_builder_keeps_what_was_built() {
 
     // The outward conversion leaves a `Default` behind. Keeping it would make
     // the stage look like a program that compiled to nothing. Instead the
-    // builder's contents are reverted.
+    // stage is put back as it was before the session.
     assert_eq!(
         stage.statement_arena().len(),
-        3,
-        "a panic must not empty the stage"
+        2,
+        "a panic must neither empty the stage nor keep a partial session"
     );
 }
 

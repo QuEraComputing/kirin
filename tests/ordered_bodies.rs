@@ -445,3 +445,46 @@ fn a_failed_graph_emission_leaves_the_stage_usable() {
             .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
     }
 }
+
+/// A failed parse is undone entirely: the stage has the same arenas, and so
+/// gives the same ids, as a copy that never saw the failed text.
+#[test]
+fn a_failed_parse_restores_arena_lengths_and_ids() {
+    let valid = "wrap digraph ^h(%q: f64) { %c = copy %q; yield %c; }";
+    let broken = "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }";
+    let lengths = |stage: &StageInfo<Ordered>| {
+        [
+            stage.ssa_arena().len(),
+            stage.statement_arena().len(),
+            stage.block_arena().len(),
+            stage.digraph_arena().len(),
+        ]
+    };
+    let mut stage = StageInfo::<Ordered>::default();
+    ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
+    let mut clone = stage.clone();
+    let before = lengths(&stage);
+    ParseStatementTextExt::parse_statement(&mut stage, broken).expect_err("`%zz` is never defined");
+    assert_eq!(lengths(&stage), before);
+    let next = ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
+    let expected = ParseStatementTextExt::parse_statement(&mut clone, valid).expect("valid text");
+    assert_eq!(next, expected);
+    assert_eq!(lengths(&stage), lengths(&clone));
+    let dump = |stage: &StageInfo<Ordered>| {
+        let ssas = stage.ssa_arena().iter().map(|i| format!("{:?}", **i));
+        let stmts = stage.statement_arena().iter().map(|i| format!("{:?}", **i));
+        ssas.chain(stmts).collect::<Vec<_>>()
+    };
+    assert_eq!(dump(&stage), dump(&clone));
+
+    // The same holds on a builder that is not in a session.
+    let mut builder = BuilderStageInfo::<Ordered>::default();
+    ParseStatementTextExt::parse_statement(&mut builder, valid).expect("valid text");
+    let before = (builder.next_ssa_id(), builder.statement_arena().next_id());
+    ParseStatementTextExt::parse_statement(&mut builder, broken)
+        .expect_err("`%zz` is never defined");
+    assert_eq!(
+        (builder.next_ssa_id(), builder.statement_arena().next_id()),
+        before
+    );
+}

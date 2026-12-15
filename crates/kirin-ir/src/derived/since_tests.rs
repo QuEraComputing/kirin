@@ -99,10 +99,11 @@ fn with_builder_seals_what_it_derived() {
 }
 
 /// A statement parented to a digraph id no session has allocated is
-/// rejected, even when the stage has no digraph at all; the session that
-/// allocates the id records the older member.
+/// rejected, even when the stage has no digraph at all. The session is
+/// undone and the stage stays sealed, so the next session derives only what
+/// it adds and does not see the rejected member.
 #[test]
-fn a_member_of_a_future_digraph_is_rejected_and_recorded_when_it_appears() {
+fn a_member_of_a_future_digraph_is_rejected_and_undone() {
     let (mut stage, blocks) = stage_of(1);
     let x = first_value(&stage, blocks[0]);
     assert!(stage.nodes.digraphs.is_empty());
@@ -120,13 +121,35 @@ fn a_member_of_a_future_digraph_is_rejected_and_recorded_when_it_appears() {
         )),
         "{err}"
     );
+    let since = Since::incremental(&stage);
+    assert_eq!(since.statements, stage.nodes.statements.len());
+    assert_eq!(since.ssas, stage.ssas.len());
     stage
         .with_builder(|b| {
             let other = b.statement().definition(TestLang::Use(x)).new();
             b.digraph().node(other).new();
         })
-        .expect("the older node's digraph now exists");
-    crate::verify_derived(&stage).expect("the older node is a member");
+        .expect("the session builds valid IR");
+    crate::verify_derived(&stage).expect("mirrors match the IR");
     let graph = stage.nodes.digraphs.iter().next().expect("one digraph");
-    assert_eq!(graph.members().count(), 2);
+    assert_eq!(graph.members().count(), 1);
+}
+
+/// A failed session leaves every arena sealed as before, even one that
+/// wrote older items, so the next session's derivation starts past them.
+#[test]
+fn a_failed_session_leaves_the_stage_sealed() {
+    let (mut stage, blocks) = stage_of(3);
+    let x = first_value(&stage, blocks[0]);
+    stage
+        .with_builder(|b| {
+            let reader = b.statement().definition(TestLang::Use(x)).new();
+            b.attach_statements_to_block(blocks[1], &[reader], None);
+            b.block_argument().index(0);
+        })
+        .expect_err("the placeholder is never resolved");
+    let since = Since::incremental(&stage);
+    assert_eq!(since.ssas, stage.ssas.len());
+    assert_eq!(since.statements, stage.nodes.statements.len());
+    assert_eq!(since.blocks, stage.nodes.blocks.len());
 }
