@@ -1,0 +1,17 @@
+[package]
+rust-version.workspace = true
+name = "kirin-purity"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kirin-arith = { workspace = true }
+kirin-cf = { workspace = true }
+kirin-function = { workspace = true }
+kirin-interpreter = { workspace = true }
+kirin-ir = { workspace = true }
+kirin-scf = { workspace = true }
+petgraph = { workspace = true }
+
+[dev-dependencies]
+kirin = { workspace = true }

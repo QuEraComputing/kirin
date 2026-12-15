@@ -1016,6 +1016,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-purity"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-arith",
+ "kirin-cf",
+ "kirin-function",
+ "kirin-interpreter",
+ "kirin-ir",
+ "kirin-scf",
+ "petgraph",
+]
+
+[[package]]
 name = "kirin-rewrite"
 version = "0.1.0"
 dependencies = [
