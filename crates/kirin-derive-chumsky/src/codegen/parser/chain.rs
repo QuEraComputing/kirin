@@ -316,13 +316,21 @@ impl Syntax<'_> {
             ir_type,
             occurrence.in_optional,
         );
+        // A fixed list takes at most its length, so a later field can follow
+        // it after the same separator. A shorter list reaches the emit-time
+        // arity check, which names the field.
+        let max = match &field.collection {
+            Collection::Storage(storage) => storage.fixed_count(),
+            _ => None,
+        };
         // A trailing operand sequence can be followed immediately by
         // the next statement's result names in an ordered body.
         if field.category() == FieldCategory::Argument
             && matches!(occurrence.option, FormatOption::Default)
         {
             if field.collection.is_list() {
-                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+                let max = max.map_or_else(|| quote!(None), |n| quote!(Some(#n)));
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement, #max) };
             }
             if ends_statement && occurrence.in_optional {
                 base = quote! {
@@ -335,14 +343,9 @@ impl Syntax<'_> {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
             Collection::Single | Collection::Option => base,
-            // A fixed list stops at its length, so a later field can follow
-            // it after the same separator.
             Collection::Vec | Collection::Storage(_) => {
-                let repeat = match &field.collection {
-                    Collection::Storage(storage) => storage.fixed_count(),
-                    _ => None,
-                }
-                .map_or_else(|| quote!(.allow_trailing()), |n| quote!(.exactly(#n)));
+                let repeat =
+                    max.map_or_else(|| quote!(.allow_trailing()), |n| quote!(.at_most(#n)));
                 quote! {
                     #base
                         .separated_by(#separator)

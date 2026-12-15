@@ -67,6 +67,8 @@ pub enum StructuralLists {
         second: Box<ResultValue>,
         rest: Vec<ResultValue>,
     },
+    #[chumsky(format = "$fxarg {a}, {b}")]
+    FxArg { a: [SSAValue; 1], b: Box<SSAValue> },
     #[chumsky(format = "$boxed_custom ({args})")]
     BoxedCustom {
         #[kirin(arguments)]

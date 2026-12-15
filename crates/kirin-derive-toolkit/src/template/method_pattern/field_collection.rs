@@ -80,10 +80,7 @@ impl FieldCollection {
         }
     }
 
-    fn fields_for_kind<'a>(
-        &self,
-        statement: &'a ir::Statement<StandardLayout>,
-    ) -> Vec<FieldAccess<'a>> {
+    fn fields_for_kind(&self, statement: &ir::Statement<StandardLayout>) -> Vec<FieldAccess> {
         match self.field_kind {
             FieldIterKind::Arguments => statement
                 .arguments()
@@ -118,7 +115,7 @@ impl FieldCollection {
         }
     }
 
-    fn iter_expr(&self, fields: &[FieldAccess<'_>], matching_item: &TokenStream) -> TokenStream {
+    fn iter_expr(&self, fields: &[FieldAccess], matching_item: &TokenStream) -> TokenStream {
         let mut expr = None;
         for field in fields {
             let iter = field.iter_expr(self.mutable);
@@ -136,7 +133,7 @@ impl FieldCollection {
     pub fn iter_type(
         &self,
         ctx: &DeriveContext<'_, StandardLayout>,
-        fields: &[FieldAccess<'_>],
+        fields: &[FieldAccess],
         matching_item: &TokenStream,
     ) -> TokenStream {
         let matching_type = self.full_matching_type(ctx);
@@ -289,18 +286,17 @@ impl MethodPattern<StandardLayout> for FieldCollection {
 ///
 /// Wraps a field's binding name and its collection kind (`Single`, `Vec`, `Option`)
 /// to generate the appropriate `iter()` / `iter_mut()` / `once()` expression.
-pub struct FieldAccess<'a> {
+pub struct FieldAccess {
     /// Token stream for the field binding (named ident or positional `field_N`).
     pub name: TokenStream,
     /// Whether the field is a single value, `Vec`, or `Option`.
     pub collection: Collection,
-    _phantom: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a> FieldAccess<'a> {
+impl FieldAccess {
     /// Construct from a parsed [`FieldInfo`](ir::fields::FieldInfo), using the field's
     /// ident (or a generated positional name like `field_0`).
-    pub fn from_field_info(field: &'a ir::fields::FieldInfo<StandardLayout>) -> Self {
+    pub fn from_field_info(field: &ir::fields::FieldInfo<StandardLayout>) -> Self {
         let name = match &field.ident {
             Some(ident) => quote! { #ident },
             None => {
@@ -311,7 +307,6 @@ impl<'a> FieldAccess<'a> {
         Self {
             name,
             collection: field.collection.clone(),
-            _phantom: std::marker::PhantomData,
         }
     }
 

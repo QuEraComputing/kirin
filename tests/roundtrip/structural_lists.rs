@@ -18,6 +18,7 @@ fn lists_roundtrip_and_keep_their_storage() {
         "%a, %b = fixed (%x) -> i64, i64",
         "%a, %b, %c, %d = fixed (%x, %y) -> i64, i64, i64, i64",
         "boxed_custom (%x, %y, %x)",
+        "fxarg %x, %y",
     ] {
         let (stage, stmt) = roundtrip::emit_statement::<Language>(input, operands);
         let printed = roundtrip::render_statement(&stage, stmt);
@@ -33,19 +34,35 @@ fn lists_roundtrip_and_keep_their_storage() {
 
 #[test]
 fn rejects_wrong_arity() {
-    let mut stage = StageInfo::<Language>::default();
-    let err = ParseStatementTextExt::parse_statement(&mut stage, "%a, %b = pair () -> i64, i64")
-        .unwrap_err();
-    assert!(err.to_string().contains("args expects 2 values"), "{err}");
-    // A literal result length is part of the syntax.
-    for input in [
-        "%a = pair (%x, %x) -> i64",
-        "%a, %b, %c = boxed () -> i64, i64, i64",
-        "%a, %b = pair (%x, %x) -> i64",
-        "%a = fixed () -> i64",
+    // A short fixed list reaches the emit-time check, which names the field.
+    for (input, field) in [
+        ("%a, %b = pair () -> i64, i64", "args"),
+        ("%a, %b = pair (%x, %x) -> i64", "outputs"),
+        ("%a, %b = boxed () -> i64", "outputs"),
     ] {
         let mut stage = StageInfo::<Language>::default();
-        assert!(ParseStatementTextExt::parse_statement(&mut stage, input).is_err());
+        let err = ParseStatementTextExt::parse_statement(&mut stage, input).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains(&format!("{field} expects 2 values")),
+            "{input}: {err}"
+        );
+    }
+    // A fixed list stops at its length, so extra entries and a result name
+    // count other than the literal lengths are syntax errors.
+    for input in [
+        "%a, %b = pair (%x, %x) -> i64, i64, i64",
+        "%a = pair (%x, %x) -> i64",
+        "%a, %b, %c = boxed () -> i64, i64, i64",
+        "%a = fixed () -> i64",
+        "fxarg %x, %x, %x",
+        "fxarg %x",
+    ] {
+        let mut stage = StageInfo::<Language>::default();
+        assert!(
+            ParseStatementTextExt::parse_statement(&mut stage, input).is_err(),
+            "{input}"
+        );
     }
 }
 

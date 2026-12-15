@@ -92,7 +92,7 @@ impl SsaStorage {
                 .with_span(ty));
             }
         };
-        let (arguments, results) = direct_entries(ty);
+        let (arguments, results) = mentions_ssa(ty);
         if arguments && (results || attrs.results) || results && attrs.arguments {
             return Err(
                 darling::Error::custom("conflicting SSA argument and result roles").with_span(ty),
@@ -141,7 +141,8 @@ impl SsaStorage {
         if arguments || results {
             let marker = if arguments { "arguments" } else { "results" };
             return Err(darling::Error::custom(format!(
-                "unsupported SSA storage. Use Vec, an array or SmallVec, or mark a contiguous \
+                "unsupported SSA storage: the IR sees SSA ids only as the direct entries of a \
+                 Vec, an array, a SmallVec or a Box. Use one of them, or mark a contiguous \
                  custom container with #[kirin({marker})] and implement AsRef and AsMut for its \
                  slice. If the field holds SSA ids as plain data rather than IR {marker}, mark \
                  it #[kirin(value)]"
@@ -163,30 +164,38 @@ fn sole_type(ty: &Type) -> Option<&Type> {
     }
 }
 
-/// Whether the outermost container holds `SSAValue`s or `ResultValue`s as
-/// direct elements. Deeper nesting is left to the field's own type.
-fn direct_entries(ty: &Type) -> (bool, bool) {
-    let elems: Vec<&Type> = match ty {
-        Type::Array(array) => vec![&array.elem],
-        Type::Slice(slice) => vec![&slice.elem],
-        Type::Tuple(tuple) => tuple.elems.iter().collect(),
-        Type::Paren(inner) => return direct_entries(&inner.elem),
-        Type::Group(inner) => return direct_entries(&inner.elem),
-        Type::Path(path) => match path.path.segments.last().map(|s| &s.arguments) {
-            Some(PathArguments::AngleBracketed(args)) => args
-                .args
-                .iter()
-                .filter_map(|arg| match arg {
-                    GenericArgument::Type(ty) => Some(ty),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
-    let has = |name: &str| elems.iter().any(|elem| is_type(elem, name));
-    (has("SSAValue"), has("ResultValue"))
+/// Whether `ty` mentions `SSAValue`s or `ResultValue`s at any depth. Only the
+/// shapes `classify` accepts expose them to the IR, so any other mention is
+/// an error unless the field is marked `#[kirin(value)]`.
+fn mentions_ssa(ty: &Type) -> (bool, bool) {
+    let mut found = (false, false);
+    let mut stack = vec![ty];
+    while let Some(ty) = stack.pop() {
+        found.0 |= is_type(ty, "SSAValue");
+        found.1 |= is_type(ty, "ResultValue");
+        match ty {
+            Type::Array(array) => stack.push(&array.elem),
+            Type::Slice(slice) => stack.push(&slice.elem),
+            Type::Tuple(tuple) => stack.extend(tuple.elems.iter()),
+            Type::Paren(inner) => stack.push(&inner.elem),
+            Type::Group(inner) => stack.push(&inner.elem),
+            Type::Reference(inner) => stack.push(&inner.elem),
+            Type::Ptr(inner) => stack.push(&inner.elem),
+            Type::Path(path) => {
+                stack.extend(path.qself.iter().map(|qself| &*qself.ty));
+                for segment in &path.path.segments {
+                    if let PathArguments::AngleBracketed(args) = &segment.arguments {
+                        stack.extend(args.args.iter().filter_map(|arg| match arg {
+                            GenericArgument::Type(ty) => Some(ty),
+                            _ => None,
+                        }));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -211,6 +220,12 @@ mod tests {
         for (field, marker) in [
             (parse_quote!(xs: heapless::Vec<SSAValue, 2>), "arguments"),
             (parse_quote!(xs: PhantomData<SSAValue>), "arguments"),
+            (parse_quote!(xs: Box<Vec<SSAValue>>), "arguments"),
+            (parse_quote!(xs: Option<Box<SSAValue>>), "arguments"),
+            (parse_quote!(xs: Vec<Box<SSAValue>>), "arguments"),
+            (parse_quote!(xs: Option<[SSAValue; 2]>), "arguments"),
+            (parse_quote!(xs: Option<Vec<SSAValue>>), "arguments"),
+            (parse_quote!(xs: HashMap<u32, Vec<ResultValue>>), "results"),
             (
                 parse_quote!(xs: VecDeque<kirin::ir::ResultValue>),
                 "results",
@@ -239,8 +254,7 @@ mod tests {
         for field in [
             parse_quote!(xs: Alias),
             parse_quote!(xs: SmallVec<[usize; 2]>),
-            parse_quote!(xs: Option<Vec<SSAValue>>),
-            parse_quote!(xs: HashMap<u32, Vec<ResultValue>>),
+            parse_quote!(#[kirin(value)] xs: Box<Vec<SSAValue>>),
             parse_quote!(#[kirin(value)] xs: PhantomData<SSAValue>),
             parse_quote!(#[kirin(value)] xs: Vec<SSAValue>),
         ] {
