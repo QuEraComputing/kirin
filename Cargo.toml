@@ -175,4 +175,9 @@ required-features = ["serde", "parser", "pretty"]
 
 [[bench]]
 name = "operand_cost"
+path = "benchmarks/operand_cost/rust/main.rs"
 harness = false
+
+[[test]]
+name = "operand_cost_equivalence"
+path = "benchmarks/operand_cost/rust/tests.rs"

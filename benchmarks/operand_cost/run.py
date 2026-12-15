@@ -9,6 +9,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+# A ratio within this band of 1, or a split of process wins, is reported as noise.
+NOISE = 0.05
+
 
 def executable():
     build = subprocess.check_output(
@@ -21,28 +24,50 @@ def executable():
     raise RuntimeError("missing benchmark executable")
 
 
-def snapshot(exe, size, case, mode, rounds):
-    env = dict(os.environ, LD_PRELOAD=os.environ["JEMALLOC"],
+def jemalloc_report(stderr):
+    """Return the jemalloc stats object, ignoring any other stderr output."""
+    key = stderr.rfind('"jemalloc"')
+    start = stderr.rfind("{", 0, key) if key >= 0 else -1
+    if start >= 0:
+        try:
+            return json.JSONDecoder().raw_decode(stderr, start)[0]["jemalloc"]
+        except (json.JSONDecodeError, KeyError):
+            pass
+    raise RuntimeError("no jemalloc JSON stats on stderr; is JEMALLOC a jemalloc "
+                       f"library that LD_PRELOAD loaded?\n--- stderr ---\n{stderr}")
+
+
+def snapshot(exe, size, case, mode, rounds, jemalloc):
+    env = dict(os.environ, LD_PRELOAD=jemalloc,
                MALLOC_CONF="tcache:false,narenas:1,stats_print:true,stats_print_opts:J")
-    run = subprocess.run([exe, size, "0", mode, case, str(rounds)], check=True,
+    run = subprocess.run([exe, size, "0", mode, case, str(rounds)],
                          capture_output=True, text=True, env=env)
-    report = json.loads(run.stderr)["jemalloc"]
+    if run.returncode:
+        raise RuntimeError(f"snapshot {case} {mode} exited with {run.returncode}"
+                           f"\n--- stderr ---\n{run.stderr}")
+    report = jemalloc_report(run.stderr)
     arenas = report["stats.arenas"]
     stats = arenas.get("merged") or arenas["0"]
     allocations = sum(stats[k]["nmalloc"] for k in ("small", "large"))
     return report["stats"]["allocated"], allocations
 
 
-def heap(exe, size, path):
+def heap(exe, size, path, jemalloc):
     with path.open("w") as out:
         print("case,mode,live_bytes,build_allocations,walk_allocations_8x", file=out)
         for case in ("chain", "dag", "mixed", "cfg"):
-            empty, startup = snapshot(exe, size, case, "base", 0)
+            empty, startup = snapshot(exe, size, case, "base", 0, jemalloc)
             for mode in ("auto", "hand"):
-                live, setup = snapshot(exe, size, case, mode, 0)
-                _, walked = snapshot(exe, size, case, mode, 8)
+                live, setup = snapshot(exe, size, case, mode, 0, jemalloc)
+                _, walked = snapshot(exe, size, case, mode, 8, jemalloc)
                 print(case, mode, live - empty, setup - startup, walked - setup,
                       sep=",", file=out)
+
+
+def verdict(ratio, wins):
+    if abs(ratio - 1) < NOISE or 0 < wins < 8:
+        return "noise"
+    return "subject slower" if ratio > 1 else "subject faster"
 
 
 def timings(exe, size, path):
@@ -55,23 +80,27 @@ def timings(exe, size, path):
             for row in csv.DictReader(io.StringIO(raw)):
                 key = row["case"], row["kernel"]
                 samples[key].append(tuple(int(row[k]) / int(row["repeats"])
-                                          for k in ("generated_ns", "hand_ns")))
+                                          for k in ("subject_ns", "control_ns")))
             for key, pairs in samples.items():
                 assert len(pairs) == 7
                 times[key].append(tuple(map(statistics.median, zip(*pairs))))
     for (case, kernel), pairs in sorted(times.items()):
         assert len(pairs) == 8
-        g, h = map(statistics.median, zip(*pairs))
-        print(f"{size},{case},{kernel},{g:.2f},{h:.2f},{g / h:.3f},"
-              f"{sum(a < b for a, b in pairs)}", flush=True)
+        s, c = map(statistics.median, zip(*pairs))
+        wins = sum(a < b for a, b in pairs)
+        print(f"{size},{case},{kernel},{s:.2f},{c:.2f},{s / c:.3f},{wins},"
+              f"{verdict(s / c, wins)}", flush=True)
 
 
 if __name__ == "__main__":
+    jemalloc = os.environ.get("JEMALLOC")
+    if jemalloc and not Path(jemalloc).is_file():
+        sys.exit(f"JEMALLOC={jemalloc} is not a file")
     binary = executable()
     dest = Path("target/operand-cost")
     dest.mkdir(parents=True, exist_ok=True)
-    print("size,case,kernel,generated_ns,hand_ns,ratio,generated_wins_of_8")
+    print("size,case,kernel,subject_ns,control_ns,ratio,subject_wins_of_8,verdict")
     for n in sys.argv[1:] or ["4096", "32000"]:
         timings(binary, n, dest / f"samples-{n}.csv")
-        if os.environ.get("JEMALLOC"):
-            heap(binary, n, dest / f"heap-{n}.csv")
+        if jemalloc:
+            heap(binary, n, dest / f"heap-{n}.csv", jemalloc)

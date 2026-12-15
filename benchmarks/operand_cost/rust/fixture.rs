@@ -22,7 +22,7 @@ pub enum Op {
     Extra(Extra),
 }
 
-type Builder = BuilderStageInfo<Op>;
+pub type Builder = BuilderStageInfo<Op>;
 
 pub struct Body {
     pub stage: StageInfo<Op>,
@@ -37,6 +37,22 @@ fn result(stage: &mut Builder, ty: ArithType) -> ResultValue {
         .ty(ty)
         .new()
         .into()
+}
+
+// The generated add builder, or the same result allocation and insertion by hand.
+fn add<const GENERATED: bool>(
+    stage: &mut Builder,
+    lhs: SSAValue,
+    rhs: SSAValue,
+) -> (Statement, ResultValue) {
+    if GENERATED {
+        let op = Math::op_add(stage, lhs, rhs);
+        (op.id, op.result)
+    } else {
+        let result = result(stage, ArithType::placeholder());
+        let op = Op::Math(Math::Add { lhs, rhs, result });
+        (stage.statement().definition(op).new(), result)
+    }
 }
 
 impl Body {
@@ -67,17 +83,11 @@ impl Body {
                 } else {
                     0
                 };
-                let (id, value) = if kind == 0 && GENERATED {
-                    let op = Math::op_add(&mut stage, lhs, rhs);
-                    (op.id, op.result)
+                let (id, value) = if kind == 0 {
+                    add::<GENERATED>(&mut stage, lhs, rhs)
                 } else {
                     let res = result(&mut stage, ArithType::placeholder());
                     let op = match kind {
-                        0 => Op::Math(Math::Add {
-                            lhs,
-                            rhs,
-                            result: res,
-                        }),
                         1 => Op::Math(Math::Sub {
                             lhs,
                             rhs,
@@ -118,5 +128,17 @@ impl Body {
             stage: stage.finalize().unwrap(),
             cfg,
         }
+    }
+
+    // A chain of `n` adds and nothing else, so the add path is the only work
+    // besides allocating and dropping the builder's arenas.
+    pub fn adds<const GENERATED: bool>(n: usize) -> Builder {
+        let mut stage = Builder::default();
+        let first = stage.block_argument().index(0);
+        let mut last = first;
+        for _ in 0..n {
+            last = add::<GENERATED>(&mut stage, last, first).1.into();
+        }
+        stage
     }
 }
