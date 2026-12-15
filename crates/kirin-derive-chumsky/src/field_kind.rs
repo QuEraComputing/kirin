@@ -278,6 +278,14 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     }
 
     match field.category() {
+        FieldCategory::Argument | FieldCategory::Result if field.storage().is_some() => {
+            let method = match opt {
+                FormatOption::Name => quote!(pretty_print_name),
+                FormatOption::Type => quote!(pretty_print_type),
+                _ => quote!(pretty_print),
+            };
+            quote!(doc.list(#field_ref.iter(), ", ", |item| #prettyless_path::PrettyPrint::#method(item, doc)))
+        }
         FieldCategory::Argument | FieldCategory::Result => match opt {
             FormatOption::Name => quote! {
                 #prettyless_path::PrettyPrint::pretty_print_name(#field_ref, doc)

@@ -12,7 +12,7 @@ mod effect_language;
 #[cfg(feature = "field-container-language")]
 mod field_container_language;
 #[cfg(feature = "field-container-language")]
-pub use field_container_language::{FieldContainerLanguage, SizedSamples};
+pub use field_container_language::{FieldContainerLanguage, Inputs, SizedSamples, StructuralLists};
 #[cfg(feature = "graph-function-language")]
 mod graph_function_language;
 #[cfg(feature = "namespaced-language")]

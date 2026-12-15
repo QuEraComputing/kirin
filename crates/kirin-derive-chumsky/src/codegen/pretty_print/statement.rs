@@ -433,6 +433,9 @@ impl GeneratePrettyPrint {
                     if let Some((idx, field)) = field_map.get(&name_str) {
                         let var = &field_vars[*idx];
                         let var_ref = quote! { #var };
+                        let var_ref = field
+                            .storage()
+                            .map_or_else(|| var_ref.clone(), |s| s.view(&var_ref, false));
 
                         let print_expr = field_kind::print_expr(
                             field,
@@ -522,6 +525,10 @@ impl GeneratePrettyPrint {
                     let adapter = attribute.adapter();
                     let path = &self.prettyless_path;
                     return quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#var) };
+                }
+                if let Some(storage) = field.storage() {
+                    let view = storage.view(&quote!(#var), false);
+                    return quote!(!#view.is_empty());
                 }
                 // The IR supplies the presence of structural fields.
                 match field.collection {

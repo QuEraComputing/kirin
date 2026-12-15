@@ -18,10 +18,12 @@ mod collection;
 mod data;
 mod index;
 mod info;
+mod storage;
 mod wrapper;
 
 pub use collection::Collection;
 pub use data::{FieldCategory, FieldData};
 pub use index::FieldIndex;
 pub use info::FieldInfo;
+pub use storage::{SsaStorage, StorageShape};
 pub use wrapper::{Wrapper, WrapperOptions};

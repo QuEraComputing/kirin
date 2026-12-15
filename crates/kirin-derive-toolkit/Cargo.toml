@@ -10,7 +10,7 @@ indexmap = "2"
 manyhow.workspace = true
 proc-macro2.workspace = true
 quote.workspace = true
-syn.workspace = true
+syn = { workspace = true, features = ["visit"] }
 
 [dev-dependencies]
 insta.workspace = true

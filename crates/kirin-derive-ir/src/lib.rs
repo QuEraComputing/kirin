@@ -16,6 +16,34 @@ mod tests;
 
 use generate::*;
 
+/// Derive IR properties from an operation or a language enum.
+///
+/// With `V` spelled as `SSAValue` or `ResultValue`, the derive recognizes
+/// `V`, `Option<V>`, `Vec<V>`, `[V; N]`, `SmallVec<[V; N]>`, `Box<V>`,
+/// `Box<[V; N]>` and `Box<[V]>`. Every entry participates in the IR, in
+/// field and element order, including repeated uses. The inline capacity
+/// of a SmallVec is independent of its length.
+///
+/// Type aliases are opaque. Mark an alias or custom contiguous container
+/// with `#[kirin(operands)]` or `#[kirin(results)]` to opt into list semantics.
+/// Plain value fields keep their existing behavior. For example,
+///
+/// ```ignore
+/// type Inputs = Vec<SSAValue>;
+/// struct Pair {
+///     #[kirin(operands)]
+///     args: Inputs,
+///     outputs: [ResultValue; 2],
+/// }
+/// ```
+///
+/// Custom storage must implement `AsRef<[V]>` and `AsMut<[V]>` with matching
+/// views. Mutable traversal can replace individual entries without resizing.
+/// Generated parsers additionally require `TryFrom<Vec<V>>`. As with Vec,
+/// a result list must be the final result field in the text format.
+/// Dynamic result builders take a count and use `FromIterator<ResultValue>`.
+/// Conversions must preserve order and length. Use an explicit array type
+/// for fixed arity, including in builders where the count is then omitted.
 #[proc_macro_derive(Dialect, attributes(kirin, wraps))]
 pub fn derive_statement(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);

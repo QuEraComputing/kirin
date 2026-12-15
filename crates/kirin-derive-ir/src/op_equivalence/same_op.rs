@@ -47,7 +47,12 @@ impl OpEquivalenceCodegen<'_> {
         }
         for field in op.stmt.iter_all_fields() {
             let names = FieldNames::new(field.ident.as_ref(), field.index);
-            if let Some(check) = field_check(
+            if let Some(storage) = field.storage() {
+                let (a, b) = (&names.ours, &names.theirs);
+                let lhs = storage.view(&quote!(#a), false);
+                let rhs = storage.view(&quote!(#b), false);
+                bind(&names, quote!(#lhs.len() == #rhs.len()));
+            } else if let Some(check) = field_check(
                 field.category(),
                 &field.collection,
                 &names.ours,

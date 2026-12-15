@@ -98,11 +98,20 @@ impl<L: Layout> FieldInfo<L> {
         }
     }
 
+    pub fn storage(&self) -> Option<&super::SsaStorage> {
+        match &self.data {
+            FieldData::Argument { storage, .. } | FieldData::Result { storage, .. } => {
+                storage.as_deref()
+            }
+            _ => None,
+        }
+    }
+
     /// Return the SSA type expression for `Argument` or `Result` fields.
     /// An argument without `#[kirin(type = ...)]` returns `None`.
     pub fn ssa_type(&self) -> Option<&syn::Expr> {
         match &self.data {
-            FieldData::Argument { ssa_type } => ssa_type.as_ref(),
+            FieldData::Argument { ssa_type, .. } => ssa_type.as_ref(),
             FieldData::Result { ssa_type, .. } => Some(ssa_type),
             _ => None,
         }
@@ -162,6 +171,7 @@ mod tests {
             ident: name.map(|n| syn::Ident::new(n, Span::call_site())),
             collection: Collection::Single,
             data: FieldData::Argument {
+                storage: None,
                 ssa_type: Some(syn::parse_quote!(Placeholder::placeholder())),
             },
         }
@@ -173,6 +183,7 @@ mod tests {
             ident: Some(syn::Ident::new(name, Span::call_site())),
             collection: Collection::Single,
             data: FieldData::Result {
+                storage: None,
                 ssa_type: syn::parse_quote!(MyType),
                 is_auto_placeholder: false,
             },
@@ -224,9 +235,16 @@ mod tests {
     #[test]
     fn kind_name_all_categories() {
         let cases: Vec<(FieldData<StandardLayout>, &str)> = vec![
-            (FieldData::Argument { ssa_type: None }, "argument"),
+            (
+                FieldData::Argument {
+                    storage: None,
+                    ssa_type: None,
+                },
+                "argument",
+            ),
             (
                 FieldData::Result {
+                    storage: None,
                     ssa_type: syn::parse_quote!(()),
                     is_auto_placeholder: false,
                 },
@@ -317,7 +335,10 @@ mod tests {
     #[test]
     fn ssa_type_on_unannotated_argument() {
         let mut f = make_argument_field(0, Some("x"));
-        f.data = FieldData::Argument { ssa_type: None };
+        f.data = FieldData::Argument {
+            storage: None,
+            ssa_type: None,
+        };
         assert!(f.ssa_type().is_none());
     }
 

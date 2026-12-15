@@ -294,7 +294,7 @@ pub struct FieldAccess<'a> {
     pub name: TokenStream,
     /// Whether the field is a single value, `Vec`, or `Option`.
     pub collection: Collection,
-    _phantom: std::marker::PhantomData<&'a ()>,
+    storage: Option<&'a ir::fields::SsaStorage>,
 }
 
 impl<'a> FieldAccess<'a> {
@@ -311,13 +311,21 @@ impl<'a> FieldAccess<'a> {
         Self {
             name,
             collection: field.collection.clone(),
-            _phantom: std::marker::PhantomData,
+            storage: field.storage(),
         }
     }
 
     /// Generate the iterator expression for this field (`once(f)`, `f.iter()`, or `f.iter_mut()`).
     pub fn iter_expr(&self, mutable: bool) -> TokenStream {
         let name = &self.name;
+        if let Some(storage) = self.storage {
+            let slice = storage.view(name, mutable);
+            return if mutable {
+                quote!(#slice.iter_mut())
+            } else {
+                quote!(#slice.iter())
+            };
+        }
         match self.collection {
             Collection::Single => quote! { std::iter::once(#name) },
             Collection::Vec | Collection::Option => {

@@ -696,6 +696,7 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection: Collection::Single,
             data: FieldData::Argument {
+                storage: None,
                 ssa_type: Some(syn::parse_quote!(Placeholder::placeholder())),
             },
         }
@@ -707,6 +708,7 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection: Collection::Single,
             data: FieldData::Result {
+                storage: None,
                 ssa_type: syn::parse_quote!(MyType),
                 is_auto_placeholder: false,
             },
@@ -1041,6 +1043,7 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection: Collection::Option,
             data: FieldData::Result {
+                storage: None,
                 ssa_type: syn::parse_quote!(MyType),
                 is_auto_placeholder: false,
             },
@@ -1053,6 +1056,7 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection: Collection::Vec,
             data: FieldData::Result {
+                storage: None,
                 ssa_type: syn::parse_quote!(MyType),
                 is_auto_placeholder: false,
             },

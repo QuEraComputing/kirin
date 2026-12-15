@@ -78,6 +78,11 @@ pub struct StatementOptions {
 #[derive(Debug, Clone, FromField)]
 #[darling(attributes(kirin))]
 pub struct KirinFieldOptions {
+    /// Interpret an alias or a custom container as a structural list.
+    #[darling(default)]
+    pub operands: bool,
+    #[darling(default)]
+    pub results: bool,
     /// Marks the field that supplies the name this statement binds in its module.
     #[darling(default)]
     pub module_symbol: bool,
