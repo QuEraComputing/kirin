@@ -203,16 +203,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ) -> Result<StagedFunction, StagedFunctionError<L>> {
         let sig = signature;
 
-        if name.is_some() {
-            let same_name: Vec<_> = self
-                .staged_functions
-                .iter()
-                .filter(|item| {
-                    let info: &StagedFunctionInfo<L> = item;
-                    !info.invalidated && info.name == name
-                })
-                .map(|item| item.id)
-                .collect();
+        if let Some(symbol) = name {
+            let same_name = self.named_interfaces(symbol);
 
             let duplicate_signature: Vec<_> = same_name
                 .iter()
@@ -258,7 +250,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: backedges.unwrap_or_default(),
             invalidated: false,
         };
-        let _ = self.staged_functions.alloc(staged_function);
+        self.register_staged(staged_function);
         Ok(id)
     }
 

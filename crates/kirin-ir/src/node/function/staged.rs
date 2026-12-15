@@ -217,6 +217,8 @@ impl<L: Dialect> GetInfo<L> for StagedFunction {
 
 impl<L: Dialect> GetInfoMut<L> for StagedFunction {
     fn get_info_mut<'a>(&self, stage: &'a mut crate::StageInfo<L>) -> Option<&'a mut Self::Info> {
+        // An unrestricted mutable borrow can replace the entire declaration.
+        stage.staged_names = None;
         stage.staged_functions.get_mut(*self)
     }
 }

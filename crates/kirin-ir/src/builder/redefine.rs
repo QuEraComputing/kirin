@@ -85,7 +85,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: error.backedges,
             invalidated: false,
         };
-        let _ = self.staged_functions.alloc(staged_function);
+        self.register_staged(staged_function);
         id
     }
 }

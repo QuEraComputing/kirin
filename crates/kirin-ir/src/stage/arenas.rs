@@ -5,6 +5,8 @@ use crate::node::function::CompileStage;
 use crate::node::module::{Module, ModuleInfo, Modules};
 use crate::node::ungraph::{UnGraph, UnGraphInfo};
 use crate::{Dialect, InternTable, node::*};
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 /// Shared arena storage for all IR nodes except SSA values.
 ///
@@ -30,6 +32,10 @@ pub struct Arenas<L: Dialect> {
     pub(crate) name: Option<GlobalSymbol>,
     pub(crate) stage_id: Option<CompileStage>,
     pub(crate) staged_functions: Arena<StagedFunction, StagedFunctionInfo<L>>,
+    // A name may have several interfaces. Rebuild lazily after deserialization
+    // or unrestricted mutation. Invalidation is checked on the live arena.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) staged_names: Option<FxHashMap<GlobalSymbol, SmallVec<[StagedFunction; 1]>>>,
     pub(crate) staged_name_policy: StagedNamePolicy,
     pub(crate) cfgs: Arena<CFG, CFGInfo<L>>,
     pub(crate) blocks: Arena<Block, BlockInfo<L>>,
@@ -50,6 +56,7 @@ where
             name: None,
             stage_id: None,
             staged_functions: Arena::default(),
+            staged_names: None,
             staged_name_policy: StagedNamePolicy::default(),
             cfgs: Arena::default(),
             blocks: Arena::default(),
@@ -72,6 +79,7 @@ where
             name: self.name,
             stage_id: self.stage_id,
             staged_functions: self.staged_functions.clone(),
+            staged_names: None,
             staged_name_policy: self.staged_name_policy,
             cfgs: self.cfgs.clone(),
             blocks: self.blocks.clone(),
@@ -85,6 +93,39 @@ where
 }
 
 impl<L: Dialect> Arenas<L> {
+    pub(crate) fn register_staged(&mut self, info: StagedFunctionInfo<L>) {
+        if let (Some(name), Some(names)) = (info.name, &mut self.staged_names) {
+            names.entry(name).or_default().push(info.id);
+        }
+        let _ = self.staged_functions.alloc(info);
+    }
+
+    pub(crate) fn named_interfaces(&mut self, name: GlobalSymbol) -> Vec<StagedFunction> {
+        if self.staged_functions.is_empty() {
+            return Vec::new();
+        }
+        let names = self.staged_names.get_or_insert_with(|| {
+            let mut names = FxHashMap::<_, SmallVec<[_; 1]>>::default();
+            for item in self.staged_functions.iter() {
+                if let Some(name) = item.name {
+                    names.entry(name).or_default().push(item.id);
+                }
+            }
+            names
+        });
+        names
+            .get(&name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| {
+                self.staged_functions
+                    .get(*id)
+                    .is_some_and(|f| !f.invalidated)
+            })
+            .collect()
+    }
+
     /// Get the optional stage name for this context.
     pub fn name(&self) -> Option<GlobalSymbol> {
         self.name
