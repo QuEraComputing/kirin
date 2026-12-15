@@ -42,7 +42,26 @@ a made-up kind, without saying so.
    sits in a new CFG (or a statement, or nowhere). Otherwise it starts at
    zero: a full derivation. Each mirror scans only the new slots, and an older
    value or block gains new uses or predecessors in place.
-5. **Same result.** Under those conditions an older container's mirror
+5. **Dangling references are rejected.** The derivation's findings end the
+   session too: an operand or graph yield naming a value that is not live,
+   a successor (also on a detached terminator) naming a block that is not
+   live, or a parent naming a container that is not live, each reported in
+   `FinalizeError::MalformedIR`. The incremental derivation finds them in
+   what the session added. A stage left with a finding is unsealed, because
+   a reference past the end of an arena may name an item a later session
+   allocates, and only a full derivation revisits the older item holding
+   it. So every later session derives in full, costing the size of the
+   stage, and reports the finding again, until the reference resolves or
+   its holder is removed.
+6. **Discarding a failed attempt.** `BuilderStageInfo::checkpoint` marks
+   where the SSA, statement, block, CFG and graph arenas end, and
+   `discard_since` tombstones everything allocated after it, at the cost of
+   what it discards. The parsers wrap each statement emission in one: a
+   failed emission may have created a statement reading a forward reference
+   that was never defined, and left in the stage that statement would fail
+   the check of every later session. Only allocations are undone; an older
+   item the attempt changed keeps its change.
+7. **Same result.** Under those conditions an older container's mirror
    cannot change, and new statements and graphs come after older ones in
    arena order, so inserting an older value's new statement uses before its
    graph yields, and appending its new yields and predecessors, gives the list
@@ -60,14 +79,22 @@ results resolved by `statement().new()`; and the parser's forward references,
 created and bound within one emission. The `Rewriter`'s `new_result`, deep
 copy and inlining work on a finalized `StageInfo`, not a builder. Sessions
 that only create a staged function, a specialization or a module create no
-values, so their check cannot fail.
+values, so their SSA check cannot fail, but they still end with the
+reference check: on a stage that holds a dangling reference they return
+`FinalizeError::MalformedIR`. `Program::staged_function` reports it as
+`ProgramStagedError::Finalize`, `PendingModule::attach` returns it, and the
+function-text parser turns it into a `FunctionParseError`. The parsers
+discard a failed emission (design item 6), so a parse error does not leave
+such a reference behind.
 
 ## Costs
 
 A `with_builder` call costs what it builds: moving the arenas, checking and
 appending the layer, and deriving the new slots, plus one insertion per new
 use of an older value. A session that changes older IR, or a stage edited by a
-`Rewriter` since it was last finalized, pays for a full derivation once.
+`Rewriter` since it was last finalized, pays for a full derivation once. A
+stage left holding a dangling reference pays for a full derivation at the
+end of every session until the reference is repaired.
 
 ## API breaks and migration
 
@@ -81,4 +108,8 @@ use of an older value. A session that changes older IR, or a stage edited by a
 - `BuilderStageInfo::ssa()` takes the type as optional (`maybe_ty`), so a
   value can be created without one; ending the session reports it if it is
   still untyped.
+- `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
+  `ProgramStagedError` gains a `Finalize` variant.
+- `BuilderStageInfo::checkpoint` and `discard_since` (with the `Checkpoint`
+  type) are new.
 - `StageInfo`, `SSAInfo` and their serialized form are unchanged.
