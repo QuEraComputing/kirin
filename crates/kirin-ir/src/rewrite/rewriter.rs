@@ -206,6 +206,9 @@ pub enum MutationEvent {
     /// arguments, statements and edges. Recorded after the
     /// [`MutationEvent::ChangedBlockList`] of both CFGs.
     SplicedCfg { source: CFG, dest: CFG },
+    /// The type of the live value `value` was changed by
+    /// [`Rewriter::set_ssa_type`]; its id, kind and uses are unchanged.
+    ChangedType { value: SSAValue },
 }
 
 /// An illegal mutation rejected by a [`Rewriter`].
@@ -598,12 +601,11 @@ impl fmt::Display for RewriteError {
 
 impl std::error::Error for RewriteError {}
 
-/// The structural mutation entry point for finalized IR.
+/// The mutation entry point for finalized IR.
 ///
-/// Structural edits flow through a `Rewriter` so redundant IR metadata
+/// All rewrite edits flow through a `Rewriter` so redundant IR metadata
 /// (use information, list links, caches) is maintained in one place and every
-/// edit is recorded as a [`MutationEvent`]. Type inference can update annotations
-/// separately via [`StageInfo::set_ssa_type`] without emitting rewrite events.
+/// edit is recorded as a [`MutationEvent`].
 pub struct Rewriter<'a, L: Dialect> {
     pub(super) stage: &'a mut StageInfo<L>,
     pub(super) events: Vec<MutationEvent>,

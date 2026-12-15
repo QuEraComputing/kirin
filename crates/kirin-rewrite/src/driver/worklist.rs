@@ -2,7 +2,7 @@ use std::collections::{HashSet, VecDeque};
 
 use kirin_ir::walk::WalkOrder;
 use kirin_ir::{
-    Dialect, GetInfo, MutationEvent, SSAValue, StageInfo, Statement, StatementParent, Use,
+    Dialect, GetInfo, MutationEvent, SSAKind, SSAValue, StageInfo, Statement, StatementParent, Use,
 };
 
 use crate::rule::producer;
@@ -183,7 +183,9 @@ impl Worklist {
     /// [`Status::OutsideRoot`] (a detached statement `insert` placed, one
     /// moved in from outside the root, or one a `CFG` splice brought under
     /// it) counts as newly placed, as a created one does; for any other it
-    /// is a move. A move or splice adds nothing.
+    /// is a move. A move or splice adds nothing. A
+    /// [`MutationEvent::ChangedType`] adds the statements that read the
+    /// value's type: its defining statement and its users.
     /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
     /// took statements out of the root's tree, and so is the placement of a
     /// newly placed statement with a body that lands outside the root: a
@@ -211,6 +213,7 @@ impl Worklist {
                 }
                 MutationEvent::ChangedOperands { stmt }
                 | MutationEvent::ReplacedStatement { stmt } => self.push_neighbors(stage, stmt),
+                MutationEvent::ChangedType { value } => self.push_retyped(stage, value),
                 MutationEvent::PlacedStatement { stmt } => {
                     let newly_placed = self.status.get(stmt) == Status::OutsideRoot;
                     if newly_placed {
@@ -275,6 +278,33 @@ impl Worklist {
         {
             self.status.set(stmt, Status::VisitedOrAdopted);
             self.adopted.push(stmt);
+        }
+    }
+
+    /// Add the statements that read the type of `value`: the statement
+    /// defining it, if it is a result, and the statements using it as an
+    /// operand, with native rules also their owners. A pattern rooted at
+    /// either may match on the type. Nothing if `value` is not live.
+    fn push_retyped<L: Dialect>(&mut self, stage: &StageInfo<L>, value: SSAValue) {
+        let Some(info) = value.get_info(stage) else {
+            return;
+        };
+        let definer = match *info.kind() {
+            SSAKind::Result(stmt, _) => Some(stmt),
+            _ => None,
+        };
+        let users = info.uses().iter().filter_map(|site| match *site {
+            Use::StatementOperand { stmt, .. } => Some(stmt),
+            _ => None,
+        });
+        for stmt in definer.into_iter().chain(users) {
+            if self.native_rules_present
+                && let Some(owner) = stmt.owner(stage)
+                && Some(owner) != self.root
+            {
+                self.push(owner);
+            }
+            self.push(stmt);
         }
     }
 

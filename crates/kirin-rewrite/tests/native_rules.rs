@@ -2,7 +2,10 @@
 //! tried in list order with pattern rules.
 
 use kirin::prelude::*;
-use kirin_arith::Arith;
+use std::cell::Cell;
+use std::rc::Rc;
+
+use kirin_arith::{Arith, ArithType};
 use kirin_ir::SSAKind;
 use kirin_ir::walk::WalkResult;
 use kirin_rewrite::{
@@ -295,4 +298,69 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
             .expect("the program parses");
         program.sprint()
     });
+}
+
+/// At a statement that is not an `arith` op, narrows its `i64` operands to
+/// `i32`, so each run changes `ret %d`'s operand once.
+struct NarrowNonArithOperands;
+
+impl StatementRule<L> for NarrowNonArithOperands {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        let definition = stmt.expect_info(rewriter.stage()).definition();
+        if matches!(definition, L::Arith(_)) {
+            return Ok(WalkResult::Advance);
+        }
+        let operands: Vec<SSAValue> = definition.arguments().copied().collect();
+        for operand in operands {
+            if operand.expect_info(rewriter.stage()).ty() == &ArithType::I64 {
+                rewriter.set_ssa_type(operand, ArithType::I32)?;
+            }
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Counts its visits to a statement whose result is `i32`.
+struct CountI32Results(Rc<Cell<usize>>);
+
+impl StatementRule<L> for CountI32Results {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        let stage = rewriter.stage();
+        if stmt
+            .expect_info(stage)
+            .definition()
+            .results()
+            .any(|result| result.expect_info(stage).ty() == &ArithType::I32)
+        {
+            self.0.set(self.0.get() + 1);
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Changing `%d`'s type at `ret`, the last statement visited, counts as an
+/// edit, and puts `%d`'s defining `neg`, visited already, back on the
+/// worklist, so it is visited with its new type in the same sweep and again
+/// in the sweep that confirms the fixpoint.
+#[test]
+fn a_type_change_is_an_edit_that_revisits_the_value_s_definer() {
+    let seen = Rc::new(Cell::new(0));
+    let mut rules = no_patterns();
+    rules.add_statement_rule(NativeRule::new("narrow", |_| NarrowNonArithOperands));
+    let counter = Rc::clone(&seen);
+    rules.add_statement_rule(NativeRule::new("count", move |_| {
+        CountI32Results(Rc::clone(&counter))
+    }));
+    let (_, summary) = run(&rules).unwrap();
+    assert_eq!(summary.applied, 1);
+    assert_eq!(summary.sweeps, 2);
+    assert_eq!(seen.get(), 2);
 }

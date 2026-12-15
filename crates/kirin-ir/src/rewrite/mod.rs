@@ -33,6 +33,7 @@ pub(crate) mod pass;
 mod pass_tests;
 pub(crate) mod quarantine;
 mod results;
+mod retype;
 pub(crate) mod rewriter;
 pub(crate) mod ungraph;
 pub mod walk;
