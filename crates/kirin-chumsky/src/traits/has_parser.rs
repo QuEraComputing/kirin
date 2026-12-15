@@ -52,10 +52,15 @@ pub trait HasRegions {
 pub trait HasDialectParser<'t>: Sized {
     type Output: Clone + PartialEq + Debug + HasRegions;
 
-    /// Mandatory keyword and result count for each fixed-arity alternative.
-    /// Unknown or handwritten grammars retain ordered choice.
+    /// Whether this parser can parse a statement with this head, so a host
+    /// may try it out of declaration order. `None`, the default, means
+    /// unknown: a host then tries it in declaration order. The derive
+    /// implements it; a handwritten parser need not.
     #[doc(hidden)]
-    const KEYWORD_HEADS: Option<&'static [(&'static str, usize)]> = None;
+    #[inline]
+    fn admits(_head: &crate::StatementHead<'_>) -> Option<crate::Admission> {
+        None
+    }
 
     /// Parse one statement whose keyword carries the wrapper `namespace`.
     fn namespaced_parser<I>(namespace: &[&'static str]) -> BoxedParser<'t, I, Self::Output>

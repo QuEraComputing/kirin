@@ -122,7 +122,7 @@ impl Syntax<'_> {
         wc.predicates
             .extend(bounds.wrappers_has_dialect_parser(&lt_t));
 
-        let heads = self.dialect_heads(ir_input);
+        let admits = self.dialect_admits(ir_input);
         let parser_body = self.generate_dialect_parser_body(ir_input, ast_name, crate_path);
         let ast_type = self.shape.reference(&ir_input.generics, ast_name);
 
@@ -133,7 +133,7 @@ impl Syntax<'_> {
             #wc
             {
                 type Output = #ast_type;
-                #heads
+                #admits
 
                 #[inline]
                 fn namespaced_parser<I>(
@@ -181,6 +181,13 @@ impl Syntax<'_> {
             #wc
             {
                 type Output = <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output;
+
+                #[inline]
+                fn admits(
+                    head: &#crate_path::StatementHead<'_>,
+                ) -> ::core::option::Option<#crate_path::Admission> {
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::admits(head)
+                }
 
                 #[inline]
                 fn namespaced_parser<I>(

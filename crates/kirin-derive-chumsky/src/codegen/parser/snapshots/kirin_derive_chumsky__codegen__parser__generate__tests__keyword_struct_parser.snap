@@ -8,8 +8,18 @@ where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
 {
     type Output = ReturnAST<'t>;
-    const KEYWORD_HEADS: ::core::option::Option<&'static [(&'static str, usize)]> =
-        ::core::option::Option::Some(&[("ret", 0usize)]);
+    #[inline]
+    fn admits(
+        head: &kirin_chumsky::StatementHead<'_>,
+    ) -> ::core::option::Option<kirin_chumsky::Admission> {
+        ::core::option::Option::Some(head.keyword(
+            "ret",
+            ::core::option::Option::None,
+            0usize,
+            false,
+            false,
+        ))
+    }
     #[inline]
     fn namespaced_parser<I>(
         namespace: &[&'static str],

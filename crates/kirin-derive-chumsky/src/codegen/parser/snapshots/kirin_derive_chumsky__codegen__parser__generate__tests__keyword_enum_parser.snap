@@ -8,8 +8,27 @@ where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
 {
     type Output = ArithOpsAST<'t>;
-    const KEYWORD_HEADS: ::core::option::Option<&'static [(&'static str, usize)]> =
-        ::core::option::Option::Some(&[("add", 1usize), ("sub", 1usize)]);
+    #[inline]
+    fn admits(
+        head: &::kirin::parsers::StatementHead<'_>,
+    ) -> ::core::option::Option<::kirin::parsers::Admission> {
+        ::kirin::parsers::Admission::choice([
+            ::core::option::Option::Some(head.keyword(
+                "add",
+                ::core::option::Option::None,
+                1usize,
+                false,
+                false,
+            )),
+            ::core::option::Option::Some(head.keyword(
+                "sub",
+                ::core::option::Option::None,
+                1usize,
+                false,
+                false,
+            )),
+        ])
+    }
     #[inline]
     fn namespaced_parser<I>(
         namespace: &[&'static str],

@@ -509,7 +509,7 @@ enum Host {
 }
 
 #[test]
-fn leading_wrapper_defers_the_rest_until_its_first_miss() {
+fn leading_wrapper_routes_like_any_other_alternative() {
     use Token::{Dot, Identifier, Int};
     use kirin_chumsky::{Token, chumsky::Parser};
 
@@ -522,7 +522,7 @@ fn leading_wrapper_defers_the_rest_until_its_first_miss() {
             .parse(&[Identifier("other"), Dot, Identifier("run"), Int("3")])
             .unwrap();
     }
-    assert_eq!(BUILDS.get(), 2);
+    assert_eq!(BUILDS.get(), 1);
     parser.parse(&[Identifier("tail"), Int("4")]).unwrap();
     assert_eq!(BUILDS.get(), 2);
     let error = parse_ast::<Host>("shift 1 later").unwrap_err();
@@ -572,4 +572,88 @@ fn shared_head_keeps_priority_and_falls_back_after_a_failed_suffix() {
         RoutedAST::Direct(_)
     ));
     assert_eq!(first_error::<Routed>("run wrong").0, 4..9);
+}
+
+// A wrapped dialect that wraps others and has a variadic result list still
+// reports what it admits. A field-led alternative reports nothing, so it
+// runs in declaration order, but routing continues past it.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Composite {
+    #[wraps]
+    Ops(Arithmetic),
+    #[wraps]
+    #[chumsky(format = "other")]
+    Other(Command),
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Layered {
+    #[chumsky(format = "{count} times")]
+    Bare {
+        #[chumsky(with = Tracked)]
+        count: u32,
+    },
+    #[wraps]
+    Nested(Composite),
+    #[wraps]
+    #[chumsky(format = "late")]
+    Late(Command),
+}
+
+#[test]
+fn unknown_and_composite_alternatives_keep_routing() {
+    BUILDS.set(0);
+    let parsed = parse_ast::<Layered>("late.run 3").unwrap();
+    assert!(matches!(parsed.root(), LayeredAST::Late(_)));
+    // `Bare` runs first in declaration order; `Nested` rejects the head,
+    // so its `other.run` parser is never built.
+    assert_eq!(BUILDS.get(), 2);
+    assert!(matches!(
+        parse_ast::<Layered>("%a, %b = bits.xor(%v)")
+            .unwrap()
+            .root(),
+        LayeredAST::Nested(CompositeAST::Ops(ArithmeticAST::Xor { .. }))
+    ));
+    assert!(matches!(
+        parse_ast::<Layered>("4 times").unwrap().root(),
+        LayeredAST::Bare { count: 4 }
+    ));
+    assert_eq!(first_error::<Layered>("late.run x").0, 9..10);
+}
+
+// Under a namespace, the host still routes, and literal-led alternatives
+// are matched without the namespace.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Spaced {
+    #[wraps]
+    #[chumsky(format = "ns")]
+    Inner(Routed),
+}
+
+#[test]
+fn namespaced_hosts_route_their_alternatives() {
+    BUILDS.set(0);
+    let parsed = parse_ast::<Spaced>("ns.other.run 7").unwrap();
+    assert!(matches!(
+        parsed.root(),
+        SpacedAST::Inner(RoutedAST::Other(_))
+    ));
+    assert_eq!(BUILDS.get(), 1);
+    BUILDS.set(0);
+    let parsed = parse_ast::<Spaced>("fn 3").unwrap();
+    assert!(matches!(
+        parsed.root(),
+        SpacedAST::Inner(RoutedAST::Definition { count: 3 })
+    ));
+    assert_eq!(BUILDS.get(), 1);
+    assert!(matches!(
+        parse_ast::<Spaced>("ns.run 7 now").unwrap().root(),
+        SpacedAST::Inner(RoutedAST::Immediate { count: 7 })
+    ));
 }
