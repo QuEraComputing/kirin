@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasArguments<'a> for PatternOps<L> {
     type Iter = PatternOpsArgumentsIter<'a, L>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -31,6 +32,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsIter<'a, L> {
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -41,6 +43,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasArgumentsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsArgumentsMutIter<'a, L>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsArgumentsMutIter::Op(
@@ -67,6 +70,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),

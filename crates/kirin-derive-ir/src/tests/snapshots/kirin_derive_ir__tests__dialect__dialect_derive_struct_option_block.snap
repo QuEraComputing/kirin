@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for ConditionalOp {
     type Iter = ConditionalOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -27,6 +28,7 @@ impl<'a> Iterator for ConditionalOpArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -34,6 +36,7 @@ impl<'a> Iterator for ConditionalOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -56,6 +59,7 @@ impl<'a> Iterator for ConditionalOpArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

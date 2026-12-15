@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for Branch {
     type Iter = BranchArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchArgumentsIter {
@@ -23,6 +24,7 @@ impl<'a> Iterator for BranchArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -30,6 +32,7 @@ impl<'a> Iterator for BranchArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for Branch {
     type IterMut = BranchArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchArgumentsMutIter {
@@ -48,6 +51,7 @@ impl<'a> Iterator for BranchArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

@@ -7,6 +7,7 @@ impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasArguments<'a
     for Constant<T, Ty>
 {
     type Iter = ConstantArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self {
             value,
@@ -29,6 +30,7 @@ impl<'a> Iterator for ConstantArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -38,6 +40,7 @@ impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasArgumentsMut
     for Constant<T, Ty>
 {
     type IterMut = ConstantArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self {
             value,
@@ -60,6 +63,7 @@ impl<'a> Iterator for ConstantArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

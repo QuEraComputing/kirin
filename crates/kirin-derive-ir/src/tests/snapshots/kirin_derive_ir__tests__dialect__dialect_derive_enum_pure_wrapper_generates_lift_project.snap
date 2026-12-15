@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for CompositeOps {
     type Iter = CompositeOpsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Alpha(field_0) => CompositeOpsArgumentsIter::Alpha(
@@ -36,6 +37,7 @@ impl<'a> Iterator for CompositeOpsArgumentsIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Alpha(inner) => inner.nth(n),
@@ -47,6 +49,7 @@ impl<'a> Iterator for CompositeOpsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CompositeOps {
     type IterMut = CompositeOpsArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Alpha(field_0) => CompositeOpsArgumentsMutIter::Alpha(
@@ -78,6 +81,7 @@ impl<'a> Iterator for CompositeOpsArgumentsMutIter<'a> {
             Self::Gamma(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Alpha(inner) => inner.nth(n),

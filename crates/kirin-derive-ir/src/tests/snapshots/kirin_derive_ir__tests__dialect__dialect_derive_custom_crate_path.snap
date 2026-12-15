@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> kirin_ir::HasArguments<'a> for Nop {
     type Iter = NopArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         NopArgumentsIter {
             inner: std::iter::empty::<&'a kirin_ir::SSAValue>(),
@@ -22,6 +23,7 @@ impl<'a> Iterator for NopArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -29,6 +31,7 @@ impl<'a> Iterator for NopArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> kirin_ir::HasArgumentsMut<'a> for Nop {
     type IterMut = NopArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         NopArgumentsMutIter {
             inner: std::iter::empty::<&'a mut kirin_ir::SSAValue>(),
@@ -46,6 +49,7 @@ impl<'a> Iterator for NopArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

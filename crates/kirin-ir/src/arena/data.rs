@@ -25,6 +25,10 @@ impl<I: Identifier, T> Default for Arena<I, T> {
 }
 
 impl<I: Identifier, T> Arena<I, T> {
+    /// The slot that the next allocation would use.
+    ///
+    /// # Panics
+    /// Panics if the index exceeds `u32::MAX`. Deleted slots still count.
     pub fn next_id(&self) -> I {
         I::from(Id::new(self.items.len()))
     }
@@ -40,6 +44,9 @@ impl<I: Identifier, T> Arena<I, T> {
     }
 
     /// Allocate a new item in the arena and return its identifier.
+    ///
+    /// # Panics
+    /// Panics before insertion if [`Self::next_id`] exceeds the slot limit.
     #[must_use]
     pub fn alloc(&mut self, item: T) -> I {
         let id = self.next_id();
@@ -47,6 +54,10 @@ impl<I: Identifier, T> Arena<I, T> {
         id
     }
 
+    /// Construct an item with its identifier and insert it.
+    ///
+    /// # Panics
+    /// Panics before calling `f` if [`Self::next_id`] exceeds the slot limit.
     #[must_use]
     pub fn alloc_with_id(&mut self, f: impl FnOnce(I) -> T) -> I {
         let id = self.next_id();

@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for BinaryOp {
     type Iter = BinaryOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self { result, lhs, rhs } = self;
         BinaryOpArgumentsIter {
@@ -23,6 +24,7 @@ impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -30,6 +32,7 @@ impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for BinaryOp {
     type IterMut = BinaryOpArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self { result, lhs, rhs } = self;
         BinaryOpArgumentsMutIter {
@@ -48,6 +51,7 @@ impl<'a> Iterator for BinaryOpArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

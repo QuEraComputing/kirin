@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasArguments<'a> for Arith<T> {
     type Iter = ArithArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Add {
@@ -39,6 +40,7 @@ impl<'a> Iterator for ArithArgumentsIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -49,6 +51,7 @@ impl<'a> Iterator for ArithArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasArgumentsMut<'a> for Arith<T> {
     type IterMut = ArithArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add {
@@ -83,6 +86,7 @@ impl<'a> Iterator for ArithArgumentsMutIter<'a> {
             Self::CondBr(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),

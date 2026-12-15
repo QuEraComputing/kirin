@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for CallableLanguage {
     type Iter = CallableLanguageArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageArgumentsIter::Function(std::iter::empty::<
@@ -36,6 +37,7 @@ impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -47,6 +49,7 @@ impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -80,6 +83,7 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),

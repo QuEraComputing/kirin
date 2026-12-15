@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for WrapperOp {
     type Iter = WrapperOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self(field_0) = self;
         WrapperOpArgumentsIter {
@@ -23,6 +24,7 @@ impl<'a> Iterator for WrapperOpArgumentsIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -30,6 +32,7 @@ impl<'a> Iterator for WrapperOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for WrapperOp {
     type IterMut = WrapperOpArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self(field_0) = self;
         WrapperOpArgumentsMutIter {
@@ -48,6 +51,7 @@ impl<'a> Iterator for WrapperOpArgumentsMutIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

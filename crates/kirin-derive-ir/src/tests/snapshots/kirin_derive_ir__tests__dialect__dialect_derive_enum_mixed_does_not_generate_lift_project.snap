@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for MixedOps {
     type Iter = MixedOpsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -31,6 +32,7 @@ impl<'a> Iterator for MixedOpsArgumentsIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -41,6 +43,7 @@ impl<'a> Iterator for MixedOpsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for MixedOps {
     type IterMut = MixedOpsArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsArgumentsMutIter::Add(
@@ -67,6 +70,7 @@ impl<'a> Iterator for MixedOpsArgumentsMutIter<'a> {
             Self::Literal(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
