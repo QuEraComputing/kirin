@@ -1,4 +1,5 @@
-//! A failed variadic result parser must preserve earlier attribute errors.
+//! A failed variadic result parser must preserve earlier attribute errors,
+//! and a result arity mismatch must keep its own message and span.
 #![cfg(all(feature = "parser", feature = "simple-language"))]
 use kirin_chumsky::prelude::*;
 use kirin_ir::{Dialect, ResultValue, SSAValue};
@@ -74,4 +75,30 @@ fn attribute_error_survives_later_alternatives() {
         let offset = input.find('0').unwrap();
         assert_eq!(errors[0].span.into_range(), offset..offset + 1);
     }
+}
+
+#[test]
+fn result_arity_mismatch_points_at_statement() {
+    // `rotate` precedes later variadic alternatives; `other` sits between them.
+    for input in ["%a, %b = other(%x) -> i64", "%a, %b = rotate 1(%x) -> i64"] {
+        let errors = parse_ast::<Language>(input).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].message,
+            "result names and result types have different lengths"
+        );
+        assert_eq!(errors[0].span.into_range(), 0..input.len());
+    }
+}
+
+#[test]
+fn keyword_mismatch_reports_expected_keywords() {
+    let input = "%y = unknown(%x)";
+    let errors = parse_ast::<Language>(input).unwrap_err();
+    assert!(errors[0].message.contains("found 'unknown'"), "{errors:?}");
+    assert!(
+        errors[0].message.contains("expected identifier 'rotate'"),
+        "{errors:?}"
+    );
+    assert_eq!(errors[0].span.into_range(), 5..12);
 }

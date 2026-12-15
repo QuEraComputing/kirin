@@ -188,18 +188,19 @@ impl Syntax<'_> {
                 Ok(quote! {{
                     use #crate_path::Token;
                     // Chumsky 0.10 try_map drops the previous best error when
-                    // the inner parser fails. A keyword mismatch here must
-                    // preserve earlier alternatives' attribute diagnostics.
-                    #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
-                        let span = extra.span();
+                    // the inner parser fails, hiding earlier alternatives'
+                    // attribute diagnostics. Validate only runs once the
+                    // statement matched, and its emitted error keeps the
+                    // statement span instead of merging into an alt error.
+                    #names.then(#parser_expr).validate(|(__result_names, #pattern), extra, emitter| {
                         #optional_bindings
                         let __inferred_type = #infer;
                         #optional_fields
                         if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
-                            return Err(#crate_path::chumsky::error::Rich::custom(span,
+                            emitter.emit(#crate_path::chumsky::error::Rich::custom(extra.span(),
                                 "result names and result types have different lengths"));
                         }
-                        Ok(#constructor)
+                        #constructor
                     })
                 }})
             } else {
