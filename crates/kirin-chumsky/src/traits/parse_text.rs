@@ -84,7 +84,7 @@ where
         // because names come from the stage's own symbol table.
         let _ = emit_ctx.register_ssa(name, ssa);
     }
-    L::parse_and_emit(input, &mut emit_ctx)
+    emit_ctx.parse_and_emit(input)
 }
 
 impl<L> ParseStatementText<L> for StageInfo<L>

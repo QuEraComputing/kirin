@@ -1042,6 +1042,37 @@ mod session_check {
     }
 
     #[test]
+    fn a_discarded_attempt_leaves_nothing_to_report() {
+        let (mut stage, x) = stage_with_a_value();
+        let mut kept = None;
+        let mut discarded = None;
+        stage
+            .with_builder(|b| {
+                kept = Some(b.statement().definition(TestLang::Use(x)).new());
+                let checkpoint = b.checkpoint();
+                // A reader of a placeholder that is never resolved would
+                // dangle once the session ends.
+                let placeholder = b.block_argument().index(0);
+                let reader = b.statement().definition(TestLang::Use(placeholder)).new();
+                let block = b.block().new();
+                discarded = Some((placeholder, reader, block));
+                b.discard_since(checkpoint);
+            })
+            .expect("nothing discarded is checked");
+        let (placeholder, reader, block) = discarded.expect("the session ran");
+        assert!(placeholder.get_info(&stage).is_none());
+        assert!(stage.statement_arena().get(reader).is_none());
+        assert!(stage.block_arena().get(block).is_none());
+        let kept = kept.expect("the session ran");
+        assert!(stage.statement_arena().get(kept).is_some());
+        assert_eq!(x.get_info(&stage).map(|info| info.uses().len()), Some(2));
+        crate::verify_derived(&stage).expect("mirrors match the IR");
+        stage
+            .with_builder(|_| ())
+            .expect("a later session finds nothing to report");
+    }
+
+    #[test]
     fn only_a_new_value_can_hold_a_placeholder() {
         let (mut stage, x) = stage_with_a_value();
         stage

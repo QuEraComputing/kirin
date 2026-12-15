@@ -405,3 +405,43 @@ fn operand_and_result_list_errors_list_every_continuation() {
         assert_eq!(errors[0].span.into_range(), span, "{source}");
     }
 }
+
+/// A graph body's undefined name becomes a forward reference that is never
+/// defined. The emission fails, and what it created is discarded, so no
+/// statement is left reading the reference and later sessions on the stage
+/// do not report it.
+#[test]
+fn a_failed_graph_emission_leaves_the_stage_usable() {
+    let valid = "wrap digraph ^h(%q: f64) { %c = copy %q; yield %c; }";
+    for broken in [
+        "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }",
+        "wrap digraph ^g(%p: f64) { %a = copy %p; yield %zz; }",
+        "wrap digraph ^g(%p: f64) { %a = copy %p; wrap digraph ^i(%r: f64) { %b = copy %zz; yield %b; }; yield %a; }",
+    ] {
+        let mut stage = StageInfo::<Ordered>::default();
+        let err = ParseStatementTextExt::parse_statement(&mut stage, broken)
+            .expect_err("`%zz` is never defined");
+        assert!(
+            matches!(err, ChumskyError::Emit(EmitError::UndefinedSSA(ref name)) if name == "zz"),
+            "{broken}: {err:?}"
+        );
+        assert_eq!(stage.statement_arena().iter().count(), 0, "{broken}");
+        ParseStatementTextExt::parse_statement(&mut stage, valid)
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        stage
+            .with_builder(|_| ())
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        kirin::ir::verify_derived(&stage).unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+
+        // A builder that is not a session is finalized clean as well.
+        let mut builder = BuilderStageInfo::<Ordered>::default();
+        let err = ParseStatementTextExt::parse_statement(&mut builder, broken)
+            .expect_err("`%zz` is never defined");
+        assert!(matches!(err, ChumskyError::Emit(_)), "{broken}: {err:?}");
+        ParseStatementTextExt::parse_statement(&mut builder, valid)
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        builder
+            .finalize()
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+    }
+}

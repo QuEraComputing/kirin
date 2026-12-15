@@ -2,6 +2,8 @@ use kirin_ir::{BuilderSSAKind, BuilderStageInfo, Dialect};
 use rustc_hash::FxHashMap;
 
 use super::emit_scope::SSAScopes;
+use super::parse_emit::ParseEmit;
+use crate::ChumskyError;
 
 /// Error type for IR emission from parsed AST nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +93,25 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             outer_isolation: Vec::new(),
             function_name: None,
         }
+    }
+
+    /// Parse `input` and emit one statement. If either step fails, every
+    /// item the attempt created is discarded: a statement it emitted may read
+    /// a forward reference that was never defined, and left in the stage it
+    /// would fail the end-of-session check of every later session.
+    pub(crate) fn parse_and_emit(
+        &mut self,
+        input: &str,
+    ) -> Result<kirin_ir::Statement, ChumskyError>
+    where
+        L: ParseEmit<L>,
+    {
+        let checkpoint = self.stage.checkpoint();
+        let emitted = L::parse_and_emit(input, self);
+        if emitted.is_err() {
+            self.stage.discard_since(checkpoint);
+        }
+        emitted
     }
 
     /// Push a scope that sees no outer names, for a body that may use only
