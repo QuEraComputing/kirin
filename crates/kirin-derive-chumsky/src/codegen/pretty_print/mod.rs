@@ -1,4 +1,4 @@
-mod statement;
+pub(crate) mod statement;
 
 use proc_macro2::TokenStream;
 

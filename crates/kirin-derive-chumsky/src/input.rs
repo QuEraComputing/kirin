@@ -22,7 +22,8 @@ pub fn parse_derive_input(
     // Inject a placeholder type so shared IR input parsing can proceed.
     let mut patched = ast.clone();
     patched.attrs.push(syn::parse_quote!(#[kirin(type = bool)]));
-    let input = kirin_derive_toolkit::ir::Input::<ChumskyLayout>::from_derive_input(&patched)?;
+    let mut input = kirin_derive_toolkit::ir::Input::<ChumskyLayout>::from_derive_input(&patched)?;
+    input.raw_attrs = ast.attrs.clone();
 
     if input_requires_ir_type(&input) {
         return Err(darling::Error::custom(
@@ -32,6 +33,30 @@ pub fn parse_derive_input(
     }
 
     Ok(input)
+}
+
+/// Returns whether the input itself writes `#[kirin(type = ...)]`, as opposed
+/// to getting the placeholder type the parsers inject for value-only inputs.
+///
+/// The parsers keep the input's own attributes in `raw_attrs`, without the
+/// injected placeholder.
+pub(crate) fn declares_ir_type<L: kirin_derive_toolkit::ir::Layout>(
+    input: &kirin_derive_toolkit::ir::Input<L>,
+) -> bool {
+    input.raw_attrs.iter().any(|attr| {
+        let syn::Meta::List(list) = &attr.meta else {
+            return false;
+        };
+        let tokens: Vec<_> = list.tokens.clone().into_iter().collect();
+        list.path.is_ident("kirin")
+            && tokens.windows(2).any(|pair| {
+                matches!(
+                    pair,
+                    [proc_macro2::TokenTree::Ident(key), proc_macro2::TokenTree::Punct(eq)]
+                        if key == "type" && eq.as_char() == '='
+                )
+            })
+    })
 }
 
 fn is_missing_type_error(err: &darling::Error) -> bool {
@@ -79,7 +104,9 @@ pub fn parse_pretty_derive_input(
 
     let mut patched = ast.clone();
     patched.attrs.push(syn::parse_quote!(#[kirin(type = bool)]));
-    let input = kirin_derive_toolkit::ir::Input::<PrettyPrintLayout>::from_derive_input(&patched)?;
+    let mut input =
+        kirin_derive_toolkit::ir::Input::<PrettyPrintLayout>::from_derive_input(&patched)?;
+    input.raw_attrs = ast.attrs.clone();
 
     if input_requires_ir_type(&input) {
         return Err(darling::Error::custom(

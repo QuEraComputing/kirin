@@ -28,7 +28,9 @@ fn build_field_map(
     map
 }
 
-fn tokens_to_string_with_spacing(
+/// Renders literal format tokens as text. Type-enum `Display` shares it, so
+/// a literal is spaced the same way in statements and type enums.
+pub(crate) fn tokens_to_string_with_spacing(
     tokens: &[Token],
     add_leading_space: bool,
     add_trailing_space: bool,
