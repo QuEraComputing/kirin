@@ -4,7 +4,7 @@ mod fixture;
 mod kernels;
 
 use fixture::Body;
-use kernels::{Bundle, WALKS};
+use kernels::{Bundle, GENERATED, HAND_ITER, HAND_ITER_COPY, WALKS};
 use kirin::prelude::*;
 use std::{hint::black_box, time::Instant};
 
@@ -57,7 +57,7 @@ fn main() {
             for (name, subject, control) in WALKS {
                 if mode == "hand" {
                     black_box(control(black_box(&body)));
-                } else if !name.ends_with("_callback") {
+                } else if !name.ends_with("_callback") && !name.ends_with("_aa") {
                     black_box(subject(black_box(&body)));
                 }
             }
@@ -89,15 +89,21 @@ fn main() {
         || Body::adds::<false>(black_box(n)),
     );
     for len in [0, 1, 4, 16] {
-        let bundle = Bundle {
-            values: (1..=len).map(|i| TestSSAValue(i).into()).collect(),
-        };
-        assert_eq!(bundle.read::<true>(), bundle.read::<false>());
+        let bundles = Bundle::many(len);
+        let read = Bundle::read_all::<GENERATED>;
+        assert_eq!(read(&bundles), Bundle::read_all::<HAND_ITER>(&bundles));
         pair(
             &format!("vec{len},container"),
             batch,
-            || black_box(&bundle).read::<true>(),
-            || black_box(&bundle).read::<false>(),
+            || read(black_box(&bundles)),
+            || Bundle::read_all::<HAND_ITER>(black_box(&bundles)),
         );
     }
+    let bundles = Bundle::many(4);
+    pair(
+        "vec4,container_aa",
+        batch,
+        || Bundle::read_all::<HAND_ITER>(black_box(&bundles)),
+        || Bundle::read_all::<HAND_ITER_COPY>(black_box(&bundles)),
+    );
 }

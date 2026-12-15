@@ -9,8 +9,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-# A ratio within this band of 1, or a split of process wins, is reported as noise.
-NOISE = 0.05
+# Rows ending in this suffix time a kernel against an identical copy of itself.
+# Their worst per-process deviation from 1 sets the noise band of each size.
+AA = "_aa"
 
 
 def executable():
@@ -64,8 +65,8 @@ def heap(exe, size, path, jemalloc):
                       sep=",", file=out)
 
 
-def verdict(ratio, wins):
-    if abs(ratio - 1) < NOISE or 0 < wins < 8:
+def verdict(ratio, wins, band):
+    if abs(ratio - 1) <= band or 0 < wins < 8:
         return "noise"
     return "subject slower" if ratio > 1 else "subject faster"
 
@@ -84,12 +85,16 @@ def timings(exe, size, path):
             for key, pairs in samples.items():
                 assert len(pairs) == 7
                 times[key].append(tuple(map(statistics.median, zip(*pairs))))
+    band = max(abs(s / c - 1) for (_, kernel), pairs in times.items()
+               if kernel.endswith(AA) for s, c in pairs)
+    print(f"# size {size}: noise band {band:.3f} from A/A rows", flush=True)
     for (case, kernel), pairs in sorted(times.items()):
         assert len(pairs) == 8
         s, c = map(statistics.median, zip(*pairs))
         wins = sum(a < b for a, b in pairs)
-        print(f"{size},{case},{kernel},{s:.2f},{c:.2f},{s / c:.3f},{wins},"
-              f"{verdict(s / c, wins)}", flush=True)
+        label = "a/a control" if kernel.endswith(AA) else verdict(s / c, wins, band)
+        print(f"{size},{case},{kernel},{s:.2f},{c:.2f},{s / c:.3f},{wins},{label}",
+              flush=True)
 
 
 if __name__ == "__main__":

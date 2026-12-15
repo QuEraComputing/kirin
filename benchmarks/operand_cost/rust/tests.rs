@@ -5,7 +5,7 @@ mod fixture;
 mod kernels;
 
 use fixture::{Body, Builder, Extra, Flow, Math, Op};
-use kernels::{Bundle, WALKS};
+use kernels::{Bundle, GENERATED, HAND_ITER, HAND_ITER_COPY, WALKS};
 use kirin::prelude::*;
 
 const N: usize = 32;
@@ -35,10 +35,13 @@ fn add_builders_agree() {
     assert_eq!(generated.len(), N);
 }
 
-// The controls name every variant, not only those the fixture builds.
-// The hidden `__Phantom` variants are never constructed.
+// Checks the controls on every variant that exists today, not only those the
+// fixture builds. `Arith` and `ControlFlow` are `#[non_exhaustive]`, so the
+// controls end in a wildcard arm and the compiler cannot flag a variant
+// added later; this list must then be extended by hand. The hidden
+// `__Phantom` variants are never constructed.
 #[test]
-fn controls_cover_every_variant() {
+fn controls_agree_on_listed_variants() {
     let v = |i: usize| -> SSAValue { TestSSAValue(i).into() };
     let r = |i: usize| -> ResultValue { TestSSAValue(i).into() };
     let target = || Successor::from(Id::from(TestSSAValue(0)));
@@ -95,9 +98,9 @@ fn controls_cover_every_variant() {
 #[test]
 fn container_reads_agree() {
     for len in [0, 1, 4, 16] {
-        let bundle = Bundle {
-            values: (1..=len).map(|i| TestSSAValue(i).into()).collect(),
-        };
-        assert_eq!(bundle.read::<true>(), bundle.read::<false>());
+        let bundles = Bundle::many(len);
+        let hand = Bundle::read_all::<HAND_ITER>(&bundles);
+        assert_eq!(Bundle::read_all::<GENERATED>(&bundles), hand);
+        assert_eq!(Bundle::read_all::<HAND_ITER_COPY>(&bundles), hand);
     }
 }

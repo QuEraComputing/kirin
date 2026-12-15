@@ -8,6 +8,9 @@ pub const GENERATED: u8 = 0;
 pub const HAND_ITER: u8 = 1;
 /// A handwritten callback, which the compiler can inline into the caller.
 pub const HAND_CALLBACK: u8 = 2;
+/// A second instance of `HAND_ITER` with identical code, timed against it
+/// as an A/A control: any gap between the two is layout or machine noise.
+pub const HAND_ITER_COPY: u8 = 3;
 
 /// Handwritten operand iterator: one flat enum over every operand layout
 /// in `Op`, with the same `Iterator<Item = &SSAValue>` shape as
@@ -203,8 +206,8 @@ impl Body {
                         f(v);
                     }
                 }
-                HAND_ITER if BULK => op.operands().copied().for_each(f),
-                HAND_ITER => {
+                HAND_ITER | HAND_ITER_COPY if BULK => op.operands().copied().for_each(f),
+                HAND_ITER | HAND_ITER_COPY => {
                     for &v in op.operands() {
                         f(v);
                     }
@@ -293,9 +296,11 @@ impl Op {
 pub type Kernel = fn(&Body) -> Score;
 
 /// Each row times a subject against a control. Rows ending in `_callback`
-/// compare two handwritten shapes (external iterator vs callback); every
-/// other row compares generated code with a handwritten equivalent.
-pub const WALKS: [(&str, Kernel, Kernel); 9] = [
+/// compare two handwritten shapes (external iterator vs callback), and
+/// `inputs_aa` times one handwritten kernel against an identical copy to
+/// measure noise. Every other row compares generated code with a
+/// handwritten equivalent.
+pub const WALKS: [(&str, Kernel, Kernel); 10] = [
     (
         "inputs",
         Body::inputs::<GENERATED, false, false>,
@@ -329,7 +334,16 @@ pub const WALKS: [(&str, Kernel, Kernel); 9] = [
         Body::inputs::<HAND_ITER, true, false>,
         Body::inputs::<HAND_CALLBACK, true, false>,
     ),
+    (
+        "inputs_aa",
+        Body::inputs::<HAND_ITER, false, false>,
+        Body::inputs::<HAND_ITER_COPY, false, false>,
+    ),
 ];
+
+/// Bundles per container sample, so that one call does microseconds of work
+/// rather than the few nanoseconds of a single read.
+pub const BUNDLES: usize = 4096;
 
 /// A derived single `Vec` field, read through `HasArguments` or natively.
 #[derive(HasArguments)]
@@ -339,12 +353,27 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    pub fn read<const GENERATED: bool>(&self) -> usize {
+    /// `GENERATED` reads through `HasArguments`; `HAND_ITER` and its copy
+    /// read the field's native slice iterator.
+    pub fn read<const PATH: u8>(&self) -> usize {
         let checksum = |v: &SSAValue| Id::from(*v).raw();
-        if GENERATED {
-            self.arguments().map(checksum).sum()
-        } else {
-            self.values.iter().map(checksum).sum()
+        match PATH {
+            GENERATED => self.arguments().map(checksum).sum(),
+            HAND_ITER | HAND_ITER_COPY => self.values.iter().map(checksum).sum(),
+            _ => unreachable!("container reads have no callback form"),
         }
+    }
+
+    /// `BUNDLES` bundles of `len` IDs each.
+    pub fn many(len: usize) -> Vec<Bundle> {
+        (0..BUNDLES)
+            .map(|b| Bundle {
+                values: (1..=len).map(|i| TestSSAValue(b + i).into()).collect(),
+            })
+            .collect()
+    }
+
+    pub fn read_all<const PATH: u8>(bundles: &[Bundle]) -> usize {
+        bundles.iter().map(Bundle::read::<PATH>).sum()
     }
 }
