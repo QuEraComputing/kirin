@@ -110,7 +110,7 @@ impl BlockBodyMap {
     /// Write both fields into every block whose body derived. Finalization only.
     ///
     /// A block that did not derive keeps whatever mirror it already had.
-    /// This will only occur when using [`install_and_derive_mirrors_unchecked`](crate::derived::install_and_derive_mirrors_unchecked)
+    /// This will only occur when using [`install_derived_mirrors`](crate::derived::install_derived_mirrors)
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
         assert!(self.base() + self.len() == stage.nodes.blocks.len());
         let stage_blocks = stage.nodes.blocks.items.iter_mut().skip(self.base());

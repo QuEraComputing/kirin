@@ -240,19 +240,29 @@ impl<L: Dialect> StageInfo<L> {
     ///
     /// The first SSA value the session created that is unresolved, a test
     /// placeholder, or untyped, as a [`FinalizeError`](crate::FinalizeError)
-    /// naming it. The stage still holds everything that was built, with such
-    /// values left as empty slots, which lookups treat as absent.
+    /// naming it. Otherwise, if what was derived holds a reference to
+    /// something that is not live (an operand or yield naming a value that
+    /// was never allocated, was deleted, or belongs to another stage; a
+    /// successor or parent naming such a block or container), every such
+    /// [`Finding`](crate::Finding) as
+    /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
+    /// Like the derivation, the check covers only what the session added
+    /// unless it changed something older.
+    ///
+    /// The stage still holds everything that was built, with failed values
+    /// left as empty slots, which lookups treat as absent. A stage left
+    /// holding a dangling reference is derived in full by every later
+    /// session, which reports it again, until the reference resolves (a later
+    /// session allocates the id it names) or its holder is removed.
     ///
     /// # Panics and partial construction
     ///
     /// A panic inside `f` resumes after the stage has been put back, so `self`
     /// holds whatever had been built when the panic struck, as on an error.
     ///
-    /// Derived metadata is reinstalled on every path, best-effort: findings
-    /// about the authoritative IR are discarded, so a half-built stage comes
-    /// back with mirrors derived from whatever state it is in, rather than
-    /// with a diagnosis. Run [`verify_derived`](crate::verify_derived) if you
-    /// need one.
+    /// Derived metadata is reinstalled on every path for everything that
+    /// could be derived, so a half-built stage comes back with mirrors
+    /// derived from whatever state it is in.
     pub fn with_builder<R>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,

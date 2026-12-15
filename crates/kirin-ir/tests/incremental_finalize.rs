@@ -350,9 +350,9 @@ fn reading_a_widely_used_older_value_costs_what_the_session_adds() {
 }
 
 /// An older statement may name a value id that does not exist yet. The
-/// session that built it derived a finding for that operand, so its mirrors
-/// do not cover it; the session that later allocates the id must still record
-/// the older use.
+/// session that built it is rejected for that operand, and its mirrors do not
+/// cover it; the session that later allocates the id must still record the
+/// older use.
 #[test]
 fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
     let mut stage = BuilderStageInfo::<BuilderDialect>::default()
@@ -366,7 +366,7 @@ fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
             let block = b.block().new();
             b.attach_statements_to_block(block, &[reader], Some(ret));
         })
-        .expect("the dangling operand is not an SSA the session created");
+        .expect_err("the operand names a value that does not exist yet");
     stage
         .with_builder(|b| {
             let ret = b.statement().definition(BuilderDialect::Return).new();
@@ -376,8 +376,9 @@ fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
     assert_matches_full_derivation(&stage, 2);
 }
 
-/// An older terminator may target a block id that does not exist yet; the
-/// session that allocates it must still record the older predecessor.
+/// An older terminator may target a block id that does not exist yet. The
+/// session that built it is rejected; the session that allocates the block
+/// must still record the older predecessor.
 #[test]
 fn an_older_successor_naming_a_later_block_is_recorded_when_it_appears() {
     let mut stage = BuilderStageInfo::<BuilderDialect>::default()
@@ -393,7 +394,7 @@ fn an_older_successor_naming_a_later_block_is_recorded_when_it_appears() {
                 .new();
             b.attach_statements_to_block(block, &[], Some(jump));
         })
-        .expect("the dangling successor is not an SSA the session created");
+        .expect_err("the terminator targets a block that does not exist yet");
     stage
         .with_builder(|b| {
             let ret = b.statement().definition(BuilderDialect::Return).new();
@@ -401,4 +402,240 @@ fn an_older_successor_naming_a_later_block_is_recorded_when_it_appears() {
         })
         .expect("the session builds valid IR");
     assert_matches_full_derivation(&stage, 2);
+}
+
+/// A finalized stage holding one block whose argument `x` is read by a
+/// `Compute`, so the stage has a statement result to erase.
+fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Statement) {
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let r = stage
+        .ssa()
+        .ty(TestType::I32)
+        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
+        .new();
+    let compute = stage
+        .statement()
+        .definition(BuilderDialect::Compute(x, r.into()))
+        .new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(compute)
+        .terminator(ret)
+        .new();
+    let stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+    (stage, x, compute)
+}
+
+/// Run a session building one block that holds `reader`'s statement, and
+/// return the findings it was rejected with.
+fn rejected_findings(
+    stage: &mut StageInfo<BuilderDialect>,
+    reader: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>) -> BuilderDialect,
+) -> Vec<Finding> {
+    let err = stage
+        .with_builder(|b| {
+            let definition = reader(b);
+            let terminator = definition.is_terminator();
+            let stmt = b.statement().definition(definition).new();
+            let block = b.block().new();
+            if terminator {
+                b.attach_statements_to_block(block, &[], Some(stmt));
+            } else {
+                b.attach_statements_to_block(block, &[stmt], None);
+            }
+        })
+        .expect_err("the session names something that does not exist");
+    match err {
+        FinalizeError::MalformedIR(findings) => findings,
+        other => panic!("expected malformed IR, got {other}"),
+    }
+}
+
+#[test]
+fn an_operand_naming_a_never_allocated_value_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut named = None;
+    let findings = rejected_findings(&mut stage, |b| {
+        let future = b.next_ssa_id();
+        named = Some(future);
+        BuilderDialect::Use(future)
+    });
+    assert!(
+        matches!(findings.as_slice(), [Finding::DanglingOperand { value, .. }] if Some(*value) == named),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn an_operand_naming_an_erased_result_is_rejected() {
+    let (mut stage, _, compute) = stage_with_x();
+    let r = SSAValue::from(
+        compute
+            .expect_info(&stage)
+            .definition()
+            .results()
+            .next()
+            .copied()
+            .expect("one result"),
+    );
+    Rewriter::new(&mut stage)
+        .erase_statement(compute)
+        .expect("the result has no uses");
+    let findings = rejected_findings(&mut stage, |_| BuilderDialect::Use(r));
+    assert!(
+        matches!(findings.as_slice(), [Finding::DanglingOperand { value, .. }] if *value == r),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn an_operand_naming_another_stages_value_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut other = new_stage();
+    let foreign = (0..50)
+        .map(|_| {
+            other
+                .ssa()
+                .ty(TestType::I32)
+                .kind(BuilderSSAKind::Test)
+                .new()
+        })
+        .last()
+        .expect("fifty values");
+    assert!(Id::from(foreign).raw() >= stage.ssa_arena().len());
+    let findings = rejected_findings(&mut stage, |_| BuilderDialect::Use(foreign));
+    assert!(
+        matches!(findings.as_slice(), [Finding::DanglingOperand { value, .. }] if *value == foreign),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn a_successor_naming_a_never_allocated_block_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut named = None;
+    let findings = rejected_findings(&mut stage, |b| {
+        // The session's own block takes the next id, so name the one after.
+        let future = Block::from(Id::from(TestSSAValue(
+            Id::from(b.block_arena().next_id()).raw() + 1,
+        )));
+        named = Some(future);
+        BuilderDialect::Branch(Successor::from_block(future))
+    });
+    assert!(
+        matches!(findings.as_slice(), [Finding::DanglingSuccessor { target, .. }] if Some(*target) == named),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn a_detached_terminator_naming_a_never_allocated_block_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut named = None;
+    let err = stage
+        .with_builder(|b| {
+            let future = b.block_arena().next_id();
+            named = Some(future);
+            b.statement()
+                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .new();
+        })
+        .expect_err("the terminator targets a block that does not exist");
+    assert!(
+        matches!(&err, FinalizeError::MalformedIR(f) if matches!(f.as_slice(), [Finding::DanglingSuccessor { target, .. }] if Some(*target) == named)),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_yield_naming_a_never_allocated_value_is_rejected() {
+    let (mut stage, x, _) = stage_with_x();
+    let err = stage
+        .with_builder(|b| {
+            let future = b.next_ssa_id();
+            let node = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.digraph().node(node).yield_value(future).new();
+        })
+        .expect_err("the yield names a value that does not exist");
+    assert!(
+        matches!(&err, FinalizeError::MalformedIR(f) if matches!(f.as_slice(), [Finding::DanglingYield { .. }])),
+        "{err}"
+    );
+}
+
+/// With no graph of a kind in the stage yet, a statement claiming membership
+/// of one must still be rejected; once a later session creates the graph,
+/// the older member is in its mirror.
+#[test]
+fn a_statement_in_a_future_ungraph_is_rejected_and_recorded_when_it_appears() {
+    let (mut stage, x, _) = stage_with_x();
+    let err = stage
+        .with_builder(|b| {
+            let future = b.ungraph_arena().next_id();
+            let node = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_nodes_to_ungraph(future, &[], &[node]);
+        })
+        .expect_err("the node's ungraph does not exist");
+    assert!(
+        matches!(&err, FinalizeError::MalformedIR(f) if matches!(f.as_slice(), [Finding::DanglingParent(_)])),
+        "{err}"
+    );
+    stage
+        .with_builder(|b| {
+            let other = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.ungraph().node(other).new();
+        })
+        .expect("the older node's ungraph now exists");
+    assert_matches_full_derivation(&stage, 2);
+}
+
+/// A stage a rejected session left broken is reported broken by every later
+/// session, rather than each silently deriving everything again; once the
+/// reference resolves, sessions are accepted again.
+#[test]
+fn later_sessions_report_a_reference_an_earlier_session_left_dangling() {
+    let (mut stage, x, _) = stage_with_x();
+    let mut future = None;
+    stage
+        .with_builder(|b| {
+            let id = b.next_ssa_id();
+            future = Some(id);
+            let reader = b.statement().definition(BuilderDialect::Use(id)).new();
+            let block = b.block().new();
+            b.attach_statements_to_block(block, &[reader], None);
+        })
+        .expect_err("the operand names a value that does not exist");
+    let future = future.expect("the session ran");
+    let err = stage
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().terminator(ret).new();
+        })
+        .expect_err("the stage still holds the dangling operand");
+    assert!(
+        matches!(&err, FinalizeError::MalformedIR(f) if matches!(f.as_slice(), [Finding::DanglingOperand { value, .. }] if *value == future)),
+        "{err}"
+    );
+    // A block argument takes the id the operand names.
+    stage
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            let block = b.block().argument(TestType::I32).terminator(ret).new();
+            assert_eq!(
+                SSAValue::from(b.block_arena()[block].arguments()[0]),
+                future
+            );
+        })
+        .expect("the operand now names a live value");
+    stage
+        .with_builder(|b| {
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.block().stmt(reader).new();
+        })
+        .expect("the session builds valid IR");
+    assert_matches_full_derivation(&stage, 4);
 }

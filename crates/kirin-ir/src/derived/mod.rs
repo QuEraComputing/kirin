@@ -311,24 +311,26 @@ fn unseal<L: Dialect>(stage: &mut StageInfo<L>) {
     stage.nodes.ungraphs.unseal();
 }
 
-/// Best-effort: for use by `finish_session` (the end of
-/// [`StageInfo::with_builder`]).
-/// Installs every entry that could be derived and discards the findings;
-/// If the IR is then genuinely broken, `verify_derived` will say so.
+/// For use by `finish_session` (the end of [`StageInfo::with_builder`]):
+/// derive from `since` on, install every entry that could be derived, and
+/// return the findings about the authoritative IR, which the session reports.
 ///
-/// Derives only from `since` on; see [`Since::incremental`]. If a finding
-/// was discarded, the stage is left unsealed: a dangling reference may name
-/// an id a later session allocates (an operand naming a future value, a
-/// successor or parent naming a future block), and only a full derivation
+/// Derives only from `since` on; see [`Since::incremental`]. If there was a
+/// finding, the stage is left unsealed: a dangling reference may name an id
+/// a later session allocates (an operand naming a future value, a successor
+/// or parent naming a future block or graph), and only a full derivation
 /// visits the older item that holds it. Valid IR stays sealed.
-pub(crate) fn install_and_derive_mirrors_unchecked<L: Dialect>(
+pub(crate) fn install_derived_mirrors<L: Dialect>(
     stage: &mut StageInfo<L>,
     since: Since,
-) {
+) -> Result<(), Vec<Finding>> {
     let (mirrors, findings) = derive_partial(stage, since);
     install_mirrors(stage, mirrors);
-    if !findings.is_empty() {
+    if findings.is_empty() {
+        Ok(())
+    } else {
         unseal(stage);
+        Err(findings)
     }
 }
 

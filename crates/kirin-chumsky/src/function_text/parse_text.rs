@@ -484,7 +484,7 @@ where
         for (stage_id, pending) in pending_modules {
             self.stage_mut(stage_id)
                 .expect("a module's stage stays available during parsing")
-                .dispatch_attach_module(pending);
+                .dispatch_attach_module(pending)?;
         }
 
         Ok(state.touched_functions)
@@ -749,7 +749,10 @@ where
                 .signature(header.signature.clone())
                 .new()
         })
-        .expect("the session creates no SSA values, so none can fail finalization")
+        .map_err(|err| FunctionParseError {
+            span: Some(header.span),
+            ..err.into()
+        })?
         .map_err(|err| {
             FunctionParseError::new(
                 FunctionParseErrorKind::EmitFailed,
@@ -908,7 +911,10 @@ where
                 .signature(signature.clone())
                 .new()
         })
-        .expect("the session creates no SSA values, so none can fail finalization")
+        .map_err(|err| FunctionParseError {
+            span: Some(span),
+            ..err.into()
+        })?
         .map_err(|err| {
             FunctionParseError::new(
                 FunctionParseErrorKind::EmitFailed,

@@ -97,3 +97,36 @@ fn with_builder_seals_what_it_derived() {
     assert_eq!(since.blocks, stage.nodes.blocks.len());
     assert_eq!(since.ssas, stage.ssas.len());
 }
+
+/// A statement parented to a digraph id no session has allocated is
+/// rejected, even when the stage has no digraph at all; the session that
+/// allocates the id records the older member.
+#[test]
+fn a_member_of_a_future_digraph_is_rejected_and_recorded_when_it_appears() {
+    let (mut stage, blocks) = stage_of(1);
+    let x = first_value(&stage, blocks[0]);
+    assert!(stage.nodes.digraphs.is_empty());
+    let err = stage
+        .with_builder(|b| {
+            let future = b.digraph_arena().next_id();
+            let node = b.statement().definition(TestLang::Use(x)).new();
+            b.nodes.statements[node].parent = Some(crate::StatementParent::DiGraph(future));
+        })
+        .expect_err("the node's digraph does not exist");
+    assert!(
+        matches!(&err, crate::FinalizeError::MalformedIR(f) if matches!(
+            f.as_slice(),
+            [crate::Finding::DanglingParent(_)]
+        )),
+        "{err}"
+    );
+    stage
+        .with_builder(|b| {
+            let other = b.statement().definition(TestLang::Use(x)).new();
+            b.digraph().node(other).new();
+        })
+        .expect("the older node's digraph now exists");
+    crate::verify_derived(&stage).expect("the older node is a member");
+    let graph = stage.nodes.digraphs.iter().next().expect("one digraph");
+    assert_eq!(graph.members().count(), 2);
+}

@@ -43,10 +43,18 @@ pub(in crate::derived) fn derive<L: Dialect>(
         if item.deleted() {
             continue;
         }
+        let stmt = Statement::from(Id(raw));
         let Some(StatementParent::Block(source)) = item.parent else {
+            // Outside a block a successor contributes no edge, but it must
+            // still name a live block.
+            for successor in item.definition.successors() {
+                let target = successor.target();
+                if stage.nodes.blocks.get(target).is_none() {
+                    findings.push(Finding::DanglingSuccessor { stmt, target });
+                }
+            }
             continue;
         };
-        let stmt = Statement::from(Id(raw));
 
         // Only a terminator transfers control; successors anywhere else are
         // reported and contribute no edges.

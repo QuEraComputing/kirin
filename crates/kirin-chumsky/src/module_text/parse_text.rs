@@ -62,10 +62,16 @@ impl PendingModule {
     }
 
     /// Create the module and attach its members.
-    pub fn attach<L: Dialect>(self, stage: &mut StageInfo<L>) -> Module {
-        stage
-            .with_builder(|builder| self.attach_on(builder))
-            .expect("attaching members creates no SSA values, so none can fail finalization")
+    ///
+    /// # Errors
+    ///
+    /// The end-of-session check, if the stage holds malformed IR. The module
+    /// is created either way.
+    pub fn attach<L: Dialect>(
+        self,
+        stage: &mut StageInfo<L>,
+    ) -> Result<Module, kirin_ir::FinalizeError> {
+        stage.with_builder(|builder| self.attach_on(builder))
     }
 
     fn emit_on<L>(

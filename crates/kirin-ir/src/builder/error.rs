@@ -38,6 +38,11 @@ pub enum ProgramStagedError<L: Dialect> {
     StagedFunction(StagedFunctionError<L>),
     /// The definition cannot specialize the staged function.
     Specialize(SpecializeError),
+    /// The stage failed the check at the end of the session that built the
+    /// staged function or specialization, because it holds malformed IR
+    /// (left there by an earlier session the caller saw rejected). What the
+    /// session built stays in the stage, but the program does not link it.
+    Finalize(crate::FinalizeError),
 }
 
 impl<L: Dialect> std::fmt::Display for ProgramStagedError<L> {
@@ -46,6 +51,7 @@ impl<L: Dialect> std::fmt::Display for ProgramStagedError<L> {
             ProgramStagedError::Program(e) => e.fmt(f),
             ProgramStagedError::StagedFunction(e) => e.fmt(f),
             ProgramStagedError::Specialize(e) => e.fmt(f),
+            ProgramStagedError::Finalize(e) => e.fmt(f),
         }
     }
 }

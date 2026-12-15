@@ -447,8 +447,9 @@ impl<S> Program<S> {
     /// # Errors
     ///
     /// Returns [`ProgramStagedError::Program`] if `func` or `stage` refers
-    /// to an unknown ID, or [`ProgramStagedError::StagedFunction`] if the
-    /// stage-level staged-function creation conflicts.
+    /// to an unknown ID, [`ProgramStagedError::StagedFunction`] if the
+    /// stage-level staged-function creation conflicts, or
+    /// [`ProgramStagedError::Finalize`] if the stage holds malformed IR.
     ///
     /// # Examples
     ///
@@ -495,7 +496,7 @@ impl<S> Program<S> {
                     .maybe_backedges(backedges)
                     .new()
             })
-            .expect("the session creates no SSA values, so none can fail finalization")?;
+            .map_err(ProgramStagedError::Finalize)??;
 
         // Auto-link the staged function to the abstract Function.
         self.functions
@@ -574,7 +575,7 @@ impl<S> Program<S> {
 
         let spec = stage_info
             .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())
-            .expect("the session creates no SSA values, so none can fail finalization")?;
+            .map_err(ProgramStagedError::Finalize)??;
 
         Ok((func, sf, spec))
     }

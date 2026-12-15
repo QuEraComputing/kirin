@@ -3,9 +3,7 @@ use std::ops::{Deref, DerefMut};
 
 use crate::builder::ssas::{BuilderSSAs, SSAMut, SSARef};
 use crate::builder::ungraph::UnGraphRole;
-use crate::derived::{
-    Since, derive_mirrors, install_and_derive_mirrors_unchecked, install_mirrors,
-};
+use crate::derived::{Since, derive_mirrors, install_derived_mirrors, install_mirrors};
 use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAKind, SSAValue};
 use crate::node::stmt::StatementParent;
 use crate::stage::arenas::Arenas;
@@ -243,15 +241,19 @@ impl<L: Dialect> BuilderStageInfo<L> {
     }
 
     /// End a [`StageInfo::with_builder`] session: put the IR back in a
-    /// [`StageInfo`] and report the first SSA value the builder created that
-    /// may not be finalized.
+    /// [`StageInfo`] and check it.
     ///
-    /// The stage comes back either way. A value that fails the check is left
-    /// as an empty slot, which lookups treat as absent. Metadata is derived
-    /// best-effort, discarding findings about malformed IR; run
-    /// [`verify_derived`](crate::verify_derived) for a diagnosis. Only what
-    /// the builder created is checked, converted, and, unless something
-    /// older changed, derived; see [`Since::incremental`].
+    /// The stage comes back either way. A value that fails the SSA check is
+    /// left as an empty slot, which lookups treat as absent, and metadata is
+    /// installed for everything that could be derived. The check reports the
+    /// first SSA value the builder created that may not be finalized, and
+    /// otherwise every [`Finding`] about the derived IR (an operand, yield,
+    /// successor, or parent naming something that is not live) as
+    /// [`FinalizeError::MalformedIR`]. Only what the builder created is
+    /// checked, converted, and, unless something older changed, derived; see
+    /// [`Since::incremental`]. A stage left with a finding derives in full,
+    /// and so reports it again, at the end of every later session until the
+    /// reference resolves or the holder is removed.
     pub(crate) fn finish_session(self) -> (StageInfo<L>, Result<(), FinalizeError>) {
         let checked = self.ssas.check();
         let mut stage = StageInfo {
@@ -259,8 +261,9 @@ impl<L: Dialect> BuilderStageInfo<L> {
             ssas: self.ssas.into_finished(),
         };
         let since = Since::incremental(&stage);
-        install_and_derive_mirrors_unchecked(&mut stage, since);
-        (stage, checked)
+        let derived =
+            install_derived_mirrors(&mut stage, since).map_err(FinalizeError::MalformedIR);
+        (stage, checked.and(derived))
     }
 }
 
