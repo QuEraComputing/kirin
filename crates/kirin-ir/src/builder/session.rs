@@ -161,11 +161,19 @@ impl<L: Dialect> BuilderStageInfo<L> {
     }
 
     fn assert_open(&self, savepoint: &Savepoint) {
-        let open = savepoint
+        assert!(
+            self.is_open(savepoint),
+            "{savepoint:?} is not open in this session"
+        );
+    }
+
+    /// Whether `savepoint`'s frame is open on this builder, at its depth.
+    /// Constant time.
+    pub(crate) fn is_open(&self, savepoint: &Savepoint) -> bool {
+        savepoint
             .depth
             .checked_sub(1)
             .and_then(|index| self.nodes.frames.get(index))
-            .is_some_and(|(serial, _)| *serial == savepoint.serial);
-        assert!(open, "{savepoint:?} is not open in this session");
+            .is_some_and(|(serial, _)| *serial == savepoint.serial)
     }
 }

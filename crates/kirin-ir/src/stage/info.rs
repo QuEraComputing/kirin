@@ -265,6 +265,15 @@ impl<L: Dialect> StageInfo<L> {
     ///
     /// A panic inside `f` undoes the session, as an error does, and then
     /// resumes.
+    ///
+    /// The frames that undo the session live inside the builder, so `f` must
+    /// not replace it (`std::mem::take(b)`, `*b = ..`, `std::mem::swap(b,
+    /// ..)`): the original IR leaves with the old value. Ending the session
+    /// checks, in constant time, that the builder in place is the one it
+    /// lent, and panics if it is not, whether `f` returned a value, an error,
+    /// or nothing. The stage is then left empty. If `f` was already
+    /// panicking, that panic resumes instead of a second one, and the stage
+    /// is likewise left empty.
     pub fn with_builder<R>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
@@ -277,6 +286,12 @@ impl<L: Dialect> StageInfo<L> {
     /// fails, the session is undone and its error returned; otherwise the
     /// end-of-session check is, converted into `E`, and a failed check also
     /// undoes the session.
+    ///
+    /// # Panics
+    ///
+    /// As [`with_builder`](Self::with_builder): a panic in `f` resumes after
+    /// the session is undone, and a builder that `f` replaced panics, even
+    /// when `f` returned `Err`.
     pub fn try_with_builder<T, E: From<crate::FinalizeError>>(
         &mut self,
         f: impl FnOnce(&mut BuilderStageInfo<L>) -> Result<T, E>,
@@ -298,11 +313,29 @@ impl<L: Dialect> StageInfo<L> {
     ) -> (R, Result<(), crate::FinalizeError>) {
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
-        builder.begin_frame();
+        // The session's outermost frame: a savepoint whose serial no other
+        // frame shares, so the end of the session can tell that the builder
+        // it finds is the one it lent.
+        let session = builder.savepoint();
 
         // `builder` outlives the catch, so the stage can be put back on both
         // paths.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
+        if !builder.is_open(&session) {
+            // `f` replaced the builder (`mem::take`, `mem::swap`, assignment),
+            // and the IR with the frames that undo the session left with it.
+            // Nothing here can restore the stage, so it is left empty, and
+            // the replacement is dropped. A panic already unwinding goes on
+            // unchanged rather than panicking again.
+            drop(builder);
+            match result {
+                Ok(_) => panic!(
+                    "the builder lent to this session was replaced; the session \
+                     cannot be rolled back, and the stage is left empty"
+                ),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
         let keep = result.as_ref().is_ok_and(keep);
         let (stage, checked) = builder.finish_session(keep);
         *self = stage;

@@ -77,7 +77,13 @@ a made-up kind, without saying so.
    inside the arenas and the symbol table, `BuilderStageInfo` dereferences
    to `StageArenas` only immutably and its `symbol_table_mut` returns an
    append-only `SymbolTableMut`: a session cannot replace or swap out the
-   storage that undoes it. The parsers wrap each
+   storage that undoes it. The closure can still replace the builder as a
+   whole (`mem::take(b)`, `*b = ..`, `mem::swap(b, ..)`), taking the IR and
+   its frames with the old value. The session's outermost frame is a
+   savepoint, so ending the session checks in constant time that it is
+   still open at depth one on the builder it finds; if not, it panics, or,
+   if the closure was already panicking, resumes that panic, and the stage
+   is left empty, since nothing can restore it. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a
    builder that is not in a session.
@@ -131,7 +137,7 @@ before, so later sessions still cost what they build.
 - `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
   `ProgramStagedError` gains a `Finalize` variant.
 - A session that fails, or panics, is undone rather than leaving what it
-  built in the stage.
+  built in the stage. A session that replaces its builder panics.
 - `BuilderStageInfo::savepoint`, `rollback_to` and `release` (with the
   `Savepoint` type) are new.
 - `BuilderStageInfo` no longer implements `DerefMut<Target = StageArenas>`.
