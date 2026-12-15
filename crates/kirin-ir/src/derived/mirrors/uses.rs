@@ -25,7 +25,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
             continue;
         }
 
-        let stmt = Statement::from(Id(raw));
+        let stmt = Statement::from(Id::new(raw));
         for (arg_index, &value) in item.definition.arguments().enumerate() {
             match live_entry(stage, &mut table, value) {
                 Some(uses) => uses.push(Use::StatementOperand {
@@ -47,7 +47,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
             continue;
         }
 
-        let digraph = DiGraph::from(Id(raw));
+        let digraph = DiGraph::from(Id::new(raw));
         for (yield_index, &value) in item.yields().iter().enumerate() {
             match live_entry(stage, &mut table, value) {
                 Some(uses) => uses.push(Use::DiGraphYield {
@@ -93,7 +93,7 @@ impl UseMap {
             let Some(info) = item.data.as_ref() else {
                 continue;
             };
-            let value = SSAValue::from(Id(raw));
+            let value = SSAValue::from(Id::new(raw));
             let derived: &[Use] = self.get(value).map_or(&[], |uses| uses.as_slice());
             if !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {

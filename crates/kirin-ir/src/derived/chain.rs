@@ -279,11 +279,11 @@ mod tests {
     /// These tests build a [`ChainScan`] directly rather than going through a
     /// [`StageInfo`](crate::StageInfo).
     fn stmt(raw: usize) -> Statement {
-        Statement::from(Id(raw))
+        Statement::from(Id::new(raw))
     }
 
     fn block(raw: usize) -> Block {
-        Block::from(Id(raw))
+        Block::from(Id::new(raw))
     }
 
     /// A scan over `slots` statements and 2 blocks.

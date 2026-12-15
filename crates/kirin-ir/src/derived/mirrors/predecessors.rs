@@ -33,7 +33,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
         let Some(StatementParent::Block(source)) = item.parent else {
             continue;
         };
-        let stmt = Statement::from(Id(raw));
+        let stmt = Statement::from(Id::new(raw));
 
         // Only a terminator transfers control; successors anywhere else are
         // reported and contribute no edges.
@@ -82,7 +82,7 @@ impl PredecessorMap {
             if item.deleted() {
                 continue;
             }
-            let block = Block::from(Id(raw));
+            let block = Block::from(Id::new(raw));
             let derived: &[Block] = self.get(block).map_or(&[], |blocks| blocks.as_slice());
             if !multiset_eq(&item.predecessors, derived) {
                 out.push(Mismatch::Predecessors {

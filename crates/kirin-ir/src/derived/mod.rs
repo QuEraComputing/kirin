@@ -119,7 +119,7 @@ impl<I: Identifier, T> SlotMap<I, T> {
         self.slots
             .iter()
             .enumerate()
-            .map(|(raw, value)| (I::from(Id(raw)), value))
+            .map(|(raw, value)| (I::from(Id::new(raw)), value))
     }
 
     fn len(&self) -> usize {

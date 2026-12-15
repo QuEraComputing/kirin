@@ -26,7 +26,7 @@ impl<I: Identifier, T> Default for Arena<I, T> {
 
 impl<I: Identifier, T> Arena<I, T> {
     pub fn next_id(&self) -> I {
-        I::from(Id(self.items.len()))
+        I::from(Id::new(self.items.len()))
     }
 
     /// Returns the total number of slots (including deleted tombstones).

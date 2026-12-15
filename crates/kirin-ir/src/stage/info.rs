@@ -109,7 +109,7 @@ where
             if module.deleted() {
                 continue;
             }
-            let module_id = Module::from(Id(raw));
+            let module_id = Module::from(Id::new(raw));
             if module.id() != module_id {
                 return Err(D::Error::custom("module ID does not match its arena slot"));
             }
@@ -152,7 +152,7 @@ where
             if let (Some(StatementParent::Module(module)), Some(name)) =
                 (info.parent, info.definition.module_symbol())
             {
-                let statement = Statement::from(Id(raw));
+                let statement = Statement::from(Id::new(raw));
                 if !attached.contains(&statement) {
                     return Err(D::Error::custom(
                         "named statement is not in its module's member list",

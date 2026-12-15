@@ -20,7 +20,7 @@ impl DiGraphTopologyMap {
             if item.deleted() {
                 continue;
             }
-            let graph = DiGraph::from(Id(raw));
+            let graph = DiGraph::from(Id::new(raw));
             let derived = self.get(graph).expect("sized like the digraph arena");
             verify_graph(StatementParent::DiGraph(graph), item, derived, out);
         }
@@ -39,7 +39,7 @@ impl UnGraphTopologyMap {
             if item.deleted() {
                 continue;
             }
-            let graph = UnGraph::from(Id(raw));
+            let graph = UnGraph::from(Id::new(raw));
             let derived = self.get(graph).expect("sized like the ungraph arena");
             verify_graph(StatementParent::UnGraph(graph), item, derived, out);
         }

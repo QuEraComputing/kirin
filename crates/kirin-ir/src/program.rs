@@ -59,7 +59,7 @@ impl<S> Program<S> {
         self.stages
             .iter()
             .position(|slot| slot.name() == Some(symbol))
-            .map(|index| CompileStage::new(Id(index)))
+            .map(|index| CompileStage::new(Id::new(index)))
     }
 
     /// Every position in the program with the name it answers to, in order.
@@ -77,7 +77,7 @@ impl<S> Program<S> {
         self.stages
             .iter()
             .enumerate()
-            .map(|(index, slot)| (CompileStage::new(Id(index)), slot.name()))
+            .map(|(index, slot)| (CompileStage::new(Id::new(index)), slot.name()))
     }
 
     pub fn new() -> Self {
@@ -94,7 +94,7 @@ impl<S> Program<S> {
     /// *Non-builder variant.* Prefer the builder form (see [`Program::add_stage`]
     /// in the `#[bon::bon]` block) when you want to set a stage name.
     pub fn add_stage_raw(&mut self, stage: S) -> CompileStage {
-        let id = CompileStage::new(Id(self.stages.len()));
+        let id = CompileStage::new(Id::new(self.stages.len()));
         self.stages.push(StageSlot::present(stage));
         id
     }
@@ -385,7 +385,7 @@ impl<S> Program<S> {
     where
         S: StageMeta,
     {
-        let id = CompileStage::new(Id(self.stages.len()));
+        let id = CompileStage::new(Id::new(self.stages.len()));
         stage.set_stage_id(Some(id));
         if let Some(n) = name {
             let sym = self.global_symbols.intern(n);

@@ -182,11 +182,11 @@ mod tests {
     };
 
     fn stmt(raw: usize) -> Statement {
-        Statement(Id(raw))
+        Statement(Id::new(raw))
     }
 
     fn value(raw: usize) -> SSAValue {
-        SSAValue(Id(raw))
+        SSAValue(Id::new(raw))
     }
 
     fn empty_digraph() -> DiGraphInfo<LangA> {

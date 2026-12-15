@@ -361,7 +361,7 @@ impl From<SSAKind> for BuilderSSAKind {
 
 impl From<TestSSAValue> for Id {
     fn from(value: TestSSAValue) -> Self {
-        Id(value.0)
+        Id::new(value.0)
     }
 }
 
