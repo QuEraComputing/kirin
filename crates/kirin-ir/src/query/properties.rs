@@ -1,68 +1,125 @@
-use crate::{Dialect, Id, ResultValue, SSAValue, StageInfo};
+use std::marker::PhantomData;
+
+use crate::{Dialect, GetInfo, Id, ResultValue, SSAKind, SSAValue, StageInfo, Statement};
 
 /// A pass-local column keyed by SSA ID. It borrows the stage, so it cannot
 /// outlive an edit. Rebuild after rewriting or remapping IDs.
 ///
 /// A property may be an owned value, a borrow from the dialect, or just
-/// `()` for membership. Storage is one `Option<T>` per SSA slot, including
-/// holes. Nothing is added to the stage or its serialized representation.
+/// `()` for membership. Nothing is added to the stage or its serialized
+/// representation.
 ///
 /// ```compile_fail,E0502
 /// use kirin_ir::{Dialect, ResultValue, Rewriter, StageInfo};
 /// fn cannot_edit<L: Dialect>(s: &mut StageInfo<L>, value: ResultValue) {
-///     let table = s.result_properties(|_| None::<(ResultValue, ())>);
+///     let table = s.result_properties(|_, _| None::<(ResultValue, ())>);
 ///     let _rw = Rewriter::new(s);
 ///     let _ = table.get(value);
 /// }
 /// ```
 pub struct ResultProperties<'a, L: Dialect, T> {
-    stage: &'a StageInfo<L>,
-    slots: Box<[Option<T>]>,
+    stage: PhantomData<&'a StageInfo<L>>,
+    slots: Vec<Option<T>>,
 }
 
 impl<L: Dialect> StageInfo<L> {
-    /// Scan live statements once in arena order. Return zero or more
-    /// (result, property) pairs per operation, e.g. `Some((*result, ()))`
-    /// on a selected variant and `None` otherwise. Multi-result operations
-    /// can return an iterator. The last assignment to a slot wins.
-    ///
-    /// Emit only results of the visited operation in this stage. This is
-    /// a projection of typed fields. It assumes the stage is valid.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the callback returns an ID outside the stage's SSA arena.
+    /// Scan every live statement of the stage once, in arena order. See
+    /// [`result_properties_of`](Self::result_properties_of) for the callback.
     ///
     /// ```
     /// use kirin_ir::{Dialect, HasResults, StageInfo, SSAValue};
     /// fn has_producer<L: Dialect>(stage: &StageInfo<L>, value: SSAValue) -> bool {
-    ///     let producers = stage.result_properties(|op| op.results().map(move |&r| (r, op)));
+    ///     let producers = stage.result_properties(|stmt, op| op.results().map(move |&r| (r, stmt)));
     ///     producers.get(value).is_some()
     /// }
     /// ```
     pub fn result_properties<'a, T, I>(
         &'a self,
-        mut project: impl FnMut(&'a L) -> I,
+        project: impl FnMut(Statement, &'a L) -> I,
     ) -> ResultProperties<'a, L, T>
     where
         I: IntoIterator<Item = (ResultValue, T)>,
     {
-        let mut slots: Box<[_]> = std::iter::repeat_with(|| None)
-            .take(self.ssas.len())
-            .collect();
-        for item in self.statement_arena().iter() {
-            for (result, property) in project(item.definition()) {
-                slots[Id::from(result).raw()] = Some(property);
-            }
-        }
-        ResultProperties { stage: self, slots }
+        let mut table = ResultProperties::new();
+        table.fill(
+            self,
+            self.statement_arena()
+                .iter_with_ids()
+                .map(|(stmt, info)| (stmt, info.definition())),
+            project,
+        );
+        table
+    }
+
+    /// Scan only the given statements, e.g. one callable's body. The table
+    /// grows to the largest selected result ID, so its size follows the
+    /// selection rather than the stage.
+    ///
+    /// The callback receives each statement and its operation and returns
+    /// zero or more (result, property) pairs: `Some((*result, ()))` on a
+    /// selected variant and `None` otherwise, or an iterator for
+    /// multi-result operations.
+    ///
+    /// Emit only results of the visited statement, each at most once. Debug
+    /// builds check both and panic on a violation; release builds do not
+    /// check. It assumes the stage is valid.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a statement is not live in this stage.
+    pub fn result_properties_of<'a, T, I>(
+        &'a self,
+        statements: impl IntoIterator<Item = Statement>,
+        project: impl FnMut(Statement, &'a L) -> I,
+    ) -> ResultProperties<'a, L, T>
+    where
+        I: IntoIterator<Item = (ResultValue, T)>,
+    {
+        let mut table = ResultProperties::new();
+        table.fill(
+            self,
+            statements
+                .into_iter()
+                .map(|stmt| (stmt, stmt.expect_info(self).definition())),
+            project,
+        );
+        table
     }
 }
 
 impl<'a, L: Dialect, T> ResultProperties<'a, L, T> {
-    /// The stage that owns the IDs in this table.
-    pub fn stage(&self) -> &'a StageInfo<L> {
-        self.stage
+    fn new() -> Self {
+        Self {
+            stage: PhantomData,
+            slots: Vec::new(),
+        }
+    }
+
+    fn fill<I>(
+        &mut self,
+        stage: &'a StageInfo<L>,
+        statements: impl Iterator<Item = (Statement, &'a L)>,
+        mut project: impl FnMut(Statement, &'a L) -> I,
+    ) where
+        I: IntoIterator<Item = (ResultValue, T)>,
+    {
+        for (stmt, op) in statements {
+            for (result, property) in project(stmt, op) {
+                debug_assert!(
+                    matches!(
+                        stage.ssa_arena().get(result).and_then(|info| info.as_ref()).map(|info| *info.kind()),
+                        Some(SSAKind::Result(owner, _)) if owner == stmt
+                    ),
+                    "{result:?} is not a result of the visited statement {stmt:?}"
+                );
+                let index = Id::from(result).raw();
+                if index >= self.slots.len() {
+                    self.slots.resize_with(index + 1, || None);
+                }
+                let previous = self.slots[index].replace(property);
+                debug_assert!(previous.is_none(), "{result:?} was emitted twice");
+            }
+        }
     }
 
     /// Returns `None` for unselected slots and out-of-range IDs. As with
@@ -72,8 +129,11 @@ impl<'a, L: Dialect, T> ResultProperties<'a, L, T> {
         self.slots.get(Id::from(value.into()).raw())?.as_ref()
     }
 
-    /// Array payload in bytes, excluding allocator overhead and storage owned by T.
-    pub fn storage_bytes(&self) -> usize {
-        std::mem::size_of_val(&*self.slots)
+    /// Selected results and their properties, in ID order.
+    pub fn iter(&self) -> impl Iterator<Item = (ResultValue, &T)> {
+        self.slots.iter().enumerate().filter_map(|(index, slot)| {
+            slot.as_ref()
+                .map(|property| (ResultValue::from(Id(index)), property))
+        })
     }
 }

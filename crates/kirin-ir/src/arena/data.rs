@@ -83,6 +83,15 @@ impl<I: Identifier, T> Arena<I, T> {
         self.items.iter().filter(|arena_item| !arena_item.deleted)
     }
 
+    /// Live items paired with their identifiers, in arena order.
+    pub(crate) fn iter_with_ids(&self) -> impl Iterator<Item = (I, &Item<T>)> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, arena_item)| !arena_item.deleted)
+            .map(|(index, arena_item)| (I::from(Id(index)), arena_item))
+    }
+
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
         self.items
             .iter_mut()
