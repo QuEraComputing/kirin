@@ -25,9 +25,12 @@ calibrates a common repetition count so that every sample takes at least
 Output reports the median of eight process medians per side, their ratio,
 the number of processes where the subject was faster, and a verdict.
 
-A row is `noise` when the ratio is within 5% of 1 or the subject neither won
-nor lost all eight processes. Do not report a `noise` row as a difference:
-code layout and machine load move results by that much. `cargo test` runs
+`inputs_aa` and `container_aa` time a handwritten kernel against an
+identical copy. Their largest per-process deviation from 1 sets the noise
+band for each size, printed before the rows. A row is `noise` when its
+ratio is within that band or the subject neither won nor lost all eight
+processes. Do not report a `noise` row as a difference. The band measures
+only one kernel's layout, so treat ratios just outside it with care. `cargo test` runs
 `rust/tests.rs`, which checks that every pair computes the same result.
 
 ## Comparisons
@@ -43,6 +46,7 @@ Each row times a *subject* against a *control*:
 | `blocks` | public statement iterator | following head and next | iterator cost |
 | `build` | generated `op_add` | handwritten result and statement allocation | builder cost |
 | `container` | derived single `Vec` field | its native iterator | iterator cost |
+| `inputs_aa`, `container_aa` | handwritten kernel | identical copy | noise band |
 
 The handwritten iterator `Operands` is one flat enum over pairs, slices and
 the conditional branch layout. It yields `&SSAValue` like
@@ -72,7 +76,8 @@ variant reaches it.
 - Build constructs a chain of adds in a fresh builder, without blocks or
   finalization, so the add path is the only work besides allocating and
   dropping the builder's arenas.
-- The container kernel sums IDs at lengths 0, 1, 4 and 16.
+- The container kernel sums IDs over 4,096 bundles at lengths 0, 1, 4 and 16,
+  so one call does microseconds of work.
 - Before measuring, verify both stages, compare operations, result kinds,
   types, uses and ordered fields, and check each pair's count and rolling
   checksum. Parsing and validation stay outside walk timers.

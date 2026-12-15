@@ -1,41 +1,54 @@
 # Operand cost — 15 December 2026
 
-Rust 1.98.0 release, AMD EPYC 9R14, pinned to CPU 6. Measured source:
-the first revision of this benchmark (`316e65b`) on `rust` at `a0f2ee974`.
+Rust 1.98.0 release, AMD EPYC 9R14, pinned to CPU 6 with
+`taskset -c 6 python3 benchmarks/operand_cost/run.py 4096 32000`.
+Measured source: `a223401ba`, on `rust` at `a0f2ee974`. The host was
+shared (load average about 6 on 32 cores), so treat small ratios with
+care. Raw runner output is in [`summary.csv`](summary.csv).
 
-This revision had no handwritten external iterator. Its control for the
-input and definition rows was the handwritten callback, so the gaps below
-combine the generated iterator's cost with the cost of external iteration.
-The current `_callback` rows separate the two. They have not been
-measured on a quiet host yet.
+The A/A rows (a handwritten kernel timed against an identical copy) put
+the noise band at 1.8% at both sizes. A row is a difference only if its
+ratio is outside that band and one side won all eight processes. The band
+comes from one kernel, so layout effects on other kernels can be larger;
+read rows near the band as weak evidence.
 
-Numbers are µs per full pass at 4,096 payload operations, generated /
-callback control.
+## Generated / handwritten external iterator
+
+Cost of the generated code shape, ratio at 4,096 (32,000) operations.
+The generated path lost all eight processes in every row shown.
 
 | Kernel | Chain | Random DAG | Mixed | Mixed CFG |
 | --- | ---: | ---: | ---: | ---: |
-| Inputs (for) | 41.58 / 10.95 | 41.51 / 10.82 | 31.24 / 11.54 | 35.67 / 19.40 |
-| Inputs (for_each) | 40.52 / 10.93 | 40.36 / 10.81 | 30.87 / 11.54 | 34.78 / 19.41 |
-| Outputs | 10.50 / 10.74 | 10.39 / 10.53 | 11.01 / 10.79 | 17.95 / 17.98 |
-| Dispatch | 10.23 / 10.25 | 10.11 / 10.10 | 10.17 / 10.19 | 17.08 / 17.11 |
-| Blocks | 10.28 / 10.09 | 10.08 / 9.97 | 10.02 / 9.99 | 12.84 / 12.13 |
-| Definitions (for) | 53.76 / 22.53 | 63.58 / 37.54 | 41.55 / 20.23 | 53.23 / 36.33 |
-| Definitions (for_each) | 47.98 / 22.63 | 60.94 / 37.57 | 38.34 / 20.32 | 49.80 / 36.12 |
+| Inputs (for) | 2.10 (2.10) | 2.10 (2.11) | 1.59 (1.60) | 1.36 (1.30) |
+| Inputs (for_each) | 3.31 (3.30) | 3.29 (3.30) | 2.45 (2.50) | 1.58 (1.45) |
+| Definitions (for) | 1.45 (1.44) | 1.28 (1.26) | 1.20 (1.20) | 1.15 (1.13) |
+| Definitions (for_each) | 1.43 (1.43) | 1.23 (1.23) | 1.36 (1.38) | 1.16 (1.15) |
 
-The input and definition rows exceed the noise threshold, and the generated
-path lost all eight processes on each input at 4,096 and 32,000
-operations. At 32,000 operations the input `for` ratios were 3.85×, 3.85×,
-2.78× and 1.62× in column order. Outputs and dispatch are within 5%;
-blocks are within 5% except Mixed CFG (5.8%), whose win count was not
-recorded. The build and container kernels of this revision are not reported:
-build timed finalization and destruction with the add path, and the
-container samples ran below the 500 µs target.
+Outputs and dispatch are noise in every case. Blocks are noise except
+Mixed CFG, 1.067 (1.044), where the public statement iterator is slower.
 
-Allocations at 4,096 operations matched for both paths:
+## Handwritten external iterator / handwritten callback
 
-| Case | Live bytes | Setup allocations | Extra walk allocations |
-| --- | ---: | ---: | ---: |
-| Chain | 2,721,088 | 104 | 0 |
-| DAG | 2,815,264 | 1,972 | 0 |
-| Mixed | 2,737,472 | 1,128 | 0 |
-| CFG | 2,830,640 | 7,247 | 0 |
+Cost of external iteration, which a generated iterator cannot avoid.
+
+| Kernel | Chain | Random DAG | Mixed | Mixed CFG |
+| --- | ---: | ---: | ---: | ---: |
+| Inputs | 1.62 (1.63) | 1.62 (1.63) | 1.59 (1.63) | 1.29 (1.21) |
+| Definitions | 1.44 (1.45) | 1.31 (1.32) | 1.54 (1.59) | 1.26 (1.26) |
+
+## Build and container
+
+The add-only builder is noise: 1.003 at 4,096 and 0.996 at 32,000
+operations, about 1.03 and 1.24 ms per chain.
+
+The container kernel reads 4,096 bundles per call (1.7–9.6 µs). The derived
+`arguments()` over one `Vec` field is slower than the slice iterator by
+1.32× at length 0 (about 0.13 ns per bundle), 1.12× at length 1 and 1.03×
+at length 16 (1.04× at 32,000). Length 4 is noise.
+
+## Allocations
+
+`JEMALLOC` was unavailable on this host, so this run has no allocation
+snapshot. The first revision of this benchmark (`316e65b`) measured equal
+live bytes and allocation counts for both paths and no allocations during
+walks; see the git history of this file.
