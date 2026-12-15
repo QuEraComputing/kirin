@@ -2,10 +2,8 @@
 //! field-led statement. Preserve declaration order for overlapping formats.
 use crate::ChumskyLayout;
 use crate::codegen::Syntax;
-use crate::format::{FormatElement, FormatOption};
-use crate::validation::validate_format;
+use crate::format::FormatElement;
 use kirin_derive_toolkit::ir::DataEnum;
-use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use kirin_lexer::Token;
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -40,20 +38,10 @@ impl Syntax<'_> {
                     } else {
                         quote!(#fixed)
                     };
-                    // Counting result types fails at the statement start.
-                    let counts_types =
-                        validate_format(variant, format, &syntax.fields).map_or(true, |v| {
-                            v.occurrences.iter().any(|occ| {
-                                occ.field.category() == FieldCategory::Result
-                                    && occ.field.collection == Collection::Vec
-                                    && matches!(occ.option, FormatOption::Type)
-                            })
-                        });
                     Some(Head {
                         keyword,
                         suffix,
                         results,
-                        counts_types,
                     })
                 });
                 (head, parser)
@@ -82,7 +70,6 @@ impl Syntax<'_> {
                     keyword,
                     suffix,
                     results,
-                    counts_types,
                 } = head.as_ref().unwrap();
                 let earlier = || {
                     run[..i]
@@ -92,19 +79,13 @@ impl Syntax<'_> {
                 };
                 let shadowed = suffix.is_none()
                     && earlier().any(|(_, h)| h.keyword == *keyword && h.suffix.is_some());
-                // Counting result types runs through `try_map`, which drops
-                // the errors recorded before it when it fails. An earlier
-                // such variant must run first, as in ordered choice.
-                let erases = earlier().any(|(_, h)| h.counts_types);
-                let before: Vec<usize> = if *counts_types {
-                    // Counting fails at the statement start, where every
-                    // earlier variant may fail too.
-                    (0..i).collect()
-                } else if shadowed || erases {
+                // Result arity checks use try_map_with, so failures keep
+                // earlier errors and are recorded after the parsed syntax.
+                let before: Vec<usize> = if shadowed {
                     // Other earlier variants fail at the keyword, before
                     // this one can stop.
                     earlier()
-                        .filter(|(_, h)| h.keyword == *keyword || h.counts_types)
+                        .filter(|(_, h)| h.keyword == *keyword)
                         .map(|(j, _)| j)
                         .collect()
                 } else {
@@ -142,5 +123,4 @@ struct Head<'a> {
     suffix: Option<&'a str>,
     /// A pattern for the number of result names.
     results: TokenStream,
-    counts_types: bool,
 }
