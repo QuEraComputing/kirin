@@ -9,7 +9,8 @@ use super::EmitError;
 
 /// A name's bytes, stored inline when short, as most SSA names are, so
 /// binding one allocates nothing. Looked up by `str::as_bytes`.
-type Key = SmallVec<[u8; 8]>;
+type Key = SmallVec<[u8; INLINE]>;
+const INLINE: usize = 8;
 type Names = FxHashMap<Key, SSAValue>;
 type Pending = FxHashMap<String, SSAValue>;
 
@@ -63,8 +64,18 @@ impl SSAScopes {
     #[inline]
     pub(super) fn register(&mut self, name: Cow<'_, str>, ssa: SSAValue) -> Result<(), EmitError> {
         let top = self.names.last_mut().expect("scope stack is never empty");
-        match top.entry(Key::from_slice(name.as_bytes())) {
-            Entry::Occupied(_) => Err(EmitError::DuplicateSSA(name.into_owned())),
+        // A long owned name moves its buffer into the key. A short one is
+        // copied inline, since `from_vec` keeps any buffer with spare
+        // capacity on the heap.
+        let key = match name {
+            Cow::Owned(name) if name.len() > INLINE => Key::from_vec(name.into_bytes()),
+            name => Key::from_slice(name.as_bytes()),
+        };
+        match top.entry(key) {
+            // The bound key holds the same bytes, which came from a `str`.
+            Entry::Occupied(entry) => Err(EmitError::DuplicateSSA(
+                String::from_utf8_lossy(entry.key()).into_owned(),
+            )),
             Entry::Vacant(entry) => {
                 entry.insert(ssa);
                 Ok(())
