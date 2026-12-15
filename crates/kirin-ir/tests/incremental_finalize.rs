@@ -348,3 +348,57 @@ fn reading_a_widely_used_older_value_costs_what_the_session_adds() {
         "{SESSIONS} one-reader sessions took {elapsed:?}"
     );
 }
+
+/// An older statement may name a value id that does not exist yet. The
+/// session that built it derived a finding for that operand, so its mirrors
+/// do not cover it; the session that later allocates the id must still record
+/// the older use.
+#[test]
+fn an_older_operand_naming_a_later_value_is_recorded_when_it_appears() {
+    let mut stage = BuilderStageInfo::<BuilderDialect>::default()
+        .finalize()
+        .unwrap();
+    stage
+        .with_builder(|b| {
+            let future = b.next_ssa_id();
+            let reader = b.statement().definition(BuilderDialect::Use(future)).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            let block = b.block().new();
+            b.attach_statements_to_block(block, &[reader], Some(ret));
+        })
+        .expect("the dangling operand is not an SSA the session created");
+    stage
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().argument(TestType::I32).terminator(ret).new();
+        })
+        .expect("the session builds valid IR");
+    assert_matches_full_derivation(&stage, 2);
+}
+
+/// An older terminator may target a block id that does not exist yet; the
+/// session that allocates it must still record the older predecessor.
+#[test]
+fn an_older_successor_naming_a_later_block_is_recorded_when_it_appears() {
+    let mut stage = BuilderStageInfo::<BuilderDialect>::default()
+        .finalize()
+        .unwrap();
+    stage
+        .with_builder(|b| {
+            let block = b.block().new();
+            let future = b.block_arena().next_id();
+            let jump = b
+                .statement()
+                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .new();
+            b.attach_statements_to_block(block, &[], Some(jump));
+        })
+        .expect("the dangling successor is not an SSA the session created");
+    stage
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().terminator(ret).new();
+        })
+        .expect("the session builds valid IR");
+    assert_matches_full_derivation(&stage, 2);
+}

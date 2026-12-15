@@ -47,6 +47,13 @@ impl<I: Identifier, T> Arena<I, T> {
         self.written = false;
     }
 
+    /// Seal no slot: the stage's derived metadata may be wrong anywhere, so
+    /// the next derivation must cover every slot.
+    pub(crate) fn unseal(&mut self) {
+        self.sealed = 0;
+        self.written = false;
+    }
+
     /// The number of sealed slots, or `None` if a sealed slot has been
     /// mutably borrowed since the last [`seal`](Self::seal).
     pub(crate) fn unwritten_sealed(&self) -> Option<usize> {

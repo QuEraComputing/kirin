@@ -147,8 +147,9 @@ impl<I: Identifier, T> SlotMap<I, T> {
 ///
 /// Every slot below these marks is sealed and unchanged since its mirrors
 /// were derived, and no new item names an older container, so the older
-/// mirrors only gain what new items add to them. A full derivation starts
-/// at zero everywhere.
+/// mirrors only gain what new items add to them. No sealed item names a slot
+/// past the marks either: a derivation that finds a dangling reference leaves
+/// the stage unsealed. A full derivation starts at zero everywhere.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Since {
     ssas: usize,
@@ -299,18 +300,36 @@ fn seal<L: Dialect>(stage: &mut StageInfo<L>) {
     stage.nodes.ungraphs.seal();
 }
 
+/// Unseal every arena that mirrors read or write, so the next derivation
+/// covers every slot.
+fn unseal<L: Dialect>(stage: &mut StageInfo<L>) {
+    stage.ssas.unseal();
+    stage.nodes.statements.unseal();
+    stage.nodes.blocks.unseal();
+    stage.nodes.cfgs.unseal();
+    stage.nodes.digraphs.unseal();
+    stage.nodes.ungraphs.unseal();
+}
+
 /// Best-effort: for use by `finish_session` (the end of
 /// [`StageInfo::with_builder`]).
 /// Installs every entry that could be derived and discards the findings;
 /// If the IR is then genuinely broken, `verify_derived` will say so.
 ///
-/// Derives only from `since` on; see [`Since::incremental`].
+/// Derives only from `since` on; see [`Since::incremental`]. If a finding
+/// was discarded, the stage is left unsealed: a dangling reference may name
+/// an id a later session allocates (an operand naming a future value, a
+/// successor or parent naming a future block), and only a full derivation
+/// visits the older item that holds it. Valid IR stays sealed.
 pub(crate) fn install_and_derive_mirrors_unchecked<L: Dialect>(
     stage: &mut StageInfo<L>,
     since: Since,
 ) {
-    let (mirrors, _findings) = derive_partial(stage, since);
+    let (mirrors, findings) = derive_partial(stage, since);
     install_mirrors(stage, mirrors);
+    if !findings.is_empty() {
+        unseal(stage);
+    }
 }
 
 /// Check that the mirrors installed in `stage` match a fresh derivation.
