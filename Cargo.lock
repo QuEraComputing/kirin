@@ -979,6 +979,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-layout"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-arith",
+ "kirin-cf",
+ "kirin-constant",
+ "kirin-function",
+ "kirin-ir",
+ "kirin-test-languages",
+]
+
+[[package]]
 name = "kirin-lexer"
 version = "0.1.0"
 dependencies = [

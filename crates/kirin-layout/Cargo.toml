@@ -1,0 +1,17 @@
+[package]
+name = "kirin-layout"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+description = "Opt-in layout and stage storage diagnostics for Kirin dialects"
+
+[dependencies]
+kirin-ir = { workspace = true }
+
+[dev-dependencies]
+kirin.workspace = true
+kirin-test-languages = { workspace = true, features = ["graph-function-language"] }
+kirin-arith.workspace = true
+kirin-cf.workspace = true
+kirin-function.workspace = true
+kirin-constant.workspace = true

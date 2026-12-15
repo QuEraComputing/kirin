@@ -35,6 +35,11 @@ impl<I: Identifier, T> Arena<I, T> {
         self.items.len()
     }
 
+    /// Allocated slot capacity, including tombstones and spare slots.
+    pub fn capacity(&self) -> usize {
+        self.items.capacity()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
