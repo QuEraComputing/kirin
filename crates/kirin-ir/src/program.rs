@@ -198,6 +198,13 @@ impl<S> Program<S> {
         self.functions.get_mut(func)
     }
 
+    /// Reserve room for additional named functions without declaring them.
+    pub fn reserve_functions(&mut self, additional: usize) {
+        self.functions.items.reserve(additional);
+        self.name_index.reserve(additional);
+        self.global_symbols.reserve(additional);
+    }
+
     /// Get a reference to the function arena.
     pub fn function_arena(&self) -> &Arena<Function, FunctionInfo> {
         &self.functions
