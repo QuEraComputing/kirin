@@ -437,6 +437,23 @@ fn test_emit_context_ssa_duplicate_errors() {
     assert_eq!(ctx.lookup_ssa("x"), Some(ssa1));
 }
 
+#[test]
+fn test_emit_context_forward_reference_below_isolation_replaces_outer_binding() {
+    let mut stage: kirin_ir::BuilderStageInfo<TestDialect> = kirin_ir::BuilderStageInfo::default();
+    let original = kirin_ir::SSAValue::from(stage.block_argument().index(0));
+
+    let mut ctx = crate::traits::EmitContext::new(&mut stage);
+    ctx.register_ssa("x".to_string(), original).unwrap();
+    // Forward references go to the root scope, which the isolated scope
+    // hides, so resolving `x` there records a new placeholder in the root.
+    ctx.set_relaxed_dominance(true);
+    ctx.push_isolated_scope();
+    let placeholder = ctx.resolve_ssa("x").unwrap();
+    assert_ne!(placeholder, original);
+    ctx.pop_scope();
+    assert_eq!(ctx.lookup_ssa("x"), Some(placeholder));
+}
+
 // === parse_ast Tests ===
 
 #[test]
