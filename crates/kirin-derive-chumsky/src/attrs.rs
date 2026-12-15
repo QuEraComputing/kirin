@@ -11,6 +11,10 @@ pub struct ChumskyGlobalAttrs {
     #[darling(rename = "crate")]
     pub crate_path: Option<syn::Path>,
 
+    /// Isolate all directed graph fields from the surrounding SSA scope.
+    #[darling(default)]
+    pub isolated: bool,
+
     /// Default format string for all variants/statements.
     pub format: Option<String>,
 }

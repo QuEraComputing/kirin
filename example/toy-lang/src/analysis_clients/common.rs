@@ -9,16 +9,18 @@ use crate::language::LowLevel;
 use crate::stage::Stage;
 
 /// Every live specialization of a stage, with its number of parameters.
-pub(super) fn roots<L: Dialect>(info: &StageInfo<L>) -> Vec<(SpecializedFunction, usize)> {
+pub(super) fn roots<L: Dialect + HasSignature<L>>(
+    info: &StageInfo<L>,
+) -> Vec<(SpecializedFunction, usize)> {
     info.staged_function_arena()
         .iter()
         .flat_map(|function| function.specializations())
         .filter(|specialization| !specialization.is_invalidated())
         .map(|specialization| {
-            (
-                specialization.id(),
-                specialization.signature().params().len(),
-            )
+            let signature = specialization
+                .signature(info)
+                .expect("a live test specialization declares a signature");
+            (specialization.id(), signature.params().len())
         })
         .collect()
 }

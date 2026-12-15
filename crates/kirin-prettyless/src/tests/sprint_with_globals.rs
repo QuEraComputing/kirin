@@ -7,7 +7,7 @@ fn test_sprint_with_globals() {
     let staged_function = stage
         .staged_function()
         .name(test_func)
-        .signature(kirin_ir::Signature::new(vec![SimpleType::I64], SimpleType::I64, ()))
+        .signature(kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64))
         .new()
         .unwrap();
 
@@ -15,7 +15,7 @@ fn test_sprint_with_globals() {
     let ret = SimpleLanguage::op_return(&mut stage, a.result);
     let block = stage.block().stmt(a).terminator(ret).new();
     let body = stage.cfg().add_block(block).new();
-    let fdef = SimpleLanguage::op_function(&mut stage, body);
+    let fdef = SimpleLanguage::op_function(&mut stage, body, kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64));
     let _ = stage
         .specialize()
         .staged_func(staged_function)

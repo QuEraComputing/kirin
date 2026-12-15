@@ -4,32 +4,36 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "dict",
                 ),
             ],
-        ),
-        Token(
-            [
+            attached: false,
+        },
+        Token {
+            tokens: [
                 EscapedLBrace,
             ],
-        ),
+            attached: false,
+        },
         Field(
             "key",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedRBrace,
             ],
-        ),
-        Token(
-            [
+            attached: false,
+        },
+        Token {
+            tokens: [
                 Equal,
             ],
-        ),
+            attached: false,
+        },
         Field(
             "value",
             Default,

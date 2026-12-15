@@ -3,7 +3,5 @@
 mod enum_emit;
 mod field_emit;
 mod generate;
-mod self_emit;
+mod open_body;
 mod struct_emit;
-
-pub use generate::GenerateEmitIR;

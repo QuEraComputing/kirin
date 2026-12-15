@@ -1,4 +1,4 @@
-use kirin::parsers::{EmitContext, EmitIR, parse_ast};
+use kirin::parsers::{EmitContext, HasParserEmitIR, parse_ast};
 use kirin::prelude::*;
 use kirin::pretty::Config;
 use kirin_test_languages::{SimpleLanguage, SimpleType};
@@ -66,7 +66,7 @@ fn test_roundtrip_add() {
         .register_ssa("b".to_string(), ssa_b)
         .expect("register should succeed");
 
-    let statement = ast.emit(&mut emit_ctx).expect("emit failed");
+    let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
     // Convert to StageInfo for querying
     let stage = stage.finalize().unwrap();
@@ -104,7 +104,7 @@ fn test_roundtrip_constant() {
 
     // Emit
     let mut emit_ctx = EmitContext::new(&mut stage);
-    let statement = ast.emit(&mut emit_ctx).expect("emit failed");
+    let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
     // Convert to StageInfo for querying
     let stage = stage.finalize().unwrap();
@@ -157,7 +157,7 @@ fn test_roundtrip_return() {
         .register_ssa("v".to_string(), ssa_v)
         .expect("register should succeed");
 
-    let statement = ast.emit(&mut emit_ctx).expect("emit failed");
+    let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
     // Convert to StageInfo for querying and pretty printing
     let stage = stage.finalize().unwrap();
@@ -180,7 +180,7 @@ fn test_roundtrip_return() {
 fn test_roundtrip_function() {
     let mut stage: BuilderStageInfo<SimpleLanguage> = BuilderStageInfo::default();
 
-    let input = r#"%f = function cfg {
+    let input = r#"%f = function (f64) -> f64 cfg {
     ^entry(%x: f64) {
         %y = add %x, %x -> f64;
         %z = constant 42 -> f64;
@@ -193,9 +193,9 @@ fn test_roundtrip_function() {
 
     // Emit to IR
     let mut emit_ctx = EmitContext::new(&mut stage);
-    let statement = ast.emit(&mut emit_ctx).expect("emit failed");
+    let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
-    // The function format "$function {0}" doesn't include a type
+    // The function format "$function {2} {0}" doesn't include a type
     // annotation, so the emit path leaves the function result SSA untyped.
     // Set missing types before finalize.
     for ssa in stage.ssa_arena_mut().iter_mut() {
@@ -227,7 +227,7 @@ fn test_roundtrip_function() {
 fn test_roundtrip_function_multiple_blocks() {
     let mut stage: BuilderStageInfo<SimpleLanguage> = BuilderStageInfo::default();
 
-    let input = r#"%f = function cfg {
+    let input = r#"%f = function (f64) -> f64 cfg {
     ^entry(%x: f64) {
         %y = add %x, %x -> f64;
         return %y;
@@ -242,7 +242,7 @@ fn test_roundtrip_function_multiple_blocks() {
 
     // Emit to IR
     let mut emit_ctx = EmitContext::new(&mut stage);
-    let statement = ast.emit(&mut emit_ctx).expect("emit failed");
+    let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
     // The function format doesn't include a type annotation for the result,
     // so the emit path leaves the function result SSA untyped. Set missing types.
