@@ -51,3 +51,8 @@ callee is also walked.
 | `typed` | reads `add` operands from the fields and uses a `for` loop over `arguments()` for any other statement |
 | `for` | `for &arg in definition.arguments()` |
 | `for_each` | `definition.arguments().for_each(...)` (driven by the iterator's `fold`) |
+
+## Results
+
+- [2026-12-15](results/2026-12-15/README.md): baseline vs. the operand-iterator
+  changes, the rejected by-value-ID variant, and toy-lang size/build time.
