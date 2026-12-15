@@ -80,6 +80,17 @@ fn a_result_cannot_fill_two_slots_of_one_statement() {
 }
 
 #[test]
+#[should_panic(expected = "is not allocated")]
+fn a_result_must_be_allocated_before_its_statement() {
+    let mut stage = new_stage();
+    let reserved: ResultValue = stage.ssa_arena().next_id().into();
+    stage
+        .statement()
+        .definition(BuilderDialect::Wire(reserved))
+        .new();
+}
+
+#[test]
 #[should_panic(expected = "is already Test")]
 fn a_value_that_is_not_a_result_placeholder_cannot_be_a_result() {
     let mut stage = new_stage();

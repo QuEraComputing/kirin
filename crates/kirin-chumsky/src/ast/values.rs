@@ -1,5 +1,5 @@
 use chumsky::span::SimpleSpan;
-use kirin_ir::{BuilderSSAKind, Dialect};
+use kirin_ir::Dialect;
 
 use super::Spanned;
 use crate::traits::{EmitContext, EmitError, EmitIR};
@@ -33,8 +33,8 @@ pub struct ResultValue<'src, TypeOutput> {
     /// The optional type annotation (often inferred).
     pub ty: Option<TypeOutput>,
     /// The index of this result among all results in the statement (0-indexed).
-    /// Informational: the statement builder binds each result at its position
-    /// in the definition's result list.
+    /// Not used by emit: the statement builder binds each result at its
+    /// position in the definition's result list.
     /// Defaults to 0 for backward compatibility with legacy single-result format.
     pub result_index: usize,
 }
@@ -82,9 +82,11 @@ where
 
 /// Implementation of EmitIR for ResultValue AST nodes.
 ///
-/// If a forward-reference placeholder already exists for this name (created by
-/// `SSAValue::emit` in relaxed dominance mode), reuses it — updating its type
-/// in place. Otherwise creates a new SSA value.
+/// If a pending forward-reference placeholder exists for this name (created by
+/// `SSAValue::emit` in relaxed dominance mode), claims it — updating its type
+/// in place. Otherwise creates a new SSA value; a name already defined in the
+/// current scope, including an earlier result of the same statement, is an
+/// [`EmitError::DuplicateSSA`].
 ///
 /// The SSA is a [`statement_result`](kirin_ir::BuilderStageInfo::statement_result)
 /// placeholder, bound to its statement when the statement builder runs.
@@ -99,23 +101,18 @@ where
         // Convert the parsed type to Dialect::Type via EmitIR, or None if no type annotation
         let ty: Option<IR::Type> = self.ty.as_ref().map(|t| t.emit(ctx)).transpose()?;
 
-        let result_index = self.result_index;
-
-        // Check if a forward-reference placeholder exists for this name
+        // Claim a pending forward reference to this name, if there is one.
+        // Any other existing value (an earlier result of this statement, or
+        // an outer definition) is not reused: registering the name below
+        // reports a duplicate in the same scope.
         if let Some(existing) = ctx.lookup_ssa(self.name.value)
-            && let Some(info) = ctx.stage.ssa_arena_mut().get_mut(existing)
-            && matches!(
-                info.builder_kind(),
-                BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(_))
-            )
+            && ctx.claim_forward_ref(existing)
         {
-            // Reuse the forward-ref SSA — update type and result index in place
-            if let Some(ty) = ty {
+            if let Some(ty) = ty
+                && let Some(info) = ctx.stage.ssa_arena_mut().get_mut(existing)
+            {
                 info.set_ty(ty);
             }
-            info.set_builder_kind(BuilderSSAKind::Unresolved(
-                kirin_ir::ResolutionInfo::Result(result_index),
-            ));
             return Ok(existing.into());
         }
 

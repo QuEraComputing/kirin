@@ -1,5 +1,5 @@
 use kirin_ir::{BuilderStageInfo, Dialect};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Error type for IR emission from parsed AST nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +54,9 @@ pub struct EmitContext<'a, L: Dialect> {
     /// When set, undefined SSA references use this function to create
     /// forward-reference placeholders. Used for graph bodies with relaxed dominance.
     forward_ref_creator: Option<ForwardRefCreator<L>>,
+    /// Forward-reference placeholders whose defining result has not been
+    /// emitted yet. A result claims its placeholder at most once.
+    forward_refs: FxHashSet<kirin_ir::SSAValue>,
     /// Function name extracted by `{:name}` context projection during parsing.
     /// The function text parser reads this after `parse_and_emit` completes.
     function_name: Option<String>,
@@ -66,6 +69,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             ssa_scopes: vec![FxHashMap::default()],
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
+            forward_refs: FxHashSet::default(),
             function_name: None,
         }
     }
@@ -117,6 +121,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         }
         if let Some(creator) = self.forward_ref_creator {
             let ssa = creator(self.stage, name);
+            self.forward_refs.insert(ssa);
             self.ssa_scopes
                 .last_mut()
                 .expect("scope stack is never empty")
@@ -126,8 +131,8 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         Err(EmitError::UndefinedSSA(name.to_string()))
     }
 
-    /// Enable relaxed dominance mode: undefined SSA references create
-    /// forward-reference `Unresolved(Result(0))` placeholders with `ty: None`.
+    /// Enable relaxed dominance mode: undefined SSA references create untyped
+    /// forward-reference result placeholders, claimed by the defining result.
     ///
     /// No `Placeholder` bound needed — forward refs use `Option<L::Type>` = `None`.
     pub fn set_relaxed_dominance(&mut self, relaxed: bool) {
@@ -136,6 +141,15 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         } else {
             None
         };
+    }
+
+    /// Claim `ssa` as the definition of a pending forward reference.
+    ///
+    /// Returns `true` only the first time for a placeholder created by
+    /// [`resolve_ssa`](Self::resolve_ssa); any other value is not a forward
+    /// reference, so its name is defined anew (and a duplicate is reported).
+    pub(crate) fn claim_forward_ref(&mut self, ssa: kirin_ir::SSAValue) -> bool {
+        self.forward_refs.remove(&ssa)
     }
 
     /// Register an SSA name in the current (top) scope.

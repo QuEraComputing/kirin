@@ -92,17 +92,9 @@ mod tests {
 
     /// Create an edge statement that produces a ResultValue.
     fn make_edge(stage: &mut BuilderStageInfo<UngraphLanguage>) -> (Statement, SSAValue) {
-        let result_id: ResultValue = stage.ssa_arena().next_id().into();
-        let stmt = stage
-            .statement()
-            .definition(UngraphEdge { res: result_id })
-            .new();
-        let wire_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(stmt, 0))
-            .new();
-        (stmt, wire_ssa)
+        let res = stage.statement_result().ty(SimpleType::Any).new();
+        let stmt = stage.statement().definition(UngraphEdge { res }).new();
+        (stmt, res.into())
     }
 
     /// Create a NodeA statement with dummy operands.

@@ -335,28 +335,19 @@ impl Dialect for BuilderDialect {
 }
 
 /// Create a Wire edge statement that produces a ResultValue.
-///
-/// Uses `ssa_arena().next_id()` to peek at the next SSA id, creates the Wire
-/// statement with that id as its ResultValue, then allocates the SSA result
-/// via the public `ssa()` builder.
 #[allow(dead_code)]
 pub fn make_wire(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue) {
-    let result_id: ResultValue = stage.ssa_arena().next_id().into();
+    let result = stage.statement_result().ty(TestType::Qubit).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Wire(result_id))
+        .definition(BuilderDialect::Wire(result))
         .new();
-    let wire_ssa = stage
-        .ssa()
-        .ty(TestType::Qubit)
-        .kind(BuilderSSAKind::Result(stmt, 0))
-        .new();
-    (stmt, wire_ssa)
+    (stmt, result.into())
 }
 
 /// Create a `Split` statement with two freshly allocated result values.
 ///
-/// Both results start as `Unresolved(Result(idx))` placeholders; the statement
+/// Both results start as `Unresolved(Result)` placeholders; the statement
 /// builder binds them to the statement once its id exists.
 #[allow(dead_code)]
 pub fn make_split(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue, SSAValue) {

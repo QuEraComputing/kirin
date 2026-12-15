@@ -2,7 +2,7 @@
 // Snapshot tests for digraph and ungraph pretty printing
 // ============================================================================
 
-use kirin_ir::{BuilderSSAKind, BuilderStageInfo as BSI, ResultValue, SSAValue};
+use kirin_ir::{BuilderStageInfo as BSI, SSAValue};
 use kirin_test_languages::{
     UngraphCompound, UngraphEdge, UngraphLanguage, UngraphNodeA, UngraphNodeB,
 };
@@ -198,17 +198,9 @@ fn ungraph_stage() -> BSI<UngraphLanguage> {
 }
 
 fn make_edge(stage: &mut BSI<UngraphLanguage>) -> (kirin_ir::Statement, SSAValue) {
-    let result_id: ResultValue = stage.ssa_arena().next_id().into();
-    let stmt = stage
-        .statement()
-        .definition(UngraphEdge { res: result_id })
-        .new();
-    let wire_ssa = stage
-        .ssa()
-        .ty(SimpleType::Any)
-        .kind(BuilderSSAKind::Result(stmt, 0))
-        .new();
-    (stmt, wire_ssa)
+    let res = stage.statement_result().ty(SimpleType::Any).new();
+    let stmt = stage.statement().definition(UngraphEdge { res }).new();
+    (stmt, res.into())
 }
 
 fn make_node_a(
@@ -354,7 +346,7 @@ fn print_ungraph_nested_compound() {
     let outer_capture_ref = stage.graph_capture().index(0);
 
     // Compound wrapping inner ungraph, takes outer port as arg
-    let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+    let compound_res = stage.statement_result().ty(SimpleType::Any).new();
     let compound_stmt = stage
         .statement()
         .definition(UngraphCompound {
@@ -362,11 +354,6 @@ fn print_ungraph_nested_compound() {
             body: inner_ug,
             res: compound_res,
         })
-        .new();
-    let _compound_ssa = stage
-        .ssa()
-        .ty(SimpleType::Any)
-        .kind(BuilderSSAKind::Result(compound_stmt, 0))
         .new();
 
     // Outer node uses capture and an edge

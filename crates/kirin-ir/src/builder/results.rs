@@ -25,8 +25,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ) -> ResultValue {
         let name = name.map(|name| self.symbols.intern(name));
         let id = self.ssas.next_id();
-        // The statement builder assigns the index from the result's position.
-        let kind = BuilderSSAKind::Unresolved(ResolutionInfo::Result(0));
+        let kind = BuilderSSAKind::Unresolved(ResolutionInfo::Result);
         let _ = self.ssas.alloc(BuilderSSAInfo::new(id, name, ty, kind));
         id.into()
     }

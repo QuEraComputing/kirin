@@ -116,8 +116,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ///
     /// # Panics
     ///
-    /// Panics if a result already belongs to another statement or to another
-    /// position, or is not a result placeholder.
+    /// Panics if a result is not allocated yet, already belongs to another
+    /// statement or to another position, or is not a result placeholder.
     #[builder(finish_fn = new)]
     pub fn statement(&mut self, #[builder(into)] definition: L) -> Statement {
         let id = self.statements.next_id();
@@ -182,13 +182,13 @@ impl<L: Dialect> BuilderStageInfo<L> {
             .map(|rv| SSAValue::from(*rv))
             .collect();
         for (position, ssa) in result_ssas.into_iter().enumerate() {
-            // A caller may reserve a result id and create it after the
-            // statement, with an explicit `Result(statement, index)` kind.
             let Some(info) = self.ssas.get_mut(ssa) else {
-                continue;
+                panic!(
+                    "result `{ssa}` at position {position} of statement `{id:?}` is not allocated"
+                );
             };
             match info.kind {
-                BuilderSSAKind::Unresolved(ResolutionInfo::Result(_)) => {
+                BuilderSSAKind::Unresolved(ResolutionInfo::Result) => {
                     info.kind = BuilderSSAKind::Result(id, position);
                 }
                 BuilderSSAKind::Result(owner, index) if owner == id && index == position => {}
