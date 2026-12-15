@@ -27,12 +27,18 @@ impl Syntax<'_> {
             // mixed enums or two namespaces wrapping the same type.
             move |name, wrapper, _stmt| {
                 let wrapped_ty = &wrapper.ty;
+                let constructor = if wrapper.box_depth == 0 && wrapper.field.ident.is_none() {
+                    quote!(#original_name::#name)
+                } else {
+                    let fields = wrapper.single_field(wrapper.store(quote!(value)));
+                    quote!(|value| #original_name::#name #fields)
+                };
                 quote! {
                     <#wrapped_ty as #crate_path_for_match::HasDialectEmitIR<'t, __Language>>::emit_output(
                         inner,
                         ctx,
                         bodies,
-                    ).map(#original_name::#name)
+                    ).map(#constructor)
                 }
             },
             |name, variant| {

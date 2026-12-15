@@ -1,3 +1,16 @@
+//! # Boxed dialect wrappers
+//!
+//! A `#[wraps]` field can store its dialect inline (`Cf(ControlFlow<T>)`) or
+//! explicitly boxed (`Cf(Box<ControlFlow<T>>)`). Both delegate to `ControlFlow<T>`.
+//! Where generated, `From` and `TryProjectTo` take and return the inner dialect.
+//! Boxing allocates on construction for nonzero-sized payloads and adds a
+//! pointer indirection. Borrowing the payload does not rebox it. Pattern
+//! matching sees the field as declared, so use `*inner` to move it out of a box.
+//!
+//! Recognition is syntactic and accepts `Box<D>`, `std::boxed::Box<D>`, and
+//! `alloc::boxed::Box<D>`. Type aliases are opaque. Avoid wrapping the same
+//! logical dialect twice where that would generate conflicting conversions.
+
 extern crate proc_macro;
 
 use proc_macro::TokenStream;
