@@ -264,8 +264,7 @@ impl<L> FunctionDefinition<L> {
         L: HasParser<'t>,
         L::Output: 't,
     {
-        let source = SourceTokens::new(input);
-        let tokens = source.tokens(source.indices(0..input.len())).to_vec();
+        let tokens = super::lex(input);
         // The keyword may carry wrapper namespaces, as in `ns.kernel @f`.
         let name = crate::any_identifier()
             .separated_by(just(Token::Dot))

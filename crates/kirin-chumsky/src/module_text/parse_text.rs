@@ -3,6 +3,7 @@ use kirin_ir::{
     BuilderStageInfo, CompileStage, Dialect, Module, Program, StageInfo, Statement, Symbol,
 };
 
+use crate::__private::LexedInput;
 use crate::{ChumskyError, EmitContext, ParseEmit, ParseError};
 
 use super::syntax::ModuleText;
@@ -52,9 +53,10 @@ pub struct PendingModule {
 }
 
 impl PendingModule {
-    /// Check the name, then emit and check every member. On error no module
-    /// exists; members emitted before the error stay as detached statements.
-    pub fn emit<L>(stage: &mut StageInfo<L>, input: &str) -> Result<Self, ChumskyError>
+    /// Check the name, then emit and check every member, parsing each from
+    /// the program's tokens. On error no module exists; members emitted
+    /// before the error stay as detached statements.
+    pub fn emit<L>(stage: &mut StageInfo<L>, input: LexedInput<'_>) -> Result<Self, ChumskyError>
     where
         L: Dialect + ParseEmit<L>,
     {
@@ -68,7 +70,7 @@ impl PendingModule {
 
     fn emit_on<L>(
         stage: &mut BuilderStageInfo<L>,
-        input: &str,
+        input: LexedInput<'_>,
         program_text: bool,
     ) -> Result<Self, ChumskyError>
     where
@@ -76,10 +78,10 @@ impl PendingModule {
     {
         // The module's braces hold its members, not a body, so they are
         // parsed as written.
-        let source = crate::traits::SourceTokens::new(input);
+        let source = input.source();
         let ast = crate::traits::parse_regions::<ModuleText<'_>>(
             &source,
-            input.len(),
+            input.text().len(),
             false,
             &mut Default::default(),
         )?
@@ -118,8 +120,7 @@ impl PendingModule {
                 error => error,
             };
             let mut ctx = EmitContext::new(stage);
-            let member =
-                L::parse_and_emit(&input[span.start..span.end], &mut ctx).map_err(shift)?;
+            let member = L::parse_and_emit_lexed(input.slice(span), &mut ctx).map_err(shift)?;
             if let Some(name) = specialization {
                 bindings.push((member, name.span));
             }
@@ -156,7 +157,8 @@ where
 {
     fn parse_module(&mut self, (): (), input: &str) -> Result<Module, ChumskyError> {
         self.with_builder(|builder| {
-            let pending = PendingModule::emit_on(builder, input, false)?;
+            let tokens = crate::traits::lex(input);
+            let pending = PendingModule::emit_on(builder, LexedInput::new(input, &tokens), false)?;
             Ok(pending.attach_on(builder))
         })
     }

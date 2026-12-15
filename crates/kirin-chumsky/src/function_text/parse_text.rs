@@ -92,7 +92,8 @@ use kirin_ir::{
 use kirin_lexer::Token;
 use strsim::levenshtein;
 
-use crate::{DefinitionInput, EmitContext, HasParser, ParseEmit, PendingModule};
+use crate::traits::LexedInput;
+use crate::{EmitContext, HasParser, ParseEmit, PendingModule};
 
 use super::dispatch::ParseDispatch;
 use super::error::{DiagnosticError, FunctionParseError, FunctionParseErrorKind};
@@ -308,11 +309,8 @@ where
         ));
     };
 
-    let input = DefinitionInput::new(
-        ctx.src,
-        &ctx.tokens[ctx.start_index..next_index],
-        definition_span,
-    );
+    let input =
+        LexedInput::new(ctx.src, &ctx.tokens[ctx.start_index..next_index]).slice(definition_span);
     let definition = emit_inline_definition(stage, input, span)?;
     ctx.link = Some(register_specialization(
         stage, stage_id, ctx, definition, span,
@@ -587,7 +585,7 @@ where
     let shift =
         |inner: SimpleSpan| SimpleSpan::from(inner.start + span.start..inner.end + span.start);
     let pending = stage
-        .dispatch_module(&src[span.start..span.end])
+        .dispatch_module(LexedInput::new(src, tokens).slice(span))
         .map_err(|error| match error {
             crate::ChumskyError::Parse(errors) => FunctionParseError::new(
                 FunctionParseErrorKind::InvalidModule,
@@ -766,13 +764,13 @@ where
 
 fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     stage: &mut StageInfo<L>,
-    input: DefinitionInput<'_>,
+    input: LexedInput<'_>,
     span: SimpleSpan,
 ) -> Result<Statement, FunctionParseError> {
     stage
         .with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
-            L::parse_and_emit_definition(input, &mut emit_ctx).map_err(|err| {
+            L::parse_and_emit_lexed(input, &mut emit_ctx).map_err(|err| {
                 let (kind, message) = match &err {
                     crate::ChumskyError::Parse(errs) => (
                         FunctionParseErrorKind::DefinitionParseFailed,

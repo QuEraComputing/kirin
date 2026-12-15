@@ -73,8 +73,8 @@ impl kirin_chumsky::ParseEmit for Skip
 where
     for<'t> Self: kirin_chumsky::HasParserEmitIR<'t>,
 {
-    fn parse_and_emit_definition(
-        input: kirin_chumsky::DefinitionInput<'_>,
+    fn parse_and_emit_lexed(
+        input: kirin_chumsky::__private::LexedInput<'_>,
         ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
     ) -> ::core::result::Result<::kirin::ir::Statement, kirin_chumsky::ChumskyError> {
         let ast = input.parse_ast::<Self>()?;

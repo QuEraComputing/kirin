@@ -718,14 +718,14 @@ fn declarations_parse_as_they_would_against_the_rest_of_the_program() {
 
 #[test]
 fn definition_tokens_preserve_region_offsets_between_declarations() {
-    use crate::{DefinitionInput, HasParser, parse_ast};
+    use crate::{__private::LexedInput, HasParser, parse_ast};
 
     let body = "fn @foo(()) -> () cfg { ^entry() {  } ^exit() { } }";
     let src =
         format!("stage @A fn @foo(()) -> ();\nspecialize @A {body}\nstage @A fn @bar(()) -> ();");
     let tokens = super::syntax::tokenize(&src);
     let start = src.find(body).unwrap();
-    let input = DefinitionInput::new(&src, &tokens, (start..start + body.len()).into());
+    let input = LexedInput::new(&src, &tokens).slice((start..start + body.len()).into());
     let parsed = input.parse_ast::<FunctionDefinition>().unwrap();
     let standalone = parse_ast::<FunctionDefinition>(body).unwrap();
     assert_eq!(parsed, standalone);

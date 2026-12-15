@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-toolkit/src/parse_dispatch.rs
-assertion_line: 187
 expression: generate_parse_dispatch_code(input)
 ---
 #[automatically_derived]
@@ -35,7 +34,7 @@ impl kirin_chumsky::ParseDispatch for SimpleStage {
     }
     fn dispatch_module(
         &mut self,
-        input: &str,
+        input: kirin_chumsky::__private::LexedInput<'_>,
     ) -> ::core::result::Result<
         ::core::option::Option<kirin_chumsky::PendingModule>,
         kirin_chumsky::ChumskyError,

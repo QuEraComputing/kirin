@@ -173,8 +173,8 @@ impl Syntax<'_> {
             impl #impl_generics #crate_path::ParseEmit for #original_name #ty_generics
             #wc
             {
-                fn parse_and_emit_definition(
-                    input: #crate_path::DefinitionInput<'_>,
+                fn parse_and_emit_lexed(
+                    input: #crate_path::__private::LexedInput<'_>,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::ChumskyError> {
                     let ast = input.parse_ast::<Self>()?;
