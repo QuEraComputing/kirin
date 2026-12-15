@@ -177,7 +177,7 @@ fn pending_and_deleted_slots_remain_unavailable_across_bitmap_words() {
     assert!(clone.get_uses(pending).is_none());
     assert_eq!(clone.uses(x), f.stage.uses(x));
     verify_derived(&clone).unwrap();
-    f.stage.reverse.bind(pending);
+    f.stage.desync_reverse_liveness(pending);
     assert!(matches!(verify_derived(&f.stage),
         Err(VerifyError::Mismatch(errors)) if matches!(errors.as_slice(), [Mismatch::UseListLiveness {value}] if *value == pending)));
 }

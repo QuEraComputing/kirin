@@ -86,18 +86,15 @@ fn blocks<L: Dialect>(report: &mut String, stage: &StageInfo<L>) {
 }
 
 fn ssa_values<L: Dialect>(report: &mut String, stage: &StageInfo<L>) {
-    let items = &stage.ssas.items;
+    let items = &stage.ssa_arena().items;
     let _ = writeln!(report, "\n== ssa values ({} ids) ==", items.len());
     let _ = writeln!(report, "{:>5}  {:^3}  {:<30}  uses", "id", "del", "kind");
     for (id, item) in items.iter().enumerate() {
         let (kind, uses) = match &**item {
-            Some(info) => (format!("{:?}", info.kind), {
-                #[cfg(feature = "dense-uses")]
-                let uses = &stage.reverse.lists[id];
-                #[cfg(not(feature = "dense-uses"))]
-                let uses = &info.uses;
-                format!("{uses:?}")
-            }),
+            Some(info) => (
+                format!("{:?}", info.kind),
+                format!("{:?}", stage.stored_uses(id)),
+            ),
             None => ("-".to_string(), "-".to_string()),
         };
         let _ = writeln!(

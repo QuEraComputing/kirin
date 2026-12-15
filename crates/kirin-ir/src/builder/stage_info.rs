@@ -161,7 +161,10 @@ impl<L: Dialect> fmt::Debug for BuilderStageInfo<L> {
 
 impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
     fn from(stage: StageInfo<L>) -> Self {
-        let ssas = stage.ssas.map(|opt| match opt {
+        // The reverse-use index is dropped: the builder does not maintain
+        // it, and finalization derives it again.
+        let (nodes, ssas) = stage.into_parts();
+        let ssas = ssas.map(|opt| match opt {
             Some(info) => BuilderSSAInfo::from(info),
             None => {
                 // Deleted/tombstoned item — create a minimal placeholder
@@ -175,18 +178,7 @@ impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
                 )
             }
         });
-        #[cfg(feature = "dense-uses")]
-        let ssas = {
-            let mut ssas = ssas;
-            for (item, uses) in ssas.items.iter_mut().zip(stage.reverse.lists) {
-                item.uses = uses;
-            }
-            ssas
-        };
-        Self {
-            nodes: stage.nodes,
-            ssas,
-        }
+        Self { nodes, ssas }
     }
 }
 
@@ -255,12 +247,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             },
             |_info| None,
         );
-        let mut stage = StageInfo {
-            #[cfg(feature = "dense-uses")]
-            reverse: Default::default(),
-            nodes: self.nodes,
-            ssas,
-        };
+        let mut stage = StageInfo::from_parts(self.nodes, ssas);
         let mirrors = derive_mirrors(&stage)
             .map_err(|e| FinalizeError::MalformedIR(e.findings().to_vec()))?;
         install_mirrors(&mut stage, mirrors);
@@ -285,33 +272,17 @@ impl<L: Dialect> BuilderStageInfo<L> {
                         crate::node::stmt::Statement(crate::arena::Id(0)),
                         0,
                     ));
-                #[cfg(not(feature = "dense-uses"))]
-                let uses = info.uses;
-                match info.ty {
-                    Some(ty) => Some(crate::node::ssa::SSAInfo {
-                        id,
-                        name,
-                        ty,
-                        kind,
-                        #[cfg(not(feature = "dense-uses"))]
-                        uses,
-                    }),
-                    // Type-less SSAs cannot produce a valid SSAInfo<L>.
-                    // Tombstone them — callers should ensure types are set
-                    // before finalization (e.g., via #[kirin(type = ...)]
-                    // annotations or explicit builder calls).
-                    None => None,
-                }
+                // Type-less SSAs cannot produce a valid SSAInfo<L>.
+                // Tombstone them — callers should ensure types are set
+                // before finalization (e.g., via #[kirin(type = ...)]
+                // annotations or explicit builder calls).
+                info.ty
+                    .map(|ty| crate::node::ssa::SSAInfo::new(id, name, ty, kind))
             },
             // Deleted items become None tombstones — safe, no zeroed memory.
             |_info| None,
         );
-        let mut stage = StageInfo {
-            #[cfg(feature = "dense-uses")]
-            reverse: Default::default(),
-            nodes: self.nodes,
-            ssas,
-        };
+        let mut stage = StageInfo::from_parts(self.nodes, ssas);
         install_and_derive_mirrors_unchecked(&mut stage);
         stage
     }

@@ -17,7 +17,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     stage: &StageInfo<L>,
     findings: &mut Vec<Finding>,
 ) -> UseMap {
-    let mut table = UseMap::sized_like(&stage.ssas);
+    let mut table = UseMap::sized_like(stage.ssa_arena());
 
     // Collect the statement arguments as uses
     for (raw, item) in stage.nodes.statements.items.iter().enumerate() {
@@ -69,17 +69,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
 impl UseMap {
     /// Write the derived index into the stage. Finalization only.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
-        assert!(self.len() == stage.ssas.len());
-        #[cfg(feature = "dense-uses")]
-        {
-            stage.reverse = crate::stage::reverse::Reverse::new(&mut stage.ssas, self.slots);
-        }
-        #[cfg(not(feature = "dense-uses"))]
-        for (item, uses) in stage.ssas.items.iter_mut().zip(self.into_iter()) {
-            if let Some(info) = item.as_mut() {
-                info.uses = uses;
-            }
-        }
+        stage.install_uses(self.slots);
     }
 
     /// Compare the installed lists with this derivation, appending one
@@ -89,9 +79,11 @@ impl UseMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.ssas.items.iter().enumerate() {
+        for (raw, item) in stage.ssa_arena().items.iter().enumerate() {
             #[cfg(feature = "dense-uses")]
-            if stage.reverse.live(raw) != (!item.deleted() && item.is_some()) {
+            if stage.get_uses(SSAValue::from(Id(raw))).is_some()
+                != (!item.deleted() && item.is_some())
+            {
                 out.push(Mismatch::UseListLiveness {
                     value: SSAValue::from(Id(raw)),
                 });
@@ -127,6 +119,6 @@ fn live_entry<'t, L: Dialect>(
     table: &'t mut UseMap,
     value: SSAValue,
 ) -> Option<&'t mut SmallVec<[Use; 2]>> {
-    stage.ssas.get(value)?.data.as_ref()?;
+    stage.ssa_arena().get(value)?.data.as_ref()?;
     table.get_mut(value)
 }

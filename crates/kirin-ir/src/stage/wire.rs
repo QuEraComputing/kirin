@@ -1,10 +1,12 @@
-//! Preserve the original stage encoding with reverse uses inside each SSA
-//! record. Stream borrowed slots so serialization never clones the use lists.
-//! The liveness bitmap is always rebuilt from the decoded SSA arena.
+//! The stage encoding, shared by both reverse-use layouts. Each SSA record
+//! carries its reverse uses, so the wire shape and use order do not depend on
+//! the `dense-uses` feature. Slots are streamed borrowed, so serialization
+//! never clones the use lists. A standalone [`SSAInfo`] encodes no uses.
 use serde::{Deserialize, Serialize, Serializer};
 use std::marker::PhantomData;
 
-use super::reverse::{List, Reverse};
+use super::arenas::Arenas;
+use super::reverse::List;
 use crate::arena::{Arena, Item};
 use crate::{Dialect, SSAInfo, SSAKind, SSAValue, StageInfo, Symbol};
 
@@ -19,11 +21,15 @@ pub(super) struct Record<T, U> {
 }
 
 pub(super) type StoredValues<T> = Arena<SSAValue, Option<Record<T, List>>>;
-type Values<L> = Arena<SSAValue, Option<SSAInfo<L>>>;
 
-pub(super) fn split<L: Dialect>(stored: StoredValues<L::Type>) -> (Values<L>, Reverse) {
+/// Rebuild a stage from decoded records. In dense mode the liveness bitmap
+/// is derived from the decoded SSA arena.
+pub(super) fn into_stage<L: Dialect>(
+    nodes: Arenas<L>,
+    stored: StoredValues<L::Type>,
+) -> StageInfo<L> {
     let mut lists = Vec::with_capacity(stored.len());
-    let mut ssas = stored.map(|record| {
+    let ssas = stored.map(|record| {
         let Some(record) = record else {
             lists.push(List::new());
             return None;
@@ -31,8 +37,9 @@ pub(super) fn split<L: Dialect>(stored: StoredValues<L::Type>) -> (Values<L>, Re
         lists.push(record.uses);
         Some(SSAInfo::new(record.id, record.name, record.ty, record.kind))
     });
-    let reverse = Reverse::new(&mut ssas, lists);
-    (ssas, reverse)
+    let mut stage = StageInfo::from_parts(nodes, ssas);
+    stage.install_uses(lists);
+    stage
 }
 
 struct Slots<'a, L: Dialect>(&'a StageInfo<L>);
@@ -50,7 +57,7 @@ where
                 name: info.name,
                 ty: &info.ty,
                 kind: info.kind,
-                uses: &stage.reverse.lists[raw],
+                uses: stage.stored_uses(raw),
             }),
         }))
     }

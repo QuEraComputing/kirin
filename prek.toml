@@ -48,3 +48,15 @@ language = "system"
 entry = "cargo +1.98.0 clippy --workspace --locked -- -D warnings"
 pass_filenames = false
 files = '(\.rs$|(^|/)Cargo\.(toml|lock)$|^\.cargo/|^prek\.toml$)'
+
+# Rust: clippy with the `dense-uses` reverse-use layout (kept in step with the
+# `dense-uses` job in rust-ci.yml)
+[[repos]]
+repo = "local"
+[[repos.hooks]]
+id = "cargo-clippy-dense-uses"
+name = "cargo clippy (dense-uses)"
+language = "system"
+entry = "cargo +1.98.0 clippy -p kirin-ir -p kirin-rewrite -p kirin-interpreter -p kirin --locked --features kirin/dense-uses,kirin/serde -- -D warnings"
+pass_filenames = false
+files = '(^crates/kirin-(ir|rewrite|interpreter)/.*\.rs$|^src/.*\.rs$|(^|/)Cargo\.(toml|lock)$|^prek\.toml$)'

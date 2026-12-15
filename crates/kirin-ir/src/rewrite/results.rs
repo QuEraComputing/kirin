@@ -51,14 +51,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 .unbound_ssa_results
                 .remove(&value)
                 .expect("result checked fresh before binding");
-            let slot = self
-                .stage
-                .ssas
-                .get_mut(value)
-                .expect("unbound result has an arena slot");
-            #[cfg(feature = "dense-uses")]
-            self.stage.reverse.bind(value);
-            slot.data = Some(SSAInfo::new(value, None, ty, SSAKind::Result(stmt, index)));
+            self.stage.bind_ssa(
+                value,
+                SSAInfo::new(value, None, ty, SSAKind::Result(stmt, index)),
+            );
         }
     }
 }

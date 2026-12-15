@@ -1486,18 +1486,22 @@ the second wrapped in `Option`. These APIs work with either storage layout.
 The experimental `dense-uses` feature on `kirin` or `kirin-ir` moves finalized
 lists into a stage-owned vector indexed by SSA ID. A bitmap mirrors deleted
 and pending slots. Finalization and stage deserialization build it from the
-SSA arena. Rewrites maintain it alongside the lists, and verification checks
-it independently. Short lists still store two sites inline. The builder keeps
-its existing per-value lists. A split layout can improve locality when reading
-definitions, at the cost of extra storage management during construction.
+SSA arena. The SSA arena is private to the `stage` module: every allocation,
+deletion and binding goes through `StageInfo::{allocate_ssa, delete_ssa,
+bind_ssa}`, which update the arena and the bitmap together, and verification
+checks the bitmap independently. Both arrays grow geometrically. Short lists
+still store two sites inline. The builder keeps no reverse lists: converting
+a stage to a builder drops them and finalization derives them again. A split
+layout can improve locality when reading definitions, at the cost of extra
+storage management when values are created. CI builds, lints and tests this
+layout in its own job; `benchmarks/reverse_uses` compares the two layouts.
 
-Cargo unifies features across dependents. Migrate every caller of
-`value.expect_info(stage).uses()` before enabling this feature. In dense
-mode an isolated `SSAInfo` has no reverse edges, including in its equality,
-debug output and serialization. Serialize the containing stage to retain
-the original wire shape and use order across modes. Stage serialization
-streams the lists inside each SSA record. Reading a stage temporarily holds
-the old records while separating their lists.
+The feature changes storage only, not API. `SSAInfo` has no `uses()`
+accessor in either layout, and its equality, debug output and serialization
+cover only its id, name, type and kind. Stage serialization writes each
+SSA record with its uses in both layouts, so the wire shape and use order do
+not depend on the feature; reading a stage temporarily holds the decoded
+records while separating their lists.
 
 The index is derived metadata over authoritative statement/yield slots, not a
 substitute for them. The pass-boundary checker must derive it independently

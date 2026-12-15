@@ -6,9 +6,9 @@ mod helpers;
 pub(crate) mod info;
 mod meta;
 mod program_impl;
-pub(crate) mod reverse;
+mod reverse;
 mod slot;
-#[cfg(all(feature = "serde", feature = "dense-uses"))]
+#[cfg(feature = "serde")]
 mod wire;
 
 pub use action::{StageAction, StageActionMut};

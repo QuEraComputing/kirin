@@ -170,6 +170,10 @@ path = "benchmarks/json_roundtrip/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]
 
 [[example]]
+name = "reverse_uses"
+path = "benchmarks/reverse_uses/rust/main.rs"
+
+[[example]]
 name = "constprop"
 path = "benchmarks/constprop/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]

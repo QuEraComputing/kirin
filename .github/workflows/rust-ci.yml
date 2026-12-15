@@ -59,12 +59,28 @@ jobs:
       - name: Test workspace (including doctests)
         run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
 
+  # `dense-uses` swaps the reverse-use storage layout. Its liveness bitmap
+  # mirrors the SSA arena, so build, lint and test that layout too.
+  dense-uses:
+    name: Dense reverse uses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+      # The same command as the `cargo-clippy-dense-uses` hook in prek.toml.
+      - name: Lint
+        run: cargo "+$RUST_TOOLCHAIN" clippy -p kirin-ir -p kirin-rewrite -p kirin-interpreter -p kirin --locked --features kirin/dense-uses,kirin/serde -- -D warnings
+      - name: Test
+        run: cargo "+$RUST_TOOLCHAIN" test -p kirin-ir -p kirin-rewrite -p kirin-interpreter -p kirin --lib --tests --locked --features kirin/dense-uses,kirin/serde
+
   # The one check to require in the branch ruleset: it passes only when every
   # job above passed, so jobs can be added without touching the ruleset.
   ci:
     name: Rust CI
     if: always()
-    needs: [fmt, clippy, test]
+    needs: [fmt, clippy, test, dense-uses]
     runs-on: ubuntu-latest
     steps:
       - name: Check that every job passed
