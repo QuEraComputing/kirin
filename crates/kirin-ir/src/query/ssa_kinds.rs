@@ -2,6 +2,10 @@ use crate::{Dialect, GetInfo, Id, PortParent, SSAKind, SSAValue, StageInfo};
 
 /// A read-only index for repeated SSA kind lookups within one stage.
 ///
+/// Unstable and hidden from the docs: no in-tree pass uses it yet, and it may
+/// be replaced by an owned table that an analysis database can cache and
+/// invalidate after edits.
+///
 /// The index owns a dense copy of the kinds, leaving names, types, and use
 /// lists in the stage. Its shared borrow prevents edits while queries are
 /// still using it. Build a new index after a rewrite or ID remapping.
@@ -23,6 +27,7 @@ use crate::{Dialect, GetInfo, Id, PortParent, SSAKind, SSAValue, StageInfo};
 ///     let _ = kinds.get(value);
 /// }
 /// ```
+#[doc(hidden)]
 pub struct SSAKindIndex<'a, L: Dialect> {
     stage: &'a StageInfo<L>,
     slots: Box<[PackedKind]>,
@@ -31,9 +36,12 @@ pub struct SSAKindIndex<'a, L: Dialect> {
 impl<L: Dialect> StageInfo<L> {
     /// Collect the SSA kinds for repeated, read-only definition queries.
     ///
+    /// Unstable; see `SSAKindIndex`.
+    ///
     /// Construction takes linear time and adds one small fixed-size entry per
     /// arena slot, including holes. Use ordinary `get_info` for occasional
     /// lookups or when the pass already needs the other SSA metadata.
+    #[doc(hidden)]
     pub fn ssa_kind_index(&self) -> SSAKindIndex<'_, L> {
         // Preserve slot positions. Arena::iter() would skip tombstones and
         // shift every subsequent ID. Unchecked finalization can leave a

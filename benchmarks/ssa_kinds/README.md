@@ -1,6 +1,6 @@
 # Repeated SSA definition lookups
 
-`StageInfo::ssa_kind_index()` builds a dense table of SSA kinds for a read-only analysis. It allocates one packed 8-byte slot per arena position, including holes: a `u32` owner ID and a `u32` holding a 3-bit tag and the result, argument or port position. A kind whose owner ID or position does not fit is marked wide and read back from the stage. `get` returns `Option<SSAKind>` by value. The stage keeps its canonical SSA records. This preserves borrowed `SSAInfo` references, growable reverse uses, public arena access, and the serialized representation.
+`StageInfo::ssa_kind_index()` is hidden from the docs and unstable: no in-tree pass uses it yet, and it may be replaced by an owned table that an analysis database can cache and invalidate. It builds a dense table of SSA kinds for a read-only analysis. It allocates one packed 8-byte slot per arena position, including holes: a `u32` owner ID and a `u32` holding a 3-bit tag and the result, argument or port position. A kind whose owner ID or position does not fit is marked wide and read back from the stage. `get` returns `Option<SSAKind>` by value. The stage keeps its canonical SSA records. This preserves borrowed `SSAInfo` references, growable reverse uses, public arena access, and the serialized representation.
 
 ```rust
 let kinds = stage.ssa_kind_index();
@@ -28,26 +28,24 @@ A single release binary compares `value.get_info(stage).map(SSAInfo::kind)` with
 
 ## Measurements
 
-The tables below were taken with an earlier layout that stored 24-byte `Option<SSAKind>` entries. The packed layout stores 8 bytes per slot, so its index payload is one third of the figures below; rerun on an idle host to refresh the timings.
-
-Median wall µs across eight processes per input, seven warmed groups per process, rotating query order. Rust 1.98.0 release on a shared AMD EPYC 9R14, CPU 18. Each arrow compares the existing stage lookup with the optional index. Construction is listed separately. Timings vary on the shared host, particularly on larger inputs.
+Median wall µs across eight processes per input, seven warmed groups per process, rotating query order, measured with the packed 8-byte layout. Rust 1.98.0 release on a shared AMD EPYC 9R14, pinned to CPU 30 (load average about 4 of 32 cores). A second run on CPU 29 agreed within a few percent on every row except the 100,000-operation CFG walks (about 10%). Each arrow compares the existing stage lookup with the optional index. Construction is listed separately.
 
 | Payload | Ops | Build + drop | Typed walk | Generic walk |
 |---|---:|---:|---:|---:|
-| Add chains | 4,096 | 5.65 | 20.64 → 15.92 | 82.98 → 84.32 |
-| Random adds | 4,096 | 5.84 | 36.34 → 25.40 | 127.95 → 110.79 |
-| Mixed | 4,096 | 4.14 | 72.18 → 63.58 | 95.24 → 88.10 |
-| Mixed CFG | 4,096 | 4.67 | 83.02 → 73.17 | 105.60 → 95.90 |
-| Add chains | 32,000 | 49.46 | 158.07 → 124.38 | 648.00 → 658.49 |
-| Random adds | 32,000 | 49.15 | 427.65 → 307.47 | 1,590.40 → 1,369.46 |
-| Mixed | 32,000 | 49.58 | 646.12 → 621.63 | 779.17 → 751.92 |
-| Mixed CFG | 32,000 | 55.99 | 722.35 → 690.61 | 846.12 → 814.52 |
-| Add chains | 100,000 | 186.19 | 689.88 → 418.15 | 2,039.01 → 2,062.21 |
-| Random adds | 100,000 | 240.58 | 2,501.15 → 1,316.07 | 9,400.46 → 5,649.99 |
-| Mixed | 100,000 | 483.13 | 3,527.29 → 2,236.42 | 3,604.20 → 2,843.76 |
-| Mixed CFG | 100,000 | 234.61 | 3,878.21 → 2,977.35 | 3,910.96 → 3,296.86 |
+| Add chains | 4,096 | 7.52 | 20.99 → 16.14 | 83.54 → 80.54 |
+| Random adds | 4,096 | 7.59 | 35.13 → 25.88 | 126.94 → 102.55 |
+| Mixed | 4,096 | 7.58 | 69.91 → 63.47 | 94.81 → 87.99 |
+| Mixed CFG | 4,096 | 8.60 | 79.61 → 70.83 | 103.53 → 94.81 |
+| Add chains | 32,000 | 58.23 | 164.27 → 124.04 | 658.91 → 630.88 |
+| Random adds | 32,000 | 58.12 | 414.91 → 306.56 | 1,516.21 → 1,204.85 |
+| Mixed | 32,000 | 79.94 | 685.22 → 631.57 | 812.53 → 751.38 |
+| Mixed CFG | 32,000 | 66.86 | 728.06 → 698.59 | 848.67 → 809.66 |
+| Add chains | 100,000 | 597.90 | 854.12 → 405.23 | 3,133.87 → 1,971.67 |
+| Random adds | 100,000 | 189.85 | 2,504.37 → 1,308.68 | 8,220.90 → 4,905.76 |
+| Mixed | 100,000 | 285.87 | 3,555.07 → 2,178.26 | 3,763.49 → 2,550.25 |
+| Mixed CFG | 100,000 | 222.09 | 3,160.98 → 2,564.47 | 3,512.74 → 2,883.46 |
 
-Random dependencies sample earlier values uniformly with replacement in a CFG block (seed 715). On the largest random input, both indexed walks won all eight pairs even when adding the separately measured construction time. The generic chain walk was slightly slower across all sizes. At 32,000 mixed operations the index cost exceeded the savings of a single walk: break-even is about two walks per stage edit (49.58 µs build against 24.5 µs saved per typed walk and 27.3 µs per generic walk). No shipped analysis uses the index yet, so no real client has been shown to reach that count. Mixed runs contain equal counts of constants, calls, adds and subtracts, with two forwarded operands every 16 operations in the CFG case.
+Random dependencies sample earlier values uniformly with replacement in a CFG block (seed 715). Mixed runs contain equal counts of constants, calls, adds and subtracts, with two forwarded operands every 16 operations in the CFG case. Every indexed walk was faster than the stage lookup. Construction is not free: at 32,000 mixed operations it costs 79.94 µs against 53.7 µs saved per typed walk and 61.2 µs per generic walk, so break-even is about two walks per stage edit. The 100,000-operation add chain builds unusually slowly (about 590 µs in both runs), so one typed walk does not repay it there. No shipped analysis uses the index yet, so these are synthetic walks, and no real client has been shown to reach two walks per edit.
 
 ### Heap cost
 
@@ -55,9 +53,9 @@ Separate processes use jemalloc exit snapshots with one arena and thread caching
 
 | Payload | Stage | Stage + index | Extra bytes |
 |---|---:|---:|---:|
-| Add chains | 50,070,944 | 52,692,384 | 2,621,440 |
-| Random adds | 50,298,048 | 52,919,488 | 2,621,440 |
-| Mixed | 48,363,240 | 50,984,680 | 2,621,440 |
-| Mixed CFG | 60,786,568 | 63,932,296 | 3,145,728 |
+| Add chains | 50,070,928 | 50,988,432 | 917,504 |
+| Random adds | 50,298,032 | 51,215,536 | 917,504 |
+| Mixed | 48,363,224 | 49,280,728 | 917,504 |
+| Mixed CFG | 60,786,552 | 61,704,056 | 917,504 |
 
-With the earlier layout, the 100,002 random SSA slots used a 2,400,048-byte index payload (24 bytes per slot); the packed layout needs 800,016 bytes. Allocator rounding made the measured increment larger. This is an extra allocation users choose for locality, with no space cost for passes that omit the index.
+The 100,002 random SSA slots need an 800,016-byte index payload (8 bytes per slot); allocator rounding makes the measured increment 917,504 bytes, under 2% of the stage. This is an extra allocation users choose for locality, with no space cost for passes that omit the index.
