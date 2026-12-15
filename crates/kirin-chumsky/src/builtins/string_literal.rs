@@ -13,19 +13,18 @@ impl FieldParser {
     where
         T::Err: Display,
     {
-        // Mirror `String::parser` so errors keep its positions and labels:
-        // `try_map` records a rejection before the token, so it cannot outrank
-        // errors reached by an alternative that consumed the same token.
-        select! { Token::StringLit(s) => s }
-            .try_map(|literal, span| {
-                unescape_string_literal(&literal)
-                    .map(Cow::Owned)
-                    .ok_or_else(|| Rich::custom(span, "invalid string literal"))
-            })
-            .or(select! { Token::Identifier(id) => Cow::Borrowed(id) })
-            .labelled("string")
-            .try_map(|text, span| text.parse().map_err(|err| Rich::custom(span, err)))
-            .boxed()
+        // Match String::parser's decoding and error position. Only a
+        // subsequent FromStr rejection belongs at the token start.
+        select! {
+            Token::StringLit(s) => unescape_string_literal(&s).map(Cow::Owned),
+            Token::Identifier(id) => Some(Cow::Borrowed(id)),
+        }
+        .try_map_with(|text, extra| {
+            text.ok_or_else(|| Rich::custom(extra.span(), "invalid string literal"))
+        })
+        .labelled("string")
+        .try_map(|text, span| text.parse().map_err(|err| Rich::custom(span, err)))
+        .boxed()
     }
 }
 
