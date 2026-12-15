@@ -55,12 +55,16 @@ specialize @test fn @undirected(i64) -> i64 ungraph ^graph(%x: i64) {
 const AMBIGUOUS_PROGRAM: &str = r#"
 stage @test fn @ambiguous(i64, i64) -> i64;
 
-specialize @test fn @ambiguous(i64, f64) -> i64 block ^first(%x: i64, %y: f64) {
-  ret %x;
+specialize @test fn @ambiguous(i64, f64) -> i64 {
+  block ^first(%x: i64, %y: f64) {
+    ret %x;
+  }
 }
 
-specialize @test fn @ambiguous(i64, i64) -> i64 block ^second(%x: i64, %y: i64) {
-  ret %x;
+specialize @test fn @ambiguous(i64, i64) -> i64 {
+  block ^second(%x: i64, %y: i64) {
+    ret %x;
+  }
 }
 "#;
 

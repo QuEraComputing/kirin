@@ -295,13 +295,13 @@ fn test_split_sig_program_multiple_and_no_returns() {
 stage @A fn @pair(i32, f64) -> i32, f64;
 stage @A fn @sink(i32);
 
-specialize @A fn @pair(i32, f64) -> i32, f64 cfg {
+specialize @A fn @pair(i32, f64) -> i32, f64 {
   ^bb0(%x: i32, %y: f64) {
     ret %x, %y;
   }
 }
 
-specialize @A fn @sink(i32) -> cfg {
+specialize @A fn @sink(i32) -> {
   ^bb0(%x: i32) {
     ret;
   }

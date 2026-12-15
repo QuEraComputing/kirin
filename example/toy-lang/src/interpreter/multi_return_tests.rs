@@ -26,19 +26,19 @@ stage @source fn @main(i64, i64) -> i64;
 stage @source fn @first(i64, i64) -> i64;
 stage @source fn @short(i64, i64) -> i64;
 
-specialize @source fn @sumdiff(i64, i64) -> i64, i64 cfg {
+specialize @source fn @sumdiff(i64, i64) -> i64, i64 {
   ^entry(%a: i64, %b: i64) {
     %s = add %a, %b -> i64;
     %d = sub %a, %b -> i64;
     ret %s, %d;
   }
 }
-specialize @source fn @swap(i64, i64) -> i64, i64 cfg {
+specialize @source fn @swap(i64, i64) -> i64, i64 {
   ^entry(%a: i64, %b: i64) {
     ret %b, %a;
   }
 }
-specialize @source fn @pick(i64) -> i64, i64 cfg {
+specialize @source fn @pick(i64) -> i64, i64 {
   ^entry(%cond: i64) {
     %one = constant 1 -> i64;
     %two = constant 2 -> i64;
@@ -50,20 +50,20 @@ specialize @source fn @pick(i64) -> i64, i64 cfg {
     ret %x, %y;
   }
 }
-specialize @source fn @main(i64, i64) -> i64 cfg {
+specialize @source fn @main(i64, i64) -> i64 {
   ^entry(%a: i64, %b: i64) {
     %s, %d = call.named @sumdiff(%a, %b) -> i64, i64;
     %p = mul %s, %d -> i64;
     ret %p;
   }
 }
-specialize @source fn @first(i64, i64) -> i64 cfg {
+specialize @source fn @first(i64, i64) -> i64 {
   ^entry(%a: i64, %b: i64) {
     %x, %y = call.named @swap(%a, %b) -> i64, i64;
     ret %x;
   }
 }
-specialize @source fn @short(i64, i64) -> i64 cfg {
+specialize @source fn @short(i64, i64) -> i64 {
   ^entry(%a: i64, %b: i64) {
     %x = call.named @swap(%a, %b) -> i64;
     ret %x;

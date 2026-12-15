@@ -1167,13 +1167,15 @@ const DIGRAPH_MULTIYIELD_PROGRAM: &str = r#"
 stage @test fn @gpair(i64) -> i64, i64;
 stage @test fn @main() -> i64;
 
-specialize @test fn @gpair(i64) -> i64, i64 digraph ^g0(%x: i64) {
-  %a = add %x, %x -> i64;
-  %b = mul %x, %x -> i64;
-  yield %a, %b;
+specialize @test fn @gpair(i64) -> i64, i64 {
+  digraph ^g0(%x: i64) {
+    %a = add %x, %x -> i64;
+    %b = mul %x, %x -> i64;
+    yield %a, %b;
+  }
 }
 
-specialize @test fn @main() -> i64 cfg {
+specialize @test fn @main() -> i64 {
   ^entry() {
     %c = constant 3 -> i64;
     %p, %q = call.named @gpair(%c) -> i64, i64;
