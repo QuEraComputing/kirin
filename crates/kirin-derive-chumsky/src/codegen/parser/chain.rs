@@ -439,12 +439,8 @@ impl Syntax<'_> {
         }
     }
 
-    /// Builds a `Vec<ResultValue>` AST field for new-format mode.
-    ///
-    /// For `Vec<ResultValue>` fields, each element gets its name from
-    /// `__result_names[base + i]` and its type from the `:type` occurrence
-    /// (if present). When there's a `:type` occurrence, the type list is
-    /// zipped with the result names. When absent, all results get auto-placeholder types.
+    /// Names determine arity. Explicit lists were length-checked by the
+    /// parser. Only an absent optional clause may use an inferred type.
     fn build_vec_result_values(
         &self,
         field: &FieldInfo<ChumskyLayout>,
@@ -456,27 +452,22 @@ impl Syntax<'_> {
             .get(&field.index)
             .and_then(|occs| occs.iter().find(|o| matches!(o.option, FormatOption::Type)));
 
-        if let Some(type_occ) = type_occ {
-            // Has :type occurrence — zip type list with result names
+        let ty = if let Some(type_occ) = type_occ {
             let var = &type_occ.var_name;
             quote! {
-                __result_names.iter().skip(#base_idx).zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
-                    #crate_path::ResultValue {
-                        name: name.clone(),
-                        ty: Some(ty_val.ty.clone()),
-                        result_index: #base_idx + i,
-                    }
-                }).collect::<::std::vec::Vec<_>>()
+                #var.get(result_index - #base_idx)
+                    .map(|t| t.ty.clone())
+                    .or_else(|| __inferred_type.clone())
             }
         } else {
-            let ty = field
+            field
                 .ssa_type()
-                .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)));
-            quote! {
-                __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
-                    #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
-                }).collect::<::std::vec::Vec<_>>()
-            }
+                .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)))
+        };
+        quote! {
+            __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
+                #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
+            }).collect::<::std::vec::Vec<_>>()
         }
     }
 

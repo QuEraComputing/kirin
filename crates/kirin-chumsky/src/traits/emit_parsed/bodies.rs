@@ -79,6 +79,14 @@ pub enum Body {
 }
 
 /// A statement's finished bodies, in the order it opened them.
+///
+/// Pass `&mut Bodies::default()` to [`emit_statement`] when emitting a
+/// statement with no regions directly from a parser output. For statements
+/// with nested regions, use [`emit_parsed`] to open and finish their bodies.
+///
+/// [`emit_statement`]: crate::HasParserEmitIR::emit_statement
+/// [`emit_parsed`]: crate::HasParserEmitIR::emit_parsed
+#[derive(Default)]
 pub struct Bodies(pub(super) std::vec::IntoIter<Body>);
 
 impl Bodies {

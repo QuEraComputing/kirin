@@ -27,6 +27,17 @@ pub trait HasParser<'t> {
     /// The output type of the parser.
     type Output: Clone + PartialEq + Debug;
 
+    /// Opt in to omitted result types by returning a placeholder from the
+    /// IR type's parser. Applies to optional variadic result clauses, e.g.
+    /// `%a, %b = many` for `$many[ -> {results:type}]`, even in wrapped
+    /// dialects. An explicit list must still match the number of names.
+    ///
+    /// Run type inference before printing IR. A placeholder can be printed
+    /// as a concrete type, as the printer emits the stored result types.
+    fn inferred_result_type() -> Option<Self::Output> {
+        None
+    }
+
     /// Returns a parser for this type.
     fn parser<I>() -> BoxedParser<'t, I, Self::Output>
     where
