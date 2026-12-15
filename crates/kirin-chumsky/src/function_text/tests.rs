@@ -669,3 +669,49 @@ fn test_unit_typed_signatures_roundtrip() {
         Signature::new().takes([UnitType])
     );
 }
+
+/// Parsing a declaration only up to the next one must give what parsing the
+/// rest of the program gives, whether the declaration is well formed or not.
+fn assert_declarations_parse_as_against_the_rest<L>(input: &str)
+where
+    L: kirin_ir::Dialect + for<'t> crate::HasParser<'t>,
+    for<'t> L::Type: crate::HasParser<'t, Output = L::Type>,
+{
+    use super::syntax::{parse_declaration_tokens, parse_one_declaration, tokenize};
+    let tokens = tokenize(input);
+    let starts = (0..tokens.len()).filter(|&i| {
+        matches!(
+            tokens[i..],
+            [
+                (Token::Identifier("stage" | "specialize"), _),
+                (Token::Symbol(_), _),
+                ..
+            ]
+        )
+    });
+    for start in starts {
+        let bounded = format!("{:?}", parse_one_declaration::<L>(&tokens[start..]));
+        let whole = format!("{:?}", parse_declaration_tokens::<L>(&tokens[start..]));
+        assert_eq!(bounded, whole, "{input} at token {start}");
+    }
+}
+
+#[test]
+fn declarations_parse_as_they_would_against_the_rest_of_the_program() {
+    let unit = [
+        format!("stage @A fn @foo(()) -> (); specialize @A fn @foo(()) -> () {BODY}"),
+        "specialize @A fn @f(()) -> () cfg { ^0() { stage @x; } } stage @A fn @g(()) -> ();"
+            .to_string(),
+        "stage @A fn @foo(()) -> () stage @A fn @bar(()) -> ();".to_string(),
+        "specialize @A fn @foo(()) -> (); stage @A fn @bar(()) -> ();".to_string(),
+        format!(
+            "specialize @A fn @foo(()) -> () cfg {{ ^0() {{ }} specialize @A fn @bar(()) -> () {BODY}"
+        ),
+        "stage @A fn @foo(()) -> (); stage".to_string(),
+    ];
+    for input in &unit {
+        assert_declarations_parse_as_against_the_rest::<FunctionDefinition>(input);
+    }
+    let record = "stage @B fn @f(record { i32 }) -> i32; stage @B fn @g(i32) -> record { i32 };";
+    assert_declarations_parse_as_against_the_rest::<LowerBody>(record);
+}
