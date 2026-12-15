@@ -44,7 +44,7 @@ where
         P::Frame: Frame<Self, Completion = P::Completion>,
         Analysis: WorkAnalysis<Self, P::Work, P::Frame, P::Completion, I::Error>,
     {
-        while let Some(work) = self.worklist.pop_front() {
+        while let Some(work) = self.next_work() {
             self.analyze_work(analysis, work)?;
         }
 
