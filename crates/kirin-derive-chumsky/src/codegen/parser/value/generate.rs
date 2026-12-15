@@ -1,0 +1,68 @@
+use super::checks::{reject_ir_attributes, reject_ir_fields, rename_input_lifetime};
+use crate::{ChumskyLayout, codegen::Syntax};
+use kirin_derive_toolkit::ir::Input;
+use proc_macro2::TokenStream;
+use quote::quote;
+
+/// Derive `HasParser<'t, Output = Self>` for a `#[chumsky(value)]` type.
+///
+/// The input lifetime is the type's only lifetime, whatever its name, or a
+/// lifetime named `'t`; a type without one gets a fresh `'t`.
+pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
+    let ast = rename_input_lifetime(ast)?;
+    reject_ir_attributes(&ast)?;
+    // The IR type is meaningless for a value. Supply one so that parsing the
+    // shared input does not ask for it.
+    let mut patched = ast.clone();
+    patched.attrs.push(syn::parse_quote!(#[kirin(type = bool)]));
+    let input = Input::<ChumskyLayout>::from_derive_input(&patched).map_err(syn::Error::from)?;
+    if input.extra_attrs.isolated {
+        return Err(syn::Error::new(
+            ast.ident.span(),
+            "`isolated` applies to a statement's graph bodies; a `#[chumsky(value)]` type has none",
+        ));
+    }
+    reject_ir_fields(&ast, &input)?;
+    Ok(Syntax::new(&input)?.generate_value_parser(&input))
+}
+
+impl Syntax<'_> {
+    fn generate_value_parser(&self, input: &Input<ChumskyLayout>) -> TokenStream {
+        let lt: syn::Lifetime = syn::parse_quote!('t);
+        let path = &self.crate_path;
+        let name = &input.name;
+        let (_, ty_generics, _) = input.generics.split_for_impl();
+
+        let mut generics = input.generics.clone();
+        if !generics.lifetimes().any(|param| param.lifetime == lt) {
+            generics.params.insert(0, syn::parse_quote!(#lt));
+        }
+        // Every bound the parser needs goes on the impl, so the type itself
+        // stays free of parser bounds and of the input lifetime.
+        let where_clause = generics.make_where_clause();
+        where_clause.predicates.push(syn::parse_quote! {
+            #name #ty_generics: ::core::clone::Clone
+                + ::core::cmp::PartialEq
+                + ::core::fmt::Debug
+                + #lt
+        });
+        where_clause
+            .predicates
+            .extend(self.bounds.value_types_parse_into_themselves(&lt));
+        let (impl_generics, _, where_clause) = generics.split_for_impl();
+        let parser = self.generate_dialect_parser_body(input, name, path);
+
+        quote! {
+            #[automatically_derived]
+            impl #impl_generics #path::HasParser<#lt> for #name #ty_generics #where_clause {
+                type Output = Self;
+
+                fn parser<__I: #path::TokenInput<#lt>>() -> #path::BoxedParser<#lt, __I, Self> {
+                    use #path::chumsky::prelude::*;
+                    let namespace: &[&'static str] = &[];
+                    #parser.boxed()
+                }
+            }
+        }
+    }
+}

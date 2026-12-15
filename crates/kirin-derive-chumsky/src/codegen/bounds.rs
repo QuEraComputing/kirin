@@ -72,6 +72,18 @@ impl ImplBounds {
             .collect()
     }
 
+    /// Each generic field parses into its own type, as a value record
+    /// stores the parsed field directly.
+    pub fn value_types_parse_into_themselves(
+        &self,
+        lt: &syn::Lifetime,
+    ) -> Vec<syn::WherePredicate> {
+        self.value_types
+            .iter()
+            .filter_map(|field| field.parse_into_itself(&self.crate_path, lt))
+            .collect()
+    }
+
     /// `Ty: HasDialectParser<'lt> + 'lt` for each wrapper type. A wrapped type
     /// parameter does not otherwise outlive the input.
     pub fn wrappers_has_dialect_parser(&self, lt: &syn::Lifetime) -> Vec<syn::WherePredicate> {

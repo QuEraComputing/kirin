@@ -14,5 +14,6 @@ pub(crate) use config::{StatementSyntax, Statements, Syntax};
 pub(crate) use helpers::{
     AstShape, collect_wrapper_types, filter_ast_fields, format_for_statement, generate_enum_match,
 };
+pub(crate) use parser::derive_value;
 
 pub use self::pretty_print::GeneratePrettyPrint;

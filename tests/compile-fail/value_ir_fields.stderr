@@ -1,0 +1,11 @@
+error: `arg: SSAValue` is an IR SSA value; use `NameofSSAValue<'t>` for an SSA name; a `#[chumsky(value)]` type holds parsed values only
+ --> tests/compile-fail/value_ir_fields.rs:7:5
+  |
+7 |     arg: SSAValue,
+  |     ^^^^^^^^^^^^^
+
+error: `name: Symbol` is an IR symbol; use `SymbolName<'t>` for a symbol name; a `#[chumsky(value)]` type holds parsed values only
+ --> tests/compile-fail/value_ir_fields.rs:8:5
+  |
+8 |     name: Symbol,
+  |     ^^^^^^^^^^^^

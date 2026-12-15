@@ -2,13 +2,14 @@ use super::{BoxedParser, HasParser, OptionalField, ParseField, TokenInput};
 use chumsky::prelude::*;
 use kirin_lexer::Token;
 
-/// A comma-separated list without a trailing comma. Use
-/// `#[chumsky(with = StrictList)]` on a `Vec<T>` for zero or more elements,
-/// or an `Option<Vec<T>>` in an optional section to require at least one
-/// element whenever the section is present.
-pub struct StrictList;
+/// A comma-separated list of at least `MIN` elements, without a trailing
+/// comma. Use `#[chumsky(with = StrictList)]` on a `Vec<T>` for zero or more
+/// elements, or `#[chumsky(with = StrictList::<1>)]` for one or more. In an
+/// optional section, an absent list is empty and a present one still needs
+/// `MIN` elements.
+pub struct StrictList<const MIN: usize = 0>;
 
-impl<'t, T: HasParser<'t>> ParseField<'t, Vec<T>> for StrictList
+impl<'t, T: HasParser<'t>, const MIN: usize> ParseField<'t, Vec<T>> for StrictList<MIN>
 where
     T::Output: 't,
 {
@@ -17,32 +18,17 @@ where
     fn parse_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
         T::parser()
             .separated_by(just(Token::Comma))
+            .at_least(MIN)
             .collect()
             .boxed()
     }
 }
 
-impl<'t, T: HasParser<'t>> ParseField<'t, Option<Vec<T>>> for StrictList
-where
-    T::Output: 't,
-{
-    type Parsed = Option<Vec<T::Output>>;
-
-    fn parse_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
-        T::parser()
-            .separated_by(just(Token::Comma))
-            .at_least(1)
-            .collect()
-            .map(Some)
-            .boxed()
-    }
-}
-
-impl<'t, T: HasParser<'t>> OptionalField<'t, Option<Vec<T>>> for StrictList
+impl<'t, T: HasParser<'t>, const MIN: usize> OptionalField<'t, Vec<T>> for StrictList<MIN>
 where
     T::Output: 't,
 {
     fn absent() -> Self::Parsed {
-        None
+        Vec::new()
     }
 }
