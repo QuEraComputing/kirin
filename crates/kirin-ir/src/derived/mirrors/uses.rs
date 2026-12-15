@@ -113,20 +113,23 @@ impl UseMap {
                 *info.uses_mut() = uses;
             }
         }
-        for (value, used) in older {
-            let uses = items[Id::from(value).raw()]
+        // Splice each older value's new uses in once, so a session adding m
+        // readers of a value costs O(m + k) for its k older uses, not O(m·k).
+        // The sort is stable: a value's uses keep their derivation order.
+        let mut older = older;
+        older.sort_by_key(|&(value, _)| Id::from(value).raw());
+        for group in older.chunk_by(|(a, _), (b, _)| a == b) {
+            let uses = items[Id::from(group[0].0).raw()]
                 .data
                 .as_mut()
                 .expect("a recorded value is live")
                 .uses_mut();
-            let at = match used {
-                Use::StatementOperand { .. } => uses
-                    .iter()
-                    .position(|u| matches!(u, Use::DiGraphYield { .. }))
-                    .unwrap_or(uses.len()),
-                Use::DiGraphYield { .. } => uses.len(),
-            };
-            uses.insert(at, used);
+            let is_yield = |u: &Use| matches!(u, Use::DiGraphYield { .. });
+            let at = uses.iter().position(is_yield).unwrap_or(uses.len());
+            let (yields, statements): (Vec<Use>, Vec<Use>) =
+                group.iter().map(|&(_, used)| used).partition(is_yield);
+            uses.insert_many(at, statements);
+            uses.extend(yields);
         }
     }
 

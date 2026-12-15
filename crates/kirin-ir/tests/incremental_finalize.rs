@@ -205,3 +205,88 @@ fn adding_a_reader_keeps_older_uses_in_order() {
     ));
     assert_eq!(entry.expect_info(&stage).predecessors().len(), 1);
 }
+
+/// One session adding many readers of an older value, some older readers
+/// and an older yield, keeps the order a full derivation gives.
+#[test]
+fn many_new_readers_of_an_older_value_keep_full_derivation_order() {
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let reader = stage.statement().definition(BuilderDialect::Use(x)).new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(reader)
+        .terminator(ret)
+        .new();
+    let mut stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+    stage
+        .with_builder(|b| {
+            let node = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.digraph().node(node).yield_value(x).new();
+        })
+        .expect("the session builds valid IR");
+    let older = x.expect_info(&stage).uses().len();
+
+    stage
+        .with_builder(|b| {
+            let readers: Vec<_> = (0..8)
+                .map(|_| b.statement().definition(BuilderDialect::Use(x)).new())
+                .collect();
+            let node = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.digraph().node(node).yield_value(x).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            readers
+                .into_iter()
+                .fold(b.block(), |block, stmt| block.stmt(stmt))
+                .terminator(ret)
+                .new();
+        })
+        .expect("the session builds valid IR");
+    assert_matches_full_derivation(&stage, 0);
+    assert_eq!(x.expect_info(&stage).uses().len(), older + 10);
+}
+
+/// Installing a session's uses of an older value is linear in them: each
+/// value's list is spliced once, not shifted once per new use.
+#[test]
+fn many_new_readers_of_an_older_value_install_in_linear_time() {
+    const READERS: usize = 200_000;
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let reader = stage.statement().definition(BuilderDialect::Use(x)).new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(reader)
+        .terminator(ret)
+        .new();
+    let mut stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+
+    let start = std::time::Instant::now();
+    stage
+        .with_builder(|b| {
+            let readers: Vec<_> = (0..READERS)
+                .map(|_| b.statement().definition(BuilderDialect::Use(x)).new())
+                .collect();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            readers
+                .into_iter()
+                .fold(b.block(), |block, stmt| block.stmt(stmt))
+                .terminator(ret)
+                .new();
+        })
+        .expect("the session builds valid IR");
+    let elapsed = start.elapsed();
+    assert_eq!(x.expect_info(&stage).uses().len(), READERS + 1);
+    // Linear work takes well under a second even unoptimized; inserting one
+    // use at a time scans the growing list, ~2·10^10 steps, taking minutes.
+    assert!(
+        elapsed < std::time::Duration::from_secs(20),
+        "installing {READERS} uses took {elapsed:?}"
+    );
+}

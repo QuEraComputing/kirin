@@ -438,8 +438,10 @@ impl_from_test!(Port);
 ///
 /// Returns `None` when the arena lookup misses (a deleted ID, or one this
 /// stage never allocated), or when a live slot holds `None`. Live `None`
-/// slots come from `finalize_unchecked`, which stores type-less SSAs (such
-/// as unresolved placeholders) that way.
+/// slots are values a [`StageInfo::with_builder`](crate::StageInfo::with_builder)
+/// session created that failed its end-of-session check (unresolved, a test
+/// placeholder, or untyped); the session reports the first of them as a
+/// [`FinalizeError`](crate::FinalizeError).
 impl<L: Dialect, T> GetInfo<L> for T
 where
     T: Into<SSAValue> + Identifier,

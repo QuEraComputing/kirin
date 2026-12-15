@@ -299,7 +299,8 @@ fn seal<L: Dialect>(stage: &mut StageInfo<L>) {
     stage.nodes.ungraphs.seal();
 }
 
-/// Best-effort: for use by `finalize_unchecked`.
+/// Best-effort: for use by `finish_session` (the end of
+/// [`StageInfo::with_builder`]).
 /// Installs every entry that could be derived and discards the findings;
 /// If the IR is then genuinely broken, `verify_derived` will say so.
 ///
