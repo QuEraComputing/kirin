@@ -111,7 +111,7 @@ fn a_member_of_a_future_digraph_is_rejected_and_undone() {
         .with_builder(|b| {
             let future = b.digraph_arena().next_id();
             let node = b.statement().definition(TestLang::Use(x)).new();
-            b.nodes.statements[node].parent = Some(crate::StatementParent::DiGraph(future));
+            b.inner.nodes.statements[node].parent = Some(crate::StatementParent::DiGraph(future));
         })
         .expect_err("the node's digraph does not exist");
     assert!(

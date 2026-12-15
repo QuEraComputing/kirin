@@ -7,7 +7,7 @@ use crate::arena::Arena;
 #[cfg(feature = "serde")]
 use crate::arena::Id;
 use crate::node::ssa::SSAInfo;
-use crate::{BuilderStageInfo, Dialect, node::*};
+use crate::{Builder, BuilderStageInfo, Dialect, node::*};
 
 use super::arenas::Arenas;
 
@@ -49,12 +49,13 @@ use super::arenas::Arenas;
 ///
 /// When working through a [`Program`](crate::Program), stages are stored as
 /// `StageInfo`. To add new functions, use [`with_builder`](Self::with_builder)
-/// which temporarily converts to a [`BuilderStageInfo`]:
+/// which temporarily converts to a [`BuilderStageInfo`] and lends the closure
+/// a [`Builder`] handle to it:
 ///
 /// ```ignore
 /// let stage: &mut StageInfo<MyDialect> = program.stage_mut(stage_id).unwrap();
 /// stage.with_builder(|b| {
-///     // b is &mut BuilderStageInfo<MyDialect>
+///     // b is &mut Builder<'_, MyDialect>
 ///     let sig = Signature::new().takes([MyType::I64]).returns(MyType::I64);
 ///     let sf = b.staged_function().name(func_name).signature(sig.clone()).new().unwrap();
 ///
@@ -222,7 +223,7 @@ impl<L: Dialect> StageInfo<L> {
     }
 
     /// Lend the stage to a [`BuilderStageInfo`] for construction, then take
-    /// it back.
+    /// it back. `f` builds through a [`Builder`] handle to it.
     ///
     /// This is the bridge for code that holds `&mut StageInfo<L>` (e.g. via
     /// [`Program::stage_mut`](crate::Program::stage_mut) or
@@ -266,17 +267,18 @@ impl<L: Dialect> StageInfo<L> {
     /// A panic inside `f` undoes the session, as an error does, and then
     /// resumes.
     ///
-    /// The frames that undo the session live inside the builder, so `f` must
-    /// not replace it (`std::mem::take(b)`, `*b = ..`, `std::mem::swap(b,
-    /// ..)`): the original IR leaves with the old value. Ending the session
-    /// checks, in constant time, that the builder in place is the one it
-    /// lent, and panics if it is not, whether `f` returned a value, an error,
-    /// or nothing. The stage is then left empty. If `f` was already
-    /// panicking, that panic resumes instead of a second one, and the stage
-    /// is likewise left empty.
+    /// The frames that undo the session live inside the builder, so it must
+    /// not be replaced: its IR would leave with the old value. The
+    /// [`Builder`] handle `f` is lent makes that impossible to write
+    /// (`std::mem::take(b)`, `*b = ..` and `std::mem::swap(b, ..)` do not
+    /// compile). As a backstop, ending the session checks in constant time
+    /// that the builder in place is the one it lent, and panics if it is not,
+    /// whether `f` returned a value, an error, or nothing; the stage is then
+    /// left empty. If `f` was already panicking, that panic resumes instead
+    /// of a second one, and the stage is likewise left empty.
     pub fn with_builder<R>(
         &mut self,
-        f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
+        f: impl FnOnce(&mut Builder<'_, L>) -> R,
     ) -> Result<R, crate::FinalizeError> {
         let (value, checked) = self.lend(f, |_| true);
         checked.map(|()| value)
@@ -290,11 +292,11 @@ impl<L: Dialect> StageInfo<L> {
     /// # Panics
     ///
     /// As [`with_builder`](Self::with_builder): a panic in `f` resumes after
-    /// the session is undone, and a builder that `f` replaced panics, even
-    /// when `f` returned `Err`.
+    /// the session is undone, and a replaced builder panics, even when `f`
+    /// returned `Err`.
     pub fn try_with_builder<T, E: From<crate::FinalizeError>>(
         &mut self,
-        f: impl FnOnce(&mut BuilderStageInfo<L>) -> Result<T, E>,
+        f: impl FnOnce(&mut Builder<'_, L>) -> Result<T, E>,
     ) -> Result<T, E> {
         let (value, checked) = self.lend(f, Result::is_ok);
         let value = value?;
@@ -308,7 +310,7 @@ impl<L: Dialect> StageInfo<L> {
     /// with the check.
     fn lend<R>(
         &mut self,
-        f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
+        f: impl FnOnce(&mut Builder<'_, L>) -> R,
         keep: impl FnOnce(&R) -> bool,
     ) -> (R, Result<(), crate::FinalizeError>) {
         let stage = std::mem::take(self);
@@ -319,10 +321,16 @@ impl<L: Dialect> StageInfo<L> {
         let session = builder.savepoint();
 
         // `builder` outlives the catch, so the stage can be put back on both
-        // paths.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
+        // paths. `f` gets a handle, which gives out no `&mut
+        // BuilderStageInfo`, so it cannot replace `builder`; the check below
+        // is a backstop.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            f(&mut Builder {
+                inner: &mut builder,
+            })
+        }));
         if !builder.is_open(&session) {
-            // `f` replaced the builder (`mem::take`, `mem::swap`, assignment),
+            // The builder was replaced (`mem::take`, `mem::swap`, assignment),
             // and the IR with the frames that undo the session left with it.
             // Nothing here can restore the stage, so it is left empty, and
             // the replacement is dropped. A panic already unwinding goes on

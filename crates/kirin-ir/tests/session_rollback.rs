@@ -350,65 +350,10 @@ fn a_session_given_a_foreign_savepoint_is_still_undone() {
     assert_unchanged(&mut stage, &before);
 }
 
-// The frames that undo a session live inside the builder, so a session that
-// replaces its builder cannot be rolled back. Ending the session detects it.
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn a_session_that_takes_its_builder_panics() {
-    let (mut stage, x, _) = stage_with_x();
-    let _ = stage.with_builder(|b| {
-        b.statement().definition(BuilderDialect::Use(x)).new();
-        drop(std::mem::take(b));
-    });
-}
-
-#[test]
-fn a_session_that_assigns_over_its_builder_and_panics_resumes_its_own_panic() {
-    let (mut stage, _, _) = stage_with_x();
-    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = stage.with_builder(|b| {
-            *b = BuilderStageInfo::default();
-            panic!("construction failed halfway");
-        });
-    }));
-    let payload = caught.expect_err("the panic must not be swallowed");
-    assert_eq!(
-        payload.downcast_ref::<&'static str>(),
-        Some(&"construction failed halfway"),
-        "the original panic resumes, not a second one"
-    );
-    // The original IR left with the replaced builder: the stage is empty.
-    assert_eq!(snapshot(&stage), snapshot(&StageInfo::default()));
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn a_failing_session_that_assigns_over_its_builder_panics() {
-    let (mut stage, _, _) = stage_with_x();
-    let _: Result<(), FinalizeError> = stage.try_with_builder(|b| {
-        *b = BuilderStageInfo::default();
-        Err(FinalizeError::MalformedIR(Vec::new()))
-    });
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn swapping_the_builders_of_two_nested_sessions_panics() {
-    let (mut first, _, _) = stage_with_x();
-    let (mut second, _, _) = stage_with_x();
-    let _ = first.with_builder(|a| {
-        let _ = second.with_builder(|b| std::mem::swap(a, b));
-    });
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn swapping_in_a_builder_made_outside_the_session_panics() {
-    let (mut stage, _, _) = stage_with_x();
-    let mut outside = BuilderStageInfo::from(stage.clone());
-    let _ = stage.with_builder(|b| std::mem::swap(b, &mut outside));
-}
+// A session is lent a `Builder` handle, which cannot be taken, assigned
+// over or swapped (see `tests/compile-fail/builder_session_replace.rs` in the
+// workspace); the end-of-session check that backs it up is tested inside the
+// crate.
 
 #[test]
 fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {

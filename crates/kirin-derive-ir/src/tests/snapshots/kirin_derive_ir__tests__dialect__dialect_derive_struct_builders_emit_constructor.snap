@@ -533,7 +533,7 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> Constant<T, Ty> {
         Lang: ::kirin::ir::Dialect + ::core::convert::From<Constant<T, Ty>>,
         Lang::Type: From<Ty>,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let constant_statement_id = stage.statement_arena().next_id();
             let value: T = value.into();

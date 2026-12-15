@@ -498,7 +498,7 @@ pub(super) fn build_fn_for_statement(
             #placeholder_bound
             #resolution_bound
         {
-            let stage = stage.as_build_stage();
+            let stage = &mut stage.as_build_stage();
             #body
         }
 

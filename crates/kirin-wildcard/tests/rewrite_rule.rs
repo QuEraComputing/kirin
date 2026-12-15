@@ -436,7 +436,7 @@ fn rewrite_rules_share_one_stage() {
     let second = dead_neg(&mut stage).pattern();
     let mut stage = stage.finalize().expect("both rules build valid patterns");
     let third = stage
-        .with_builder(rules::add_any)
+        .with_builder(|b| rules::add_any(b))
         .expect("the rule builds a valid pattern")
         .pattern();
 
