@@ -1,6 +1,8 @@
 use kirin_ir::{BuilderSSAInfo, BuilderSSAKind, BuilderStageInfo, Dialect};
 use rustc_hash::FxHashMap;
 
+use super::emit_scope::SSAScopes;
+
 /// Error type for IR emission from parsed AST nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -47,13 +49,21 @@ pub struct EmitContext<'a, L: Dialect> {
     pub stage: &'a mut BuilderStageInfo<L>,
     /// Scope stack for SSA name bindings. Inner scopes shadow outer ones.
     /// The stack always has at least one entry (the root scope).
-    ssa_scopes: Vec<FxHashMap<String, kirin_ir::SSAValue>>,
+    ssa_scopes: SSAScopes,
     /// Scope stack for block name bindings. Inner scopes shadow outer ones.
     /// The stack always has at least one entry (the root scope).
     block_scopes: Vec<FxHashMap<String, kirin_ir::Block>>,
     /// When set, undefined SSA references use this function to create
     /// forward-reference placeholders. Used for graph bodies with relaxed dominance.
     forward_ref_creator: Option<ForwardRefCreator<L>>,
+    /// The scope forward references are recorded in: the scope of the graph
+    /// that allows them, so a reference from a nested body survives the
+    /// nested body's scope.
+    forward_ref_scope: usize,
+    /// The innermost isolated scope. Lookups do not search below it.
+    isolated_from: usize,
+    /// The isolated scopes beneath the innermost one, restored as they pop.
+    outer_isolation: Vec<usize>,
     /// Function name extracted by `{:name}` context projection during parsing.
     /// The function text parser reads this after `parse_and_emit` completes.
     function_name: Option<String>,
@@ -63,11 +73,22 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     pub fn new(stage: &'a mut BuilderStageInfo<L>) -> Self {
         Self {
             stage,
-            ssa_scopes: vec![FxHashMap::default()],
+            ssa_scopes: SSAScopes::default(),
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
+            forward_ref_scope: 0,
+            isolated_from: 0,
+            outer_isolation: Vec::new(),
             function_name: None,
         }
+    }
+
+    /// Push a scope that sees no outer names, for a body that may use only
+    /// its own ports and the names it defines.
+    pub fn push_isolated_scope(&mut self) {
+        self.push_scope();
+        self.outer_isolation.push(self.isolated_from);
+        self.isolated_from = self.ssa_scopes.len() - 1;
     }
 
     /// Push a new scope onto both SSA and block scope stacks.
@@ -75,7 +96,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     /// Names registered after this call go into the new (inner) scope.
     /// Lookups search from innermost scope outward.
     pub fn push_scope(&mut self) {
-        self.ssa_scopes.push(FxHashMap::default());
+        self.ssa_scopes.push();
         self.block_scopes.push(FxHashMap::default());
     }
 
@@ -91,18 +112,17 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             self.block_scopes.len() > 1,
             "cannot pop the root block scope"
         );
+        let popped = self.ssa_scopes.len() - 1;
+        if self.isolated_from == popped {
+            self.isolated_from = self.outer_isolation.pop().unwrap_or(0);
+        }
         self.ssa_scopes.pop();
         self.block_scopes.pop();
     }
 
     /// Look up an SSA value by name, searching from innermost scope outward.
     pub fn lookup_ssa(&self, name: &str) -> Option<kirin_ir::SSAValue> {
-        for scope in self.ssa_scopes.iter().rev() {
-            if let Some(ssa) = scope.get(name) {
-                return Some(*ssa);
-            }
-        }
-        None
+        self.ssa_scopes.lookup(self.isolated_from, name)
     }
 
     /// Look up an SSA value by name. If not found and a forward-reference
@@ -117,10 +137,8 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         }
         if let Some(creator) = self.forward_ref_creator {
             let ssa = creator(self.stage, name);
-            self.ssa_scopes
-                .last_mut()
-                .expect("scope stack is never empty")
-                .insert(name.to_string(), ssa);
+            let scope = self.forward_ref_scope.min(self.ssa_scopes.len() - 1);
+            self.ssa_scopes.record_forward_reference(scope, name, ssa);
             return Ok(ssa);
         }
         Err(EmitError::UndefinedSSA(name.to_string()))
@@ -131,11 +149,35 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     ///
     /// No `Placeholder` bound needed — forward refs use `Option<L::Type>` = `None`.
     pub fn set_relaxed_dominance(&mut self, relaxed: bool) {
-        self.forward_ref_creator = if relaxed {
-            Some(create_forward_ref::<L>)
-        } else {
-            None
-        };
+        let top = self.ssa_scopes.len() - 1;
+        self.set_forward_references(relaxed.then_some(top));
+    }
+
+    /// Record forward references in scope `scope`, or reject them.
+    pub(crate) fn set_forward_references(&mut self, scope: Option<usize>) {
+        self.forward_ref_creator = scope.map(|_| create_forward_ref::<L> as ForwardRefCreator<L>);
+        self.forward_ref_scope = scope.unwrap_or(0);
+    }
+
+    /// The forward reference to `name` recorded in the current scope, which
+    /// a definition here resolves. A definition in a nested body does not:
+    /// its name is local to that body.
+    pub(crate) fn take_forward_reference(&mut self, name: &str) -> Option<kirin_ir::SSAValue> {
+        self.ssa_scopes.take_forward_reference(name)
+    }
+
+    /// Leave the current scope's unresolved uses to an enclosing graph
+    /// when allowed, or report the first undefined name.
+    pub(crate) fn close_forward_references(
+        &mut self,
+        outer: Option<usize>,
+    ) -> Result<(), EmitError> {
+        self.ssa_scopes.close(outer)
+    }
+
+    /// The scope forward references go to, if allowed.
+    pub(crate) fn forward_references(&self) -> Option<usize> {
+        self.forward_ref_creator.map(|_| self.forward_ref_scope)
     }
 
     /// Register an SSA name in the current (top) scope.
@@ -143,20 +185,12 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     /// Returns an error if the name already exists in the current scope,
     /// enforcing the SSA single-assignment invariant within each scope level.
     pub fn register_ssa(&mut self, name: String, ssa: kirin_ir::SSAValue) -> Result<(), EmitError> {
-        let top = self
-            .ssa_scopes
-            .last_mut()
-            .expect("scope stack is never empty");
-        if top.contains_key(&name) {
-            return Err(EmitError::DuplicateSSA(name));
-        }
-        top.insert(name, ssa);
-        Ok(())
+        self.ssa_scopes.register(name, ssa)
     }
 
     /// Look up a block by name, searching from innermost scope outward.
     pub fn lookup_block(&self, name: &str) -> Option<kirin_ir::Block> {
-        for scope in self.block_scopes.iter().rev() {
+        for scope in self.block_scopes[self.isolated_from..].iter().rev() {
             if let Some(block) = scope.get(name) {
                 return Some(*block);
             }

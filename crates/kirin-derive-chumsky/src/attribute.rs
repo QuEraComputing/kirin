@@ -7,8 +7,7 @@ use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 use crate::attrs::ChumskyFieldAttrs;
-use crate::codegen::format_for_statement;
-use crate::format::{Format, FormatElement};
+use crate::codegen::Statements;
 
 pub(crate) struct Attribute<'a> {
     pub ty: &'a syn::Type,
@@ -79,7 +78,7 @@ pub(crate) struct AttributeBound {
 }
 
 impl AttributeBound {
-    pub fn collect(input: &Input<ChumskyLayout>) -> Vec<Self> {
+    pub fn collect(input: &Input<ChumskyLayout>, syntax: &Statements<'_>) -> Vec<Self> {
         let statements: Vec<_> = match &input.data {
             Data::Struct(data) => vec![&data.0],
             Data::Enum(data) => data.variants.iter().collect(),
@@ -88,27 +87,12 @@ impl AttributeBound {
         let mut bounds = Vec::new();
 
         for stmt in statements {
-            let fields = stmt.collect_fields();
-            let names = crate::visitor::build_field_map(stmt, &fields);
-            let format = format_for_statement(input, stmt);
-            let Ok(format) = Format::parse(format.as_deref().unwrap_or_default(), None) else {
+            if stmt.wraps.is_some() {
                 continue;
-            };
-            let fields = format.elements().iter().flat_map(|element| {
-                let (elements, optional) = match element {
-                    FormatElement::Optional(inner) => (inner.as_slice(), true),
-                    _ => (std::slice::from_ref(element), false),
-                };
-                elements.iter().map(move |element| (element, optional))
-            });
-            for (element, optional) in fields {
-                let FormatElement::Field(name, _) = element else {
-                    continue;
-                };
-                let Some(attribute) = names.get(*name).and_then(|field| Attribute::of(field))
-                else {
-                    continue;
-                };
+            }
+            let statement = &syntax[&stmt.name];
+            let fields = &statement.fields;
+            let mut record = |attribute: Attribute<'_>, optional: bool| {
                 let ty = attribute.ty.clone();
                 let with = attribute.with.cloned();
                 if seen.insert((quote!(#ty #with).to_string(), optional)) {
@@ -118,6 +102,22 @@ impl AttributeBound {
                         optional,
                         uses_generics: attribute.uses_generics(&input.generics),
                     });
+                }
+            };
+            let Some(format) = &statement.format else {
+                for attr in fields
+                    .iter()
+                    .filter(|field| !field.has_default())
+                    .filter_map(Attribute::of)
+                {
+                    record(attr, false);
+                }
+                continue;
+            };
+            let names = crate::visitor::build_field_map(stmt, fields);
+            for (name, _, optional) in format.fields() {
+                if let Some(attr) = names.get(name).and_then(|field| Attribute::of(field)) {
+                    record(attr, optional);
                 }
             }
         }
@@ -147,11 +147,11 @@ impl AttributeBound {
         let adapter = self.attribute().adapter();
         let ty = &self.ty;
         Some(if self.optional {
-            syn::parse_quote! { #adapter: #path::OptionalField<#lt, #ty> + #lt }
+            syn::parse_quote! { #adapter: #path::OptionalField<#lt, #ty, Parsed: ::core::fmt::Debug> + #lt }
         } else if self.with.is_some() {
-            syn::parse_quote! { #adapter: #path::ParseField<#lt, #ty> + #lt }
+            syn::parse_quote! { #adapter: #path::ParseField<#lt, #ty, Parsed: ::core::fmt::Debug> + #lt }
         } else {
-            syn::parse_quote! { #adapter: #path::RequiredField<#lt, #ty> + #lt }
+            syn::parse_quote! { #adapter: #path::RequiredField<#lt, #ty, Parsed: ::core::fmt::Debug> + #lt }
         })
     }
 
@@ -168,12 +168,5 @@ impl AttributeBound {
         } else {
             syn::parse_quote! { #ty: #path::EmitDefaultField<#lt, #parsed, #lang> }
         }
-    }
-
-    pub fn debug(&self, path: &syn::Path, lt: &syn::Lifetime) -> Option<TokenStream> {
-        self.uses_generics.then(|| {
-            let parsed = self.attribute().parsed(path, lt);
-            quote! { #parsed: ::core::fmt::Debug }
-        })
     }
 }

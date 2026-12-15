@@ -8,7 +8,7 @@ use kirin_lexer::Token;
 
 use crate::attribute::Attribute;
 use crate::field_kind;
-use crate::format::{Format, FormatElement};
+use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 
 use crate::codegen::generate_enum_match;
 
@@ -40,6 +40,8 @@ fn tokens_to_string_with_spacing(
             tokens.first(),
             Some(
                 Token::Comma
+                    | Token::Dot
+                    | Token::Slash
                     | Token::RBrace
                     | Token::RParen
                     | Token::RBracket
@@ -54,10 +56,16 @@ fn tokens_to_string_with_spacing(
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        if i > 0
-            && !matches!(token, Token::LAngle | Token::RAngle)
-            && !matches!(tokens[i - 1], Token::LAngle)
-        {
+        let attached = i > 0
+            && (matches!(
+                token,
+                Token::LAngle | Token::RAngle | Token::Dot | Token::Slash | Token::Comma
+            ) || matches!(tokens[i - 1], Token::LAngle | Token::Dot | Token::Slash));
+        // `//` and `/*` would reparse as a comment.
+        let opens_comment = i > 0
+            && tokens[i - 1] == Token::Slash
+            && matches!(token, Token::Slash | Token::Asterisk);
+        if i > 0 && (!attached || opens_comment) {
             result.push(' ');
         }
         match token {
@@ -81,6 +89,8 @@ fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
         !matches!(
             token,
             Token::LBrace
+                | Token::Dot
+                | Token::Slash
                 | Token::LParen
                 | Token::LBracket
                 | Token::EscapedLBracket
@@ -225,7 +235,7 @@ impl GeneratePrettyPrint {
         let format_str = crate::codegen::format_for_statement(ir_input, stmt)
             .expect("Statement must have format string");
 
-        let format = Format::parse(&format_str, None).expect("Format string should be valid");
+        let format = Format::parse(format_str, None).expect("Format string should be valid");
 
         let collected = stmt.collect_fields();
         let field_map = build_field_map(&collected);
@@ -298,7 +308,7 @@ impl GeneratePrettyPrint {
                 }
             },
             |name, variant| self.generate_variant_print(ir_input, variant, dialect_name, name),
-            None,
+            true,
         )
     }
 
@@ -331,10 +341,14 @@ impl GeneratePrettyPrint {
 
         let mut parts: Vec<TokenStream> = Vec::new();
 
+        let mut block_start = None;
         for (i, elem) in elements.iter().enumerate() {
             let previous = i.checked_sub(1).map(|index| &elements[index]);
             let prev_is_field_like = match previous {
-                Some(FormatElement::Token(_)) => false,
+                Some(
+                    FormatElement::Token { .. }
+                    | FormatElement::Field(_, FormatOption::Body(BodyProjection::Statements)),
+                ) => false,
                 Some(_) => true,
                 None => space_before_first,
             };
@@ -348,33 +362,65 @@ impl GeneratePrettyPrint {
                 )
             );
 
+            let before_yields = matches!(
+                elements.get(i + 1),
+                Some(FormatElement::Field(
+                    _,
+                    FormatOption::Body(BodyProjection::Yields)
+                ))
+            );
             match elem {
-                FormatElement::Token(tokens) => {
-                    if matches!(previous, Some(FormatElement::Token(previous))
+                FormatElement::Token { tokens, attached } => {
+                    if tokens.as_slice() == [Token::EscapedLBrace]
+                        && matches!(
+                            elements.get(i + 1),
+                            Some(FormatElement::Field(
+                                _,
+                                FormatOption::Body(BodyProjection::Statements)
+                            ))
+                        )
+                    {
+                        parts.push(quote! {doc.text(" ")});
+                        block_start = Some(parts.len());
+                        continue;
+                    }
+                    if tokens.as_slice() == [Token::EscapedRBrace]
+                        && let Some(start) = block_start.take()
+                    {
+                        let inner = parts.split_off(start);
+                        parts.push(quote! { doc.print_ordered_block(doc.nil() #(+ #inner)*) });
+                        continue;
+                    }
+                    if matches!(previous,Some(FormatElement::Token { tokens: t, .. }) if t.as_slice()==[Token::EscapedRBrace])
+                        && matches!(tokens.first(), Some(Token::Identifier(_)))
+                    {
+                        parts.push(quote! {doc.space()});
+                    }
+                    if matches!(previous, Some(FormatElement::Token { tokens: previous, .. })
                         if previous.last() == Some(&Token::Comma))
                         && matches!(tokens.first(), Some(Token::EscapedLBracket))
                     {
                         parts.push(quote! { doc.text(" ") });
                     }
+                    // Distinguish a call like {callee}({args}) from a
+                    // separate parenthesized argument list like {tag} ({args}).
+                    let call = *attached
+                        && matches!(previous, Some(FormatElement::Field(_, _)))
+                        && matches!(tokens.first(), Some(Token::LParen));
                     let text = tokens_to_string_with_spacing(
                         tokens,
-                        prev_is_field_like,
-                        next_is_field_like,
+                        prev_is_field_like
+                            && !call
+                            && !matches!(
+                                (previous, tokens.first()),
+                                (Some(FormatElement::Context(_)), Some(Token::LParen))
+                            ),
+                        next_is_field_like && !before_yields,
                     );
                     parts.push(quote! { doc.text(#text) });
                 }
                 FormatElement::Keyword(name) => {
-                    let keyword_expr = quote! {
-                        (if namespace.is_empty() {
-                            doc.text(#name)
-                        } else {
-                            let mut __s = namespace.join(".");
-                            __s.push('.');
-                            __s.push_str(#name);
-                            doc.text(__s)
-                        })
-                    };
-
+                    let keyword_expr = quote!(doc.print_keyword(namespace, #name));
                     // Add spacing like fields do
                     if prev_is_field_like {
                         parts.push(quote! { doc.text(" ") });
@@ -396,8 +442,19 @@ impl GeneratePrettyPrint {
                             Some(ir_path),
                         );
 
-                        if prev_is_field_like {
-                            parts.push(quote! { doc.text(" ") });
+                        if prev_is_field_like
+                            && !matches!(opt, FormatOption::Body(BodyProjection::Yields))
+                        {
+                            // An empty list prints nothing, so it leaves no
+                            // trailing space either.
+                            let list = field.collection
+                                == kirin_derive_toolkit::ir::fields::Collection::Vec
+                                && matches!(opt, FormatOption::Default);
+                            parts.push(if list {
+                                quote! { (if #var_ref.is_empty() { doc.nil() } else { doc.text(" ") }) }
+                            } else {
+                                quote! { doc.text(" ") }
+                            });
                         }
 
                         parts.push(print_expr);
@@ -487,18 +544,18 @@ impl GeneratePrettyPrint {
     ) -> Option<TokenStream> {
         let condition = self.optional_section_condition(inner_elements, field_map, field_vars)?;
         let space_before_section = match previous {
-            Some(FormatElement::Token(tokens)) => tokens_need_trailing_space(tokens),
+            Some(FormatElement::Token { tokens, .. }) => tokens_need_trailing_space(tokens),
             _ => previous.is_some(),
         };
         let starts_with_closing_brace = |element: Option<&FormatElement<'_>>| {
             matches!(
                 element,
-                Some(FormatElement::Token(tokens)) if matches!(tokens.first(), Some(Token::RBrace))
+                Some(FormatElement::Token { tokens, .. }) if matches!(tokens.first(), Some(Token::RBrace))
             )
         };
         let previous_is_closing_brace = matches!(
             previous,
-            Some(FormatElement::Token(tokens))
+            Some(FormatElement::Token { tokens, .. })
                 if matches!(tokens.last(), Some(Token::RBrace | Token::EscapedRBrace))
         );
 
@@ -512,7 +569,7 @@ impl GeneratePrettyPrint {
         // Keep consecutive braces separate because the lexer recognizes `}}` as one token.
         let inner_print = if starts_with_closing_brace(inner_elements.first())
             && (previous_is_closing_brace
-                || previous.is_some_and(|element| !matches!(element, FormatElement::Token(_))))
+                || previous.is_some_and(|element| !matches!(element, FormatElement::Token { .. })))
         {
             quote! { doc.text(" ") + #inner_print }
         } else {

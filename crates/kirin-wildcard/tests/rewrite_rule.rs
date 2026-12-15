@@ -320,7 +320,7 @@ wildcard.pattern @double_neg block ^double_neg_pat {
   %x = wildcard.hole -> i64;
   %a = neg %x -> i64;
   %r = neg %a -> i64;
-  %3 = wildcard.native_call "is_power_of_two" (%x) -> i64;
+  %3 = wildcard.native_call "is_power_of_two"(%x) -> i64;
   wildcard.constraint %3;
   wildcard.rewrite %r block ^double_neg_rw {
     wildcard.replace %r with %x;

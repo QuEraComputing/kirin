@@ -13,8 +13,8 @@ fn bool_type_parses_and_prints_as_bool() {
 
 #[test]
 fn literals_parse_as_true_and_false_and_have_type_bool() {
-    assert!(parse_ast::<bool>("true").unwrap());
-    assert!(!parse_ast::<bool>("false").unwrap());
+    assert!(*parse_ast::<bool>("true").unwrap());
+    assert!(!*parse_ast::<bool>("false").unwrap());
     assert!(parse_ast::<bool>("1").is_err());
     assert_eq!(true.type_of(), BoolType);
     assert_eq!(false.type_of(), BoolType);

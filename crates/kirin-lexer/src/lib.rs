@@ -4,6 +4,17 @@ mod string_literal;
 
 pub use string_literal::{escape_string_literal, unescape_string_literal};
 
+/// Format the name after a `%`, `@` or `^` sigil. Bare names borrow the input.
+/// Quoted names add dots and hyphens to the bare alphabet without consuming
+/// punctuation in expressions such as `%i..%n` or `%x->T`.
+pub fn quote_name(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.contains(['.', '-']) {
+        format!(r#""{name}""#).into()
+    } else {
+        name.into()
+    }
+}
+
 #[derive(Logos, Debug, Clone, PartialEq)]
 #[logos(skip r"[ \t\n\r\f]+")]
 #[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
@@ -14,8 +25,10 @@ pub enum Token<'src> {
     /// %<identifier>
     /// ```
     #[regex(r"%[\p{XID_Continue}_]+", |lex| &lex.slice()[1..])]
+    #[regex(r#"%"[\p{XID_Continue}_.-]+""#, |lex| &lex.slice()[2..lex.slice().len() - 1])]
     SSAValue(&'src str),
     #[regex(r"\^[\p{XID_Continue}_]+", |lex| &lex.slice()[1..])]
+    #[regex(r#"\^"[\p{XID_Continue}_.-]+""#, |lex| &lex.slice()[2..lex.slice().len() - 1])]
     /// ```ignore
     /// ^<identifier>
     /// ```
@@ -29,6 +42,7 @@ pub enum Token<'src> {
     /// @<symbol>
     /// ```
     #[regex(r"@[\p{XID_Continue}_]+", |lex| &lex.slice()[1..])]
+    #[regex(r#"@"[\p{XID_Continue}_.-]+""#, |lex| &lex.slice()[2..lex.slice().len() - 1])]
     Symbol(&'src str),
     /// ```ignore
     /// #<attr_id>
@@ -76,6 +90,10 @@ pub enum Token<'src> {
     Dollar,
     #[token("*")]
     Asterisk,
+    #[token("!")]
+    Bang,
+    #[token("/")]
+    Slash,
     #[token("?")]
     QuestionMark,
     #[token(":")]
@@ -102,10 +120,10 @@ impl std::fmt::Display for Token<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Token::Error => write!(f, "error"),
-            Token::SSAValue(name) => write!(f, "%{}", name),
-            Token::Block(name) => write!(f, "^{}", name),
+            Token::SSAValue(name) => write!(f, "%{}", quote_name(name)),
+            Token::Block(name) => write!(f, "^{}", quote_name(name)),
             Token::Identifier(name) => write!(f, "{}", name),
-            Token::Symbol(name) => write!(f, "@{}", name),
+            Token::Symbol(name) => write!(f, "@{}", quote_name(name)),
             Token::AttrId(name) => write!(f, "#{}", name),
             Token::Int(value) => write!(f, "{}", value),
             Token::Unsigned(value) => write!(f, "0x{}", value),
@@ -125,6 +143,8 @@ impl std::fmt::Display for Token<'_> {
             Token::RAngle => write!(f, ">"),
             Token::Dollar => write!(f, "$"),
             Token::Asterisk => write!(f, "*"),
+            Token::Bang => write!(f, "!"),
+            Token::Slash => write!(f, "/"),
             Token::QuestionMark => write!(f, "?"),
             Token::Colon => write!(f, ":"),
             Token::Comma => write!(f, ","),
@@ -251,6 +271,12 @@ impl quote::ToTokens for Token<'_> {
             Token::Asterisk => {
                 tokens.extend(quote::quote! { Token::Asterisk });
             }
+            Token::Bang => {
+                tokens.extend(quote::quote! { Token::Bang });
+            }
+            Token::Slash => {
+                tokens.extend(quote::quote! { Token::Slash });
+            }
             Token::QuestionMark => {
                 tokens.extend(quote::quote! { Token::QuestionMark });
             }
@@ -288,6 +314,55 @@ impl quote::ToTokens for Token<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quoted_names_borrow_their_contents_and_preserve_spans() {
+        for (source, token) in [
+            (r#"%".after-noise""#, Token::SSAValue(".after-noise")),
+            (r#"@"recover.bit""#, Token::Symbol("recover.bit")),
+            (r#"^"entry-β""#, Token::Block("entry-β")),
+        ] {
+            let mut tokens = lex_source(source);
+            assert_eq!(tokens.next(), Some((token.clone(), 0..source.len())));
+            assert_eq!(tokens.next(), None);
+            assert_eq!(token.to_string(), source);
+        }
+        assert!(matches!(
+            quote_name("i_10"),
+            std::borrow::Cow::Borrowed("i_10")
+        ));
+        for invalid in [r#"%"""#, r#"@"a b""#, r#"^"unterminated"#, r#"%"a\b""#] {
+            assert!(lex(invalid).any(|item| item.is_err()), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn bare_names_do_not_absorb_adjacent_punctuation() {
+        let input = "%foo-> %x.y %i..%n %x... %x-1 @a::@b @foo.bar";
+        assert_eq!(
+            lex(input).collect::<Result<Vec<_>, _>>().unwrap(),
+            [
+                Token::SSAValue("foo"),
+                Token::Arrow,
+                Token::SSAValue("x"),
+                Token::Dot,
+                Token::Identifier("y"),
+                Token::SSAValue("i"),
+                Token::DotDot,
+                Token::SSAValue("n"),
+                Token::SSAValue("x"),
+                Token::Ellipsis,
+                Token::SSAValue("x"),
+                Token::Int("-1"),
+                Token::Symbol("a"),
+                Token::DoubleColon,
+                Token::Symbol("b"),
+                Token::Symbol("foo"),
+                Token::Dot,
+                Token::Identifier("bar"),
+            ]
+        );
+    }
+
     #[test]
     fn test_common() {
         let input = "%x, %y: i32 -> i32";
@@ -535,6 +610,25 @@ mod tests {
     }
 
     #[test]
+    fn bang_and_slash_with_comments() {
+        let source = "!logical /* comment */ pi/4 // comment\n!io";
+        assert_eq!(
+            lex_source(source)
+                .map(|(token, _)| token)
+                .collect::<Vec<_>>(),
+            [
+                Token::Bang,
+                Token::Identifier("logical"),
+                Token::Identifier("pi"),
+                Token::Slash,
+                Token::Int("4"),
+                Token::Bang,
+                Token::Identifier("io"),
+            ]
+        );
+    }
+
+    #[test]
     fn test_double_colon() {
         let input = "foo::bar";
         let mut lexer = Token::lexer(input);
@@ -655,6 +749,8 @@ mod tests {
         assert_eq!(Token::RAngle.to_string(), ">");
         assert_eq!(Token::Dollar.to_string(), "$");
         assert_eq!(Token::Asterisk.to_string(), "*");
+        assert_eq!(Token::Bang.to_string(), "!");
+        assert_eq!(Token::Slash.to_string(), "/");
         assert_eq!(Token::QuestionMark.to_string(), "?");
         assert_eq!(Token::Colon.to_string(), ":");
         assert_eq!(Token::Comma.to_string(), ",");
@@ -935,7 +1031,7 @@ mod tests {
 
     #[test]
     fn test_multiple_error_tokens() {
-        let tokens: Vec<_> = lex("~ ! `").collect();
+        let tokens: Vec<_> = lex("~ | `").collect();
         assert_eq!(tokens.len(), 3);
         for tok in &tokens {
             assert!(tok.is_err());
