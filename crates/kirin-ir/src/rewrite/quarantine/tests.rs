@@ -16,11 +16,7 @@ use crate::{Block, QuarantineCause, Quarantined, Rewriter, SSAValue, StageInfo, 
 /// None of the three below can be produced by a `Rewriter` edit; they are
 /// forged so the report has a desynced mirror to render.
 fn push_use(stage: &mut StageInfo<TestLang>, value: SSAValue, site: Use) {
-    value
-        .get_info_mut(stage)
-        .expect("live SSA value")
-        .uses
-        .push(site);
+    stage.list_mut(value).expect("live SSA value").push(site);
 }
 
 /// Add a predecessor edge that no terminator backs.

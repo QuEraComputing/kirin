@@ -135,9 +135,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             .copied()
             .ok_or(RewriteError::BlockArgumentIndexOutOfRange { block, index })?
             .into();
-        if arg
-            .get_info(self.stage)
-            .is_some_and(|info| !info.uses().is_empty())
+        if self
+            .stage
+            .get_uses(arg)
+            .is_some_and(|uses| !uses.is_empty())
         {
             return Err(RewriteError::BlockArgumentInUse { block, index });
         }
@@ -156,7 +157,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         if let Some(info) = block.get_info_mut(self.stage) {
             info.arguments.remove(index);
         }
-        let _ = self.stage.ssas.delete(arg);
+        self.stage.delete_ssa(arg);
         self.reindex_block_args(block, index);
 
         self.commit_incoming_edges(edges);

@@ -5,7 +5,7 @@
 //! retarget control-flow edges, and insert or erase block arguments together
 //! with the incoming edges that forward them. Like statement surgery they
 //! maintain every derived mirror on each successful edit —
-//! [`SSAInfo::uses`](crate::SSAInfo),
+//! [`StageInfo::uses`](crate::StageInfo),
 //! [`BlockInfo::predecessors`](crate::BlockInfo), the block-body summary
 //! (`BlockInfo::statements`/`terminator`), and the CFG chain summary
 //! ([`CFGInfo::blocks`](crate::node::CFGInfo)) — and check executable

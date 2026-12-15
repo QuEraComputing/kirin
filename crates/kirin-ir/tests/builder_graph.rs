@@ -58,7 +58,7 @@ fn finalize_indexes_digraph_yields_as_uses() {
 
     let stage = stage.finalize().unwrap();
 
-    let uses = result_ssa.get_info(&stage).unwrap().uses();
+    let uses = stage.uses(result_ssa);
     assert_eq!(uses.len(), 1, "%r is used only by the graph yield");
     assert_eq!(
         uses[0],

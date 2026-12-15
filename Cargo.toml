@@ -158,6 +158,7 @@ kirin-tuple = { workspace = true }
 trybuild = { workspace = true }
 
 [features]
+dense-uses = ["kirin-ir/dense-uses"]
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]

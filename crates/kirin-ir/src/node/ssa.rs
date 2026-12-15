@@ -73,6 +73,7 @@ pub struct SSAInfo<L: Dialect> {
     pub(crate) name: Option<Symbol>,
     pub(crate) ty: L::Type,
     pub(crate) kind: SSAKind,
+    #[cfg(not(feature = "dense-uses"))]
     pub(crate) uses: SmallVec<[Use; 2]>,
 }
 
@@ -86,6 +87,7 @@ where
             name: None,
             ty: L::Type::default(),
             kind: SSAKind::Result(Statement(Id(0)), 0),
+            #[cfg(not(feature = "dense-uses"))]
             uses: SmallVec::new(),
         }
     }
@@ -98,6 +100,7 @@ impl<L: Dialect> SSAInfo<L> {
             name,
             ty,
             kind,
+            #[cfg(not(feature = "dense-uses"))]
             uses: SmallVec::new(),
         }
     }
@@ -123,12 +126,9 @@ impl<L: Dialect> SSAInfo<L> {
         &self.kind
     }
 
+    #[cfg(not(feature = "dense-uses"))]
     pub fn uses(&self) -> &SmallVec<[Use; 2]> {
         &self.uses
-    }
-
-    pub(crate) fn uses_mut(&mut self) -> &mut SmallVec<[Use; 2]> {
-        &mut self.uses
     }
 }
 
@@ -232,6 +232,7 @@ impl<L: Dialect> BuilderSSAInfo<L> {
             name: self.name,
             ty,
             kind,
+            #[cfg(not(feature = "dense-uses"))]
             uses: self.uses,
         })
     }
@@ -244,14 +245,17 @@ impl<L: Dialect> From<SSAInfo<L>> for BuilderSSAInfo<L> {
             name: info.name,
             ty: Some(info.ty),
             kind: BuilderSSAKind::from(info.kind),
+            #[cfg(not(feature = "dense-uses"))]
             uses: info.uses,
+            #[cfg(feature = "dense-uses")]
+            uses: SmallVec::new(),
         }
     }
 }
 
 /// One def-use edge: a position in the IR that reads an SSA value.
 ///
-/// Stored in [`SSAInfo::uses`] as the reverse index of the authoritative
+/// Stored in [`StageInfo::uses`](crate::StageInfo) as the reverse index of the authoritative
 /// storage. Two kinds of position read a value:
 ///
 /// - a **statement operand** slot (the usual case — `arith.add`'s operands,

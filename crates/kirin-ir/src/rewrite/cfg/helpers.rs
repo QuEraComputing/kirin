@@ -119,8 +119,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         ty: L::Type,
     ) -> BlockArgument {
         self.stage
-            .ssas
-            .alloc_with_id(|id| {
+            .allocate_ssa(|id| {
                 Some(SSAInfo::new(
                     id,
                     None,

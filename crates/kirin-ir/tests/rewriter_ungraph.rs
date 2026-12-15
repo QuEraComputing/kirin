@@ -524,7 +524,7 @@ fn erase_statement_tombstones_owned_ungraph() {
 
     let mut stage = stage.finalize().unwrap();
     let port = SSAValue::from(ug.expect_info(&stage).ports()[0]);
-    assert!(!x.get_info(&stage).unwrap().uses().is_empty());
+    assert!(!stage.uses(x).is_empty());
 
     {
         let mut rw = Rewriter::new(&mut stage);
@@ -549,7 +549,7 @@ fn erase_statement_tombstones_owned_ungraph() {
     }
     assert!(wire.get_info(&stage).is_none());
     assert!(port.get_info(&stage).is_none());
-    assert!(x.get_info(&stage).unwrap().uses().is_empty());
+    assert!(stage.uses(x).is_empty());
     assert_eq!(outer.statements(&stage).collect::<Vec<_>>(), vec![split]);
     verify_derived(&stage).unwrap();
 }

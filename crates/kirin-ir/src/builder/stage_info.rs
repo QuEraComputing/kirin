@@ -161,22 +161,31 @@ impl<L: Dialect> fmt::Debug for BuilderStageInfo<L> {
 
 impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
     fn from(stage: StageInfo<L>) -> Self {
+        let ssas = stage.ssas.map(|opt| match opt {
+            Some(info) => BuilderSSAInfo::from(info),
+            None => {
+                // Deleted/tombstoned item — create a minimal placeholder
+                // BuilderSSAInfo. The arena slot is already marked deleted,
+                // so this value is never accessed through normal APIs.
+                BuilderSSAInfo::new(
+                    SSAValue::from(crate::arena::Id(0)),
+                    None,
+                    None,
+                    BuilderSSAKind::Test,
+                )
+            }
+        });
+        #[cfg(feature = "dense-uses")]
+        let ssas = {
+            let mut ssas = ssas;
+            for (item, uses) in ssas.items.iter_mut().zip(stage.reverse.lists) {
+                item.uses = uses;
+            }
+            ssas
+        };
         Self {
             nodes: stage.nodes,
-            ssas: stage.ssas.map(|opt| match opt {
-                Some(info) => BuilderSSAInfo::from(info),
-                None => {
-                    // Deleted/tombstoned item — create a minimal placeholder
-                    // BuilderSSAInfo. The arena slot is already marked deleted,
-                    // so this value is never accessed through normal APIs.
-                    BuilderSSAInfo::new(
-                        SSAValue::from(crate::arena::Id(0)),
-                        None,
-                        None,
-                        BuilderSSAKind::Test,
-                    )
-                }
-            }),
+            ssas,
         }
     }
 }
@@ -247,6 +256,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
             |_info| None,
         );
         let mut stage = StageInfo {
+            #[cfg(feature = "dense-uses")]
+            reverse: Default::default(),
             nodes: self.nodes,
             ssas,
         };
@@ -274,6 +285,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                         crate::node::stmt::Statement(crate::arena::Id(0)),
                         0,
                     ));
+                #[cfg(not(feature = "dense-uses"))]
                 let uses = info.uses;
                 match info.ty {
                     Some(ty) => Some(crate::node::ssa::SSAInfo {
@@ -281,6 +293,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                         name,
                         ty,
                         kind,
+                        #[cfg(not(feature = "dense-uses"))]
                         uses,
                     }),
                     // Type-less SSAs cannot produce a valid SSAInfo<L>.
@@ -294,6 +307,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
             |_info| None,
         );
         let mut stage = StageInfo {
+            #[cfg(feature = "dense-uses")]
+            reverse: Default::default(),
             nodes: self.nodes,
             ssas,
         };

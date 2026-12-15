@@ -188,7 +188,7 @@ fn unused(stage: &StageInfo<L>, stmt: Statement) -> bool {
     stmt.expect_info(stage)
         .definition()
         .results()
-        .all(|&result| SSAValue::from(result).expect_info(stage).uses().is_empty())
+        .all(|&result| stage.uses(result).is_empty())
 }
 
 /// At an `scf.if`, erases the unused statements of its arms.

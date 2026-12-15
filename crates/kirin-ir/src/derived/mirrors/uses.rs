@@ -8,7 +8,7 @@ use crate::derived::SlotMap;
 use crate::derived::compare::multiset_eq;
 use crate::derived::error::{Finding, Mismatch};
 
-/// The expected contents of every [`SSAInfo::uses`](crate::SSAInfo) list
+/// The expected contents of every [`StageInfo::uses`](crate::StageInfo) list
 /// accumulated into one map.
 pub(in crate::derived) type UseMap = SlotMap<SSAValue, SmallVec<[Use; 2]>>;
 
@@ -70,9 +70,14 @@ impl UseMap {
     /// Write the derived index into the stage. Finalization only.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
         assert!(self.len() == stage.ssas.len());
+        #[cfg(feature = "dense-uses")]
+        {
+            stage.reverse = crate::stage::reverse::Reverse::new(&mut stage.ssas, self.slots);
+        }
+        #[cfg(not(feature = "dense-uses"))]
         for (item, uses) in stage.ssas.items.iter_mut().zip(self.into_iter()) {
             if let Some(info) = item.as_mut() {
-                *info.uses_mut() = uses;
+                info.uses = uses;
             }
         }
     }
@@ -85,20 +90,27 @@ impl UseMap {
         out: &mut Vec<Mismatch>,
     ) {
         for (raw, item) in stage.ssas.items.iter().enumerate() {
+            #[cfg(feature = "dense-uses")]
+            if stage.reverse.live(raw) != (!item.deleted() && item.is_some()) {
+                out.push(Mismatch::UseListLiveness {
+                    value: SSAValue::from(Id(raw)),
+                });
+                continue;
+            }
             // A tombstoned slot keeps whatever use list it had when it was
             // deleted; that payload is unreachable, so it is not compared.
             if item.deleted() {
                 continue;
             }
-            let Some(info) = item.data.as_ref() else {
+            if item.is_none() {
                 continue;
-            };
+            }
             let value = SSAValue::from(Id(raw));
             let derived: &[Use] = self.get(value).map_or(&[], |uses| uses.as_slice());
-            if !multiset_eq(info.uses(), derived) {
+            if !multiset_eq(stage.uses(value), derived) {
                 out.push(Mismatch::Uses {
                     value,
-                    installed: info.uses().to_vec(),
+                    installed: stage.uses(value).to_vec(),
                     derived: derived.to_vec(),
                 });
             }

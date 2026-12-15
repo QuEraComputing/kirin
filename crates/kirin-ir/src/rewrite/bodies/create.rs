@@ -210,8 +210,7 @@ impl<L: Dialect> Rewriter<'_, L> {
         for (index, (ty, is_edge)) in types.enumerate() {
             let port = self
                 .stage
-                .ssas
-                .alloc_with_id(|id| Some(SSAInfo::new(id, None, ty, SSAKind::Port(parent, index))));
+                .allocate_ssa(|id| Some(SSAInfo::new(id, None, ty, SSAKind::Port(parent, index))));
             ports.push(port.into());
             edge_count += usize::from(is_edge);
         }

@@ -74,12 +74,17 @@ use super::arenas::Arenas;
 /// // stage is back to StageInfo with the new function added
 /// ```
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(
-    feature = "serde",
+    all(feature = "serde", not(feature = "dense-uses")),
+    derive(serde::Serialize)
+)]
+#[cfg_attr(
+    all(feature = "serde", not(feature = "dense-uses")),
     serde(bound(serialize = "L: serde::Serialize, L::Type: serde::Serialize"))
 )]
 pub struct StageInfo<L: Dialect> {
+    #[cfg(feature = "dense-uses")]
+    pub(crate) reverse: super::reverse::Reverse,
     pub(crate) nodes: Arenas<L>,
     pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
 }
@@ -100,7 +105,10 @@ where
         ))]
         struct Stored<L: Dialect> {
             nodes: Arenas<L>,
+            #[cfg(not(feature = "dense-uses"))]
             ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+            #[cfg(feature = "dense-uses")]
+            ssas: super::wire::StoredValues<L::Type>,
         }
         let Stored { mut nodes, ssas } = Stored::<L>::deserialize(deserializer)?;
 
@@ -168,7 +176,14 @@ where
                     .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
-        Ok(Self { nodes, ssas })
+        #[cfg(feature = "dense-uses")]
+        let (ssas, reverse) = super::wire::split::<L>(ssas);
+        Ok(Self {
+            nodes,
+            ssas,
+            #[cfg(feature = "dense-uses")]
+            reverse,
+        })
     }
 }
 
@@ -178,6 +193,8 @@ where
 {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "dense-uses")]
+            reverse: Default::default(),
             nodes: Arenas::default(),
             ssas: Arena::default(),
         }
@@ -192,6 +209,8 @@ where
 {
     fn clone(&self) -> Self {
         Self {
+            #[cfg(feature = "dense-uses")]
+            reverse: self.reverse.clone(),
             nodes: self.nodes.clone(),
             ssas: self.ssas.clone(),
         }

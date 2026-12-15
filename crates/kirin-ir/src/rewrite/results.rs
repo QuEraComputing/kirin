@@ -23,7 +23,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// with [`RewriteError::UnknownValue`]. A value this `Rewriter` never binds
     /// is tombstoned when the `Rewriter` is dropped.
     pub fn new_result(&mut self, ty: L::Type) -> ResultValue {
-        let value = self.stage.ssas.alloc(None);
+        let value = self.stage.allocate_ssa(|_| None);
         self.unbound_ssa_results.insert(value, ty);
         value.into()
     }
@@ -56,6 +56,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 .ssas
                 .get_mut(value)
                 .expect("unbound result has an arena slot");
+            #[cfg(feature = "dense-uses")]
+            self.stage.reverse.bind(value);
             slot.data = Some(SSAInfo::new(value, None, ty, SSAKind::Result(stmt, index)));
         }
     }
@@ -108,7 +110,7 @@ impl<'a, L: Dialect> Drop for Rewriter<'a, L> {
     fn drop(&mut self) {
         self.tombstone_detached();
         for (value, _) in self.unbound_ssa_results.drain() {
-            let _ = self.stage.ssas.delete(value);
+            self.stage.delete_ssa(value);
         }
     }
 }
@@ -135,7 +137,7 @@ mod tests {
     }
 
     fn uses(stage: &StageInfo<TestLang>, value: SSAValue) -> Vec<Use> {
-        value.expect_info(stage).uses().to_vec()
+        stage.uses(value).to_vec()
     }
 
     /// Detached statements built and never inserted, one per kind of thing

@@ -91,7 +91,13 @@ fn ssa_values<L: Dialect>(report: &mut String, stage: &StageInfo<L>) {
     let _ = writeln!(report, "{:>5}  {:^3}  {:<30}  uses", "id", "del", "kind");
     for (id, item) in items.iter().enumerate() {
         let (kind, uses) = match &**item {
-            Some(info) => (format!("{:?}", info.kind), format!("{:?}", info.uses)),
+            Some(info) => (format!("{:?}", info.kind), {
+                #[cfg(feature = "dense-uses")]
+                let uses = &stage.reverse.lists[id];
+                #[cfg(not(feature = "dense-uses"))]
+                let uses = &info.uses;
+                format!("{uses:?}")
+            }),
             None => ("-".to_string(), "-".to_string()),
         };
         let _ = writeln!(

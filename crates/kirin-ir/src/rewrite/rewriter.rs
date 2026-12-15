@@ -40,7 +40,7 @@
 //! ([`Rewriter::replace_yield`]), and `UnGraph` topology in the sibling
 //! `ungraph` module; graph members are erased through
 //! [`Rewriter::erase_statement`]. The rewriter **maintains** all four derived
-//! mirrors incrementally on every edit — [`SSAInfo::uses`](crate::SSAInfo),
+//! mirrors incrementally on every edit — [`StageInfo::uses`](crate::StageInfo),
 //! [`BlockInfo::predecessors`](crate::BlockInfo), the block-body summary
 //! (`BlockInfo::statements`/`terminator`), and the CFG chain summary
 //! (`CFGInfo::blocks`) — so they stay valid without a rebuild — and keeps each
@@ -63,7 +63,7 @@
 //! [`InsertionPoint::UnGraph`](crate::InsertionPoint::UnGraph).
 //!
 //! Because value rewrites are index-driven (they consult and update
-//! `SSAInfo::uses` rather than scanning), correctness depends on the use index
+//! `StageInfo::uses` rather than scanning), correctness depends on the use index
 //! being accurate at entry — every mutation path must keep it in lockstep.
 //! Inserting before a terminator likewise depends on `BlockInfo::statements`:
 //! the terminator has no chain links, so its neighbour is read from the
@@ -688,7 +688,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// previous operand.
     ///
     /// Maintains the def-use index: the `{stmt, index}` use moves from the
-    /// previous operand's [`SSAInfo::uses`](crate::SSAInfo) to `value`'s.
+    /// previous operand's [`StageInfo::uses`](crate::StageInfo) to `value`'s.
     /// Writing the value already in the slot is a no-op and records no event.
     pub fn replace_operand(
         &mut self,
@@ -697,7 +697,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         value: impl Into<SSAValue>,
     ) -> Result<SSAValue, RewriteError> {
         let value: SSAValue = value.into();
-        if value.get_info(self.stage).is_none() {
+        if !self.stage.live_ssa(value) {
             return Err(RewriteError::UnknownValue(value));
         }
         let (parent, old) = {
@@ -750,7 +750,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// number of use slots rewritten. Replacing a value with itself is a no-op
     /// returning `Ok(0)`.
     ///
-    /// Index-driven: reads `old`'s [`SSAInfo::uses`](crate::SSAInfo) to visit
+    /// Index-driven: reads `old`'s [`StageInfo::uses`](crate::StageInfo) to visit
     /// exactly the slots that read `old` — statement operands **and `DiGraph`
     /// body yields** — rewrites each in place, then transfers those use records
     /// so `old` ends with an empty use list and `new` absorbs them. The
@@ -930,8 +930,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let sites: Vec<Vec<Use>> = pairs
             .iter()
             .map(|(old, _)| {
-                old.get_info(self.stage)
-                    .map(|info| info.uses().to_vec())
+                self.stage
+                    .get_uses(*old)
+                    .map(<[Use]>::to_vec)
                     .unwrap_or_default()
                     .into_iter()
                     .filter(|&site| select(self.stage, site))
@@ -1018,11 +1019,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         // sites: a value can be both.
         let mut emptied: Vec<bool> = Vec::with_capacity(pairs.len());
         for (&(old, _), sites) in pairs.iter().zip(&sites) {
-            let Some(info) = old.get_info_mut(self.stage) else {
+            let Some(uses) = self.stage.list_mut(old) else {
                 emptied.push(false);
                 continue;
             };
-            let uses = info.uses_mut();
             // `sites` is a subset of `uses`, so equal lengths mean every use was selected.
             if sites.len() == uses.len() {
                 uses.clear();
@@ -1034,9 +1034,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         for (&(_, new), moved) in pairs.iter().zip(&moved) {
             if !moved.is_empty()
-                && let Some(info) = new.get_info_mut(self.stage)
+                && let Some(uses) = self.stage.list_mut(new)
             {
-                info.uses_mut().extend(moved.iter().copied());
+                uses.extend(moved.iter().copied());
             }
         }
         let mut changed_ungraphs: Vec<UnGraph> = Vec::new();
@@ -1164,7 +1164,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         self.tombstone_nested_bodies(stmt);
         for result in results {
-            let _ = self.stage.ssas.delete(result);
+            self.stage.delete_ssa(result);
         }
         let _ = self.stage.statement_arena_mut().delete(stmt);
 
@@ -1186,9 +1186,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             .definition
             .results()
             .any(|&result| {
-                SSAValue::from(result)
-                    .get_info(self.stage)
-                    .is_some_and(|info| !info.uses().is_empty())
+                self.stage
+                    .get_uses(result)
+                    .is_some_and(|uses| !uses.is_empty())
             });
         if used {
             Err(RewriteError::StatementResultsInUse(stmt))
@@ -1224,7 +1224,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
 
         for arg in args {
-            let _ = self.stage.ssas.delete(arg);
+            self.stage.delete_ssa(arg);
         }
         let _ = self.stage.nodes.blocks.delete(block);
     }
@@ -1263,7 +1263,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         self.tombstone_nested_bodies(stmt);
         for result in results {
-            let _ = self.stage.ssas.delete(result);
+            self.stage.delete_ssa(result);
         }
         let _ = self.stage.statement_arena_mut().delete(stmt);
         self.events
@@ -1664,18 +1664,17 @@ pub(super) struct PreparedReplacement {
 /// Remove one occurrence of `site` from `value`'s use list, if present.
 /// O(uses of `value`): if that gets expensive, store uses in an `IndexSet`.
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
-    if let Some(info) = value.get_info_mut(stage) {
-        let uses = info.uses_mut();
-        if let Some(pos) = uses.iter().position(|u| *u == site) {
-            uses.swap_remove(pos);
-        }
+    if let Some(uses) = stage.list_mut(value)
+        && let Some(pos) = uses.iter().position(|u| *u == site)
+    {
+        uses.swap_remove(pos);
     }
 }
 
 /// Record `site` on `value`'s use list.
 pub(super) fn add_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
-    if let Some(info) = value.get_info_mut(stage) {
-        info.uses_mut().push(site);
+    if let Some(uses) = stage.list_mut(value) {
+        uses.push(site);
     }
 }
 

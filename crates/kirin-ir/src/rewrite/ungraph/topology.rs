@@ -39,13 +39,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// The node members of `graph` reading `value`, one entry per operand
     /// slot (a node reading it twice appears twice).
     pub(in crate::rewrite) fn endpoints(&self, graph: UnGraph, value: SSAValue) -> EndPoints {
-        let (Some(info), Some(graph_info)) =
-            (value.get_info(self.stage), graph.get_info(self.stage))
+        let (Some(uses), Some(graph_info)) =
+            (self.stage.get_uses(value), graph.get_info(self.stage))
         else {
             return EndPoints::new();
         };
-        info.uses()
-            .iter()
+        uses.iter()
             .filter_map(|site| match *site {
                 Use::StatementOperand { stmt, .. } => Some(stmt),
                 Use::DiGraphYield { .. } => None,
