@@ -224,7 +224,7 @@ specialize @test fn @empty() -> array<0xi64> {
 
 #[test]
 fn typed_cpu_storage_accepts_borrowed_elements_and_values() {
-    #[derive(Debug)]
+    #[derive(Debug, Clone)]
     enum BorrowedValue<'a> {
         Scalar(&'a str),
         Array(ArrayStorage<'a, Self, bool>),
@@ -633,4 +633,44 @@ fn python_extended_slice_assignment_and_deletion() {
 #[test]
 fn python_shallow_copy_preserves_identity_of_nested_elements() {
     assert_eq!(run(LIST, "shallow_copy").unwrap().as_slice(), [9.into()]);
+}
+
+#[test]
+fn set_keeps_typed_storage_when_the_element_converts() {
+    let source = r#"
+stage @test fn @update() -> array<2xi64>;
+specialize @test fn @update() -> array<2xi64> {
+  ^entry() {
+    %value = constant dense<[2], [7, 8]>;
+    %last = constant -1;
+    %nine = constant 9;
+    %updated = array.set %value[%last], %nine -> array<2xi64>;
+    ret %updated;
+  }
+}
+"#;
+    let result = run(source, "update").unwrap();
+    let [Value::Array(storage)] = result.as_slice() else {
+        panic!("expected a single array result");
+    };
+    assert_eq!(storage.element_type(), Some(SimpleType::I64));
+    assert_eq!(result.as_slice(), [array([2], &[7, 9])]);
+
+    let typed = ArrayStorage::typed(
+        SimpleType::I64,
+        DenseArray::new([2], vec![7_i64, 8]).unwrap(),
+    );
+    assert_eq!(typed, typed.clone());
+    let nested = typed.clone().set_flat(0, array([], &[1])).unwrap();
+    assert_eq!(
+        nested.element_type(),
+        None,
+        "a non-scalar falls back to values"
+    );
+    assert_eq!(nested.get_flat(0), Some(array([], &[1])));
+    assert_eq!(
+        typed.get_flat(0),
+        Some(Value::Integer(7)),
+        "the source is unchanged"
+    );
 }

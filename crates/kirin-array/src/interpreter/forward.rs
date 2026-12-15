@@ -1,7 +1,7 @@
 use kirin::prelude::{CompileTimeValue, PrettyPrint, SSAValue};
 use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
-use super::{ArrayElementType, ArrayEval, ArrayRefValue, ArrayValue};
+use super::{ArrayEval, ArrayRefValue, ArrayValue};
 use crate::{Array, ArrayError, ArrayRef, DenseArray};
 
 impl<I, T, V> ArrayEval<I, T> for V
@@ -81,13 +81,11 @@ where
                 let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
                 let elements: Vec<_> = interp.read_many(elements)?.into_iter().collect();
                 let shape = ty.static_shape()?;
-                let value = if let Some(factory) = ty.element().typed_factory() {
-                    DenseArray::<V>::validate_element_count(&shape, elements.len())?;
-                    factory(ty.element(), shape, elements)?
-                } else {
-                    let array = DenseArray::new(shape, elements)?;
-                    ty.validate_elements(array.elements(), V::matches_element_type)?;
-                    V::from_array(array)
+                DenseArray::<V>::validate_element_count(&shape, elements.len())?;
+                ty.validate_elements(&elements, V::matches_element_type)?;
+                let value = match V::array_factory(ty.element()) {
+                    Some(factory) => factory(ty.element(), shape, elements)?,
+                    None => V::from_array(DenseArray::new(shape, elements)?),
                 };
                 (result, value)
             }
@@ -152,11 +150,10 @@ where
                 result,
                 ..
             } => {
-                let value = interp
-                    .read(*source)?
-                    .into_array()?
-                    .set(&indices(coordinates)?, interp.read(*value)?)?;
-                (result, V::from_array(value))
+                let source = interp.read(*source)?;
+                let offset =
+                    DenseArray::<V>::offset_in(source.array_shape()?, &indices(coordinates)?)?;
+                (result, source.array_set_flat(offset, interp.read(*value)?)?)
             }
             Array::Slice {
                 source,
@@ -220,10 +217,11 @@ where
                 ..
             } => {
                 let replacement = interp.read(*replacement)?;
+                let replacement = replacement.as_array()?;
                 let value = interp.read(*source)?.as_array()?.splice(
                     index(*start)?,
                     index(*stop)?,
-                    replacement.as_array()?,
+                    &replacement,
                 )?;
                 (result, V::from_array(value))
             }
@@ -237,11 +235,12 @@ where
                 ..
             } => {
                 let replacement = interp.read(*replacement)?;
+                let replacement = replacement.as_array()?;
                 let value = interp.read(*source)?.as_array()?.set_slice(
                     bound(start)?,
                     bound(stop)?,
                     index(*step)?,
-                    replacement.as_array()?,
+                    &replacement,
                 )?;
                 (result, V::from_array(value))
             }
@@ -264,7 +263,8 @@ where
                 lhs, rhs, result, ..
             } => {
                 let rhs = interp.read(*rhs)?;
-                let value = interp.read(*lhs)?.as_array()?.concat(rhs.as_array()?)?;
+                let rhs = rhs.as_array()?;
+                let value = interp.read(*lhs)?.as_array()?.concat(&rhs)?;
                 (result, V::from_array(value))
             }
             Array::Repeat {
