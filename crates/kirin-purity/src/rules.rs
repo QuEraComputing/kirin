@@ -11,7 +11,10 @@ pub enum PurityRule {
     Local,
     /// No proof is available for this operation.
     Unknown,
-    /// A direct call. An explicit stage overrides the caller's stage.
+    /// Result-only arithmetic whose totality depends on the execution policy.
+    Arithmetic,
+    /// A direct call. The scanner reads arity from the operation's operands and
+    /// results. An explicit stage overrides the caller's stage.
     Call(Callee, Option<CompileStage>),
     /// A total, effect-free transfer to one of the declared CFG successors.
     Branch,
@@ -46,9 +49,15 @@ impl PurityRule {
 
 impl<T: CompileTimeValue> PurityOp for Arith<T> {
     fn purity_rule(&self) -> PurityRule {
-        // Native integer operators may panic on overflow, and checked
-        // division and remainder can report errors.
-        PurityRule::Unknown
+        match self {
+            Arith::Add { .. }
+            | Arith::Sub { .. }
+            | Arith::Mul { .. }
+            | Arith::Neg { .. }
+            | Arith::Div { .. }
+            | Arith::Rem { .. } => PurityRule::Arithmetic,
+            _ => PurityRule::Unknown,
+        }
     }
 }
 

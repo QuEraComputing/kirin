@@ -66,7 +66,10 @@ where
     }
 }
 
-pub struct ScanBody(pub Body);
+pub struct ScanBody {
+    pub body: Body,
+    pub assume_total_arithmetic: bool,
+}
 
 impl<S, L> StageAction<S, L> for ScanBody
 where
@@ -83,15 +86,17 @@ where
     ) -> Result<Self::Output, Self::Error> {
         Ok(BodyScan {
             info,
+            assume_total_arithmetic: self.assume_total_arithmetic,
             calls: Vec::new(),
             regions: Vec::new(),
         }
-        .scan(self.0))
+        .scan(self.body))
     }
 }
 
 struct BodyScan<'a, L: Dialect> {
     info: &'a StageInfo<L>,
+    assume_total_arithmetic: bool,
     calls: Vec<Call>,
     regions: Vec<Block>,
 }
@@ -146,6 +151,7 @@ impl<'a, L: Dialect + PurityOp> BodyScan<'a, L> {
         let op = statement.get_info(self.info)?.definition();
         match op.purity_rule() {
             PurityRule::Local => {}
+            PurityRule::Arithmetic if self.assume_total_arithmetic => {}
             PurityRule::Call(callee, stage) => self.calls.push(Call::new(callee, stage, op)),
             PurityRule::Regions(blocks) => self.regions.extend(blocks),
             _ => return None,

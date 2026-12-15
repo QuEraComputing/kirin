@@ -113,25 +113,46 @@ specialize @test fn @traps(i64) -> i64 cfg {
 }
 
 #[test]
-fn integer_arithmetic_that_can_overflow_is_unproven() {
-    for expression in ["add %x, %y", "sub %x, %y", "mul %x, %y", "neg %x"] {
+fn arithmetic_purity_requires_an_explicit_assumption() {
+    for expression in [
+        "add %x, %y",
+        "sub %x, %y",
+        "mul %x, %y",
+        "neg %x",
+        "div %x, %y",
+        "rem %x, %y",
+    ] {
         let program = parse(&format!(
             r#"
 stage @test fn @arithmetic(i64, i64) -> i64;
+stage @test fn @caller(i64, i64) -> i64;
 specialize @test fn @arithmetic(i64, i64) -> i64 cfg {{
   ^entry(%x: i64, %y: i64) {{
     %result = {expression} -> i64;
     ret %result;
   }}
 }}
+specialize @test fn @caller(i64, i64) -> i64 cfg {{
+  ^entry(%x: i64, %y: i64) {{
+    %result = call.named @arithmetic(%x, %y) -> i64;
+    ret %result;
+  }}
+}}
 "#
         ));
         let stage = program.stage_by_name("test").unwrap();
+        let caller = callee(&program, "caller");
         let mut analysis = PurityAnalysis::new(&program);
         assert_eq!(
-            analysis.analyze(stage, callee(&program, "arithmetic")),
+            analysis.analyze(stage, caller),
             Purity::Unproven,
-            "{expression}",
+            "{expression}"
+        );
+        let mut analysis = analysis.assume_total_arithmetic();
+        assert_eq!(
+            analysis.analyze(stage, caller),
+            Purity::Pure,
+            "{expression}"
         );
     }
 }

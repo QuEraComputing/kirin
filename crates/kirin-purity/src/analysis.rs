@@ -41,6 +41,7 @@ pub enum Purity {
 pub struct PurityAnalysis<'p, S, K = SameStageLinker> {
     program: &'p Program<S>,
     linker: K,
+    assume_total_arithmetic: bool,
     summaries: HashMap<LinkTarget, Option<Arity>>,
 }
 
@@ -49,6 +50,7 @@ impl<'p, S> PurityAnalysis<'p, S> {
         Self {
             program,
             linker: SameStageLinker,
+            assume_total_arithmetic: false,
             summaries: HashMap::new(),
         }
     }
@@ -59,8 +61,22 @@ impl<'p, S, K> PurityAnalysis<'p, S, K> {
         PurityAnalysis {
             program: self.program,
             linker,
+            assume_total_arithmetic: self.assume_total_arithmetic,
             summaries: HashMap::new(),
         }
+    }
+
+    /// Treat operations classified as [`crate::PurityRule::Arithmetic`] as pure.
+    ///
+    /// Enable this only when the execution semantics guarantee that these
+    /// operations are total and deterministic for all inputs that can reach
+    /// them. This includes overflow, division by zero, and remainder by zero.
+    /// The standard checked division and remainder can fail even when native
+    /// overflow checks are disabled.
+    pub fn assume_total_arithmetic(mut self) -> Self {
+        self.assume_total_arithmetic = true;
+        self.summaries.clear();
+        self
     }
 }
 
@@ -159,7 +175,13 @@ where
         let body = target.body(self.program).ok()?;
         let summary = self
             .program
-            .dispatch_stage(target.stage, &mut ScanBody(body))
+            .dispatch_stage(
+                target.stage,
+                &mut ScanBody {
+                    body,
+                    assume_total_arithmetic: self.assume_total_arithmetic,
+                },
+            )
             .unwrap()??;
         let callees = summary
             .calls
