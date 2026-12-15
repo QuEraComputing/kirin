@@ -3,19 +3,19 @@ use std::collections::{HashMap, HashSet};
 use kirin_interpreter::{Callee, LinkTarget, Linker, SameStageLinker, StageQuery};
 use kirin_ir::{CompileStage, Program, Statement, SupportsStageDispatch};
 
-use crate::scan::{Call, Calls, ReadCall, ScanBody};
+use crate::scan::{Arity, BodySummary, Call, ReadCall, ScanBody};
 
 /// A stage container whose languages provide the purity rules.
 pub trait PurityStage:
     StageQuery
-    + SupportsStageDispatch<ScanBody, Option<Calls>, std::convert::Infallible>
+    + SupportsStageDispatch<ScanBody, Option<BodySummary>, std::convert::Infallible>
     + SupportsStageDispatch<ReadCall, Option<Call>, std::convert::Infallible>
 {
 }
 
 impl<S> PurityStage for S where
     S: StageQuery
-        + SupportsStageDispatch<ScanBody, Option<Calls>, std::convert::Infallible>
+        + SupportsStageDispatch<ScanBody, Option<BodySummary>, std::convert::Infallible>
         + SupportsStageDispatch<ReadCall, Option<Call>, std::convert::Infallible>
 {
 }
@@ -41,7 +41,7 @@ pub enum Purity {
 pub struct PurityAnalysis<'p, S, K = SameStageLinker> {
     program: &'p Program<S>,
     linker: K,
-    summaries: HashMap<LinkTarget, Purity>,
+    summaries: HashMap<LinkTarget, Option<Arity>>,
 }
 
 impl<'p, S> PurityAnalysis<'p, S> {
@@ -66,7 +66,11 @@ impl<'p, S, K> PurityAnalysis<'p, S, K> {
 
 enum Visit {
     Enter(LinkTarget),
-    Finish(LinkTarget, Vec<LinkTarget>),
+    Finish {
+        target: LinkTarget,
+        arity: Arity,
+        callees: Vec<(LinkTarget, Arity)>,
+    },
 }
 
 impl<S, K> PurityAnalysis<'_, S, K>
@@ -83,21 +87,33 @@ where
     }
 
     /// Query a call statement, honoring its explicit stage when present.
-    /// This returns [`Purity::Unproven`] for other kinds of statements.
+    /// Other kinds of statements and arity mismatches are unproven.
     pub fn analyze_call(&mut self, caller_stage: CompileStage, call: Statement) -> Purity {
         let description = self
             .program
             .dispatch_stage(caller_stage, &mut ReadCall(call))
             .unwrap()
             .flatten();
-        match description {
-            Some((callee, stage)) => self.analyze(stage.unwrap_or(caller_stage), callee),
-            None => Purity::Unproven,
+        if let Some(call) = description
+            && let Some((target, arity)) = self.resolve_call(caller_stage, call)
+            && self.prove_target(target) == Some(arity)
+        {
+            Purity::Pure
+        } else {
+            Purity::Unproven
         }
     }
 
     /// Query a particular specialization directly.
     pub fn analyze_target(&mut self, root: LinkTarget) -> Purity {
+        if self.prove_target(root).is_some() {
+            Purity::Pure
+        } else {
+            Purity::Unproven
+        }
+    }
+
+    fn prove_target(&mut self, root: LinkTarget) -> Option<Arity> {
         let mut active = HashSet::new();
         let mut stack = vec![Visit::Enter(root)];
         while let Some(visit) = stack.pop() {
@@ -107,47 +123,61 @@ where
                         continue;
                     }
                     if !active.insert(target) {
-                        self.summaries.insert(target, Purity::Unproven);
+                        self.summaries.insert(target, None);
                         continue;
                     }
-                    if let Some(callees) = self.callees(target) {
-                        stack.push(Visit::Finish(target, callees.clone()));
-                        stack.extend(callees.into_iter().map(Visit::Enter));
+                    if let Some((arity, callees)) = self.scan_target(target) {
+                        stack.push(Visit::Finish {
+                            target,
+                            arity,
+                            callees: callees.clone(),
+                        });
+                        stack.extend(callees.into_iter().map(|(callee, _)| Visit::Enter(callee)));
                     } else {
                         active.remove(&target);
-                        self.summaries.insert(target, Purity::Unproven);
+                        self.summaries.insert(target, None);
                     }
                 }
-                Visit::Finish(target, callees) => {
+                Visit::Finish {
+                    target,
+                    arity,
+                    callees,
+                } => {
                     active.remove(&target);
-                    let purity = if callees
+                    let proven_arity = callees
                         .iter()
-                        .all(|callee| self.summaries.get(callee) == Some(&Purity::Pure))
-                    {
-                        Purity::Pure
-                    } else {
-                        Purity::Unproven
-                    };
-                    self.summaries.insert(target, purity);
+                        .all(|(callee, expected)| self.summaries[callee] == Some(*expected))
+                        .then_some(arity);
+                    self.summaries.insert(target, proven_arity);
                 }
             }
         }
         self.summaries[&root]
     }
 
-    fn callees(&self, target: LinkTarget) -> Option<Vec<LinkTarget>> {
+    fn scan_target(&self, target: LinkTarget) -> Option<(Arity, Vec<(LinkTarget, Arity)>)> {
         let body = target.body(self.program).ok()?;
-        let calls = self
+        let summary = self
             .program
             .dispatch_stage(target.stage, &mut ScanBody(body))
             .unwrap()??;
-        calls
-            .iter()
-            .map(|(callee, stage)| {
-                self.linker
-                    .resolve(self.program, stage.unwrap_or(target.stage), callee)
-                    .ok()
-            })
-            .collect()
+        let callees = summary
+            .calls
+            .into_iter()
+            .map(|call| self.resolve_call(target.stage, call))
+            .collect::<Option<_>>()?;
+        Some((summary.arity, callees))
+    }
+
+    fn resolve_call(&self, caller_stage: CompileStage, call: Call) -> Option<(LinkTarget, Arity)> {
+        let target = self
+            .linker
+            .resolve(
+                self.program,
+                call.stage.unwrap_or(caller_stage),
+                &call.callee,
+            )
+            .ok()?;
+        Some((target, call.arity))
     }
 }

@@ -10,8 +10,35 @@ use petgraph::{algo::toposort, graph::DiGraph};
 
 use crate::{PurityOp, PurityRule};
 
-pub type Call = (Callee, Option<CompileStage>);
-pub type Calls = Vec<Call>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Arity {
+    inputs: usize,
+    outputs: usize,
+}
+
+pub struct Call {
+    pub callee: Callee,
+    pub stage: Option<CompileStage>,
+    pub arity: Arity,
+}
+
+impl Call {
+    fn new(callee: Callee, stage: Option<CompileStage>, op: &impl Dialect) -> Self {
+        Self {
+            callee,
+            stage,
+            arity: Arity {
+                inputs: op.arguments().count(),
+                outputs: op.results().count(),
+            },
+        }
+    }
+}
+
+pub struct BodySummary {
+    pub arity: Arity,
+    pub calls: Vec<Call>,
+}
 
 pub struct ReadCall(pub Statement);
 
@@ -28,13 +55,13 @@ where
         _stage: CompileStage,
         info: &StageInfo<L>,
     ) -> Result<Self::Output, Self::Error> {
-        let call = self
-            .0
-            .get_info(info)
-            .and_then(|stmt| match stmt.definition().purity_rule() {
-                PurityRule::Call(callee, stage) => Some((callee, stage)),
+        let call = self.0.get_info(info).and_then(|stmt| {
+            let op = stmt.definition();
+            match op.purity_rule() {
+                PurityRule::Call(callee, stage) => Some(Call::new(callee, stage, op)),
                 _ => None,
-            });
+            }
+        });
         Ok(call)
     }
 }
@@ -46,7 +73,7 @@ where
     S: StageMeta + HasStageInfo<L>,
     L: Dialect + PurityOp,
 {
-    type Output = Option<Calls>;
+    type Output = Option<BodySummary>;
     type Error = Infallible;
 
     fn run(
@@ -65,63 +92,84 @@ where
 
 struct BodyScan<'a, L: Dialect> {
     info: &'a StageInfo<L>,
-    calls: Calls,
+    calls: Vec<Call>,
     regions: Vec<Block>,
 }
 
-impl<L: Dialect + PurityOp> BodyScan<'_, L> {
-    fn scan(mut self, body: Body) -> Option<Calls> {
-        match body {
+impl<'a, L: Dialect + PurityOp> BodyScan<'a, L> {
+    fn scan(mut self, body: Body) -> Option<BodySummary> {
+        let arity = match body {
             Body::Block(block) => {
-                if !matches!(self.block(block)?, PurityRule::Return) {
+                let terminator = self.block(block)?;
+                if !matches!(terminator.purity_rule(), PurityRule::Return) {
                     return None;
+                }
+                Arity {
+                    inputs: block.get_info(self.info)?.arguments().len(),
+                    outputs: terminator.arguments().count(),
                 }
             }
             Body::CFG(cfg) => self.cfg(cfg)?,
             Body::DiGraph(graph) => {
-                let graph = graph.get_info(self.info)?.graph();
+                let info = graph.get_info(self.info)?;
+                let graph = info.graph();
                 for node in toposort(graph, None).ok()? {
                     self.operation(graph[node])?;
                 }
+                Arity {
+                    inputs: info.ports().len(),
+                    outputs: info.yields().len(),
+                }
             }
             Body::UnGraph(_) => return None,
-        }
+        };
         while let Some(block) = self.regions.pop() {
-            if !matches!(self.block(block)?, PurityRule::Yield) {
+            if !matches!(self.block(block)?.purity_rule(), PurityRule::Yield) {
                 return None;
             }
         }
-        Some(self.calls)
+        Some(BodySummary {
+            arity,
+            calls: self.calls,
+        })
     }
 
-    fn block(&mut self, block: Block) -> Option<PurityRule> {
+    fn block(&mut self, block: Block) -> Option<&'a L> {
         let terminator = block.get_info(self.info)?.terminator()?;
         for statement in block.statements(self.info) {
             self.operation(statement)?;
         }
-        Some(terminator.get_info(self.info)?.definition().purity_rule())
+        Some(terminator.get_info(self.info)?.definition())
     }
 
     fn operation(&mut self, statement: Statement) -> Option<()> {
-        match statement.get_info(self.info)?.definition().purity_rule() {
+        let op = statement.get_info(self.info)?.definition();
+        match op.purity_rule() {
             PurityRule::Local => {}
-            PurityRule::Call(callee, stage) => self.calls.push((callee, stage)),
+            PurityRule::Call(callee, stage) => self.calls.push(Call::new(callee, stage, op)),
             PurityRule::Regions(blocks) => self.regions.extend(blocks),
             _ => return None,
         }
         Some(())
     }
 
-    fn cfg(&mut self, cfg: CFG) -> Option<()> {
+    fn cfg(&mut self, cfg: CFG) -> Option<Arity> {
         cfg.get_info(self.info)?;
         let entry = cfg.blocks(self.info).next()?;
         let mut graph = DiGraph::<(), ()>::new();
         let mut nodes = HashMap::from([(entry, graph.add_node(()))]);
         let mut pending = vec![entry];
+        let mut outputs = None;
 
         while let Some(block) = pending.pop() {
-            match self.block(block)? {
-                PurityRule::Return => {}
+            let terminator = self.block(block)?;
+            match terminator.purity_rule() {
+                PurityRule::Return => {
+                    let count = terminator.arguments().count();
+                    if *outputs.get_or_insert(count) != count {
+                        return None;
+                    }
+                }
                 PurityRule::Branch => {
                     let terminator = block.terminator(self.info)?;
                     let mut targets = terminator.successors(self.info).peekable();
@@ -142,6 +190,10 @@ impl<L: Dialect + PurityOp> BodyScan<'_, L> {
             }
         }
 
-        toposort(&graph, None).ok().map(|_| ())
+        toposort(&graph, None).ok()?;
+        Some(Arity {
+            inputs: entry.get_info(self.info)?.arguments().len(),
+            outputs: outputs?,
+        })
     }
 }

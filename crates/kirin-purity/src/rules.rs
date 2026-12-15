@@ -46,13 +46,9 @@ impl PurityRule {
 
 impl<T: CompileTimeValue> PurityOp for Arith<T> {
     fn purity_rule(&self) -> PurityRule {
-        match self {
-            // The checked arithmetic interpreter can report an observable error.
-            Arith::Add { .. } | Arith::Sub { .. } | Arith::Mul { .. } | Arith::Neg { .. } => {
-                PurityRule::Local
-            }
-            _ => PurityRule::Unknown,
-        }
+        // Native integer operators may panic on overflow, and checked
+        // division and remainder can report errors.
+        PurityRule::Unknown
     }
 }
 
