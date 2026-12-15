@@ -1,3 +1,6 @@
+//! Release probe for optional SSA kind indexing. See ../README.md.
+#![forbid(unsafe_code)]
+
 use kirin::ir::query::SSAKindIndex;
 use kirin::prelude::*;
 use kirin_arith::Arith;
@@ -25,7 +28,7 @@ fn walk<const INDEXED: bool, const TYPED: bool>(
                     let kind = if INDEXED {
                         kinds.get(value)
                     } else {
-                        value.get_info(stage).map(SSAInfo::kind)
+                        value.get_info(stage).map(|info| *info.kind())
                     };
                     if let SSAKind::Result(owner, _) = kind.expect("verified operand") {
                         adds += usize::from(matches!(
@@ -69,7 +72,7 @@ fn measure<T: Eq>(label: &str, mut f: impl FnMut() -> T) {
     }
 }
 
-pub fn run() {
+fn main() {
     let mut args = std::env::args().skip(1);
     let file = args.next().expect("path to Kirin program");
     let mode = args.next().expect("batch number, stage, indexed or empty");
@@ -105,12 +108,12 @@ pub fn run() {
         })
         .collect();
     measure("build", || {
-        black_box(black_box(stage).ssa_kind_index()).storage_bytes()
+        black_box(black_box(stage).ssa_kind_index());
     });
     let kinds = stage.ssa_kind_index();
     for item in stage.ssa_arena().iter() {
         let info = item.as_ref().expect("finalized");
-        assert_eq!(kinds.get(info.id()), Some(info.kind()));
+        assert_eq!(kinds.get(info.id()), Some(*info.kind()));
     }
     let mut jobs: [(&str, Query); 4] = [
         ("typed", walk::<false, true>),
@@ -121,11 +124,6 @@ pub fn run() {
     let (edges, adds) = jobs[0].1(&kinds, &roots);
     assert!(edges > 0);
     println!("counts,{edges},{adds}");
-    println!(
-        "storage,{},{}",
-        stage.ssa_arena().len(),
-        kinds.storage_bytes()
-    );
     jobs.rotate_left(batch % 4);
     for (name, query) in jobs {
         assert_eq!(query(&kinds, &roots), (edges, adds));

@@ -15,7 +15,7 @@ fn index_is_transient_and_rebuilt_from_the_deserialized_stage() {
     assert_eq!(serde_json::to_vec(index.stage()).unwrap(), original);
     let restored: StageInfo<ArithFunctionLanguage> = serde_json::from_slice(&original).unwrap();
     let rebuilt = restored.ssa_kind_index();
-    assert_eq!(rebuilt.get(arg), Some(arg.expect_info(&restored).kind()));
+    assert_eq!(rebuilt.get(arg), Some(*arg.expect_info(&restored).kind()));
     assert_eq!(index.get(arg), rebuilt.get(arg));
     verify_derived(&restored).unwrap();
 }

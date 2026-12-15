@@ -1,4 +1,4 @@
-use crate::{Dialect, Id, SSAKind, SSAValue, StageInfo};
+use crate::{Dialect, GetInfo, Id, PortParent, SSAKind, SSAValue, StageInfo};
 
 /// A read-only index for repeated SSA kind lookups within one stage.
 ///
@@ -25,13 +25,13 @@ use crate::{Dialect, Id, SSAKind, SSAValue, StageInfo};
 /// ```
 pub struct SSAKindIndex<'a, L: Dialect> {
     stage: &'a StageInfo<L>,
-    slots: Box<[Option<SSAKind>]>,
+    slots: Box<[PackedKind]>,
 }
 
 impl<L: Dialect> StageInfo<L> {
     /// Collect the SSA kinds for repeated, read-only definition queries.
     ///
-    /// Construction takes linear time and adds one `Option<SSAKind>` per
+    /// Construction takes linear time and adds one small fixed-size entry per
     /// arena slot, including holes. Use ordinary `get_info` for occasional
     /// lookups or when the pass already needs the other SSA metadata.
     pub fn ssa_kind_index(&self) -> SSAKindIndex<'_, L> {
@@ -42,12 +42,9 @@ impl<L: Dialect> StageInfo<L> {
             .ssas
             .items
             .iter()
-            .map(|slot| {
-                if slot.deleted() {
-                    None
-                } else {
-                    slot.as_ref().map(|info| *info.kind())
-                }
+            .map(|slot| match slot.as_ref() {
+                Some(info) if !slot.deleted() => PackedKind::new(*info.kind()),
+                _ => PackedKind::ABSENT,
             })
             .collect();
         SSAKindIndex { stage: self, slots }
@@ -63,21 +60,133 @@ impl<'a, L: Dialect> SSAKindIndex<'a, L> {
     /// Look up a value from the source stage. Missing and deleted slots return
     /// `None`. As with arena lookups, IDs from different stages may coincide.
     #[inline]
-    pub fn get(&self, value: impl Into<SSAValue>) -> Option<&SSAKind> {
+    pub fn get(&self, value: impl Into<SSAValue>) -> Option<SSAKind> {
         let value = value.into();
-        self.slots.get(Id::from(value).raw())?.as_ref()
+        match self.slots.get(Id::from(value).raw())?.decode()? {
+            Decoded::Kind(kind) => Some(kind),
+            Decoded::Wide => value.get_info(self.stage).map(|info| *info.kind()),
+        }
+    }
+}
+
+/// One index slot: the owner's arena position and a tagged result, argument
+/// or port position, eight bytes in total. A kind whose owner or position
+/// does not fit is marked wide and read back from the stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PackedKind {
+    owner: u32,
+    tagged: u32,
+}
+
+enum Decoded {
+    Kind(SSAKind),
+    Wide,
+}
+
+impl PackedKind {
+    const TAG_SHIFT: u32 = 29;
+    const POSITION_MASK: u32 = (1 << Self::TAG_SHIFT) - 1;
+    const ABSENT_TAG: u32 = 0;
+    const RESULT: u32 = 1;
+    const BLOCK_ARGUMENT: u32 = 2;
+    const DIGRAPH_PORT: u32 = 3;
+    const UNGRAPH_PORT: u32 = 4;
+    const WIDE: u32 = 7;
+
+    const ABSENT: Self = Self {
+        owner: 0,
+        tagged: Self::ABSENT_TAG << Self::TAG_SHIFT,
+    };
+
+    fn new(kind: SSAKind) -> Self {
+        let (tag, owner, position) = match kind {
+            SSAKind::Result(statement, position) => (Self::RESULT, statement.into(), position),
+            SSAKind::BlockArgument(block, position) => {
+                (Self::BLOCK_ARGUMENT, block.into(), position)
+            }
+            SSAKind::Port(PortParent::DiGraph(graph), position) => {
+                (Self::DIGRAPH_PORT, graph.into(), position)
+            }
+            SSAKind::Port(PortParent::UnGraph(graph), position) => {
+                (Self::UNGRAPH_PORT, graph.into(), position)
+            }
+        };
+        let owner: Id = owner;
+        match (u32::try_from(owner.raw()), u32::try_from(position)) {
+            (Ok(owner), Ok(position)) if position <= Self::POSITION_MASK => Self {
+                owner,
+                tagged: tag << Self::TAG_SHIFT | position,
+            },
+            _ => Self {
+                owner: 0,
+                tagged: Self::WIDE << Self::TAG_SHIFT,
+            },
+        }
     }
 
-    /// Heap payload of the dense array, excluding allocator overhead.
-    pub fn storage_bytes(&self) -> usize {
-        std::mem::size_of_val(&*self.slots)
+    #[inline]
+    fn decode(self) -> Option<Decoded> {
+        let owner = Id(self.owner as usize);
+        let position = (self.tagged & Self::POSITION_MASK) as usize;
+        let kind = match self.tagged >> Self::TAG_SHIFT {
+            Self::RESULT => SSAKind::Result(owner.into(), position),
+            Self::BLOCK_ARGUMENT => SSAKind::BlockArgument(owner.into(), position),
+            Self::DIGRAPH_PORT => SSAKind::Port(PortParent::DiGraph(owner.into()), position),
+            Self::UNGRAPH_PORT => SSAKind::Port(PortParent::UnGraph(owner.into()), position),
+            Self::WIDE => return Some(Decoded::Wide),
+            _ => return None,
+        };
+        Some(Decoded::Kind(kind))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{Decoded, PackedKind};
     use crate::testing::dialect::{TestLang, TestType};
-    use crate::{Block, Id, SSAInfo, SSAKind, StageInfo};
+    use crate::{Block, DiGraph, Id, PortParent, SSAInfo, SSAKind, StageInfo, Statement, UnGraph};
+
+    fn roundtrip(kind: SSAKind) -> Option<SSAKind> {
+        match PackedKind::new(kind).decode()? {
+            Decoded::Kind(kind) => Some(kind),
+            Decoded::Wide => None,
+        }
+    }
+
+    #[test]
+    fn packs_every_kind_and_marks_wide_ones() {
+        let narrow = [
+            SSAKind::Result(Statement::from(Id(u32::MAX as usize)), 0),
+            SSAKind::BlockArgument(Block::from(Id(3)), PackedKind::POSITION_MASK as usize),
+            SSAKind::Port(PortParent::DiGraph(DiGraph::from(Id(5))), 2),
+            SSAKind::Port(PortParent::UnGraph(UnGraph::from(Id(7))), 1),
+        ];
+        for kind in narrow {
+            assert_eq!(roundtrip(kind), Some(kind));
+        }
+        let wide = [
+            SSAKind::Result(Statement::from(Id(u32::MAX as usize + 1)), 0),
+            SSAKind::BlockArgument(Block::from(Id(0)), PackedKind::POSITION_MASK as usize + 1),
+        ];
+        for kind in wide {
+            assert!(matches!(
+                PackedKind::new(kind).decode(),
+                Some(Decoded::Wide)
+            ));
+        }
+        assert!(PackedKind::ABSENT.decode().is_none());
+        assert_eq!(size_of::<PackedKind>(), 8);
+    }
+
+    #[test]
+    fn wide_kinds_are_read_back_from_the_stage() {
+        let mut stage = StageInfo::<TestLang>::default();
+        let kind = SSAKind::Result(Statement::from(Id(u32::MAX as usize + 1)), 0);
+        let value = stage
+            .ssas
+            .alloc_with_id(|id| Some(SSAInfo::new(id, None, TestType::I32, kind)));
+        assert_eq!(stage.ssa_kind_index().get(value), Some(kind));
+    }
 
     #[test]
     fn indexes_arena_positions_after_compaction() {
@@ -93,12 +202,12 @@ mod tests {
         assert!(stage.ssas.delete(dead));
         let kinds = stage.ssa_kind_index();
         assert_eq!(kinds.get(dead), None);
-        assert_eq!(kinds.get(live), Some(&kind));
+        assert_eq!(kinds.get(live), Some(kind));
         let map = stage.ssas.gc();
         let moved = map.get(live).unwrap();
         stage.ssas.get_mut(moved).unwrap().data.as_mut().unwrap().id = moved;
         let kinds = stage.ssa_kind_index();
-        assert_eq!(kinds.get(moved), Some(&kind));
+        assert_eq!(kinds.get(moved), Some(kind));
         assert_eq!(kinds.get(live), None);
     }
 }

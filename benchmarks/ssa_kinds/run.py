@@ -8,8 +8,9 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
-BIN = Path("target/release/examples/ssa_kinds")
-OUT = Path("target/ssa-kinds")
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
+BIN = TARGET / "release/examples/ssa_kinds"
+OUT = TARGET / "ssa-kinds"
 CASES = [(kind, n) for n in (4096, 32000, 100000)
          for kind in ("chain", "dag", "mixed", "cfg")]
 
@@ -65,7 +66,7 @@ def allocated(path, mode):
 
 
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     jobs = [(k, n, batch) for k, n in CASES for batch in range(8)]
     random.Random(715).shuffle(jobs)
     for kind, n in CASES:
@@ -86,7 +87,7 @@ if __name__ == "__main__":
                     if kind == "cfg":
                         edges += 2 * (n // 16 - 1)
                     assert int(a) == edges
-                elif name != "storage":
+                else:
                     groups[name].append(int(b) / int(a) / 1000)
             assert len(groups) == 5 and all(len(g) == 7 for g in groups.values())
             for name, times in groups.items():
