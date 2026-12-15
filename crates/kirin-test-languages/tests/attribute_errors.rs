@@ -2,7 +2,7 @@
 //! and a result arity mismatch must keep its own message and span.
 #![cfg(all(feature = "parser", feature = "simple-language"))]
 use kirin_chumsky::prelude::*;
-use kirin_ir::{Dialect, ResultValue, SSAValue};
+use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue};
 use kirin_test_languages::SimpleType;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,4 +101,38 @@ fn keyword_mismatch_reports_expected_keywords() {
         "{errors:?}"
     );
     assert_eq!(errors[0].span.into_range(), 5..12);
+}
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Overloaded {
+    #[chumsky(format = "$foo ({args})[ -> {results:type}]")]
+    Typed {
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$foo ({args})")]
+    Pair {
+        args: Vec<SSAValue>,
+        a: ResultValue,
+        b: ResultValue,
+    },
+}
+
+#[test]
+fn result_arity_mismatch_backtracks_to_shared_keyword_overload() {
+    let parsed = parse_ast::<Overloaded>("%a, %b = foo(%x)").unwrap();
+    let parsed = format!("{:?}", *parsed);
+    assert!(parsed.starts_with("Pair"), "{parsed}");
+
+    // No overload fits, so the variadic variant's arity error is reported.
+    let input = "%a, %b, %c = foo(%x)";
+    let errors = parse_ast::<Overloaded>(input).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        errors[0].message,
+        "result names and result types have different lengths"
+    );
+    assert_eq!(errors[0].span.into_range(), 0..input.len());
 }

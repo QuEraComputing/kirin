@@ -187,20 +187,26 @@ impl Syntax<'_> {
                 };
                 Ok(quote! {{
                     use #crate_path::Token;
-                    // Chumsky 0.10 try_map drops the previous best error when
-                    // the inner parser fails, hiding earlier alternatives'
-                    // attribute diagnostics. Validate only runs once the
-                    // statement matched, and its emitted error keeps the
-                    // statement span instead of merging into an alt error.
-                    #names.then(#parser_expr).validate(|(__result_names, #pattern), extra, emitter| {
+                    // An arity mismatch is a parser failure, so `choice` still
+                    // tries later variants sharing this keyword. It fails where
+                    // the statement ends and merges with the alt errors there,
+                    // which keep their own span; restore the statement span.
+                    // `map_err_with_state` also sets earlier alternatives' alt
+                    // error aside, so their attribute diagnostics survive.
+                    const __ARITY: &str = "result names and result types have different lengths";
+                    #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
                         #optional_bindings
                         let __inferred_type = #infer;
                         #optional_fields
                         if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
-                            emitter.emit(#crate_path::chumsky::error::Rich::custom(extra.span(),
-                                "result names and result types have different lengths"));
+                            return Err(#crate_path::chumsky::error::Rich::custom(extra.span(), __ARITY));
                         }
-                        #constructor
+                        Ok(#constructor)
+                    }).map_err_with_state(|error, span, _| match error.reason() {
+                        #crate_path::chumsky::error::RichReason::Custom(message) if message == __ARITY => {
+                            #crate_path::chumsky::error::Rich::custom(span, __ARITY)
+                        }
+                        _ => error,
                     })
                 }})
             } else {
