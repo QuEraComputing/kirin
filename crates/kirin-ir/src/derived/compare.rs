@@ -3,9 +3,8 @@ use std::hash::Hash;
 
 /// Order-insensitive, multiplicity-preserving equality.
 ///
-/// Mirrors must not be compared with `==` on their storage. Our rewrite
-/// functions may reorder lists, so an accurate mirror and a fresh derivation
-/// routinely hold the same entries in different orders.
+/// Matching slices already prove equality. Rewrites may reorder lists, so
+/// a mismatch in storage order still requires comparing the counts.
 ///
 /// Multiplicity is kept rather than collapsing to a set: a statement can read
 /// one value twice (`add %x, %x` is two distinct uses of `%x`), so losing a
@@ -13,6 +12,9 @@ use std::hash::Hash;
 pub(super) fn multiset_eq<T: Copy + Eq + Hash>(a: &[T], b: &[T]) -> bool {
     if a.len() != b.len() {
         return false;
+    }
+    if a == b {
+        return true;
     }
     let mut counts: HashMap<T, usize> = HashMap::with_capacity(a.len());
     for entry in a {
@@ -35,6 +37,22 @@ pub(super) fn multiset_eq<T: Copy + Eq + Hash>(a: &[T], b: &[T]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::multiset_eq;
+
+    #[test]
+    fn matching_lists_skip_hashing() {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        struct Entry(u8);
+
+        impl std::hash::Hash for Entry {
+            fn hash<H: std::hash::Hasher>(&self, _: &mut H) {
+                panic!("matching lists should bypass the count map");
+            }
+        }
+
+        assert!(multiset_eq(&[Entry(1)], &[Entry(1)]));
+        let entries = [Entry(1), Entry(2), Entry(1)];
+        assert!(multiset_eq(&entries, &entries));
+    }
 
     #[test]
     fn ignores_order_but_not_multiplicity() {
