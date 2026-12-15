@@ -106,11 +106,17 @@ printer only looks up its statements.
   scan of the group. Keeping is always exact. A CFG written with `;` after
   its last block, which the printer never emits, is folded and takes the
   exact parse.
-- Folding assumes braces delimit bodies, and a derived format may write
-  `{{`/`}}` only right around a body projection. Each parse checks that
-  every group it folded was captured as a body or lies inside one; if one
-  was not, or the parse errors, the whole source is parsed again without
-  folding, which is exact, so errors are reported exactly as before. A
+- Folding assumes braces delimit bodies, and a derived statement format
+  may write `{{`/`}}` only right around a body projection. A
+  `#[chumsky(value)]` record has no bodies, and its `{{`/`}}` need only
+  pair up, each optional section on its own: the record can be a field of
+  a statement inside a body, and a lone brace would hide the body's end
+  from the brace count. Its paired braces are folded like a body and not
+  captured, so a parse that reads them takes the exact parse below, at a
+  cost that grows with nesting. Each parse checks that every group it
+  folded was captured as a body or lies inside one; if one was not, or
+  the parse errors, the whole source is parsed again without folding,
+  which is exact, so errors are reported exactly as before. A
   parser that reads braces in place, such as a type `record {i32}`, still
   parses, at the old quadratic cost when it nests.
 - The check cannot see a handwritten parser that reads into a group and

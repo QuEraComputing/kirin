@@ -6,7 +6,7 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use crate::ChumskyLayout;
 use crate::attribute::Attribute;
 
-use crate::validation::{FieldOccurrence, validate_fields, validate_format};
+use crate::validation::{FieldOccurrence, validate_format, validate_value_format};
 
 use crate::codegen::{Syntax, format_for_statement};
 
@@ -153,7 +153,7 @@ impl Syntax<'_> {
             .ok_or_else(|| syn::Error::new(stmt.name.span(), "missing chumsky format attribute"))?;
         let collected = &syntax.fields;
         let occurrences = if ir_input.extra_attrs.value {
-            validate_fields(stmt, format, collected)?
+            validate_value_format(stmt, format, collected)?
         } else {
             validate_format(stmt, format, collected)?
         }

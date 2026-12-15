@@ -35,8 +35,19 @@ pub fn validate_format<'ir>(
     validate_fields(stmt, format, collected)
 }
 
-/// Value records have no IR regions. Their literal braces are ordinary tokens.
-pub(crate) fn validate_fields<'ir>(
+/// Validate a value record's format. A value record has no bodies, so its
+/// braces need not surround one, but they must pair up: the record can be a
+/// field of a statement inside a body (see [`crate::regions::validate_value_braces`]).
+pub(crate) fn validate_value_format<'ir>(
+    stmt: &'ir Statement<ChumskyLayout>,
+    format: &Format<'_>,
+    collected: &'ir [FieldInfo<ChumskyLayout>],
+) -> syn::Result<ValidationResult<'ir>> {
+    crate::regions::validate_value_braces(format, stmt.name.span())?;
+    validate_fields(stmt, format, collected)
+}
+
+fn validate_fields<'ir>(
     stmt: &'ir Statement<ChumskyLayout>,
     format: &Format<'_>,
     collected: &'ir [FieldInfo<ChumskyLayout>],

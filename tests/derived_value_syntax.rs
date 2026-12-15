@@ -1,4 +1,7 @@
 use kirin::parsers::{HasParser, NameofSSAValue, StrictList, SymbolName, parse_ast};
+use kirin::prelude::*;
+use kirin_arith::ArithType;
+use kirin_test_utils::roundtrip;
 use std::fmt::Debug;
 
 #[derive(Debug, Clone, PartialEq, HasParser)]
@@ -101,15 +104,41 @@ fn owned_value_enum_parses_only_the_chosen_variant() {
     assert!(parse_ast::<Mode>("memory").is_err());
 }
 
-#[derive(Debug, Clone, PartialEq, HasParser)]
-#[chumsky(value, format = "func {name} {{")]
-struct Declaration<'t> {
-    name: SymbolName<'t>,
+// A value record's braces must pair up: a lone `{` would leave the body
+// around a statement holding the record unclosed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
+#[chumsky(value, format = "rec {{ {n} }}")]
+struct Braced {
+    n: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = ArithType)]
+enum Holder {
+    #[chumsky(format = "$blk {body}")]
+    Blk { body: Block },
+    #[chumsky(format = "$hold {record}")]
+    Hold { record: Braced },
 }
 
 #[test]
-fn value_record_can_end_with_a_literal_brace() {
-    let declaration = parse_ast::<Declaration>("func @main {").unwrap();
-    assert_eq!(declaration.name.name, "main");
-    assert!(parse_ast::<Declaration>("func @main").is_err());
+fn value_record_with_paired_braces_parses_alone_and_inside_a_body() {
+    assert_eq!(parse_ast::<Braced>("rec { 3 }").unwrap().n, 3);
+    assert!(parse_ast::<Braced>("rec { 3").is_err());
+
+    let (stage, stmt) = roundtrip::emit_statement::<Holder>(
+        "blk block ^b() { hold rec { 3 }; hold rec { 4 }; }",
+        &[],
+    );
+    let Holder::Blk { body } = stmt.definition(&stage) else {
+        panic!("expected a block statement");
+    };
+    let records: Vec<_> = body
+        .statements(&stage)
+        .map(|stmt| match stmt.definition(&stage) {
+            Holder::Hold { record } => record.n,
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    assert_eq!(records, [3, 4]);
 }

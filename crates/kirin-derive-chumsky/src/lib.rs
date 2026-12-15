@@ -78,6 +78,10 @@ impl Layout for PrettyPrintLayout {
 /// a format on each variant. Values implement `HasParser<Output = Self>`
 /// and can be nested in other formats. Fields must parse to their declared
 /// types. Use the input lifetime `'t` for fields borrowing source text.
+/// A value format's `{{`/`}}` must pair up, each optional section on its
+/// own, since the value can be a field of a statement inside a body. The
+/// parse driver takes paired braces for a body, so a parse that reads them
+/// is redone without folding, which costs more as bodies nest.
 ///
 /// ```ignore
 /// #[derive(Clone, Debug, PartialEq, HasParser)]
