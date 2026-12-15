@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
-assertion_line: 340
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -26,8 +25,10 @@ where
                 <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(&__ns)
                     .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Arith(inner) })
             },
-            <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
-                .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Cf(inner) }),
+            ::kirin::parsers::deferred_choice(namespace, |namespace| {
+                <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
+                    .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Cf(inner) })
+            }),
         ))
         .boxed()
     }
