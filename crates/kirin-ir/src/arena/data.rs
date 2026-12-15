@@ -18,7 +18,8 @@ pub struct Arena<I: Identifier, T> {
     /// [`seal`](Self::seal).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) sealed: usize,
-    /// Whether a sealed slot has been mutably borrowed since the last seal.
+    /// Whether a sealed slot has been mutably borrowed since the last seal,
+    /// other than through [`get_mut_unmirrored`](Self::get_mut_unmirrored).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) written: bool,
     /// The open builder-session frames, innermost last, which can undo what
@@ -118,6 +119,26 @@ impl<I: Identifier, T> Arena<I, T> {
             return None;
         }
         self.written |= raw < self.sealed;
+        self.record(raw);
+        Some(&mut self.items[raw])
+    }
+
+    /// [`get_mut`](Self::get_mut) for a write that no derived mirror reads,
+    /// so a sealed slot stays unwritten for derivation. The write is still
+    /// recorded, so a failed session undoes it.
+    ///
+    /// The caller must change only what derivation ignores: a statement's
+    /// module membership (a `None` or `Module` parent and the `prev`/`next`
+    /// links of a module member).
+    pub(crate) fn get_mut_unmirrored(&mut self, id: impl Into<I>) -> Option<&mut Item<T>> {
+        let raw = id.into().into().raw();
+        if self
+            .items
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
         self.record(raw);
         Some(&mut self.items[raw])
     }

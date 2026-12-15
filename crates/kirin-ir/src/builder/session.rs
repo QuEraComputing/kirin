@@ -11,8 +11,11 @@ use crate::{BuilderStageInfo, Dialect, StageInfo};
 
 impl<L: Dialect> Arenas<L> {
     pub(crate) fn begin_frame(&mut self) {
-        self.frames
-            .push((self.name, self.stage_id, self.staged_name_policy));
+        self.frames_opened += 1;
+        self.frames.push((
+            self.frames_opened,
+            (self.name, self.stage_id, self.staged_name_policy),
+        ));
         self.staged_functions.begin_frame();
         self.cfgs.begin_frame();
         self.blocks.begin_frame();
@@ -24,7 +27,7 @@ impl<L: Dialect> Arenas<L> {
     }
 
     pub(crate) fn rollback_frame(&mut self) {
-        let Some((name, stage_id, policy)) = self.frames.pop() else {
+        let Some((_, (name, stage_id, policy))) = self.frames.pop() else {
             return;
         };
         self.name = name;
@@ -79,10 +82,17 @@ impl<L: Dialect> StageInfo<L> {
 /// [`release`](BuilderStageInfo::release); until then the builder records the
 /// prior value of every older item it writes.
 #[must_use = "roll back to the savepoint or release it"]
+///
+/// A savepoint belongs to the session that took it: once it is rolled back
+/// or released, directly or with an earlier savepoint, or its session ends,
+/// no builder accepts it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Savepoint {
     /// The number of open frames, this savepoint's included.
     depth: usize,
+    /// The serial of this savepoint's frame, which no other frame of the
+    /// stage shares.
+    serial: u64,
 }
 
 impl<L: Dialect> BuilderStageInfo<L> {
@@ -108,6 +118,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         self.begin_frame();
         Savepoint {
             depth: self.nodes.frames.len(),
+            serial: self.nodes.frames_opened,
         }
     }
 
@@ -119,8 +130,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ///
     /// # Panics
     ///
-    /// If a savepoint taken before `savepoint` was already rolled back or
-    /// released.
+    /// If `savepoint` is not open: it was closed by rolling back or releasing
+    /// an earlier savepoint, or it was taken in another session.
     pub fn rollback_to(&mut self, savepoint: Savepoint) {
         self.assert_open(&savepoint);
         while self.nodes.frames.len() >= savepoint.depth {
@@ -142,9 +153,11 @@ impl<L: Dialect> BuilderStageInfo<L> {
     }
 
     fn assert_open(&self, savepoint: &Savepoint) {
-        assert!(
-            self.nodes.frames.len() >= savepoint.depth,
-            "{savepoint:?} was closed with an earlier savepoint"
-        );
+        let open = savepoint
+            .depth
+            .checked_sub(1)
+            .and_then(|index| self.nodes.frames.get(index))
+            .is_some_and(|(serial, _)| *serial == savepoint.serial);
+        assert!(open, "{savepoint:?} is not open in this session");
     }
 }

@@ -33,7 +33,11 @@ a made-up kind, without saying so.
 3. **Sealed slots.** Each `Arena` records how many slots the mirrors cover
    (`seal`, called whenever mirrors are installed), and whether any of them
    has been mutably borrowed since (`get_mut`, `IndexMut`, `iter_mut`,
-   `delete` and `gc` record it).
+   `delete` and `gc` record it). Module membership is mirrored nowhere, so
+   attaching a detached statement to a module writes it through
+   `get_mut_unmirrored`, which records the prior value for rollback but
+   leaves the seal unwritten: program text creates each module in a session
+   after the one that emitted its members, and stays incremental.
 4. **Incremental derivation.** `Since::incremental` decides where the
    end-of-session derivation starts. It starts past the sealed slots when none
    of the six mirrored arenas was written below its seal, every new statement
@@ -64,7 +68,10 @@ a made-up kind, without saying so.
    session did, not the size of the stage. `BuilderStageInfo::savepoint`
    opens a nested frame inside a session (or on a builder that is not in
    one): `rollback_to` undoes what was done since, and `release` keeps it
-   while the enclosing frame can still undo it. The parsers wrap each
+   while the enclosing frame can still undo it. Each frame has a serial
+   unique within the stage, and a `Savepoint` carries its frame's, so one
+   that was closed, or taken in another session, is rejected rather than
+   undoing whatever frame is open at its depth. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a
    builder that is not in a session.

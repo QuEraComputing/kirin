@@ -71,11 +71,20 @@ impl<L: Dialect> BuilderStageInfo<L> {
         members.head.get_or_insert(member);
         members.tail = Some(member);
         members.len += 1;
-        let info = &mut self.nodes.statements[member];
+        // Module membership is mirrored nowhere, so attaching an older
+        // detached statement keeps the next derivation incremental.
+        let statements = &mut self.nodes.statements;
+        let info = statements
+            .get_mut_unmirrored(member)
+            .expect("checked that the member is live");
         info.parent = Some(StatementParent::Module(module));
         info.node.prev = tail;
         if let Some(tail) = tail {
-            self.nodes.statements[tail].node.next = Some(member);
+            statements
+                .get_mut_unmirrored(tail)
+                .expect("a module's tail is live")
+                .node
+                .next = Some(member);
         }
         Ok(())
     }

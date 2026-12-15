@@ -39,10 +39,14 @@ pub struct Arenas<L: Dialect> {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) modules: Modules,
     pub(crate) symbols: InternTable<String, Symbol>,
-    /// The name, stage id and name policy when each open builder-session
-    /// frame began, innermost last.
+    /// Each open builder-session frame, innermost last: its serial and the
+    /// name, stage id and name policy when it began.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub(crate) frames: Vec<StageScalars>,
+    pub(crate) frames: Vec<(u64, StageScalars)>,
+    /// The number of frames ever opened on this stage, so each frame has a
+    /// serial no other frame of the stage shares.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) frames_opened: u64,
 }
 
 /// The fields of [`Arenas`] that are not arenas, as a frame saves them.
@@ -66,6 +70,7 @@ where
             modules: Modules::default(),
             symbols: InternTable::default(),
             frames: Vec::new(),
+            frames_opened: 0,
         }
     }
 }
@@ -89,6 +94,7 @@ where
             modules: self.modules.clone(),
             symbols: self.symbols.clone(),
             frames: self.frames.clone(),
+            frames_opened: self.frames_opened,
         }
     }
 }

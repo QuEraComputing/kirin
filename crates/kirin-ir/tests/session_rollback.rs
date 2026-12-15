@@ -241,3 +241,62 @@ fn a_failed_session_forgets_its_modules_and_symbols() {
     let name = stage.symbol_table().lookup("m").expect("interned");
     assert!(stage.module_by_name(name).is_some());
 }
+
+/// A savepoint is open only in the session that took it: one returned out
+/// of a finished session is rejected by the next session rather than
+/// undoing that session's own savepoint at the same depth.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_savepoint_from_a_finished_session_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let stale = stage
+        .with_builder(|b| b.savepoint())
+        .expect("an empty session succeeds");
+    let _ = stage.with_builder(|b| {
+        let own = b.savepoint();
+        b.statement().definition(BuilderDialect::Nop).new();
+        b.rollback_to(stale);
+        b.release(own);
+    });
+}
+
+/// A savepoint closed by rolling back an earlier one is rejected, even when
+/// a later savepoint is open at the same depth.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_closed_savepoint_is_rejected_at_a_reused_depth() {
+    let (mut stage, _, _) = stage_with_x();
+    let _ = stage.with_builder(|b| {
+        let outer = b.savepoint();
+        let closed = b.savepoint();
+        b.rollback_to(outer);
+        let reopened = b.savepoint();
+        let own = b.savepoint();
+        b.statement().definition(BuilderDialect::Nop).new();
+        b.rollback_to(closed);
+        b.release(own);
+        b.release(reopened);
+    });
+}
+
+/// A failed session that attached older detached statements to a module
+/// detaches them again.
+#[test]
+fn a_failed_session_detaches_older_statements_from_its_module() {
+    let (mut stage, x, _) = stage_with_x();
+    let members = stage
+        .with_builder(|b| {
+            let first = b.statement().definition(BuilderDialect::Use(x)).new();
+            let second = b.statement().definition(BuilderDialect::Use(x)).new();
+            vec![first, second]
+        })
+        .expect("the session builds valid IR");
+    let before = snapshot(&stage);
+    stage
+        .with_builder(|b| {
+            b.module().members(members).new();
+            b.block_argument().index(0);
+        })
+        .expect_err("the placeholder is never resolved");
+    assert_unchanged(&mut stage, &before);
+}

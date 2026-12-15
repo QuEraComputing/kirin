@@ -153,3 +153,29 @@ fn a_failed_session_leaves_the_stage_sealed() {
     assert_eq!(since.statements, stage.nodes.statements.len());
     assert_eq!(since.blocks, stage.nodes.blocks.len());
 }
+
+/// Attaching older detached statements to a new module changes no mirror,
+/// so the session that does it derives only what it adds, as program text
+/// does when it creates a module after emitting its members.
+#[test]
+fn attaching_older_statements_to_a_new_module_derives_only_what_was_added() {
+    let (mut stage, blocks) = stage_of(3);
+    let x = first_value(&stage, blocks[0]);
+    let members = stage
+        .with_builder(|b| {
+            let first = b.statement().definition(TestLang::Use(x)).new();
+            let second = b.statement().definition(TestLang::Use(x)).new();
+            vec![first, second]
+        })
+        .expect("the session builds valid IR");
+    let statements = stage.nodes.statements.len();
+    let mut attached = stage.clone();
+    let since = since_after(stage, |b| {
+        b.module().members(members.clone()).new();
+    });
+    assert_eq!(since.statements, statements);
+    attached
+        .with_builder(|b| b.module().members(members).new())
+        .expect("the session builds valid IR");
+    crate::verify_derived(&attached).expect("mirrors match the IR");
+}
