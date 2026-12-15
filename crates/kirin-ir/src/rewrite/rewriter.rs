@@ -367,8 +367,8 @@ pub enum RewriteError {
     /// arguments, which the merge deletes.
     ReplacementIsMergedArgument { block: Block, value: SSAValue },
     /// `stmt` branches to a block through successor position `successor`, but
-    /// its [`BranchOp`](crate::BranchOp) gives no editable operand list for
-    /// that edge.
+    /// its [`BranchOp`](crate::BranchOp) forwards no operand list on that
+    /// edge.
     NoSuccessorOperands { stmt: Statement, successor: usize },
     /// The operand list `stmt` forwards on successor `successor` has no slot at
     /// `index` (for insertion, `index` is past its end).
@@ -376,6 +376,15 @@ pub enum RewriteError {
         stmt: Statement,
         successor: usize,
         index: usize,
+    },
+    /// `stmt` forwards an operand list on successor `successor`, but its
+    /// [`BranchOp`](crate::BranchOp) storage refused `edit`
+    /// ([`SuccessorOperandEditError::Unsupported`](crate::SuccessorOperandEditError::Unsupported)),
+    /// e.g. a fixed-capacity slot that is already full.
+    SuccessorOperandEditRejected {
+        stmt: Statement,
+        successor: usize,
+        edit: crate::SuccessorOperandEdit,
     },
 }
 
@@ -561,7 +570,7 @@ impl fmt::Display for RewriteError {
             RewriteError::NoSuccessorOperands { stmt, successor } => {
                 write!(
                     f,
-                    "{stmt:?} forwards no editable operands on successor {successor}"
+                    "{stmt:?} forwards no operand list on successor {successor}"
                 )
             }
             RewriteError::SuccessorOperandIndexOutOfRange {
@@ -572,6 +581,16 @@ impl fmt::Display for RewriteError {
                 write!(
                     f,
                     "operand index {index} is out of range for successor {successor} of {stmt:?}"
+                )
+            }
+            RewriteError::SuccessorOperandEditRejected {
+                stmt,
+                successor,
+                edit,
+            } => {
+                write!(
+                    f,
+                    "{stmt:?} cannot apply {edit:?} to the operands it forwards on successor {successor}"
                 )
             }
             RewriteError::ReplacementIsMergedArgument { block, value } => {

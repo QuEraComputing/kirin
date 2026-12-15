@@ -17,6 +17,7 @@ fn branch_op_body(
     trait_method: &syn::Ident,
     is_struct: bool,
     args: &[syn::Ident],
+    none: &TokenStream,
 ) -> darling::Result<TokenStream> {
     if !stmt_ctx.is_wrapper {
         // A block, since enum variant bodies become `match` arm expressions.
@@ -27,7 +28,7 @@ fn branch_op_body(
         };
         return Ok(quote! {{
             let _ = #unused;
-            ::core::option::Option::None
+            #none
         }});
     }
     let wrapper_ty = stmt_ctx
@@ -55,6 +56,7 @@ fn branch_op_method(
     self_arg: TokenStream,
     return_type: TokenStream,
     edit_type: Option<TokenStream>,
+    none: TokenStream,
 ) -> MethodSpec<StandardLayout> {
     let mut full_trait_path = crate_path.clone();
     full_trait_path
@@ -74,13 +76,27 @@ fn branch_op_method(
         params.push(quote! { #edit: #ty });
         args.push(edit);
     }
-    let struct_args = args.clone();
+    let (struct_args, struct_none) = (args.clone(), none.clone());
     let pattern = Custom::separate(
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &struct_path, &struct_method, true, &struct_args)
+            branch_op_body(
+                stmt_ctx,
+                &struct_path,
+                &struct_method,
+                true,
+                &struct_args,
+                &struct_none,
+            )
         },
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &full_trait_path, &trait_method, false, &args)
+            branch_op_body(
+                stmt_ctx,
+                &full_trait_path,
+                &trait_method,
+                false,
+                &args,
+                &none,
+            )
         },
     );
     MethodSpec {
@@ -109,19 +125,18 @@ pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<St
             quote! { &self },
             quote! { ::core::option::Option<&[#crate_path::SSAValue]> },
             None,
-        ))
-        .method(branch_op_method(
-            crate_path,
-            "successor_operands_mut",
-            quote! { &mut self },
-            quote! { ::core::option::Option<&mut ::std::vec::Vec<#crate_path::SSAValue>> },
-            None,
+            quote! { ::core::option::Option::None },
         ))
         .method(branch_op_method(
             crate_path,
             "edit_successor_operands",
             quote! { &mut self },
-            quote! { ::core::option::Option<()> },
+            quote! {
+                ::core::result::Result<(), #crate_path::SuccessorOperandEditError>
+            },
             Some(quote! { #crate_path::SuccessorOperandEdit }),
+            quote! {
+                ::core::result::Result::Err(#crate_path::SuccessorOperandEditError::NoOperands)
+            },
         ))
 }

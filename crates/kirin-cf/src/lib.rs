@@ -61,13 +61,18 @@ impl<T: CompileTimeValue> BranchOp for ControlFlow<T> {
         }
     }
 
-    fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
-        match (self, index) {
-            (ControlFlow::Branch { args, .. }, 0) => Some(args),
-            (ControlFlow::ConditionalBranch { true_args, .. }, 0) => Some(true_args),
-            (ControlFlow::ConditionalBranch { false_args, .. }, 1) => Some(false_args),
-            _ => None,
-        }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError> {
+        let list = match (self, index) {
+            (ControlFlow::Branch { args, .. }, 0) => args,
+            (ControlFlow::ConditionalBranch { true_args, .. }, 0) => true_args,
+            (ControlFlow::ConditionalBranch { false_args, .. }, 1) => false_args,
+            _ => return Err(SuccessorOperandEditError::NoOperands),
+        };
+        edit.apply_to_vec(list)
     }
 }
 

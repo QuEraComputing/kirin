@@ -451,23 +451,14 @@ impl kirin_ir::BranchOp for Nop {
             ::core::option::Option::None
         }
     }
-    fn successor_operands_mut(
-        &mut self,
-        index: usize,
-    ) -> ::core::option::Option<&mut ::std::vec::Vec<kirin_ir::SSAValue>> {
-        {
-            let _ = index;
-            ::core::option::Option::None
-        }
-    }
     fn edit_successor_operands(
         &mut self,
         index: usize,
         edit: kirin_ir::SuccessorOperandEdit,
-    ) -> ::core::option::Option<()> {
+    ) -> ::core::result::Result<(), kirin_ir::SuccessorOperandEditError> {
         {
             let _ = (index, edit);
-            ::core::option::Option::None
+            ::core::result::Result::Err(kirin_ir::SuccessorOperandEditError::NoOperands)
         }
     }
 }

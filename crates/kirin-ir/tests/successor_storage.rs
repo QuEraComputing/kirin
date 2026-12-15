@@ -18,17 +18,29 @@ impl BranchOp for Jump {
         (index == 0).then_some(self.value.as_slice())
     }
 
-    fn edit_successor_operands(&mut self, index: usize, edit: SuccessorOperandEdit) -> Option<()> {
-        match (index, edit) {
-            (0, SuccessorOperandEdit::Insert { at: 0, value }) if self.value.is_none() => {
-                self.value = Some(value);
-            }
-            (0, SuccessorOperandEdit::Remove { at: 0 }) => {
-                self.value.take()?;
-            }
-            _ => return None,
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError> {
+        if index != 0 {
+            return Err(SuccessorOperandEditError::NoOperands);
         }
-        Some(())
+        match edit {
+            // The slot holds at most one value.
+            SuccessorOperandEdit::Insert { .. } if self.value.is_some() => {
+                Err(SuccessorOperandEditError::Unsupported)
+            }
+            SuccessorOperandEdit::Insert { at: 0, value } => {
+                self.value = Some(value);
+                Ok(())
+            }
+            SuccessorOperandEdit::Remove { at: 0 } if self.value.is_some() => {
+                self.value = None;
+                Ok(())
+            }
+            _ => Err(SuccessorOperandEditError::IndexOutOfRange),
+        }
     }
 }
 
@@ -78,8 +90,14 @@ fn edit_inline_edge_or_reject_without_committing() {
     );
     verify_derived(rw.stage()).unwrap();
     let events = rw.events().len();
-    assert!(
-        matches!(rw.insert_block_arg(target, 1, TestType::I32, |_, _| value), Err(RewriteError::NoSuccessorOperands { stmt, successor: 0 }) if stmt == branch)
+    // The full slot rejects the insertion: the list exists, the edit is refused.
+    assert_eq!(
+        rw.insert_block_arg(target, 1, TestType::I32, |_, _| value),
+        Err(RewriteError::SuccessorOperandEditRejected {
+            stmt: branch,
+            successor: 0,
+            edit: SuccessorOperandEdit::Insert { at: 1, value },
+        })
     );
     assert_eq!(rw.events().len(), events);
     assert_eq!(target.expect_info(rw.stage()).arguments(), &[first]);

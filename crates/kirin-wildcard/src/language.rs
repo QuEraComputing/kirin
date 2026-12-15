@@ -89,14 +89,11 @@ impl<L: Dialect> BranchOp for PatternLanguage<L> {
         }
     }
 
-    fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
-        match self {
-            Self::Op(op) => op.successor_operands_mut(index),
-            Self::Wildcard(statement) => statement.successor_operands_mut(index),
-        }
-    }
-
-    fn edit_successor_operands(&mut self, index: usize, edit: SuccessorOperandEdit) -> Option<()> {
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError> {
         match self {
             Self::Op(op) => op.edit_successor_operands(index, edit),
             Self::Wildcard(statement) => statement.edit_successor_operands(index, edit),

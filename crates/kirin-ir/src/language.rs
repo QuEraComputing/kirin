@@ -134,42 +134,65 @@ pub enum SuccessorOperandEdit {
     Remove { at: usize },
 }
 
-/// The operands a branch-like statement forwards to each successor's block
-/// arguments, after MLIR's `BranchOpInterface`.
-///
-/// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Return `None` for a missing edge or unsupported operation. A present
-/// empty list is distinct from a missing list.
-///
-/// `#[derive(Dialect)]` generates an implementation that forwards through
-/// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// operations forward operands marks itself `#[kirin(branch_op)]` and
-/// implements this trait by hand.
-pub trait BranchOp {
-    fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
-    /// Compatibility hook for branches that store operands in a vector.
-    /// Other representations can implement [`Self::edit_successor_operands`] directly.
-    fn successor_operands_mut(&mut self, _index: usize) -> Option<&mut Vec<crate::SSAValue>> {
-        None
-    }
-
-    /// Apply one edit to a detached definition, preserving operand order.
-    /// Return `Some(())` on success. Return `None` without changing the list
-    /// for an unsupported edit, invalid index or insufficient capacity.
-    /// The rewriter stages all edge edits on clones before committing any.
-    fn edit_successor_operands(&mut self, index: usize, edit: SuccessorOperandEdit) -> Option<()> {
-        let list = self.successor_operands_mut(index)?;
-        match edit {
+impl SuccessorOperandEdit {
+    /// Apply the edit to a `Vec`-backed operand list, the storage most
+    /// branch dialects use.
+    pub fn apply_to_vec(
+        self,
+        list: &mut Vec<crate::SSAValue>,
+    ) -> Result<(), SuccessorOperandEditError> {
+        match self {
             SuccessorOperandEdit::Insert { at, value } if at <= list.len() => {
                 list.insert(at, value)
             }
             SuccessorOperandEdit::Remove { at } if at < list.len() => {
                 list.remove(at);
             }
-            _ => return None,
+            _ => return Err(SuccessorOperandEditError::IndexOutOfRange),
         }
-        Some(())
+        Ok(())
     }
+}
+
+/// Why [`BranchOp::edit_successor_operands`] left a definition unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuccessorOperandEditError {
+    /// The statement forwards no operand list on that successor: it is not a
+    /// branch, the successor index is out of range, or the edge carries none.
+    NoOperands,
+    /// The list has no position `at` (for insertion, `at` is past its end).
+    IndexOutOfRange,
+    /// The list exists but its storage cannot take this edit, e.g. a
+    /// fixed-capacity slot that is already full.
+    Unsupported,
+}
+
+/// The operands a branch-like statement forwards to each successor's block
+/// arguments, after MLIR's `BranchOpInterface`.
+///
+/// `index` is a successor position in [`HasSuccessors::successors`] order.
+/// [`Self::successor_operands`] returns `None` when the statement forwards
+/// no operand list to that successor; a present empty list is distinct from
+/// a missing one. [`Self::edit_successor_operands`] is the only mutation
+/// path, so any storage (a `Vec`, an inline slot, ...) can take part in CFG
+/// rewrites.
+///
+/// `#[derive(Dialect)]` generates an implementation that forwards through
+/// `#[wraps]` variants and forwards nothing otherwise. A dialect whose
+/// operations forward operands marks itself `#[kirin(branch_op)]` and
+/// implements this trait by hand.
+pub trait BranchOp {
+    fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
+
+    /// Apply one edit to the operand list forwarded on successor `index`,
+    /// preserving operand order. On error the definition must be unchanged.
+    /// A `Vec`-backed list can delegate to [`SuccessorOperandEdit::apply_to_vec`].
+    /// The rewriter stages all edge edits on clones before committing any.
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError>;
 }
 
 /// The base trait that all dialects must implement.

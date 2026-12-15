@@ -909,31 +909,11 @@ impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
             }
         }
     }
-    fn successor_operands_mut(
-        &mut self,
-        index: usize,
-    ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
-        match self {
-            Self::Add {
-                lhs,
-                rhs,
-                result,
-                marker,
-            } => {
-                let _ = index;
-                ::core::option::Option::None
-            }
-            Self::CondBr { condition, target } => {
-                let _ = index;
-                ::core::option::Option::None
-            }
-        }
-    }
     fn edit_successor_operands(
         &mut self,
         index: usize,
         edit: ::kirin::ir::SuccessorOperandEdit,
-    ) -> ::core::option::Option<()> {
+    ) -> ::core::result::Result<(), ::kirin::ir::SuccessorOperandEditError> {
         match self {
             Self::Add {
                 lhs,
@@ -942,11 +922,11 @@ impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
                 marker,
             } => {
                 let _ = (index, edit);
-                ::core::option::Option::None
+                ::core::result::Result::Err(::kirin::ir::SuccessorOperandEditError::NoOperands)
             }
             Self::CondBr { condition, target } => {
                 let _ = (index, edit);
-                ::core::option::Option::None
+                ::core::result::Result::Err(::kirin::ir::SuccessorOperandEditError::NoOperands)
             }
         }
     }

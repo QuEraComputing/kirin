@@ -679,32 +679,18 @@ impl ::kirin::ir::BranchOp for MixedOps {
             }
         }
     }
-    fn successor_operands_mut(
-        &mut self,
-        index: usize,
-    ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
-        match self {
-            Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
-            }
-            Self::Literal { value } => {
-                let _ = index;
-                ::core::option::Option::None
-            }
-        }
-    }
     fn edit_successor_operands(
         &mut self,
         index: usize,
         edit: ::kirin::ir::SuccessorOperandEdit,
-    ) -> ::core::option::Option<()> {
+    ) -> ::core::result::Result<(), ::kirin::ir::SuccessorOperandEditError> {
         match self {
             Self::Add(field_0) => {
                 <AddOp as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
             }
             Self::Literal { value } => {
                 let _ = (index, edit);
-                ::core::option::Option::None
+                ::core::result::Result::Err(::kirin::ir::SuccessorOperandEditError::NoOperands)
             }
         }
     }
