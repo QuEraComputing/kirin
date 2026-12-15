@@ -8,7 +8,7 @@ mod value;
 pub use label::Label;
 pub use simple_type::SimpleType;
 #[cfg(feature = "struct-test")]
-pub use struct_test::{StructTestType, StructTestValue};
+pub use struct_test::{StructConstValue, StructTestType, StructTestValue};
 pub use unit_type::UnitType;
 pub use value::Value;
 
