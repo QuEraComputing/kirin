@@ -186,7 +186,7 @@ mod tests {
             .node(nb)
             .new();
 
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -200,11 +200,6 @@ mod tests {
                 body: ug,
                 res: compound_res,
             })
-            .new();
-        let _compound_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(compound_stmt, 0))
             .new();
 
         let stage = stage.finalize().unwrap();
@@ -294,7 +289,7 @@ mod tests {
             .new();
 
         // Wrap inner ungraph in a compound statement
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -308,11 +303,6 @@ mod tests {
                 body: inner_ug,
                 res: compound_res,
             })
-            .new();
-        let _compound_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(compound_stmt, 0))
             .new();
 
         // Outer ungraph: NodeA + the nested compound
@@ -478,7 +468,7 @@ mod tests {
             .new();
 
         let dummy_block = stage.block().new();
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let placeholder = stage
             .ssa()
             .ty(SimpleType::Any)

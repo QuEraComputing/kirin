@@ -33,7 +33,8 @@ pub struct ResultValue<'src, TypeOutput> {
     /// The optional type annotation (often inferred).
     pub ty: Option<TypeOutput>,
     /// The index of this result among all results in the statement (0-indexed).
-    /// Used for `ResolutionInfo::Result(idx)` during emit.
+    /// Informational: the statement builder binds each result at its position
+    /// in the definition's result list.
     /// Defaults to 0 for backward compatibility with legacy single-result format.
     pub result_index: usize,
 }
@@ -85,8 +86,8 @@ where
 /// `SSAValue::emit` in relaxed dominance mode), reuses it — updating its type
 /// in place. Otherwise creates a new SSA value.
 ///
-/// The SSA starts with `BuilderSSAKind::Unresolved(ResolutionInfo::Result(0))` which is
-/// resolved to `BuilderSSAKind::Result(stmt, idx)` when the statement builder finalizes.
+/// The SSA is a [`statement_result`](kirin_ir::BuilderStageInfo::statement_result)
+/// placeholder, bound to its statement when the statement builder runs.
 impl<'src, TypeOutput, IR> EmitIR<IR> for ResultValue<'src, TypeOutput>
 where
     IR: Dialect,
@@ -118,35 +119,15 @@ where
             return Ok(existing.into());
         }
 
-        // Create a new SSA value with the parsed name and type.
-        // If no type annotation, create with ty: None (will be resolved later or
-        // caught by finalize).
-        let ssa = if let Some(ty) = ty {
-            ctx.stage
-                .ssa()
-                .name(self.name.value.to_string())
-                .ty(ty)
-                .kind(BuilderSSAKind::Unresolved(
-                    kirin_ir::ResolutionInfo::Result(result_index),
-                ))
-                .new()
-        } else {
-            // No type annotation — create SSA with ty: None directly
-            let symbol = ctx
-                .stage
-                .symbol_table_mut()
-                .intern(self.name.value.to_string());
-            let ssas = ctx.stage.ssa_arena_mut();
-            let id = ssas.next_id();
-            let ssa_info = kirin_ir::BuilderSSAInfo::new(
-                id,
-                Some(symbol),
-                None,
-                BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index)),
-            );
-            let _ = ssas.alloc(ssa_info);
-            id
-        };
+        // Create a new result with the parsed name and type. Without a type
+        // annotation the type stays unset (resolved later or caught by finalize).
+        let ssa: kirin_ir::SSAValue = ctx
+            .stage
+            .statement_result()
+            .name(self.name.value)
+            .maybe_ty(ty)
+            .new()
+            .into();
 
         // Register the SSA in the symbol table for later reference
         ctx.register_ssa(self.name.value.to_string(), ssa)?;

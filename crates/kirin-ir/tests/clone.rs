@@ -590,11 +590,7 @@ fn a_clone_reuses_a_map_whose_earlier_copy_is_gone() {
 fn a_clone_reuses_a_map_whose_earlier_copy_of_a_self_reading_member_is_gone() {
     // A `DiGraph` member reading its own result: %r = compute %r.
     let mut stage = new_stage();
-    let r = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let r: SSAValue = stage.statement_result().ty(TestType::I32).new().into();
     let member = stage
         .statement()
         .definition(BuilderDialect::Compute(r, r.into()))

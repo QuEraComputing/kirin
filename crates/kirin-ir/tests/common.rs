@@ -360,21 +360,13 @@ pub fn make_wire(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SS
 /// builder binds them to the statement once its id exists.
 #[allow(dead_code)]
 pub fn make_split(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue, SSAValue) {
-    let a = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
-    let b = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(1)))
-        .new();
+    let a = stage.statement_result().ty(TestType::I32).new();
+    let b = stage.statement_result().ty(TestType::I32).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Split(a.into(), b.into()))
+        .definition(BuilderDialect::Split(a, b))
         .new();
-    (stmt, a, b)
+    (stmt, a.into(), b.into())
 }
 
 /// Create a `Compute` statement reading `operand`, with one freshly allocated
@@ -384,16 +376,12 @@ pub fn make_compute(
     stage: &mut BuilderStageInfo<BuilderDialect>,
     operand: SSAValue,
 ) -> (Statement, SSAValue) {
-    let result = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let result = stage.statement_result().ty(TestType::I32).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Compute(operand, result.into()))
+        .definition(BuilderDialect::Compute(operand, result))
         .new();
-    (stmt, result)
+    (stmt, result.into())
 }
 
 /// Create a new BuilderStageInfo with the unified BuilderDialect.

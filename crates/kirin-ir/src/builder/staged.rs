@@ -110,9 +110,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
 
     /// Create a statement from a dialect definition.
     ///
-    /// Any `ResultValue` fields in the definition that were created as
-    /// `Unresolved(Result(idx))` placeholders are automatically resolved
-    /// to point at this statement.
+    /// Each result placeholder in the definition (see
+    /// [`statement_result`](Self::statement_result)) is bound to this statement,
+    /// at its position in the definition's result list.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a result already belongs to another statement or to another
+    /// position, or is not a result placeholder.
     #[builder(finish_fn = new)]
     pub fn statement(&mut self, #[builder(into)] definition: L) -> Statement {
         let id = self.statements.next_id();
@@ -170,17 +175,26 @@ impl<L: Dialect> BuilderStageInfo<L> {
             self.ungraphs[graph].parent = Some(id);
         }
 
-        // Resolve Unresolved(Result(idx)) SSAs now that the statement ID is known
+        // Bind each result to this statement at its position in the result list.
         let result_ssas: Vec<SSAValue> = self.statements[id]
             .definition
             .results()
             .map(|rv| SSAValue::from(*rv))
             .collect();
-        for ssa in result_ssas {
-            if let Some(info) = self.ssas.get_mut(ssa)
-                && let BuilderSSAKind::Unresolved(ResolutionInfo::Result(idx)) = info.kind
-            {
-                info.kind = BuilderSSAKind::Result(id, idx);
+        for (position, ssa) in result_ssas.into_iter().enumerate() {
+            // A caller may reserve a result id and create it after the
+            // statement, with an explicit `Result(statement, index)` kind.
+            let Some(info) = self.ssas.get_mut(ssa) else {
+                continue;
+            };
+            match info.kind {
+                BuilderSSAKind::Unresolved(ResolutionInfo::Result(_)) => {
+                    info.kind = BuilderSSAKind::Result(id, position);
+                }
+                BuilderSSAKind::Result(owner, index) if owner == id && index == position => {}
+                kind => panic!(
+                    "result `{ssa}` at position {position} of statement `{id:?}` is already {kind:?}"
+                ),
             }
         }
 

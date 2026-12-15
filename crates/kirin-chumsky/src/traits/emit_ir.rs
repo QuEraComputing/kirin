@@ -1,4 +1,4 @@
-use kirin_ir::{BuilderSSAInfo, BuilderSSAKind, BuilderStageInfo, Dialect};
+use kirin_ir::{BuilderStageInfo, Dialect};
 use rustc_hash::FxHashMap;
 
 /// Error type for IR emission from parsed AST nodes.
@@ -302,22 +302,12 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 
 /// Create a forward-reference SSA for an undefined name in relaxed dominance mode.
 ///
-/// No `Placeholder` bound needed — uses `ty: None` via direct `SSAInfo::new`.
+/// The type stays unset until the defining result is emitted.
 fn create_forward_ref<L: Dialect>(
     stage: &mut BuilderStageInfo<L>,
     name: &str,
 ) -> kirin_ir::SSAValue {
-    let symbol = stage.symbol_table_mut().intern(name.to_string());
-    let ssas = stage.ssa_arena_mut();
-    let id = ssas.next_id();
-    let ssa = BuilderSSAInfo::new(
-        id,
-        Some(symbol),
-        None,
-        BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(0)),
-    );
-    let _ = ssas.alloc(ssa);
-    id
+    stage.statement_result().name(name).new().into()
 }
 
 /// Trait for emitting IR nodes from parsed AST nodes.
