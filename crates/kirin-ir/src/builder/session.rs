@@ -6,16 +6,22 @@
 //! length and the prior value of every older item the first time it is
 //! written, so rolling it back costs what was done inside it.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::stage::arenas::Arenas;
 use crate::{BuilderStageInfo, Dialect, StageInfo};
 
+/// The number of frames ever opened in this process, so each frame has a
+/// serial no other frame of any stage shares, a clone's included. A
+/// [`Savepoint`] carries its frame's serial, so one taken on another builder
+/// never matches a frame of this one.
+static FRAMES_OPENED: AtomicU64 = AtomicU64::new(0);
+
 impl<L: Dialect> Arenas<L> {
     pub(crate) fn begin_frame(&mut self) {
-        self.frames_opened += 1;
-        self.frames.push((
-            self.frames_opened,
-            (self.name, self.stage_id, self.staged_name_policy),
-        ));
+        let serial = FRAMES_OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+        self.frames
+            .push((serial, (self.name, self.stage_id, self.staged_name_policy)));
         self.staged_functions.begin_frame();
         self.cfgs.begin_frame();
         self.blocks.begin_frame();
@@ -90,8 +96,8 @@ impl<L: Dialect> StageInfo<L> {
 pub struct Savepoint {
     /// The number of open frames, this savepoint's included.
     depth: usize,
-    /// The serial of this savepoint's frame, which no other frame of the
-    /// stage shares.
+    /// The serial of this savepoint's frame, which no other frame in the
+    /// process shares.
     serial: u64,
 }
 
@@ -116,9 +122,10 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// of the session goes on.
     pub fn savepoint(&mut self) -> Savepoint {
         self.begin_frame();
+        let (serial, _) = self.nodes.frames.last().expect("a frame was just opened");
         Savepoint {
             depth: self.nodes.frames.len(),
-            serial: self.nodes.frames_opened,
+            serial: *serial,
         }
     }
 
@@ -131,7 +138,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// # Panics
     ///
     /// If `savepoint` is not open: it was closed by rolling back or releasing
-    /// an earlier savepoint, or it was taken in another session.
+    /// an earlier savepoint, or it was taken in another session or on
+    /// another builder (a clone of this stage included).
     pub fn rollback_to(&mut self, savepoint: Savepoint) {
         self.assert_open(&savepoint);
         while self.nodes.frames.len() >= savepoint.depth {

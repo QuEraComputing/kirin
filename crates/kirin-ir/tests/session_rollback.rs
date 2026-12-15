@@ -300,3 +300,52 @@ fn a_failed_session_detaches_older_statements_from_its_module() {
         .expect_err("the placeholder is never resolved");
     assert_unchanged(&mut stage, &before);
 }
+
+/// A savepoint taken on an unrelated builder is rejected, even when it has
+/// the same depth as the session's own frame, so it cannot close that frame
+/// and let the rest of the session escape the rollback.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_savepoint_from_an_unrelated_builder_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut other = BuilderStageInfo::<BuilderDialect>::default();
+    let foreign = other.savepoint();
+    let _ = stage.with_builder(|b| {
+        b.rollback_to(foreign);
+    });
+}
+
+/// A savepoint taken on a builder made from a clone of the stage is rejected
+/// by the stage's own session.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_savepoint_from_a_cloned_stage_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let mut other = BuilderStageInfo::from(stage.clone());
+    let foreign = other.savepoint();
+    let _ = stage.with_builder(|b| {
+        b.rollback_to(foreign);
+    });
+}
+
+/// Rejecting a foreign savepoint leaves the session undone: the panic rolls
+/// it back, and the next session takes the incremental path.
+#[test]
+fn a_session_given_a_foreign_savepoint_is_still_undone() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let mut other = BuilderStageInfo::<BuilderDialect>::default();
+    let foreign = other.savepoint();
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = stage.with_builder(|b| {
+            b.rollback_to(foreign);
+            let r = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[r], None);
+            b.ssa_mut(x).unwrap().set_ty(TestType::I64);
+            let p = b.block_argument().index(0);
+            b.statement().definition(BuilderDialect::Use(p)).new();
+        });
+    }));
+    assert!(unwound.is_err(), "the foreign savepoint is rejected");
+    assert_unchanged(&mut stage, &before);
+}

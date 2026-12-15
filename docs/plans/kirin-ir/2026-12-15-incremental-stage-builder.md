@@ -69,8 +69,10 @@ a made-up kind, without saying so.
    opens a nested frame inside a session (or on a builder that is not in
    one): `rollback_to` undoes what was done since, and `release` keeps it
    while the enclosing frame can still undo it. Each frame has a serial
-   unique within the stage, and a `Savepoint` carries its frame's, so one
-   that was closed, or taken in another session, is rejected rather than
+   unique within the process (a static counter, so a clone of the stage or
+   an unrelated builder never shares one), and a `Savepoint` carries its
+   frame's, so one that was closed, or taken in another session or on
+   another builder, is rejected rather than
    undoing whatever frame is open at its depth. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a

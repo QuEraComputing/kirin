@@ -247,6 +247,9 @@ fn invalid_members_leave_stage_retryable() {
         assert!(err.to_string().contains(message), "{err}");
         let stage = program.stage(id).unwrap();
         assert_eq!(stage.module_arena().iter().count(), 0);
+        // The failed parse keeps none of the members it emitted.
+        assert_eq!(stage.statement_arena().len(), 0);
+        assert_eq!(stage.ssa_arena().len(), 0);
     }
     program.parse_module(id, "mod @retry { decl @x; }").unwrap();
 }

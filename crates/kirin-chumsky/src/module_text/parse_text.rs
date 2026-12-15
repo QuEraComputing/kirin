@@ -15,9 +15,9 @@ use super::syntax::ModuleText;
 /// The module name is stage-local. Members have independent SSA scopes.
 /// Use the function text API for definitions with projected names
 /// (`{:name}`): standalone module parsing does not register them or preserve
-/// names supplied by the function registry. On error no module is created, so
-/// the same name can be parsed again; members emitted before the error stay
-/// in the stage as detached statements.
+/// names supplied by the function registry. On error the stage is left as it
+/// was: no module is created and no member statement is kept, so the same
+/// name can be parsed again.
 ///
 /// In whole-program text the same module is written `stage @A mod @name
 /// { ... }` and parsed by `ParseProgramText`.
@@ -52,8 +52,8 @@ pub struct PendingModule {
 }
 
 impl PendingModule {
-    /// Check the name, then emit and check every member. On error no module
-    /// exists; members emitted before the error stay as detached statements.
+    /// Check the name, then emit and check every member. On error the stage
+    /// is left as it was: no module exists and no member statement is kept.
     pub fn emit<L>(stage: &mut StageInfo<L>, input: &str) -> Result<Self, ChumskyError>
     where
         L: Dialect + ParseEmit<L>,
