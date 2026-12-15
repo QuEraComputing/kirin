@@ -487,13 +487,15 @@ impl<S> Program<S> {
             .ok_or(ProgramError::UnknownFunction(func))?;
 
         // Delegate to BuilderStageInfo::staged_function via with_builder.
-        let sf = stage_info.with_builder(|b| {
-            b.staged_function()
-                .maybe_name(name)
-                .signature(signature)
-                .maybe_backedges(backedges)
-                .new()
-        })?;
+        let sf = stage_info
+            .with_builder(|b| {
+                b.staged_function()
+                    .maybe_name(name)
+                    .signature(signature)
+                    .maybe_backedges(backedges)
+                    .new()
+            })
+            .expect("the session creates no SSA values, so none can fail finalization")?;
 
         // Auto-link the staged function to the abstract Function.
         self.functions
@@ -571,7 +573,8 @@ impl<S> Program<S> {
             .ok_or(ProgramError::UnknownFunction(func))?;
 
         let spec = stage_info
-            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())?;
+            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())
+            .expect("the session creates no SSA values, so none can fail finalization")?;
 
         Ok((func, sf, spec))
     }

@@ -354,7 +354,7 @@ impl Dialect for BuilderDialect {
 /// via the public `ssa()` builder.
 #[allow(dead_code)]
 pub fn make_wire(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue) {
-    let result_id: ResultValue = stage.ssa_arena().next_id().into();
+    let result_id: ResultValue = stage.next_ssa_id().into();
     let stmt = stage
         .statement()
         .definition(BuilderDialect::Wire(result_id))

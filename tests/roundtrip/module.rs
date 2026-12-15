@@ -352,7 +352,9 @@ fn program_text_keeps_specialization_definition_as_module_member() {
     };
     let definition = *function.expect_info(stage).specializations()[0].definition();
     let module = stage.module_arena().iter().next().unwrap().id();
-    stage.with_builder(|builder| builder.add_module_member(module, definition));
+    stage
+        .with_builder(|builder| builder.add_module_member(module, definition))
+        .expect("the session builds valid IR");
 
     let standalone = PrintExt::sprint(&program.lookup_function_by_name("f").unwrap(), &program);
     assert!(standalone.contains("ret %x;"), "{standalone}");

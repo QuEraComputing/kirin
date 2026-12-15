@@ -219,13 +219,27 @@ impl<L: Dialect> BuilderSSAInfo<L> {
         &self.uses
     }
 
-    /// Convert to finalized SSAInfo. Fails if kind unresolved or type missing.
-    pub fn finalize(self) -> Result<SSAInfo<L>, crate::FinalizeError> {
-        let kind = self.kind.as_resolved().ok_or_else(|| match self.kind {
-            BuilderSSAKind::Unresolved(_) => crate::FinalizeError::UnresolvedSSA(self.id),
+    /// Check that the value may enter a finalized stage: its kind is
+    /// resolved and not a test placeholder, and it has a type.
+    pub fn check(&self) -> Result<(), crate::FinalizeError> {
+        self.resolved_kind().map(drop)
+    }
+
+    /// The resolved kind, if the value passes [`check`](Self::check).
+    fn resolved_kind(&self) -> Result<SSAKind, crate::FinalizeError> {
+        let kind = self.kind.as_resolved().ok_or(match self.kind {
             BuilderSSAKind::Test => crate::FinalizeError::TestSSA(self.id),
-            _ => unreachable!(),
+            _ => crate::FinalizeError::UnresolvedSSA(self.id),
         })?;
+        match self.ty {
+            Some(_) => Ok(kind),
+            None => Err(crate::FinalizeError::MissingType(self.id)),
+        }
+    }
+
+    /// Convert to finalized SSAInfo. Fails as [`check`](Self::check) does.
+    pub fn finalize(self) -> Result<SSAInfo<L>, crate::FinalizeError> {
+        let kind = self.resolved_kind()?;
         let ty = self.ty.ok_or(crate::FinalizeError::MissingType(self.id))?;
         Ok(SSAInfo {
             id: self.id,

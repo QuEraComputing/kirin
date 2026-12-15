@@ -527,11 +527,11 @@ fn builder_ssa_has_optional_type_and_builder_kind() {
         .kind(BuilderSSAKind::Test)
         .new();
 
-    // On BuilderStageInfo, SSA info is BuilderSSAInfo with Option<Type>
-    let info = stage.ssa_arena().get(ssa).unwrap();
+    // A value the builder created may lack its type, so it reads as Option
+    let info = stage.ssa_info(ssa).unwrap();
     assert!(info.name().is_some());
     assert_eq!(info.ty(), Some(&TestType::I32));
-    assert_eq!(*info.builder_kind(), BuilderSSAKind::Test);
+    assert_eq!(info.builder_kind(), BuilderSSAKind::Test);
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn builder_ssa_without_name() {
         .kind(BuilderSSAKind::Test)
         .new();
 
-    let info = stage.ssa_arena().get(ssa).unwrap();
+    let info = stage.ssa_info(ssa).unwrap();
     assert!(info.name().is_none());
     assert_eq!(info.ty(), Some(&TestType::I64));
 }
@@ -607,15 +607,8 @@ fn finalize_rejects_missing_type() {
     // Create a statement first to get a valid Statement ID
     let stmt = stage.statement().definition(BuilderDialect::Nop).new();
 
-    // Create an SSA with no type via low-level arena access
-    let ssas = stage.ssa_arena_mut();
-    let id = ssas.next_id();
-    let _ = ssas.alloc(BuilderSSAInfo::new(
-        id,
-        None,
-        None,
-        BuilderSSAKind::Result(stmt, 0),
-    ));
+    // Create an SSA with no type
+    let _ = stage.ssa().kind(BuilderSSAKind::Result(stmt, 0)).new();
 
     let err = stage.finalize().expect_err("should reject missing type");
     assert!(matches!(err, FinalizeError::MissingType(_)));

@@ -39,40 +39,39 @@ impl<'a, L: Dialect> PlaceholderBuilder<'a, L> {
     /// Look up by positional index.
     pub fn index(self, index: usize) -> SSAValue {
         let kind = self.make_ssa_kind(BuilderKey::Index(index));
-        let id = self.stage.ssas.next_id();
-        let ssa = BuilderSSAInfo::new(id, None, None, kind);
-        let _ = self.stage.ssas.alloc(ssa);
-        id
+        self.stage
+            .ssas
+            .alloc(|id| BuilderSSAInfo::new(id, None, None, kind))
     }
 
     /// Look up by name (matched against the builder's `.port_name()` / `.arg_name()` / `.capture_name()` declarations).
     pub fn name(self, name: &str) -> SSAValue {
         let symbol = self.stage.symbols.intern(name.to_string());
         let kind = self.make_ssa_kind(BuilderKey::Named(symbol));
-        let id = self.stage.ssas.next_id();
-        let ssa = BuilderSSAInfo::new(id, None, None, kind);
-        let _ = self.stage.ssas.alloc(ssa);
-        id
+        self.stage
+            .ssas
+            .alloc(|id| BuilderSSAInfo::new(id, None, None, kind))
     }
 }
 
 #[bon::bon]
 impl<L: Dialect> BuilderStageInfo<L> {
-    /// Create a new SSA value with a type and kind.
+    /// Create a new SSA value with a kind and, usually, a type.
     ///
     /// Usually created implicitly by block/graph builders. Direct use is for
-    /// test SSAs or pre-allocated results before their parent statement exists.
+    /// test SSAs, forward references, or pre-allocated results before their
+    /// parent statement exists. A value left without a type when the session
+    /// ends fails finalization.
     #[builder(finish_fn = new)]
     pub fn ssa(
         &mut self,
         #[builder(into)] name: Option<String>,
-        ty: L::Type,
+        ty: Option<L::Type>,
         kind: BuilderSSAKind,
     ) -> SSAValue {
-        let id = self.ssas.next_id();
-        let ssa = BuilderSSAInfo::new(id, name.map(|n| self.symbols.intern(n)), Some(ty), kind);
-        let _ = self.ssas.alloc(ssa);
-        id
+        let name = name.map(|n| self.symbols.intern(n));
+        self.ssas
+            .alloc(|id| BuilderSSAInfo::new(id, name, ty, kind))
     }
 
     /// Create a placeholder for a block argument, resolved when the block is built.
@@ -178,7 +177,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             .map(|rv| SSAValue::from(*rv))
             .collect();
         for ssa in result_ssas {
-            if let Some(info) = self.ssas.get_mut(ssa)
+            if let Some(info) = self.ssas.new_mut(ssa)
                 && let BuilderSSAKind::Unresolved(ResolutionInfo::Result(idx)) = info.kind
             {
                 info.kind = BuilderSSAKind::Result(id, idx);

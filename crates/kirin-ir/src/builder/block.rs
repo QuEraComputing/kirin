@@ -105,15 +105,13 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
             .into_iter()
             .enumerate()
             .map(|(index, (ty, name))| {
-                let arg: BlockArgument = self.stage.ssas.next_id().into();
-                let ssa = BuilderSSAInfo::new(
-                    arg.into(),
-                    name.map(|n| self.stage.symbols.intern(n)),
-                    Some(ty),
-                    BuilderSSAKind::BlockArgument(id, index),
-                );
-                let _ = self.stage.ssas.alloc(ssa);
-                arg
+                let name = name.map(|n| self.stage.symbols.intern(n));
+                let kind = BuilderSSAKind::BlockArgument(id, index);
+                let arg = self
+                    .stage
+                    .ssas
+                    .alloc(|arg| BuilderSSAInfo::new(arg, name, Some(ty), kind));
+                BlockArgument::from(arg)
             })
             .collect::<Vec<_>>();
 
@@ -152,7 +150,7 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
                     )
                 });
                 if let BuilderSSAKind::Unresolved(ResolutionInfo::BlockArgument(key)) =
-                    ssa_info.kind
+                    ssa_info.builder_kind()
                 {
                     let index = super::resolve_builder_key(
                         key,

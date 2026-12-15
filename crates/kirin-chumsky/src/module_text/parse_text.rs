@@ -58,12 +58,14 @@ impl PendingModule {
     where
         L: Dialect + ParseEmit<L>,
     {
-        stage.with_builder(|builder| Self::emit_on(builder, input, true))
+        stage.try_with_builder(|builder| Self::emit_on(builder, input, true))
     }
 
     /// Create the module and attach its members.
     pub fn attach<L: Dialect>(self, stage: &mut StageInfo<L>) -> Module {
-        stage.with_builder(|builder| self.attach_on(builder))
+        stage
+            .with_builder(|builder| self.attach_on(builder))
+            .expect("attaching members creates no SSA values, so none can fail finalization")
     }
 
     fn emit_on<L>(
@@ -155,7 +157,7 @@ where
     L: Dialect + ParseEmit<L>,
 {
     fn parse_module(&mut self, (): (), input: &str) -> Result<Module, ChumskyError> {
-        self.with_builder(|builder| {
+        self.try_with_builder(|builder| {
             let pending = PendingModule::emit_on(builder, input, false)?;
             Ok(pending.attach_on(builder))
         })

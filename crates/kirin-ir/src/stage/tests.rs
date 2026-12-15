@@ -952,16 +952,123 @@ fn stage_names_lists_every_position_including_poisoned_ones() {
 }
 
 // ---------------------------------------------------------------------------
+// `StageInfo::with_builder` checks what the session created
+// ---------------------------------------------------------------------------
+
+mod session_check {
+    use crate::arena::GetInfo;
+    use crate::testing::dialect::{TestLang, TestType, new_stage};
+    use crate::{BuilderSSAKind, FinalizeError, SSAValue, StageInfo};
+
+    /// A finalized stage with one block reading its argument.
+    fn stage_with_a_value() -> (StageInfo<TestLang>, SSAValue) {
+        let mut stage = new_stage();
+        let x = stage.block_argument().index(0);
+        let reader = stage.statement().definition(TestLang::Use(x)).new();
+        let block = stage.block().argument(TestType::I32).stmt(reader).new();
+        let stage = stage.finalize().expect("valid IR");
+        let x = SSAValue::from(stage.nodes.blocks[block].arguments[0]);
+        (stage, x)
+    }
+
+    #[test]
+    fn an_untyped_value_is_reported_by_name() {
+        let (mut stage, x) = stage_with_a_value();
+        let mut untyped = None;
+        let err = stage
+            .with_builder(|b| {
+                let reader = b.statement().definition(TestLang::Use(x)).new();
+                untyped = Some(b.ssa().kind(BuilderSSAKind::Result(reader, 0)).new());
+            })
+            .expect_err("a value without a type cannot be finalized");
+        let untyped = untyped.expect("the session ran");
+        assert_eq!(err, FinalizeError::MissingType(untyped));
+        // The stage keeps what was built; the value reads as absent.
+        assert_eq!(stage.statement_arena().len(), 2);
+        assert!(untyped.get_info(&stage).is_none());
+        assert!(x.get_info(&stage).is_some());
+        // Later sessions work as usual.
+        stage
+            .with_builder(|b| {
+                b.statement().definition(TestLang::Use(x)).new();
+            })
+            .expect("the session builds valid IR");
+    }
+
+    #[test]
+    fn an_unresolved_value_is_reported_by_name() {
+        let (mut stage, _) = stage_with_a_value();
+        let mut placeholder = None;
+        let err = stage
+            .with_builder(|b| placeholder = Some(b.block_argument().index(0)))
+            .expect_err("an unresolved placeholder cannot be finalized");
+        assert_eq!(
+            err,
+            FinalizeError::UnresolvedSSA(placeholder.expect("the session ran"))
+        );
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum SessionError {
+        Emission,
+        Finalize(FinalizeError),
+    }
+
+    impl From<FinalizeError> for SessionError {
+        fn from(error: FinalizeError) -> Self {
+            SessionError::Finalize(error)
+        }
+    }
+
+    #[test]
+    fn a_failing_session_reports_its_own_error_first() {
+        let (mut stage, _) = stage_with_a_value();
+        let failed: Result<(), SessionError> = stage.try_with_builder(|b| {
+            b.block_argument().index(0);
+            Err(SessionError::Emission)
+        });
+        assert_eq!(failed, Err(SessionError::Emission));
+        let mut placeholder = None;
+        let unresolved: Result<(), SessionError> = stage.try_with_builder(|b| {
+            placeholder = Some(b.block_argument().index(0));
+            Ok(())
+        });
+        assert_eq!(
+            unresolved,
+            Err(SessionError::Finalize(FinalizeError::UnresolvedSSA(
+                placeholder.expect("the session ran")
+            )))
+        );
+    }
+
+    #[test]
+    fn only_a_new_value_can_hold_a_placeholder() {
+        let (mut stage, x) = stage_with_a_value();
+        stage
+            .with_builder(|b| {
+                assert!(b.new_ssa_mut(x).is_none(), "{x} is the stage's own value");
+                let placeholder = b.block_argument().index(0);
+                assert!(b.new_ssa_mut(placeholder).is_some());
+                let reader = b.statement().definition(TestLang::Use(placeholder)).new();
+                b.block().argument(TestType::I32).stmt(reader).new();
+            })
+            .expect("the session builds valid IR");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // `StageInfo::with_builder` panic safety
 // ---------------------------------------------------------------------------
 
 #[test]
 fn a_panic_inside_with_builder_keeps_what_was_built() {
     let mut stage: StageInfo<LangA> = StageInfo::default();
-    stage.with_builder(|b| {
-        b.statement().definition(LangA).new();
-        b.statement().definition(LangA).new();
-    });
+    stage
+        .with_builder(|b| {
+            b.statement().definition(LangA).new();
+            b.statement().definition(LangA).new();
+        })
+        .expect("the session builds valid IR");
     assert_eq!(stage.statement_arena().len(), 2);
 
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

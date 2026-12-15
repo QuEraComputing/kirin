@@ -12,19 +12,47 @@ use super::item::Item;
 )]
 pub struct Arena<I: Identifier, T> {
     pub(crate) items: Vec<Item<T>>,
+    /// The slots below this are sealed: the stage's derived metadata covers
+    /// them, so they need not be derived again until one changes. See
+    /// [`seal`](Self::seal).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) sealed: usize,
+    /// Whether a sealed slot has been mutably borrowed since the last seal.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) written: bool,
     marker: std::marker::PhantomData<I>,
 }
 
 impl<I: Identifier, T> Default for Arena<I, T> {
     fn default() -> Self {
-        Self {
-            items: Vec::new(),
-            marker: std::marker::PhantomData,
-        }
+        Self::from_items(Vec::new())
     }
 }
 
 impl<I: Identifier, T> Arena<I, T> {
+    fn from_items(items: Vec<Item<T>>) -> Self {
+        Self {
+            items,
+            sealed: 0,
+            written: false,
+            marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Seal every slot allocated so far: the stage's derived metadata now
+    /// covers them. Any later mutable borrow of a sealed slot is recorded,
+    /// so derivation can tell whether only slots allocated since need it.
+    pub(crate) fn seal(&mut self) {
+        self.sealed = self.items.len();
+        self.written = false;
+    }
+
+    /// The number of sealed slots, or `None` if a sealed slot has been
+    /// mutably borrowed since the last [`seal`](Self::seal).
+    pub(crate) fn unwritten_sealed(&self) -> Option<usize> {
+        (!self.written).then_some(self.sealed)
+    }
+
     pub fn next_id(&self) -> I {
         I::from(Id(self.items.len()))
     }
@@ -47,6 +75,16 @@ impl<I: Identifier, T> Arena<I, T> {
         id
     }
 
+    /// Append items after the last slot, keeping their deletion flags. An
+    /// empty arena takes the vector over rather than copying it.
+    pub(crate) fn append(&mut self, mut items: Vec<Item<T>>) {
+        if self.items.is_empty() {
+            self.items = items;
+        } else {
+            self.items.append(&mut items);
+        }
+    }
+
     #[must_use]
     pub fn alloc_with_id(&mut self, f: impl FnOnce(I) -> T) -> I {
         let id = self.next_id();
@@ -65,9 +103,13 @@ impl<I: Identifier, T> Arena<I, T> {
 
     /// Mutable counterpart of [`get`](Self::get): live items only.
     pub fn get_mut(&mut self, id: impl Into<I>) -> Option<&mut Item<T>> {
-        self.items
-            .get_mut(id.into().into().raw())
-            .filter(|arena_item| !arena_item.deleted)
+        let raw = id.into().into().raw();
+        let item = self
+            .items
+            .get_mut(raw)
+            .filter(|arena_item| !arena_item.deleted)?;
+        self.written |= raw < self.sealed;
+        Some(item)
     }
 
     #[must_use]
@@ -84,6 +126,7 @@ impl<I: Identifier, T> Arena<I, T> {
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
+        self.written |= self.sealed > 0;
         self.items
             .iter_mut()
             .filter(|arena_item| !arena_item.deleted)
@@ -113,10 +156,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 }
             })
             .collect::<Result<Vec<_>, E>>()?;
-        Ok(Arena {
-            items,
-            marker: std::marker::PhantomData,
-        })
+        Ok(Arena::from_items(items))
     }
 
     /// Fallibly map all live items, using an `Option`-based tombstone for deleted items.
@@ -143,10 +183,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 }
             })
             .collect::<Result<Vec<_>, E>>()?;
-        Ok(Arena {
-            items,
-            marker: std::marker::PhantomData,
-        })
+        Ok(Arena::from_items(items))
     }
 
     /// Map live items with `f`, deleted items with `tombstone`.
@@ -168,10 +205,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 },
             })
             .collect();
-        Arena {
-            items,
-            marker: std::marker::PhantomData,
-        }
+        Arena::from_items(items)
     }
 
     /// Map all items (live and deleted) infallibly.
@@ -185,10 +219,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 data: f(item.data),
             })
             .collect();
-        Arena {
-            items,
-            marker: std::marker::PhantomData,
-        }
+        Arena::from_items(items)
     }
 }
 

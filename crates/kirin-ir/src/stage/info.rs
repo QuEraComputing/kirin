@@ -221,38 +221,77 @@ impl<L: Dialect> StageInfo<L> {
         &self.ssas
     }
 
-    /// Temporarily convert to a [`BuilderStageInfo`] for construction, then
-    /// convert back.
+    /// Lend the stage to a [`BuilderStageInfo`] for construction, then take
+    /// it back.
     ///
     /// This is the bridge for code that holds `&mut StageInfo<L>` (e.g. via
     /// [`Program::stage_mut`](crate::Program::stage_mut) or
     /// [`HasStageInfo`](crate::HasStageInfo)) but needs builder methods.
     ///
-    /// The SSA arena is converted in each direction (O(n)), so prefer
-    /// batching construction inside a single `with_builder` call rather than
-    /// calling it per-statement.
+    /// The builder borrows the stage's arenas unchanged and keeps the SSA
+    /// values it creates apart, so ending the session checks and converts
+    /// only those. Metadata is derived only for what the session added, as
+    /// long as it only added IR: new statements inside new containers, which
+    /// may use existing values and target existing blocks. If it changed
+    /// anything that already existed, the whole stage is derived again. So a
+    /// call costs what it builds, not the size of the stage.
+    ///
+    /// # Errors
+    ///
+    /// The first SSA value the session created that is unresolved, a test
+    /// placeholder, or untyped, as a [`FinalizeError`](crate::FinalizeError)
+    /// naming it. The stage still holds everything that was built, with such
+    /// values left as empty slots, which lookups treat as absent.
     ///
     /// # Panics and partial construction
     ///
     /// A panic inside `f` resumes after the stage has been put back, so `self`
-    /// holds whatever had been built when the panic struck.
+    /// holds whatever had been built when the panic struck, as on an error.
     ///
-    /// Derived metadata is reinstalled on both paths via `finalize_unchecked()`
-    /// which discards any issues found about the authoritative IR. So a
-    /// half-built stage comes back with mirrors derived from whatever state it
-    /// is in, rather than with a diagnosis. Run
-    /// [`verify_derived`](crate::verify_derived) if you need one.
-    pub fn with_builder<R>(&mut self, f: impl FnOnce(&mut BuilderStageInfo<L>) -> R) -> R {
+    /// Derived metadata is reinstalled on every path, best-effort: findings
+    /// about the authoritative IR are discarded, so a half-built stage comes
+    /// back with mirrors derived from whatever state it is in, rather than
+    /// with a diagnosis. Run [`verify_derived`](crate::verify_derived) if you
+    /// need one.
+    pub fn with_builder<R>(
+        &mut self,
+        f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
+    ) -> Result<R, crate::FinalizeError> {
+        let (value, checked) = self.lend(f);
+        checked.map(|()| value)
+    }
+
+    /// [`with_builder`](Self::with_builder) for a fallible session. If `f`
+    /// fails, its error is returned, since a session that stopped part way
+    /// may well leave values unresolved; otherwise the end-of-session check
+    /// is, converted into `E`. The stage comes back either way.
+    pub fn try_with_builder<T, E: From<crate::FinalizeError>>(
+        &mut self,
+        f: impl FnOnce(&mut BuilderStageInfo<L>) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let (value, checked) = self.lend(f);
+        let value = value?;
+        checked?;
+        Ok(value)
+    }
+
+    /// Run `f` on the stage as a builder, put the stage back, and return
+    /// `f`'s value with the end-of-session check.
+    fn lend<R>(
+        &mut self,
+        f: impl FnOnce(&mut BuilderStageInfo<L>) -> R,
+    ) -> (R, Result<(), crate::FinalizeError>) {
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
 
         // `builder` outlives the catch, so the stage can be put back on both
         // paths. We hand back the half-built IR rather than lose it.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
-        *self = builder.finalize_unchecked();
+        let (stage, checked) = builder.finish_session();
+        *self = stage;
 
         match result {
-            Ok(value) => value,
+            Ok(value) => (value, checked),
             // Not `panic!`: this re-raises the original payload without
             // running the panic hook a second time.
             Err(payload) => std::panic::resume_unwind(payload),

@@ -1,4 +1,4 @@
-use kirin_ir::{BuilderSSAInfo, BuilderSSAKind, BuilderStageInfo, Dialect};
+use kirin_ir::{BuilderSSAKind, BuilderStageInfo, Dialect};
 use rustc_hash::FxHashMap;
 
 use super::emit_scope::SSAScopes;
@@ -17,6 +17,15 @@ pub enum EmitError {
     DuplicateBlock(String),
     /// A custom error from dialect-specific emit logic.
     Custom(String),
+    /// An SSA value the emission created was left without a type or with a
+    /// placeholder kind.
+    Finalize(kirin_ir::FinalizeError),
+}
+
+impl From<kirin_ir::FinalizeError> for EmitError {
+    fn from(error: kirin_ir::FinalizeError) -> Self {
+        EmitError::Finalize(error)
+    }
 }
 
 impl std::fmt::Display for EmitError {
@@ -31,6 +40,7 @@ impl std::fmt::Display for EmitError {
                 write!(f, "duplicate block definition in same scope: ^{name}")
             }
             EmitError::Custom(msg) => write!(f, "{msg}"),
+            EmitError::Finalize(error) => write!(f, "{error}"),
         }
     }
 }
@@ -336,22 +346,19 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 
 /// Create a forward-reference SSA for an undefined name in relaxed dominance mode.
 ///
-/// No `Placeholder` bound needed — uses `ty: None` via direct `SSAInfo::new`.
+/// No `Placeholder` bound needed: the value has no type until its definition
+/// sets one.
 fn create_forward_ref<L: Dialect>(
     stage: &mut BuilderStageInfo<L>,
     name: &str,
 ) -> kirin_ir::SSAValue {
-    let symbol = stage.symbol_table_mut().intern(name.to_string());
-    let ssas = stage.ssa_arena_mut();
-    let id = ssas.next_id();
-    let ssa = BuilderSSAInfo::new(
-        id,
-        Some(symbol),
-        None,
-        BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(0)),
-    );
-    let _ = ssas.alloc(ssa);
-    id
+    stage
+        .ssa()
+        .name(name.to_string())
+        .kind(BuilderSSAKind::Unresolved(
+            kirin_ir::ResolutionInfo::Result(0),
+        ))
+        .new()
 }
 
 /// Trait for emitting IR nodes from parsed AST nodes.

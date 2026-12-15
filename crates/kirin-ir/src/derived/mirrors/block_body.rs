@@ -1,4 +1,5 @@
 use crate::arena::Id;
+use crate::derived::Since;
 use crate::derived::chain::{ChainScan, derive_chains};
 use crate::{
     Block, Dialect, Finding, LinkedList, StageInfo, Statement, StatementParent, derived::SlotMap,
@@ -22,15 +23,19 @@ pub(in crate::derived) type BlockBodyMap = SlotMap<Block, Option<BlockBody>>;
 
 pub(in crate::derived) fn derive<L: Dialect>(
     stage: &StageInfo<L>,
+    since: Since,
     findings: &mut Vec<Finding>,
 ) -> BlockBodyMap {
-    let mut block_body_table = BlockBodyMap::sized_like(&stage.nodes.blocks);
-    let mut terminator_table: SlotMap<Block, Vec<Statement>> =
-        SlotMap::sized_like(&stage.nodes.blocks);
+    let blocks = &stage.nodes.blocks;
+    let mut block_body_table = BlockBodyMap::since(blocks, since.blocks);
+    let mut terminator_table: SlotMap<Block, Vec<Statement>> = SlotMap::since(blocks, since.blocks);
 
-    let mut chain_scan: ChainScan<Statement, Block> =
-        ChainScan::new(stage.nodes.statements.len(), stage.nodes.blocks.len());
-    for (raw, item) in stage.nodes.statements.items.iter().enumerate() {
+    let mut chain_scan: ChainScan<Statement, Block> = ChainScan::covering(
+        since.statements..stage.nodes.statements.len(),
+        since.blocks..blocks.len(),
+    );
+    let statements = stage.nodes.statements.items.iter().enumerate();
+    for (raw, item) in statements.skip(since.statements) {
         if item.deleted() {
             continue;
         }
@@ -107,8 +112,8 @@ impl BlockBodyMap {
     /// A block that did not derive keeps whatever mirror it already had.
     /// This will only occur when using [`install_and_derive_mirrors_unchecked`](crate::derived::install_and_derive_mirrors_unchecked)
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
-        assert!(self.len() == stage.nodes.blocks.len());
-        let stage_blocks = stage.nodes.blocks.items.iter_mut();
+        assert!(self.base() + self.len() == stage.nodes.blocks.len());
+        let stage_blocks = stage.nodes.blocks.items.iter_mut().skip(self.base());
         for (item, block_body_opt) in stage_blocks.zip(self.into_iter()) {
             let Some(block_body) = block_body_opt else {
                 continue;

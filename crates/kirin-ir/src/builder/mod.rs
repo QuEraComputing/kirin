@@ -29,10 +29,12 @@ mod graph_common;
 mod module;
 mod redefine;
 mod specialization;
+mod ssas;
 mod stage_info;
 mod staged;
 pub mod ungraph;
 
+pub use ssas::{SSAMut, SSARef};
 pub use stage_info::{AsBuildStage, BuilderStageInfo, FinalizeError};
 
 use std::collections::HashMap;

@@ -749,6 +749,7 @@ where
                 .signature(header.signature.clone())
                 .new()
         })
+        .expect("the session creates no SSA values, so none can fail finalization")
         .map_err(|err| {
             FunctionParseError::new(
                 FunctionParseErrorKind::EmitFailed,
@@ -767,7 +768,7 @@ fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     span: SimpleSpan,
 ) -> Result<Statement, FunctionParseError> {
     stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
             L::parse_and_emit(definition_text, &mut emit_ctx).map_err(|err| {
                 let (kind, message) = match &err {
@@ -833,7 +834,7 @@ fn register_specialization<L: Dialect + kirin_ir::HasSignature<L>>(
 
     // Construct the specialization
     stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .specialize()
                 .staged_func(staged_function)
@@ -907,6 +908,7 @@ where
                 .signature(signature.clone())
                 .new()
         })
+        .expect("the session creates no SSA values, so none can fail finalization")
         .map_err(|err| {
             FunctionParseError::new(
                 FunctionParseErrorKind::EmitFailed,
