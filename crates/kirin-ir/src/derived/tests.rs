@@ -153,3 +153,11 @@ fn a_hand_corrupted_block_body_is_reported_as_a_mismatch() {
     // The terminator half is untouched and agrees.
     assert_eq!(installed.terminator, derived.terminator);
 }
+
+#[cfg(feature = "use-positions")]
+#[path = "reverse_tests.rs"]
+mod reverse_tests;
+
+#[cfg(feature = "use-positions")]
+#[path = "tail_tests.rs"]
+mod tail_tests;

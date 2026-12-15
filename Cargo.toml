@@ -158,6 +158,8 @@ kirin-tuple = { workspace = true }
 trybuild = { workspace = true }
 
 [features]
+# Cache reverse-use offsets for frequent edits to high-fan-out values.
+use-positions = ["kirin-ir/use-positions"]
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]

@@ -166,6 +166,22 @@ impl std::error::Error for DeriveError {}
 /// step. Both sides are retained because the difference is the diagnosis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mismatch {
+    #[cfg(feature = "use-positions")]
+    /// Tracking stayed active after a use list shrank to its unindexed prefix.
+    Tracking {
+        value: SSAValue,
+        len: usize,
+        active: bool,
+    },
+    #[cfg(feature = "use-positions")]
+    /// A cached offset disagrees with the current use list or its indexing policy.
+    Position {
+        value: SSAValue,
+        site: Use,
+        expected: usize,
+        actual: Option<usize>,
+    },
+
     /// `SSAInfo::uses` disagrees for `value`.
     Uses {
         value: SSAValue,
@@ -219,6 +235,21 @@ pub enum Mismatch {
 impl fmt::Display for Mismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            #[cfg(feature = "use-positions")]
+            Mismatch::Tracking { value, len, active } => write!(
+                f,
+                "invalid tracking state for {value} ({len} uses, active = {active})"
+            ),
+            #[cfg(feature = "use-positions")]
+            Mismatch::Position {
+                value,
+                site,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "use {site:?} of {value} is at {expected}, position cache has {actual:?}"
+            ),
             Mismatch::Uses {
                 value,
                 installed,

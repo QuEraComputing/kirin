@@ -14,6 +14,8 @@ smallvec = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [features]
+# Cache reverse-use offsets for frequent edits to high-fan-out values.
+use-positions = []
 default = ["derive"]
 derive = ["dep:kirin-derive-ir"]
 serde = ["dep:serde", "smallvec/serde", "petgraph/serde-1", "indexmap/serde"]

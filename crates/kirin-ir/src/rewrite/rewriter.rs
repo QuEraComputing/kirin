@@ -1018,11 +1018,15 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         // sites: a value can be both.
         let mut emptied: Vec<bool> = Vec::with_capacity(pairs.len());
         for (&(old, _), sites) in pairs.iter().zip(&sites) {
-            let Some(info) = old.get_info_mut(self.stage) else {
+            let Some(info) = self.stage.ssas.get_mut(old).and_then(|item| item.as_mut()) else {
                 emptied.push(false);
                 continue;
             };
             let uses = info.uses_mut();
+            #[cfg(feature = "use-positions")]
+            for &site in uses.iter().skip(crate::stage::positions::PREFIX) {
+                self.stage.positions.forget(site);
+            }
             // `sites` is a subset of `uses`, so equal lengths mean every use was selected.
             if sites.len() == uses.len() {
                 uses.clear();
@@ -1030,13 +1034,24 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 let sites: HashSet<Use> = sites.iter().copied().collect();
                 uses.retain(|site| !sites.contains(site));
             }
+            #[cfg(feature = "use-positions")]
+            self.stage
+                .positions
+                .record(crate::Id::from(old).raw(), uses, 0);
             emptied.push(uses.is_empty());
         }
         for (&(_, new), moved) in pairs.iter().zip(&moved) {
             if !moved.is_empty()
-                && let Some(info) = new.get_info_mut(self.stage)
+                && let Some(info) = self.stage.ssas.get_mut(new).and_then(|item| item.as_mut())
             {
-                info.uses_mut().extend(moved.iter().copied());
+                let uses = info.uses_mut();
+                #[cfg(feature = "use-positions")]
+                let from = uses.len();
+                uses.extend(moved.iter().copied());
+                #[cfg(feature = "use-positions")]
+                self.stage
+                    .positions
+                    .record(crate::Id::from(new).raw(), uses, from);
             }
         }
         let mut changed_ungraphs: Vec<UnGraph> = Vec::new();
@@ -1662,10 +1677,22 @@ pub(super) struct PreparedReplacement {
 }
 
 /// Remove one occurrence of `site` from `value`'s use list, if present.
-/// O(uses of `value`): if that gets expensive, store uses in an `IndexSet`.
+#[cfg_attr(feature = "use-positions", inline)]
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
-    if let Some(info) = value.get_info_mut(stage) {
+    if let Some(info) = stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
         let uses = info.uses_mut();
+        #[cfg(feature = "use-positions")]
+        {
+            use crate::stage::positions::{PREFIX, remove_linear};
+            if uses.len() <= PREFIX {
+                remove_linear(uses, site);
+            } else {
+                stage
+                    .positions
+                    .remove(crate::Id::from(value).raw(), uses, site);
+            }
+        }
+        #[cfg(not(feature = "use-positions"))]
         if let Some(pos) = uses.iter().position(|u| *u == site) {
             uses.swap_remove(pos);
         }
@@ -1673,9 +1700,22 @@ pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, 
 }
 
 /// Record `site` on `value`'s use list.
+#[cfg_attr(feature = "use-positions", inline)]
 pub(super) fn add_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
-    if let Some(info) = value.get_info_mut(stage) {
-        info.uses_mut().push(site);
+    if let Some(info) = stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
+        let uses = info.uses_mut();
+        #[cfg(feature = "use-positions")]
+        let pos = uses.len();
+        uses.push(site);
+        #[cfg(feature = "use-positions")]
+        {
+            use crate::stage::positions::{PREFIX, PROMOTE};
+            if pos >= PROMOTE
+                || (pos >= PREFIX && stage.positions.active(crate::Id::from(value).raw()))
+            {
+                stage.positions.put(site, pos);
+            }
+        }
     }
 }
 

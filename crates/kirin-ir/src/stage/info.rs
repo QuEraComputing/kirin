@@ -24,6 +24,15 @@ use super::arenas::Arenas;
 /// zeroed memory and guarantees that stale IDs pointing at deleted slots
 /// never yield invalid data — they yield `None` instead.
 ///
+/// # Optional reverse-use positions
+///
+/// The `use-positions` feature accelerates repeated operand replacement on
+/// high-fan-out values. It caches checked offsets alongside this stage, keeps
+/// the first 32 entries unindexed and starts tracking published lists at 64
+/// uses. The cache consumes extra memory and can slow one-off edits. It is
+/// rebuilt from the stored use order after deserialization. The serialized
+/// stage and the public use lists keep the same representation.
+///
 /// # Obtaining a `StageInfo`
 ///
 /// Build IR with [`BuilderStageInfo`], then call
@@ -81,6 +90,9 @@ use super::arenas::Arenas;
 )]
 pub struct StageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
+    #[cfg(feature = "use-positions")]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) positions: super::positions::Positions,
     pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
 }
 
@@ -168,7 +180,33 @@ where
                     .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
-        Ok(Self { nodes, ssas })
+        #[cfg(feature = "use-positions")]
+        let positions = {
+            let mut positions = super::positions::Positions::new(nodes.statements.len());
+            for (raw, item) in ssas.items.iter().enumerate() {
+                if item.deleted() {
+                    continue;
+                }
+                if let Some(info) = &item.data {
+                    // Never size the pair table from an unchecked wire ID.
+                    for &site in info.uses() {
+                        if let Use::StatementOperand { stmt, .. } = site
+                            && Id::from(stmt).raw() >= nodes.statements.len()
+                        {
+                            return Err(D::Error::custom("unknown use site statement"));
+                        }
+                    }
+                    positions.record(raw, info.uses(), 0);
+                }
+            }
+            positions
+        };
+        Ok(Self {
+            nodes,
+            ssas,
+            #[cfg(feature = "use-positions")]
+            positions,
+        })
     }
 }
 
@@ -180,6 +218,8 @@ where
         Self {
             nodes: Arenas::default(),
             ssas: Arena::default(),
+            #[cfg(feature = "use-positions")]
+            positions: Default::default(),
         }
     }
 }
@@ -194,6 +234,8 @@ where
         Self {
             nodes: self.nodes.clone(),
             ssas: self.ssas.clone(),
+            #[cfg(feature = "use-positions")]
+            positions: self.positions.clone(),
         }
     }
 }
