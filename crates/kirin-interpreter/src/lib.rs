@@ -69,7 +69,8 @@ pub use self::core::{
 };
 pub use self::core::{
     BlockQueries, CFGQueries, CallServices, DiGraphQueries, ForwardDataflowFrameEngine,
-    ForwardFrameEngine, Frame, FrameEffect, FrameEngine, StatementDispatch, drive_frames,
+    ForwardFrameEngine, Frame, FrameEffect, FrameEngine, FrameStack, StatementDispatch,
+    drive_frames,
 };
 pub use self::core::{BranchCondition, HasProductValue, expect_single};
 pub use self::core::{CallEffect, Callee, Edge, SparseForwardEffect};
@@ -152,11 +153,11 @@ pub mod engine {
         ConcreteInterpreter, ConcreteInterpreterCore, CrossStageLinker, DefaultCallBodyTraversal,
         DenseBackwardCompletion, DenseBackwardFrameEngine, DenseBackwardInterp,
         DenseBackwardInterpreter, DenseBlockFrame, DiGraphFrame, DiGraphQueries, Env,
-        ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect, FrameEngine, Interp,
-        InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker, SSABinding,
-        SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp, SparseBackwardInterpreter,
-        SparseForwardAnalysis, SparseForwardInterp, SparseForwardInterpreter,
-        StandardAbstractFrame, StatementDispatch, SummaryBudget, WideningStrategy, drive_frames,
-        expect_single,
+        ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect, FrameEngine,
+        FrameStack, Interp, InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker,
+        SSABinding, SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp,
+        SparseBackwardInterpreter, SparseForwardAnalysis, SparseForwardInterp,
+        SparseForwardInterpreter, StandardAbstractFrame, StatementDispatch, SummaryBudget,
+        WideningStrategy, drive_frames, expect_single,
     };
 }
