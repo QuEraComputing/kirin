@@ -1023,35 +1023,19 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 continue;
             };
             let uses = info.uses_mut();
-            #[cfg(feature = "use-positions")]
-            for &site in uses.iter().skip(crate::stage::positions::PREFIX) {
-                self.stage.positions.forget(site);
-            }
-            // `sites` is a subset of `uses`, so equal lengths mean every use was selected.
-            if sites.len() == uses.len() {
-                uses.clear();
-            } else if !sites.is_empty() {
-                let sites: HashSet<Use> = sites.iter().copied().collect();
-                uses.retain(|site| !sites.contains(site));
-            }
-            #[cfg(feature = "use-positions")]
+            // `sites` is a subset of `uses`; only the selected sites are dropped.
             self.stage
                 .positions
-                .record(crate::Id::from(old).raw(), uses, 0);
+                .retain(crate::Id::from(old).raw(), uses, sites);
             emptied.push(uses.is_empty());
         }
         for (&(_, new), moved) in pairs.iter().zip(&moved) {
             if !moved.is_empty()
                 && let Some(info) = self.stage.ssas.get_mut(new).and_then(|item| item.as_mut())
             {
-                let uses = info.uses_mut();
-                #[cfg(feature = "use-positions")]
-                let from = uses.len();
-                uses.extend(moved.iter().copied());
-                #[cfg(feature = "use-positions")]
                 self.stage
                     .positions
-                    .record(crate::Id::from(new).raw(), uses, from);
+                    .extend(crate::Id::from(new).raw(), info.uses_mut(), moved);
             }
         }
         let mut changed_ungraphs: Vec<UnGraph> = Vec::new();
@@ -1677,45 +1661,22 @@ pub(super) struct PreparedReplacement {
 }
 
 /// Remove one occurrence of `site` from `value`'s use list, if present.
-#[cfg_attr(feature = "use-positions", inline)]
+#[inline]
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
     if let Some(info) = stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
-        let uses = info.uses_mut();
-        #[cfg(feature = "use-positions")]
-        {
-            use crate::stage::positions::{PREFIX, remove_linear};
-            if uses.len() <= PREFIX {
-                remove_linear(uses, site);
-            } else {
-                stage
-                    .positions
-                    .remove(crate::Id::from(value).raw(), uses, site);
-            }
-        }
-        #[cfg(not(feature = "use-positions"))]
-        if let Some(pos) = uses.iter().position(|u| *u == site) {
-            uses.swap_remove(pos);
-        }
+        stage
+            .positions
+            .remove(crate::Id::from(value).raw(), info.uses_mut(), site);
     }
 }
 
 /// Record `site` on `value`'s use list.
-#[cfg_attr(feature = "use-positions", inline)]
+#[inline]
 pub(super) fn add_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
     if let Some(info) = stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
-        let uses = info.uses_mut();
-        #[cfg(feature = "use-positions")]
-        let pos = uses.len();
-        uses.push(site);
-        #[cfg(feature = "use-positions")]
-        {
-            use crate::stage::positions::{PREFIX, PROMOTE};
-            if pos >= PROMOTE
-                || (pos >= PREFIX && stage.positions.active(crate::Id::from(value).raw()))
-            {
-                stage.positions.put(site, pos);
-            }
-        }
+        stage
+            .positions
+            .push(crate::Id::from(value).raw(), info.uses_mut(), site);
     }
 }
 

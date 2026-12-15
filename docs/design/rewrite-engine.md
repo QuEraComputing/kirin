@@ -1564,6 +1564,15 @@ order-insensitive but multiplicity-preserving: a statement can read one value
 twice (`add %x, %x` is two distinct uses of `%x`), so collapsing to a set would
 hide a real defect.
 
+A stage may also keep a *position cache* for its use lists
+(`StageInfo::set_use_positions`, off by default and chosen per stage at
+runtime, not by a Cargo feature). It maps a use site to its offset so removing
+one use of a high-fan-out value does not search the list; it never decides
+what a list holds or its order. It survives `with_builder` and `Clone`, is not
+serialized, and is rebuilt from the current lists when turned on. When it is
+on, verification also compares every cached offset with the list it indexes
+(`Mismatch::PositionCache`).
+
 *Chain summaries* — `BlockInfo::statements` and `CFGInfo::blocks` — are compared
 exactly. A summary is three scalars in a fixed relationship, not a bag, so an
 order-insensitive comparison would accept a `head` and `tail` that had swapped.

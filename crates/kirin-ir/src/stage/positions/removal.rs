@@ -4,7 +4,7 @@ use crate::Use;
 pub(super) type List = smallvec::SmallVec<[Use; 2]>;
 
 #[inline(always)]
-pub(crate) fn remove_linear(uses: &mut List, site: Use) {
+pub(super) fn remove_linear(uses: &mut List, site: Use) {
     if uses.last() == Some(&site) {
         uses.pop();
     } else if let Some(pos) = uses.iter().position(|u| *u == site) {

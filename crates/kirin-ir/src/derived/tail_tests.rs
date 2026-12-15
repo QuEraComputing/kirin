@@ -6,6 +6,7 @@ use crate::{GetInfo, Id, Rewriter, SSAValue, Use, verify_derived};
 
 fn deferred_list() -> (OperandStage, SSAValue, SSAValue) {
     let mut f = operand_stage();
+    f.stage.set_use_positions(true);
     let x = f.x();
     let y: SSAValue = f.block.expect_info(&f.stage).arguments()[1].into();
     f.grow_to(160);
@@ -19,10 +20,10 @@ fn deferred_list() -> (OperandStage, SSAValue, SSAValue) {
         verify_derived(rw.stage()).unwrap();
     }
     let positions = &rw.stage().positions;
-    assert!(!positions.active(Id::from(y).raw()));
+    assert!(!positions.cache().active(Id::from(y).raw()));
     let list = y.expect_info(rw.stage()).uses();
-    assert_eq!(positions.get(list[PROMOTE - 1]), None);
-    assert_eq!(positions.get(list[PROMOTE]), Some(PROMOTE));
+    assert_eq!(positions.cache().get(list[PROMOTE - 1]), None);
+    assert_eq!(positions.cache().get(list[PROMOTE]), Some(PROMOTE));
     drop(rw);
     (f, x, y)
 }
@@ -42,7 +43,7 @@ fn tail_swaps_and_pops_leave_the_middle_band_deferred() {
             unreachable!()
         };
         assert_eq!(rw.replace_operand(stmt, index, x).unwrap(), y);
-        assert!(!rw.stage().positions.active(Id::from(y).raw()));
+        assert!(!rw.stage().positions.cache().active(Id::from(y).raw()));
         verify_derived(rw.stage()).unwrap();
     }
 }
@@ -55,7 +56,7 @@ fn a_middle_search_indexes_the_band_and_preserves_tail_hints() {
     };
     let mut rw = Rewriter::new(&mut f.stage);
     rw.replace_operand(stmt, index, x).unwrap();
-    assert!(rw.stage().positions.active(Id::from(y).raw()));
+    assert!(rw.stage().positions.cache().active(Id::from(y).raw()));
     verify_derived(rw.stage()).unwrap();
 }
 
@@ -72,7 +73,7 @@ fn a_stale_tail_hint_cannot_remove_the_wrong_use() {
     let (mut f, x, y) = deferred_list();
     let site = y.expect_info(&f.stage).uses()[PROMOTE + 1];
     let other = y.expect_info(&f.stage).uses()[PROMOTE];
-    f.stage.positions.put(site, PROMOTE);
+    f.stage.positions.cache_mut().put(site, PROMOTE);
     assert!(verify_derived(&f.stage).is_err());
     let Use::StatementOperand { stmt, index } = site else {
         unreachable!()

@@ -6,6 +6,7 @@ use crate::{GetInfo, Mismatch, SSAValue, Use, VerifyError, verify_derived};
 #[test]
 fn stale_position_cannot_redirect_removal_to_another_operand() {
     let mut f = operand_stage();
+    f.stage.set_use_positions(true);
     let x = f.x();
     let y: SSAValue = f.block.expect_info(&f.stage).arguments()[1].into();
     f.grow_to(65);
@@ -13,17 +14,13 @@ fn stale_position_cannot_redirect_removal_to_another_operand() {
         unreachable!()
     };
     let site = operand(stmt, index);
-    f.stage.positions.put(site, 1);
+    f.stage.positions.cache_mut().put(site, 1);
     let Err(VerifyError::Mismatch(errors)) = verify_derived(&f.stage) else {
         panic!("expected a stale position");
     };
     assert!(matches!(
         errors.as_slice(),
-        [Mismatch::Position {
-            expected: 35,
-            actual: Some(1),
-            ..
-        }]
+        [Mismatch::PositionCache { site: Some(stale), .. }] if *stale == site
     ));
     let mut rw = crate::Rewriter::new(&mut f.stage);
     assert_eq!(rw.replace_operand(stmt, index, y).unwrap(), x);
@@ -54,19 +51,21 @@ impl OperandStage {
 fn adaptive_tail_survives_crossings_swaps_and_bulk_rewrites() {
     use crate::stage::positions::{PREFIX, PROMOTE};
     let mut f = operand_stage();
+    f.stage.set_use_positions(true);
     let x = f.x();
     let y: SSAValue = f.block.expect_info(&f.stage).arguments()[1].into();
     let raw = crate::Id::from(x).raw();
     f.grow_to(PROMOTE - 1);
-    assert!(!f.stage.positions.active(raw));
+    assert!(!f.stage.positions.cache().active(raw));
     verify_derived(&f.stage).unwrap();
-    assert_eq!(f.stage.positions.pair_capacity(), 0);
+    assert_eq!(f.stage.positions.cache().pair_capacity(), 0);
     f.grow_to(PROMOTE);
-    assert!(f.stage.positions.active(raw));
+    assert!(f.stage.positions.cache().active(raw));
     let tail = x.expect_info(&f.stage).uses()[PROMOTE - 1];
     assert_eq!(
         f.stage
             .positions
+            .cache()
             .get(x.expect_info(&f.stage).uses()[PREFIX]),
         Some(PREFIX)
     );
@@ -77,12 +76,12 @@ fn adaptive_tail_survives_crossings_swaps_and_bulk_rewrites() {
         // grow and shrink the same list by a single slot.
         for _ in 0..4 {
             rw.replace_operand(f.add, 0, y).unwrap();
-            assert!(rw.stage().positions.active(raw));
-            assert_eq!(rw.stage().positions.get(tail), None);
+            assert!(rw.stage().positions.cache().active(raw));
+            assert_eq!(rw.stage().positions.cache().get(tail), None);
             verify_derived(rw.stage()).unwrap();
             rw.replace_operand(f.add, 0, x).unwrap();
             assert_eq!(
-                rw.stage().positions.get(operand(f.add, 0)),
+                rw.stage().positions.cache().get(operand(f.add, 0)),
                 Some(PROMOTE - 1)
             );
             verify_derived(rw.stage()).unwrap();
@@ -99,12 +98,12 @@ fn adaptive_tail_survives_crossings_swaps_and_bulk_rewrites() {
         };
         sites.push((stmt, index));
         rw.replace_operand(stmt, index, y).unwrap();
-        assert_eq!(rw.stage().positions.active(raw), len > PREFIX);
+        assert_eq!(rw.stage().positions.cache().active(raw), len > PREFIX);
         verify_derived(rw.stage()).unwrap();
     }
     for (stmt, index) in sites {
         rw.replace_operand(stmt, index, x).unwrap();
-        assert!(!rw.stage().positions.active(raw));
+        assert!(!rw.stage().positions.cache().active(raw));
         verify_derived(rw.stage()).unwrap();
     }
     // Undoing just the last append needs no index. A subsequent search
@@ -115,12 +114,12 @@ fn adaptive_tail_survives_crossings_swaps_and_bulk_rewrites() {
     };
     rw.replace_operand(stmt, index, y).unwrap();
     rw.replace_operand(stmt, index, x).unwrap();
-    assert!(!rw.stage().positions.active(raw));
+    assert!(!rw.stage().positions.cache().active(raw));
     let Use::StatementOperand { stmt, index } = x.expect_info(rw.stage()).uses()[PREFIX] else {
         unreachable!()
     };
     rw.replace_operand(stmt, index, y).unwrap();
-    assert!(rw.stage().positions.active(raw));
+    assert!(rw.stage().positions.cache().active(raw));
     verify_derived(rw.stage()).unwrap();
     f.grow_to(600);
     let mut cloned = f.stage.clone();
@@ -139,4 +138,31 @@ fn adaptive_tail_survives_crossings_swaps_and_bulk_rewrites() {
     verify_derived(rw.stage()).unwrap();
     assert_eq!(x.expect_info(&f.stage).uses().len(), 600);
     verify_derived(&f.stage).unwrap();
+}
+
+#[test]
+fn filtered_transfer_keeps_offsets_before_the_first_moved_use() {
+    use crate::stage::positions::PREFIX;
+    let mut f = operand_stage();
+    f.stage.set_use_positions(true);
+    let x = f.x();
+    let y: SSAValue = f.block.expect_info(&f.stage).arguments()[1].into();
+    f.grow_to(600);
+    let list = x.expect_info(&f.stage).uses().to_vec();
+    let (kept, moved) = (list[PREFIX], list[500]);
+    let mut rw = crate::Rewriter::new(&mut f.stage);
+    assert_eq!(
+        rw.replace_uses_if(x, y, |_, site| site == moved).unwrap(),
+        1
+    );
+    assert_eq!(rw.stage().positions.cache().get(kept), Some(PREFIX));
+    assert_eq!(rw.stage().positions.cache().get(moved), None);
+    assert_eq!(x.expect_info(rw.stage()).uses()[500], list[501]);
+    verify_derived(rw.stage()).unwrap();
+    // Turning the cache off and on again rebuilds the same index.
+    let mut copy = rw.stage().clone();
+    copy.set_use_positions(false);
+    assert!(!copy.use_positions());
+    copy.set_use_positions(true);
+    verify_derived(&copy).unwrap();
 }

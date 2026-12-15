@@ -5,7 +5,6 @@ mod error;
 mod helpers;
 pub(crate) mod info;
 mod meta;
-#[cfg(feature = "use-positions")]
 pub(crate) mod positions;
 mod program_impl;
 mod slot;

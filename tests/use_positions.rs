@@ -1,4 +1,4 @@
-#![cfg(all(feature = "serde", feature = "use-positions"))]
+#![cfg(feature = "serde")]
 
 use kirin::ir::{BuilderStageInfo, GetInfo, StageInfo, verify_derived};
 use kirin_arith::ArithType;
@@ -22,6 +22,7 @@ fn long_lists_and_unbound_results_rebuild_after_deserialization() {
     }
     let block = block.new();
     let mut stage = builder.finalize().unwrap();
+    stage.set_use_positions(true);
     let args = block.expect_info(&stage).arguments();
     let (x, y) = (SSAValue::from(args[0]), SSAValue::from(args[1]));
     let dead = SSAValue::from(Rewriter::new(&mut stage).new_result(ArithType::I64));
@@ -33,7 +34,7 @@ fn long_lists_and_unbound_results_rebuild_after_deserialization() {
     verify_derived(rw.stage()).unwrap();
     drop(rw);
     let bytes = serde_json::to_vec(&stage).unwrap();
-    let mut wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(
         wire["ssas"]["items"][kirin::ir::Id::from(x).raw()]["data"]["uses"]
             .as_array()
@@ -42,11 +43,25 @@ fn long_lists_and_unbound_results_rebuild_after_deserialization() {
         x.expect_info(&stage).uses().len()
     );
     assert!(wire.get("positions").is_none());
-    wire["ssas"]["items"][kirin::ir::Id::from(x).raw()]["data"]["uses"][70]["StatementOperand"]["stmt"] =
-        serde_json::json!(usize::MAX);
-    let error = serde_json::from_value::<StageInfo<ArithFunctionLanguage>>(wire).unwrap_err();
-    assert!(error.to_string().contains("unknown use site statement"));
+    // Every build rejects a use site naming a node the stage does not hold.
+    let uses = |wire: &mut serde_json::Value| -> serde_json::Value {
+        wire["ssas"]["items"][kirin::ir::Id::from(x).raw()]["data"]["uses"].take()
+    };
+    for bad in [
+        serde_json::json!({"StatementOperand": {"stmt": usize::MAX, "index": 1}}),
+        serde_json::json!({"DiGraphYield": {"graph": 0, "index": 0}}),
+    ] {
+        let mut wire = wire.clone();
+        let mut list = uses(&mut wire);
+        list[70] = bad;
+        wire["ssas"]["items"][kirin::ir::Id::from(x).raw()]["data"]["uses"] = list;
+        let error = serde_json::from_value::<StageInfo<ArithFunctionLanguage>>(wire).unwrap_err();
+        assert!(error.to_string().contains("missing or deleted node"));
+    }
+    // The cache is a per-stage policy, not IR: it is rebuilt on request.
     let mut restored: StageInfo<ArithFunctionLanguage> = serde_json::from_slice(&bytes).unwrap();
+    assert!(!restored.use_positions());
+    restored.set_use_positions(true);
     assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
     verify_derived(&restored).unwrap();
     assert_eq!(x.expect_info(&restored).uses().len(), 80);

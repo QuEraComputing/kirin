@@ -70,16 +70,7 @@ impl UseMap {
     /// Write the derived index into the stage. Finalization only.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
         assert!(self.len() == stage.ssas.len());
-        #[cfg(feature = "use-positions")]
-        {
-            stage.positions = crate::stage::positions::Positions::new(stage.nodes.statements.len());
-        }
-        for (raw, uses) in self.into_iter().enumerate() {
-            let item = &mut stage.ssas.items[raw];
-            #[cfg(feature = "use-positions")]
-            if !item.deleted() && item.data.is_some() {
-                stage.positions.record(raw, &uses, 0);
-            }
+        for (item, uses) in stage.ssas.items.iter_mut().zip(self.into_iter()) {
             if let Some(info) = item.as_mut() {
                 *info.uses_mut() = uses;
             }
@@ -104,27 +95,7 @@ impl UseMap {
             };
             let value = SSAValue::from(Id(raw));
             let derived: &[Use] = self.get(value).map_or(&[], |uses| uses.as_slice());
-            #[cfg(feature = "use-positions")]
-            {
-                use crate::stage::positions::{PREFIX, PROMOTE};
-                let active = stage.positions.active(raw);
-                let len = info.uses().len();
-                if active && len <= PREFIX {
-                    out.push(Mismatch::Tracking { value, len, active });
-                }
-                for (expected, &site) in info.uses().iter().enumerate() {
-                    let indexed = expected >= PROMOTE || (active && expected >= PREFIX);
-                    let actual = stage.positions.get(site);
-                    if actual != indexed.then_some(expected) && expected < u32::MAX as usize {
-                        out.push(Mismatch::Position {
-                            value,
-                            site,
-                            expected,
-                            actual,
-                        });
-                    }
-                }
-            }
+            stage.positions.verify(value, info.uses(), out);
             if !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {
                     value,

@@ -26,12 +26,11 @@ use super::arenas::Arenas;
 ///
 /// # Optional reverse-use positions
 ///
-/// The `use-positions` feature accelerates repeated operand replacement on
-/// high-fan-out values. It caches checked offsets alongside this stage, keeps
-/// the first 32 entries unindexed and starts tracking published lists at 64
-/// uses. The cache consumes extra memory and can slow one-off edits. It is
-/// rebuilt from the stored use order after deserialization. The serialized
-/// stage and the public use lists keep the same representation.
+/// [`set_use_positions`](Self::set_use_positions) turns on a per-stage cache
+/// of use-list offsets that speeds up repeated operand replacement on values
+/// with many uses. It keeps the first 32 entries of a list unindexed and
+/// starts tracking a list at 64 uses. It is off by default, is not
+/// serialized, and never changes the use lists or their order.
 ///
 /// # Obtaining a `StageInfo`
 ///
@@ -90,9 +89,8 @@ use super::arenas::Arenas;
 )]
 pub struct StageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
-    #[cfg(feature = "use-positions")]
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub(crate) positions: super::positions::Positions,
+    pub(crate) positions: super::positions::UseIndex,
     pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
 }
 
@@ -180,32 +178,26 @@ where
                     .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
-        #[cfg(feature = "use-positions")]
-        let positions = {
-            let mut positions = super::positions::Positions::new(nodes.statements.len());
-            for (raw, item) in ssas.items.iter().enumerate() {
-                if item.deleted() {
-                    continue;
-                }
-                if let Some(info) = &item.data {
-                    // Never size the pair table from an unchecked wire ID.
-                    for &site in info.uses() {
-                        if let Use::StatementOperand { stmt, .. } = site
-                            && Id::from(stmt).raw() >= nodes.statements.len()
-                        {
-                            return Err(D::Error::custom("unknown use site statement"));
-                        }
-                    }
-                    positions.record(raw, info.uses(), 0);
+        // Every use site must name a live node of this stage, whatever the
+        // stage's later cache policy.
+        for item in ssas.items.iter().filter(|item| !item.deleted()) {
+            let Some(info) = &item.data else {
+                continue;
+            };
+            for &site in info.uses() {
+                let known = match site {
+                    Use::StatementOperand { stmt, .. } => nodes.statements.get(stmt).is_some(),
+                    Use::DiGraphYield { graph, .. } => nodes.digraphs.get(graph).is_some(),
+                };
+                if !known {
+                    return Err(D::Error::custom("use site names a missing or deleted node"));
                 }
             }
-            positions
-        };
+        }
         Ok(Self {
             nodes,
             ssas,
-            #[cfg(feature = "use-positions")]
-            positions,
+            positions: Default::default(),
         })
     }
 }
@@ -218,7 +210,6 @@ where
         Self {
             nodes: Arenas::default(),
             ssas: Arena::default(),
-            #[cfg(feature = "use-positions")]
             positions: Default::default(),
         }
     }
@@ -234,7 +225,6 @@ where
         Self {
             nodes: self.nodes.clone(),
             ssas: self.ssas.clone(),
-            #[cfg(feature = "use-positions")]
             positions: self.positions.clone(),
         }
     }
@@ -285,6 +275,7 @@ impl<L: Dialect> StageInfo<L> {
     /// is in, rather than with a diagnosis. Run
     /// [`verify_derived`](crate::verify_derived) if you need one.
     pub fn with_builder<R>(&mut self, f: impl FnOnce(&mut BuilderStageInfo<L>) -> R) -> R {
+        let use_positions = self.use_positions();
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
 
@@ -292,6 +283,7 @@ impl<L: Dialect> StageInfo<L> {
         // paths. We hand back the half-built IR rather than lose it.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
         *self = builder.finalize_unchecked();
+        self.set_use_positions(use_positions);
 
         match result {
             Ok(value) => value,

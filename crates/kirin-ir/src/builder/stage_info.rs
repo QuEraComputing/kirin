@@ -249,7 +249,6 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let mut stage = StageInfo {
             nodes: self.nodes,
             ssas,
-            #[cfg(feature = "use-positions")]
             positions: Default::default(),
         };
         let mirrors = derive_mirrors(&stage)
@@ -298,7 +297,6 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let mut stage = StageInfo {
             nodes: self.nodes,
             ssas,
-            #[cfg(feature = "use-positions")]
             positions: Default::default(),
         };
         install_and_derive_mirrors_unchecked(&mut stage);
