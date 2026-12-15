@@ -351,9 +351,9 @@ fn a_session_given_a_foreign_savepoint_is_still_undone() {
 }
 
 // A session is lent a `Builder` handle, which cannot be taken, assigned
-// over or swapped (see `tests/compile-fail/builder_session_replace.rs` in the
-// workspace); the end-of-session check that backs it up is tested inside the
-// crate.
+// over or swapped (see `tests/compile-fail/builder_session_{take,assign,
+// swap_nested,swap_outside}.rs` in the workspace); the end-of-session check
+// that backs it up is tested inside the crate.
 
 #[test]
 fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
