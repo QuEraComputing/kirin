@@ -92,10 +92,20 @@ where
     L: HasParser<'t>,
     L::Output: 't,
 {
-    let source = SourceTokens::new(input);
+    parse_source::<L>(SourceTokens::new(input), input.len())
+}
+
+pub(super) fn parse_source<'t, L>(
+    source: SourceTokens<'t>,
+    len: usize,
+) -> Result<Parsed<'t, L::Output>, Vec<ParseError>>
+where
+    L: HasParser<'t>,
+    L::Output: 't,
+{
     let mut parsers = Parsers::default();
-    parse_regions::<L>(&source, input.len(), true, &mut parsers)
-        .or_else(|_| parse_regions::<L>(&source, input.len(), false, &mut parsers))
+    parse_regions::<L>(&source, len, true, &mut parsers)
+        .or_else(|_| parse_regions::<L>(&source, len, false, &mut parsers))
 }
 
 /// The parsers of one parse. Each is built on first use, then shared by the

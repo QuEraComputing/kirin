@@ -715,3 +715,46 @@ fn declarations_parse_as_they_would_against_the_rest_of_the_program() {
     let record = "stage @B fn @f(record { i32 }) -> i32; stage @B fn @g(i32) -> record { i32 };";
     assert_declarations_parse_as_against_the_rest::<LowerBody>(record);
 }
+
+#[test]
+fn definition_tokens_preserve_region_offsets_between_declarations() {
+    use crate::{DefinitionInput, HasParser, parse_ast};
+
+    let body = "fn @foo(()) -> () cfg { ^entry() {  } ^exit() { } }";
+    let src =
+        format!("stage @A fn @foo(()) -> ();\nspecialize @A {body}\nstage @A fn @bar(()) -> ();");
+    let tokens = super::syntax::tokenize(&src);
+    let start = src.find(body).unwrap();
+    let input = DefinitionInput::new(&src, &tokens, (start..start + body.len()).into());
+    let parsed = input.parse_ast::<FunctionDefinition>().unwrap();
+    let standalone = parse_ast::<FunctionDefinition>(body).unwrap();
+    assert_eq!(parsed, standalone);
+    // AST equality ignores positions. Check each region span explicitly.
+    let mut actual = Vec::new();
+    let mut expected = Vec::new();
+    FunctionDefinition::regions(parsed.root(), &mut actual);
+    FunctionDefinition::regions(standalone.root(), &mut expected);
+    assert_eq!(actual.len(), 2);
+    for (a, b) in actual.iter().zip(expected) {
+        assert_eq!(a.span, b.span);
+    }
+}
+
+#[test]
+fn definition_errors_keep_local_positions_and_outer_declaration_span() {
+    let header = "stage @A fn @foo(()) -> ();\n";
+    let body = "fn @foo(()) -> () cfg { ^entry() { invalid; } }";
+    let decl = format!("specialize @A {body}");
+    let src = format!("{header}{decl}\nstage @A fn @bar(()) -> ();");
+    let mut program: Program<StageInfo<FunctionDefinition>> = Program::new();
+    let err = program.parse(&src).unwrap_err();
+    // The program reader wraps the statement parser's diagnostic at the
+    // declaration span. Its inner message still uses definition-relative offsets.
+    assert_eq!(
+        err.span.unwrap().into_range(),
+        header.len()..header.len() + decl.len()
+    );
+    let standalone = crate::parse_ast::<FunctionDefinition>(body).unwrap_err();
+    let detail = crate::ChumskyError::Parse(standalone).to_string();
+    assert!(err.message.ends_with(&detail), "{}", err.message);
+}

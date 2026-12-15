@@ -1,4 +1,3 @@
-use chumsky::input::Stream;
 use chumsky::prelude::*;
 use kirin_ir::{Dialect, Signature};
 use kirin_lexer::{Token, lex_source};
@@ -177,7 +176,7 @@ pub(super) fn tokenize<'src>(src: &'src str) -> Vec<(Token<'src>, SimpleSpan)> {
 /// lacks its `;` or closing `}`. Otherwise, as when a body itself holds such
 /// a keyword, the rest of the program is parsed, which reports the errors.
 pub(super) fn parse_one_declaration<'src, L>(
-    tokens: &[(Token<'src>, SimpleSpan)],
+    tokens: &'src [(Token<'src>, SimpleSpan)],
 ) -> Result<(Declaration<'src, L::Type>, SimpleSpan), Vec<RichError<'src>>>
 where
     L: Dialect + HasParser<'src>,
@@ -204,7 +203,7 @@ where
 }
 
 pub(super) fn parse_declaration_tokens<'src, L>(
-    tokens: &[(Token<'src>, SimpleSpan)],
+    tokens: &'src [(Token<'src>, SimpleSpan)],
 ) -> Result<(Declaration<'src, L::Type>, SimpleSpan), Vec<RichError<'src>>>
 where
     L: Dialect + HasParser<'src>,
@@ -212,7 +211,7 @@ where
 {
     let end = tokens.last().map(|(_, span)| span.end).unwrap_or_default();
     let eoi = SimpleSpan::from(end..end);
-    let stream = Stream::from_iter(tokens.to_vec()).map(eoi, |(token, span)| (token, span));
+    let stream = tokens.map(eoi, |(token, span)| (token, span));
 
     declaration_parser::<_, L>()
         .map_with(|declaration, extra| (declaration, extra.span()))

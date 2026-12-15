@@ -78,6 +78,15 @@ pub trait ParseEmit<L: Dialect = Self>: Dialect {
     /// Parse input text and emit a single IR statement.
     fn parse_and_emit(input: &str, ctx: &mut EmitContext<'_, L>)
     -> Result<Statement, ChumskyError>;
+
+    /// Manual implementations can retain their existing text parser.
+    #[doc(hidden)]
+    fn parse_and_emit_definition(
+        input: super::DefinitionInput<'_>,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Statement, ChumskyError> {
+        Self::parse_and_emit(input.text, ctx)
+    }
 }
 
 /// Marker trait for dialects whose `HasParser::Output` directly implements `EmitIR`.

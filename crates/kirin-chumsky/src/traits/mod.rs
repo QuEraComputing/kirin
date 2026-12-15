@@ -29,4 +29,5 @@ pub use has_parser_emit_ir::*;
 pub use parse_emit::{ChumskyError, ParseEmit, SimpleParseEmit};
 pub use parse_field::{EmitDefaultField, FieldParser, OptionalField, ParseField, RequiredField};
 pub use parse_text::*;
+pub use source::DefinitionInput;
 pub(crate) use source::SourceTokens;

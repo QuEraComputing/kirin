@@ -88,6 +88,14 @@ impl ::kirin::parsers::ParseEmit for MyLanguage
 where
     for<'t> Self: ::kirin::parsers::HasParserEmitIR<'t>,
 {
+    fn parse_and_emit_definition(
+        input: ::kirin::parsers::DefinitionInput<'_>,
+        ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,
+    ) -> ::core::result::Result<::kirin::ir::Statement, ::kirin::parsers::ChumskyError> {
+        let ast = input.parse_ast::<Self>()?;
+        ::kirin::parsers::HasParserEmitIR::emit_parsed(&ast, ctx)
+            .map_err(::kirin::parsers::ChumskyError::Emit)
+    }
     fn parse_and_emit(
         input: &str,
         ctx: &mut ::kirin::parsers::EmitContext<'_, Self>,

@@ -5,6 +5,48 @@ use std::ops::Range;
 use chumsky::span::SimpleSpan;
 use kirin_lexer::{Token, lex_source};
 
+/// Definition text and the corresponding part of the program's token buffer.
+/// Only the program reader constructs these, keeping byte offsets and tokens aligned.
+#[doc(hidden)]
+pub struct DefinitionInput<'t> {
+    pub(super) text: &'t str,
+    tokens: &'t [(Token<'t>, SimpleSpan)],
+    offset: usize,
+}
+
+impl<'t> DefinitionInput<'t> {
+    pub(crate) fn new(
+        src: &'t str,
+        declaration: &'t [(Token<'t>, SimpleSpan)],
+        span: SimpleSpan,
+    ) -> Self {
+        let start = declaration.partition_point(|(_, pos)| pos.start < span.start);
+        let end = declaration.partition_point(|(_, pos)| pos.start < span.end);
+        Self {
+            text: &src[span.start..span.end],
+            tokens: &declaration[start..end],
+            offset: span.start,
+        }
+    }
+
+    /// Match standalone parsing's definition-relative region and error spans.
+    pub fn parse_ast<L>(self) -> Result<crate::ast::Parsed<'t, L::Output>, Vec<super::ParseError>>
+    where
+        L: super::HasParser<'t>,
+        L::Output: 't,
+    {
+        let tokens = self
+            .tokens
+            .iter()
+            .map(|(token, pos)| {
+                let range = pos.start - self.offset..pos.end - self.offset;
+                (token.clone(), SimpleSpan::from(range))
+            })
+            .collect();
+        super::has_parser::parse_source::<L>(SourceTokens::from_tokens(tokens), self.text.len())
+    }
+}
+
 /// A lexed source.
 pub(crate) struct SourceTokens<'t> {
     tokens: Vec<(Token<'t>, SimpleSpan)>,
@@ -24,6 +66,10 @@ impl<'t> SourceTokens<'t> {
         let tokens: Vec<_> = lex_source(input)
             .map(|(token, span)| (token, SimpleSpan::from(span)))
             .collect();
+        Self::from_tokens(tokens)
+    }
+
+    fn from_tokens(tokens: Vec<(Token<'t>, SimpleSpan)>) -> Self {
         let mut closes = vec![None; tokens.len()];
         let mut open = Vec::new();
         for (index, (token, _)) in tokens.iter().enumerate() {

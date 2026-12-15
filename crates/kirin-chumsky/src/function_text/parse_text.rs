@@ -92,7 +92,7 @@ use kirin_ir::{
 use kirin_lexer::Token;
 use strsim::levenshtein;
 
-use crate::{EmitContext, HasParser, ParseEmit, PendingModule};
+use crate::{DefinitionInput, EmitContext, HasParser, ParseEmit, PendingModule};
 
 use super::dispatch::ParseDispatch;
 use super::error::{DiagnosticError, FunctionParseError, FunctionParseErrorKind};
@@ -308,9 +308,12 @@ where
         ));
     };
 
-    let definition_text = &ctx.src[definition_span.start..definition_span.end];
-
-    let definition = emit_inline_definition(stage, definition_text, span)?;
+    let input = DefinitionInput::new(
+        ctx.src,
+        &ctx.tokens[ctx.start_index..next_index],
+        definition_span,
+    );
+    let definition = emit_inline_definition(stage, input, span)?;
     ctx.link = Some(register_specialization(
         stage, stage_id, ctx, definition, span,
     )?);
@@ -763,13 +766,13 @@ where
 
 fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     stage: &mut StageInfo<L>,
-    definition_text: &str,
+    input: DefinitionInput<'_>,
     span: SimpleSpan,
 ) -> Result<Statement, FunctionParseError> {
     stage
         .with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
-            L::parse_and_emit(definition_text, &mut emit_ctx).map_err(|err| {
+            L::parse_and_emit_definition(input, &mut emit_ctx).map_err(|err| {
                 let (kind, message) = match &err {
                     crate::ChumskyError::Parse(errs) => (
                         FunctionParseErrorKind::DefinitionParseFailed,
