@@ -73,7 +73,11 @@ a made-up kind, without saying so.
    an unrelated builder never shares one), and a `Savepoint` carries its
    frame's, so one that was closed, or taken in another session or on
    another builder, is rejected rather than
-   undoing whatever frame is open at its depth. The parsers wrap each
+   undoing whatever frame is open at its depth. Since the frames live
+   inside the arenas and the symbol table, `BuilderStageInfo` dereferences
+   to `StageArenas` only immutably and its `symbol_table_mut` returns an
+   append-only `SymbolTableMut`: a session cannot replace or swap out the
+   storage that undoes it. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a
    builder that is not in a session.
@@ -130,4 +134,8 @@ before, so later sessions still cost what they build.
   built in the stage.
 - `BuilderStageInfo::savepoint`, `rollback_to` and `release` (with the
   `Savepoint` type) are new.
+- `BuilderStageInfo` no longer implements `DerefMut<Target = StageArenas>`.
+  It has its own `set_name`, `set_stage_id` and `set_staged_name_policy`,
+  and its `symbol_table_mut` returns a `SymbolTableMut`, which interns and
+  reads but cannot be assigned over.
 - `StageInfo`, `SSAInfo` and their serialized form are unchanged.

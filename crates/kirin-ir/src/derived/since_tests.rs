@@ -63,7 +63,7 @@ fn changing_an_older_item_derives_everything() {
     let since = since_after(stage, |b| {
         let body = b.blocks[blocks[1]].statements;
         let reader = *body.head().expect("block has a reader");
-        b.statements[reader].definition = TestLang::Use(x);
+        b.nodes.statements[reader].definition = TestLang::Use(x);
     });
     assert_eq!(since.statements, 0);
     assert_eq!(since.ssas, 0);

@@ -14,7 +14,10 @@ use crate::{Dialect, InternTable, node::*};
 /// lives here.
 ///
 /// Accessor methods defined on `Arenas` are available on both stage-info
-/// types via `Deref`/`DerefMut`.
+/// types via `Deref`. Only `StageInfo` dereferences to it mutably: a builder
+/// session's undo frames live inside the arenas, so `BuilderStageInfo` offers
+/// its own setters and an append-only
+/// [`symbol_table_mut`](crate::BuilderStageInfo::symbol_table_mut) instead.
 ///
 /// Re-exported at the crate root as [`StageArenas`](crate::StageArenas).
 #[derive(Debug)]

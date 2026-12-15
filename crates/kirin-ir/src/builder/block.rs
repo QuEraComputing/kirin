@@ -105,7 +105,7 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
             .into_iter()
             .enumerate()
             .map(|(index, (ty, name))| {
-                let name = name.map(|n| self.stage.symbols.intern(n));
+                let name = name.map(|n| self.stage.nodes.symbols.intern(n));
                 let kind = BuilderSSAKind::BlockArgument(id, index);
                 let arg = self
                     .stage
@@ -168,7 +168,7 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
             let _ = self.stage.ssas.delete(old);
         }
         for &stmt_id in &self.statements {
-            let info = &mut self.stage.statements[stmt_id];
+            let info = &mut self.stage.nodes.statements[stmt_id];
             info.parent = Some(StatementParent::Block(id));
             for arg in info.definition.arguments_mut() {
                 if let Some(&replacement) = replacements.get(arg) {
@@ -178,7 +178,7 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
         }
 
         if let Some(term_id) = self.terminator {
-            let info = &mut self.stage.statements[term_id];
+            let info = &mut self.stage.nodes.statements[term_id];
             info.parent = Some(StatementParent::Block(id));
             for arg in info.definition.arguments_mut() {
                 if let Some(&replacement) = replacements.get(arg) {
@@ -189,14 +189,14 @@ impl<'a, L: Dialect> BlockBuilder<'a, L> {
 
         let block = BlockInfo::builder()
             .maybe_parent(self.parent.map(BlockParent::CFG))
-            .maybe_name(self.name.map(|n| self.stage.symbols.intern(n)))
+            .maybe_name(self.name.map(|n| self.stage.nodes.symbols.intern(n)))
             .node(LinkedListNode::new(id))
             .arguments(block_args)
             .predecessors(SmallVec::new())
             .statements(self.stage.link_statements(&self.statements))
             .maybe_terminator(self.terminator)
             .new();
-        let _ = self.stage.blocks.alloc(block);
+        let _ = self.stage.nodes.blocks.alloc(block);
         id
     }
 }

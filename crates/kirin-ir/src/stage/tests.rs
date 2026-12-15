@@ -1065,7 +1065,7 @@ mod session_check {
                 let block = b.block().new();
                 // Older items written after the savepoint are restored.
                 b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
-                b.statements[kept.expect("built")].definition = TestLang::Use(placeholder);
+                b.nodes.statements[kept.expect("built")].definition = TestLang::Use(placeholder);
                 discarded = Some((placeholder, reader, block));
                 b.rollback_to(savepoint);
                 assert_eq!(b.next_ssa_id(), placeholder, "ids are reused");

@@ -46,7 +46,7 @@ impl<'a, L: Dialect> PlaceholderBuilder<'a, L> {
 
     /// Look up by name (matched against the builder's `.port_name()` / `.arg_name()` / `.capture_name()` declarations).
     pub fn name(self, name: &str) -> SSAValue {
-        let symbol = self.stage.symbols.intern(name.to_string());
+        let symbol = self.stage.nodes.symbols.intern(name.to_string());
         let kind = self.make_ssa_kind(BuilderKey::Named(symbol));
         self.stage
             .ssas
@@ -69,7 +69,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         ty: Option<L::Type>,
         kind: BuilderSSAKind,
     ) -> SSAValue {
-        let name = name.map(|n| self.symbols.intern(n));
+        let name = name.map(|n| self.nodes.symbols.intern(n));
         self.ssas
             .alloc(|id| BuilderSSAInfo::new(id, name, ty, kind))
     }
@@ -155,19 +155,19 @@ impl<L: Dialect> BuilderStageInfo<L> {
             parent: None,
             definition,
         };
-        let _ = self.statements.alloc(statement);
+        let _ = self.nodes.statements.alloc(statement);
 
         for block in owned_blocks {
-            self.blocks[block].parent = Some(BlockParent::Statement(id));
+            self.nodes.blocks[block].parent = Some(BlockParent::Statement(id));
         }
         for cfg in owned_cfgs {
-            self.cfgs[cfg].parent = Some(id);
+            self.nodes.cfgs[cfg].parent = Some(id);
         }
         for graph in owned_digraphs {
-            self.digraphs[graph].parent = Some(id);
+            self.nodes.digraphs[graph].parent = Some(id);
         }
         for graph in owned_ungraphs {
-            self.ungraphs[graph].parent = Some(id);
+            self.nodes.ungraphs[graph].parent = Some(id);
         }
 
         // Resolve Unresolved(Result(idx)) SSAs now that the statement ID is known
@@ -257,7 +257,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: backedges.unwrap_or_default(),
             invalidated: false,
         };
-        let _ = self.staged_functions.alloc(staged_function);
+        let _ = self.nodes.staged_functions.alloc(staged_function);
         Ok(id)
     }
 
@@ -343,7 +343,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             }));
         }
 
-        let staged_function_info = &mut self.staged_functions[func];
+        let staged_function_info = &mut self.nodes.staged_functions[func];
         let id = SpecializedFunction(func, staged_function_info.specializations.len());
 
         let specialized_function = SpecializedFunctionInfo::builder()

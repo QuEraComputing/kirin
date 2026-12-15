@@ -37,7 +37,7 @@ pub(crate) fn allocate_ports<L: Dialect>(
 
     // Edge ports first, then captures, numbered on from them.
     for (index, (ty, name)) in ports.into_iter().chain(captures).enumerate() {
-        let name = name.map(|n| stage.symbols.intern(n));
+        let name = name.map(|n| stage.nodes.symbols.intern(n));
         let kind = BuilderSSAKind::Port(parent, index);
         let port = stage
             .ssas
@@ -131,7 +131,7 @@ pub(crate) fn resolve_and_replace<L: Dialect>(
 
     // Apply replacements
     for &stmt_id in stmts {
-        let info = &mut stage.statements[stmt_id];
+        let info = &mut stage.nodes.statements[stmt_id];
         for arg in info.definition.arguments_mut() {
             if let Some(&replacement) = replacements.get(arg) {
                 *arg = replacement;

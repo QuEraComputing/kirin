@@ -21,6 +21,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             "unknown module name symbol"
         );
         let id = self
+            .nodes
             .modules
             .alloc(name)
             .unwrap_or_else(|name| panic!("Stage already has a module named `{name:?}`"));
@@ -53,7 +54,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
             return Err(format!("module {module:?} is deleted or not in this stage"));
         }
         if let Some(name) = self.nodes.statements[member].definition.module_symbol() {
-            self.modules
+            self.nodes
+                .modules
                 .insert_symbol(module, name, member)
                 .map_err(|name| {
                     let spelled = self
@@ -64,6 +66,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                 })?;
         }
         let members = self
+            .nodes
             .modules
             .members_mut(module)
             .expect("checked that the module is live");

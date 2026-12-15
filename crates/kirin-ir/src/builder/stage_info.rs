@@ -1,5 +1,5 @@
 use std::fmt;
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
 use crate::builder::ssas::{BuilderSSAs, SSAMut, SSARef};
 use crate::builder::ungraph::UnGraphRole;
@@ -180,12 +180,6 @@ impl<L: Dialect> Deref for BuilderStageInfo<L> {
     }
 }
 
-impl<L: Dialect> DerefMut for BuilderStageInfo<L> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.nodes
-    }
-}
-
 // ---- SSA-specific accessor methods ----
 
 impl<L: Dialect> BuilderStageInfo<L> {
@@ -297,13 +291,13 @@ impl<L: Dialect> BuilderStageInfo<L> {
         terminator: Option<Statement>,
     ) {
         for &stmt in stmts {
-            self.statements[stmt].parent = Some(StatementParent::Block(block));
+            self.nodes.statements[stmt].parent = Some(StatementParent::Block(block));
         }
         if let Some(term) = terminator {
-            self.statements[term].parent = Some(StatementParent::Block(block));
+            self.nodes.statements[term].parent = Some(StatementParent::Block(block));
         }
         let linked = self.link_statements(stmts);
-        let block_info = &mut self.blocks[block];
+        let block_info = &mut self.nodes.blocks[block];
         block_info.statements = linked;
         block_info.terminator = terminator;
     }
@@ -322,10 +316,10 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let terminator = real_info.terminator;
 
         for stmt in statements {
-            self.statements[stmt].parent = Some(StatementParent::Block(stub));
+            self.nodes.statements[stmt].parent = Some(StatementParent::Block(stub));
         }
         if let Some(term) = terminator {
-            self.statements[term].parent = Some(StatementParent::Block(stub));
+            self.nodes.statements[term].parent = Some(StatementParent::Block(stub));
         }
 
         for (idx, arg) in real_info.arguments.iter().copied().enumerate() {
@@ -347,8 +341,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
         }
 
         real_info.node.ptr = stub;
-        *self.blocks[stub] = real_info;
-        let _ = self.blocks.delete(real);
+        *self.nodes.blocks[stub] = real_info;
+        let _ = self.nodes.blocks.delete(real);
     }
 
     /// Attach node statements and yield values to an existing digraph.
@@ -372,7 +366,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             );
         }
 
-        self.digraphs[dg].extra.yields = yields.to_vec();
+        self.nodes.digraphs[dg].extra.yields = yields.to_vec();
         self.add_graph_members(StatementParent::DiGraph(dg), nodes);
     }
 
@@ -444,14 +438,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
         for window in ptrs.windows(2) {
             let current = window[0];
             let next = window[1];
-            let current_stmt = &mut self.statements[current];
+            let current_stmt = &mut self.nodes.statements[current];
             if let Some(next_node) = current_stmt.node.next {
                 let info = &self.statements[next_node];
                 panic!("Statement already has a next node: {:?}", info.definition);
             }
             current_stmt.node.next = Some(next);
 
-            let next_stmt = &mut self.statements[next];
+            let next_stmt = &mut self.nodes.statements[next];
             if let Some(prev_node) = next_stmt.node.prev {
                 let info = &self.statements[prev_node];
                 panic!(
@@ -472,14 +466,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
         for window in ptrs.windows(2) {
             let current = window[0];
             let next = window[1];
-            let current_block = &mut self.blocks[current];
+            let current_block = &mut self.nodes.blocks[current];
             if let Some(next_node) = current_block.node.next {
                 let info = &self.blocks[next_node];
                 panic!("Block already has a next node: {:?}", info);
             }
             current_block.node.next = Some(next);
 
-            let next_block = &mut self.blocks[next];
+            let next_block = &mut self.nodes.blocks[next];
             if let Some(prev_node) = next_block.node.prev {
                 let info = &self.blocks[prev_node];
                 panic!("Block already has a previous node: {:?}", info);
