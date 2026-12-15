@@ -2,7 +2,7 @@
 mod common;
 
 use common::{BuilderDialect, any_sig, new_stage};
-use kirin_ir::{Program, StageInfo, verify_derived};
+use kirin_ir::{Program, StageCapacity, StageInfo, verify_derived};
 
 #[test]
 fn reservation_preserves_names_and_live_stage_metadata() {
@@ -15,12 +15,18 @@ fn reservation_preserves_names_and_live_stage_metadata() {
     assert_eq!(program.function_by_name(sym), Some(id));
     assert_eq!(program.lookup_symbol("f"), Some(sym));
 
+    let every = |n| StageCapacity {
+        staged_functions: n,
+        statements: n,
+        ssas: n,
+        blocks: n,
+        cfgs: n,
+        digraphs: n,
+        ungraphs: n,
+        symbols: n,
+    };
     let mut builder = new_stage();
-    builder.reserve_staged_functions(4);
-    builder.reserve_blocks(2);
-    builder.reserve_digraphs(2);
-    builder.reserve_statements(4);
-    builder.symbol_table_mut().reserve(4);
+    builder.reserve(every(4));
     assert!(builder.staged_function_arena().is_empty());
     assert!(builder.statement_arena().is_empty());
     let decl = builder
@@ -31,16 +37,17 @@ fn reservation_preserves_names_and_live_stage_metadata() {
         .unwrap();
     let graph = builder.digraph().name("g").new();
     let block = builder.block().name("b").new();
-    let mut stage = builder.finalize().unwrap();
-    stage.reserve_blocks(128);
-    stage.reserve_digraphs(128);
-    stage.reserve_statements(128);
+    builder.reserve(every(128));
+    let stage = builder.finalize().unwrap();
     assert!(stage.digraph_arena().get(graph).is_some());
     assert!(stage.block_arena().get(block).is_some());
     verify_derived(&stage).unwrap();
     for mut s in [stage.clone(), stage] {
         s.with_builder(|builder| {
-            builder.reserve_staged_functions(1024);
+            builder.reserve(StageCapacity {
+                staged_functions: 1024,
+                ..StageCapacity::default()
+            });
             let err = builder
                 .staged_function()
                 .name(sym)

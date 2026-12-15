@@ -1,3 +1,4 @@
+use super::staged_functions::StagedFunctions;
 use crate::arena::Arena;
 use crate::node::cfg::CFGInfo;
 use crate::node::digraph::{DiGraph, DiGraphInfo};
@@ -5,8 +6,6 @@ use crate::node::function::CompileStage;
 use crate::node::module::{Module, ModuleInfo, Modules};
 use crate::node::ungraph::{UnGraph, UnGraphInfo};
 use crate::{Dialect, InternTable, node::*};
-use rustc_hash::FxHashMap;
-use smallvec::SmallVec;
 
 /// Shared arena storage for all IR nodes except SSA values.
 ///
@@ -31,11 +30,7 @@ use smallvec::SmallVec;
 pub struct Arenas<L: Dialect> {
     pub(crate) name: Option<GlobalSymbol>,
     pub(crate) stage_id: Option<CompileStage>,
-    pub(crate) staged_functions: Arena<StagedFunction, StagedFunctionInfo<L>>,
-    // A name may have several interfaces. Rebuild lazily after deserialization
-    // or unrestricted mutation. Invalidation is checked on the live arena.
-    #[cfg_attr(feature = "serde", serde(skip))]
-    pub(crate) staged_names: Option<FxHashMap<GlobalSymbol, SmallVec<[StagedFunction; 1]>>>,
+    pub(crate) staged_functions: StagedFunctions<L>,
     pub(crate) staged_name_policy: StagedNamePolicy,
     pub(crate) cfgs: Arena<CFG, CFGInfo<L>>,
     pub(crate) blocks: Arena<Block, BlockInfo<L>>,
@@ -55,8 +50,7 @@ where
         Self {
             name: None,
             stage_id: None,
-            staged_functions: Arena::default(),
-            staged_names: None,
+            staged_functions: StagedFunctions::default(),
             staged_name_policy: StagedNamePolicy::default(),
             cfgs: Arena::default(),
             blocks: Arena::default(),
@@ -79,7 +73,6 @@ where
             name: self.name,
             stage_id: self.stage_id,
             staged_functions: self.staged_functions.clone(),
-            staged_names: None,
             staged_name_policy: self.staged_name_policy,
             cfgs: self.cfgs.clone(),
             blocks: self.blocks.clone(),
@@ -135,7 +128,7 @@ impl<L: Dialect> Arenas<L> {
 
     /// Get a reference to the staged functions arena.
     pub fn staged_function_arena(&self) -> &Arena<StagedFunction, StagedFunctionInfo<L>> {
-        &self.staged_functions
+        self.staged_functions.arena()
     }
 
     /// Get the policy controlling staged-function name/signature compatibility.

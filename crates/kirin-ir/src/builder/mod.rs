@@ -21,6 +21,7 @@
 //! See [`BuilderStageInfo`] for detailed usage examples.
 
 mod block;
+mod capacity;
 mod cfg;
 mod context;
 pub mod digraph;
@@ -33,6 +34,7 @@ mod stage_info;
 mod staged;
 pub mod ungraph;
 
+pub use capacity::StageCapacity;
 pub use stage_info::{AsBuildStage, BuilderStageInfo, FinalizeError};
 
 use std::collections::HashMap;

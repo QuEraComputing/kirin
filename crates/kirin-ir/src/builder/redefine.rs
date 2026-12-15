@@ -36,27 +36,25 @@ impl<L: Dialect> BuilderStageInfo<L> {
             Err(SpecializeError::Duplicate(error)) => error,
             Err(error) => return Err(error),
         };
-        let staged_function_info = &mut self.staged_functions[error.staged_function];
+        let specializations = self
+            .staged_functions
+            .specializations_mut(error.staged_function)
+            .expect("a duplicate specialization names a live staged function");
 
         // Invalidate all conflicting specializations
         for conflict in &error.conflicting {
             let (_, idx) = conflict.id();
-            staged_function_info.specializations[idx].invalidate();
+            specializations[idx].invalidate();
         }
 
         // Push the new specialization
-        let id = SpecializedFunction(
-            error.staged_function,
-            staged_function_info.specializations.len(),
-        );
+        let id = SpecializedFunction(error.staged_function, specializations.len());
         let specialized_function = SpecializedFunctionInfo::builder()
             .id(id)
             .definition(error.definition)
             .maybe_backedges(error.backedges)
             .new();
-        staged_function_info
-            .specializations
-            .push(specialized_function);
+        specializations.push(specialized_function);
         Ok(id)
     }
 
@@ -71,8 +69,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     pub fn redefine_staged_function(&mut self, error: StagedFunctionError<L>) -> StagedFunction {
         // Invalidate all conflicting staged functions
         for &conflict in &error.conflicting {
-            let info = &mut self.staged_functions[conflict];
-            info.invalidate();
+            self.staged_functions.invalidate(conflict);
         }
 
         // Allocate the new staged function
@@ -85,7 +82,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: error.backedges,
             invalidated: false,
         };
-        self.register_staged(staged_function);
+        self.staged_functions.alloc(staged_function);
         id
     }
 }

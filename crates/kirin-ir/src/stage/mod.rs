@@ -1,14 +1,13 @@
 mod action;
 pub(crate) mod arenas;
-mod capacity;
 mod dispatch;
 mod error;
 mod helpers;
 pub(crate) mod info;
 mod meta;
-mod names;
 mod program_impl;
 mod slot;
+pub(crate) mod staged_functions;
 
 pub use action::{StageAction, StageActionMut};
 pub use arenas::Arenas as StageArenas;
