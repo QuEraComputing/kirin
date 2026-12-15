@@ -77,13 +77,20 @@ a made-up kind, without saying so.
    inside the arenas and the symbol table, `BuilderStageInfo` dereferences
    to `StageArenas` only immutably and its `symbol_table_mut` returns an
    append-only `SymbolTableMut`: a session cannot replace or swap out the
-   storage that undoes it. The closure can still replace the builder as a
-   whole (`mem::take(b)`, `*b = ..`, `mem::swap(b, ..)`), taking the IR and
-   its frames with the old value. The session's outermost frame is a
-   savepoint, so ending the session checks in constant time that it is
-   still open at depth one on the builder it finds; if not, it panics, or,
-   if the closure was already panicking, resumes that panic, and the stage
-   is left empty, since nothing can restore it. The parsers wrap each
+   storage that undoes it. Nor can it replace the builder as a whole
+   (`mem::take(b)`, `*b = ..`, `mem::swap(b, ..)`), which would take the IR
+   and its frames with the old value: the closure is lent a `Builder<'_, L>`
+   handle, not a `&mut BuilderStageInfo<L>`. The handle has the builder's
+   methods (each forwards to the method of the same name) and dereferences
+   to it only immutably; it has no `Default` or public constructor, and its
+   lifetime keeps handles of other sessions, or of builders made in the
+   session, from being swapped or assigned in. Even a handle replaced some
+   other way only points the closure elsewhere, while the session's builder
+   stays where `with_builder` put it. As a backstop, the session's outermost
+   frame is a savepoint, so ending the session checks in constant time that
+   it is still open at depth one on the builder it finds; if not, it panics,
+   or, if the closure was already panicking, resumes that panic, and the
+   stage is left empty, since nothing can restore it. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a
    builder that is not in a session.
@@ -137,7 +144,19 @@ before, so later sessions still cost what they build.
 - `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
   `ProgramStagedError` gains a `Finalize` variant.
 - A session that fails, or panics, is undone rather than leaving what it
-  built in the stage. A session that replaces its builder panics.
+  built in the stage.
+- `with_builder` and `try_with_builder` lend the closure a `&mut
+  Builder<'_, L>` instead of a `&mut BuilderStageInfo<L>`. Closures that call
+  builder methods on it compile unchanged; a function the closure passes it
+  to takes `&mut Builder<'_, L>` (a type rename), or `&mut impl
+  AsBuildStage<L>` if it is also called with an owned builder, which lends a
+  handle with `BuilderStageInfo::builder()`. `AsBuildStage::as_build_stage`
+  returns a `Builder<'_, L>` by value; derive-generated constructors already
+  take `&mut impl AsBuildStage<L>`, so callers do not change. A generic
+  function over `impl AsBuildStage<L>` passed by name to `with_builder` must
+  now be wrapped in a closure (`|b| rule(b)`), since the handle's lifetime
+  makes the session closure higher-ranked. `EmitContext::stage` is a
+  `Builder<'a, L>`, and `EmitContext::new` takes either kind of builder.
 - `BuilderStageInfo::savepoint`, `rollback_to` and `release` (with the
   `Savepoint` type) are new.
 - `BuilderStageInfo` no longer implements `DerefMut<Target = StageArenas>`.
