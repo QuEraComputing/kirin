@@ -36,9 +36,12 @@ pub trait GetInfo<L: Dialect>: std::fmt::Debug {
     }
 }
 
-// Keep formatting off the successful lookup path. Statement and SSA lookups
-// pass their small Copy IDs by value so the caller need not spill an ID to
-// the stack just to make it available to the error path.
+// Keep formatting off the successful lookup path. Statement and SSA lookups,
+// the ones operand walks make per operand, override `expect_info` to pass
+// their small Copy IDs by value so the caller need not spill an ID to the
+// stack just to make it available to the error path. Making every ID do so
+// (a `Copy` bound on `GetInfo`) measured 2-4% slower on the `for` walks of
+// benchmarks/operand_walk, so the other IDs keep the default.
 #[cold]
 #[inline(never)]
 pub(crate) fn missing_info<T: std::fmt::Debug>(id: T) -> ! {

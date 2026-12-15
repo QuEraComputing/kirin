@@ -172,3 +172,8 @@ required-features = ["serde", "parser", "pretty"]
 name = "constprop"
 path = "benchmarks/constprop/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]
+
+[[example]]
+name = "operand_walk"
+path = "benchmarks/operand_walk/rust/main.rs"
+required-features = ["serde", "parser", "pretty"]

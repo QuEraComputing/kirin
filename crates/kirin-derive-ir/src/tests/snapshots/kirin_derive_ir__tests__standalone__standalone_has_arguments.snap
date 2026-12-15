@@ -23,7 +23,15 @@ impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
+    }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        ::core::iter::Iterator::nth(&mut self.inner, n)
     }
     #[inline]
     fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
@@ -31,8 +39,5 @@ impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         ::core::iter::Iterator::fold(self.inner, init, f)
-    }
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
     }
 }

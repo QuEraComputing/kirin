@@ -29,8 +29,22 @@ impl<'a> Iterator for MixedOpsArgumentsIter<'a> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsArgumentsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsArgumentsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
+        }
+    }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsArgumentsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsArgumentsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            MixedOpsArgumentsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsArgumentsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
         }
     }
     #[inline]
@@ -39,20 +53,15 @@ impl<'a> Iterator for MixedOpsArgumentsIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         match self {
-            Self::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
-            Self::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
-        }
-    }
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsArgumentsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsArgumentsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for MixedOps {
     type IterMut = MixedOpsArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsArgumentsMutIter::Add(
@@ -73,22 +82,44 @@ pub enum MixedOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsArgumentsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsArgumentsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsArgumentsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsArgumentsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsArgumentsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsArgumentsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsArgumentsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsArgumentsMutIter::Literal(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for MixedOps {
     type Iter = MixedOpsResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -109,22 +140,42 @@ pub enum MixedOpsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsResultsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsResultsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsResultsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsResultsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsResultsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsResultsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsResultsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsResultsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for MixedOps {
     type IterMut = MixedOpsResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsResultsMutIter::Add(
@@ -145,22 +196,42 @@ pub enum MixedOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsResultsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsResultsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsResultsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsResultsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsResultsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsResultsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsResultsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsResultsMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for MixedOps {
     type Iter = MixedOpsBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -181,22 +252,42 @@ pub enum MixedOpsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsBlocksIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsBlocksIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsBlocksIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsBlocksIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsBlocksIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsBlocksIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsBlocksIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsBlocksIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for MixedOps {
     type IterMut = MixedOpsBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsBlocksMutIter::Add(
@@ -217,22 +308,42 @@ pub enum MixedOpsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsBlocksMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsBlocksMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsBlocksMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsBlocksMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsBlocksMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsBlocksMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsBlocksMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsBlocksMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for MixedOps {
     type Iter = MixedOpsSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => MixedOpsSuccessorsIter::Add(
@@ -253,22 +364,42 @@ pub enum MixedOpsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsSuccessorsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsSuccessorsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsSuccessorsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsSuccessorsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsSuccessorsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsSuccessorsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsSuccessorsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsSuccessorsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for MixedOps {
     type IterMut = MixedOpsSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsSuccessorsMutIter::Add(
@@ -289,22 +420,44 @@ pub enum MixedOpsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsSuccessorsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsSuccessorsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsSuccessorsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsSuccessorsMutIter::Literal(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for MixedOps {
     type Iter = MixedOpsCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -325,22 +478,42 @@ pub enum MixedOpsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsCFGIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsCFGIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsCFGIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsCFGIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsCFGIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsCFGIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsCFGIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsCFGIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for MixedOps {
     type IterMut = MixedOpsCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => {
@@ -361,22 +534,42 @@ pub enum MixedOpsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsCFGMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsCFGMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsCFGMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsCFGMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsCFGMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsCFGMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsCFGMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsCFGMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for MixedOps {
     type Iter = MixedOpsDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -397,22 +590,42 @@ pub enum MixedOpsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsDigraphsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsDigraphsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsDigraphsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsDigraphsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsDigraphsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsDigraphsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsDigraphsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsDigraphsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for MixedOps {
     type IterMut = MixedOpsDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsDigraphsMutIter::Add(
@@ -433,22 +646,42 @@ pub enum MixedOpsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsDigraphsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsDigraphsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsDigraphsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsDigraphsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsDigraphsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsDigraphsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsDigraphsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsDigraphsMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for MixedOps {
     type Iter = MixedOpsUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -469,22 +702,42 @@ pub enum MixedOpsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsUngraphsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsUngraphsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsUngraphsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsUngraphsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsUngraphsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsUngraphsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsUngraphsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsUngraphsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for MixedOps {
     type IterMut = MixedOpsUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsUngraphsMutIter::Add(
@@ -505,22 +758,42 @@ pub enum MixedOpsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsUngraphsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsUngraphsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsUngraphsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsUngraphsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsUngraphsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsUngraphsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsUngraphsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsUngraphsMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for MixedOps {
     type Iter = MixedOpsSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -541,22 +814,42 @@ pub enum MixedOpsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsSymbolsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsSymbolsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsSymbolsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsSymbolsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsSymbolsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsSymbolsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsSymbolsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsSymbolsIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for MixedOps {
     type IterMut = MixedOpsSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => MixedOpsSymbolsMutIter::Add(
@@ -577,16 +870,35 @@ pub enum MixedOpsSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsSymbolsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsSymbolsMutIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsSymbolsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsSymbolsMutIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsSymbolsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsSymbolsMutIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsSymbolsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsSymbolsMutIter::Literal(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }

@@ -33,9 +33,29 @@ impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageArgumentsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageArgumentsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageArgumentsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
+        }
+    }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageArgumentsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageArgumentsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageArgumentsIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            CallableLanguageArgumentsIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageArgumentsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageArgumentsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
         }
     }
     #[inline]
@@ -44,22 +64,22 @@ impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         match self {
-            Self::Function(inner) => ::core::iter::Iterator::fold(inner, init, f),
-            Self::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
-            Self::Lambda(inner) => ::core::iter::Iterator::fold(inner, init, f),
-        }
-    }
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageArgumentsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -86,24 +106,64 @@ pub enum CallableLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageArgumentsMutIter::Function(inner) => {
+                ::core::iter::Iterator::next(inner)
+            }
+            CallableLanguageArgumentsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageArgumentsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageArgumentsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageArgumentsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageArgumentsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageArgumentsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageArgumentsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageArgumentsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageArgumentsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CallableLanguage {
     type Iter = CallableLanguageResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageResultsIter::Function(std::iter::empty::<
@@ -128,24 +188,52 @@ pub enum CallableLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageResultsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageResultsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageResultsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageResultsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageResultsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageResultsIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageResultsIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageResultsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageResultsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageResultsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageResultsIter::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CallableLanguageResultsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -172,24 +260,58 @@ pub enum CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageResultsMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageResultsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageResultsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageResultsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageResultsMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageResultsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageResultsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageResultsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageResultsMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageResultsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageResultsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageResultsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for CallableLanguage {
     type Iter = CallableLanguageBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -214,24 +336,50 @@ pub enum CallableLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageBlocksIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageBlocksIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageBlocksIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageBlocksIter::Function(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageBlocksIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageBlocksIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageBlocksIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageBlocksIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageBlocksIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageBlocksIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageBlocksIter::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CallableLanguageBlocksIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => CallableLanguageBlocksMutIter::Function(std::iter::empty::<
@@ -256,24 +404,56 @@ pub enum CallableLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageBlocksMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageBlocksMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageBlocksMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageBlocksMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageBlocksMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageBlocksMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageBlocksMutIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageBlocksMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageBlocksMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageBlocksMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageBlocksMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageBlocksMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for CallableLanguage {
     type Iter = CallableLanguageSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -300,24 +480,58 @@ pub enum CallableLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageSuccessorsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSuccessorsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSuccessorsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageSuccessorsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageSuccessorsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageSuccessorsIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageSuccessorsIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageSuccessorsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageSuccessorsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageSuccessorsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSuccessorsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSuccessorsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -344,24 +558,64 @@ pub enum CallableLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageSuccessorsMutIter::Function(inner) => {
+                ::core::iter::Iterator::next(inner)
+            }
+            CallableLanguageSuccessorsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSuccessorsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageSuccessorsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageSuccessorsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageSuccessorsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageSuccessorsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageSuccessorsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageSuccessorsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageSuccessorsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSuccessorsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSuccessorsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for CallableLanguage {
     type Iter = CallableLanguageCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageCFGIter::Function(std::iter::once(body)),
@@ -384,24 +638,48 @@ pub enum CallableLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageCFGIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageCFGIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageCFGIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageCFGIter::Function(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageCFGIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageCFGIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageCFGIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageCFGIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageCFGIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageCFGIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageCFGIter::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CallableLanguageCFGIter::Lambda(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => CallableLanguageCFGMutIter::Function(std::iter::once(body)),
@@ -424,24 +702,50 @@ pub enum CallableLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageCFGMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageCFGMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageCFGMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageCFGMutIter::Function(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageCFGMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageCFGMutIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageCFGMutIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageCFGMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageCFGMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageCFGMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageCFGMutIter::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CallableLanguageCFGMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for CallableLanguage {
     type Iter = CallableLanguageDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageDigraphsIter::Function(std::iter::empty::<
@@ -466,24 +770,54 @@ pub enum CallableLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageDigraphsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageDigraphsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageDigraphsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageDigraphsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageDigraphsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageDigraphsIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageDigraphsIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageDigraphsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageDigraphsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageDigraphsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageDigraphsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageDigraphsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -510,24 +844,58 @@ pub enum CallableLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageDigraphsMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageDigraphsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageDigraphsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageDigraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageDigraphsMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageDigraphsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageDigraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageDigraphsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageDigraphsMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageDigraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageDigraphsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageDigraphsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for CallableLanguage {
     type Iter = CallableLanguageUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageUngraphsIter::Function(std::iter::empty::<
@@ -552,24 +920,54 @@ pub enum CallableLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageUngraphsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageUngraphsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageUngraphsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageUngraphsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageUngraphsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageUngraphsIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageUngraphsIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageUngraphsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageUngraphsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageUngraphsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageUngraphsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageUngraphsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -596,24 +994,58 @@ pub enum CallableLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageUngraphsMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageUngraphsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageUngraphsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageUngraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageUngraphsMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageUngraphsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageUngraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageUngraphsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageUngraphsMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageUngraphsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageUngraphsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageUngraphsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for CallableLanguage {
     type Iter = CallableLanguageSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -638,24 +1070,52 @@ pub enum CallableLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageSymbolsIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSymbolsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSymbolsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageSymbolsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageSymbolsIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageSymbolsIter::Lambda(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageSymbolsIter::Function(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageSymbolsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageSymbolsIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageSymbolsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSymbolsIter::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CallableLanguageSymbolsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -682,18 +1142,51 @@ pub enum CallableLanguageSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageSymbolsMutIter::Function(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSymbolsMutIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageSymbolsMutIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageSymbolsMutIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageSymbolsMutIter::Nop(inner) => ::core::iter::Iterator::size_hint(inner),
+            CallableLanguageSymbolsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageSymbolsMutIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageSymbolsMutIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageSymbolsMutIter::Lambda(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageSymbolsMutIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSymbolsMutIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageSymbolsMutIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }

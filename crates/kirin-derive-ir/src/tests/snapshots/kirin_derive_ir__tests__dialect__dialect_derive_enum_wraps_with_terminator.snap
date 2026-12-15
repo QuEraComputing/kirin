@@ -29,8 +29,22 @@ impl<'a> Iterator for CfOpsArgumentsIter<'a> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsArgumentsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsArgumentsIter::Return(inner) => ::core::iter::Iterator::next(inner),
+        }
+    }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsArgumentsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsArgumentsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            CfOpsArgumentsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsArgumentsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
         }
     }
     #[inline]
@@ -39,20 +53,15 @@ impl<'a> Iterator for CfOpsArgumentsIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         match self {
-            Self::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
-            Self::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
-        }
-    }
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsArgumentsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsArgumentsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for CfOps {
     type IterMut = CfOpsArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsArgumentsMutIter::Branch(
@@ -73,22 +82,42 @@ pub enum CfOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsArgumentsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsArgumentsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsArgumentsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsArgumentsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsArgumentsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsArgumentsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsArgumentsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsArgumentsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CfOps {
     type Iter = CfOpsResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -109,22 +138,42 @@ pub enum CfOpsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsResultsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsResultsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsResultsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsResultsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsResultsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsResultsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsResultsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsResultsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CfOps {
     type IterMut = CfOpsResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsResultsMutIter::Branch(
@@ -145,22 +194,42 @@ pub enum CfOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsResultsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsResultsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsResultsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsResultsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsResultsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsResultsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsResultsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsResultsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for CfOps {
     type Iter = CfOpsBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -181,22 +250,42 @@ pub enum CfOpsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsBlocksIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsBlocksIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsBlocksIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsBlocksIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsBlocksIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsBlocksIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsBlocksIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsBlocksIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CfOps {
     type IterMut = CfOpsBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsBlocksMutIter::Branch(
@@ -217,22 +306,42 @@ pub enum CfOpsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsBlocksMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsBlocksMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsBlocksMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsBlocksMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsBlocksMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsBlocksMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsBlocksMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsBlocksMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for CfOps {
     type Iter = CfOpsSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsIter::Branch(
@@ -253,22 +362,42 @@ pub enum CfOpsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsSuccessorsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsSuccessorsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsSuccessorsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsSuccessorsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsSuccessorsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsSuccessorsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsSuccessorsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsSuccessorsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CfOps {
     type IterMut = CfOpsSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsMutIter::Branch(
@@ -289,22 +418,42 @@ pub enum CfOpsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsSuccessorsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsSuccessorsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsSuccessorsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsSuccessorsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsSuccessorsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsSuccessorsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsSuccessorsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsSuccessorsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for CfOps {
     type Iter = CfOpsCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -325,22 +474,42 @@ pub enum CfOpsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsCFGIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsCFGIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsCFGIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsCFGIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsCFGIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsCFGIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsCFGIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsCFGIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
     type IterMut = CfOpsCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => {
@@ -361,22 +530,42 @@ pub enum CfOpsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsCFGMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsCFGMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsCFGMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsCFGMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsCFGMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsCFGMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsCFGMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsCFGMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for CfOps {
     type Iter = CfOpsDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -397,22 +586,42 @@ pub enum CfOpsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsDigraphsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsDigraphsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsDigraphsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsDigraphsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsDigraphsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsDigraphsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsDigraphsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsDigraphsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CfOps {
     type IterMut = CfOpsDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsDigraphsMutIter::Branch(
@@ -433,22 +642,42 @@ pub enum CfOpsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsDigraphsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsDigraphsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsDigraphsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsDigraphsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsDigraphsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsDigraphsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsDigraphsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsDigraphsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for CfOps {
     type Iter = CfOpsUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -469,22 +698,42 @@ pub enum CfOpsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsUngraphsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsUngraphsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsUngraphsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsUngraphsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsUngraphsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsUngraphsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsUngraphsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsUngraphsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CfOps {
     type IterMut = CfOpsUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsUngraphsMutIter::Branch(
@@ -505,22 +754,42 @@ pub enum CfOpsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsUngraphsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsUngraphsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsUngraphsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsUngraphsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsUngraphsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsUngraphsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsUngraphsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsUngraphsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for CfOps {
     type Iter = CfOpsSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -541,22 +810,42 @@ pub enum CfOpsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsSymbolsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsSymbolsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsSymbolsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsSymbolsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsSymbolsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsSymbolsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsSymbolsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsSymbolsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CfOps {
     type IterMut = CfOpsSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSymbolsMutIter::Branch(
@@ -577,16 +866,35 @@ pub enum CfOpsSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsSymbolsMutIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsSymbolsMutIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsSymbolsMutIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsSymbolsMutIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsSymbolsMutIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsSymbolsMutIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsSymbolsMutIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsSymbolsMutIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
