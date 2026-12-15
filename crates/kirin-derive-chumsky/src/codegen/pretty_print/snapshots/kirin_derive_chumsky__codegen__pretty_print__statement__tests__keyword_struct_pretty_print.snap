@@ -14,14 +14,8 @@ impl ::kirin::pretty::PrettyPrint for Return {
     {
         use kirin::pretty::DocAllocator;
         let Return { value: f_value } = self;
-        (if namespace.is_empty() {
-            doc.text("ret")
-        } else {
-            let mut __s = namespace.join(".");
-            __s.push('.');
-            __s.push_str("ret");
-            doc.text(__s)
-        }) + doc.text(" ")
+        doc.print_keyword(namespace, "ret")
+            + doc.text(" ")
             + <Value as ::kirin::pretty::PrintField<Value>>::print(f_value, doc)
     }
     fn prints_result_names(&self) -> bool {

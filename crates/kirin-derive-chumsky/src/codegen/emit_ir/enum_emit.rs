@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use kirin_derive_toolkit::codegen::ConstructorBuilder;
 use kirin_derive_toolkit::ir::fields::{FieldCategory, FieldInfo};
 use proc_macro2::TokenStream;
@@ -7,11 +5,11 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 
-use crate::codegen::{filter_ast_fields, generate_enum_match, get_fields_in_format};
+use crate::codegen::generate_enum_match;
 
-use super::GenerateEmitIR;
+use crate::codegen::Syntax;
 
-impl GenerateEmitIR {
+impl Syntax<'_> {
     pub(super) fn generate_enum_emit(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
@@ -20,23 +18,21 @@ impl GenerateEmitIR {
         original_ty_generics: &syn::TypeGenerics<'_>,
         ast_name: &syn::Ident,
     ) -> TokenStream {
-        let marker = quote! {
-            #ast_name::__Marker(_, unreachable) => match *unreachable {}
-        };
-
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
         let crate_path_for_match = crate_path.clone();
         generate_enum_match(
             ast_name,
             data,
-            move |_name, wrapper, _stmt| {
+            // The matching AST variant identifies the constructor, even for
+            // mixed enums or two namespaces wrapping the same type.
+            move |name, wrapper, _stmt| {
                 let wrapped_ty = &wrapper.ty;
                 quote! {
-                    <#wrapped_ty as #crate_path_for_match::HasDialectEmitIR<'t, __Language, LanguageOutput>>::emit_output(
+                    <#wrapped_ty as #crate_path_for_match::HasDialectEmitIR<'t, __Language>>::emit_output(
                         inner,
                         ctx,
-                        emit_language_output,
-                    ).map(Into::into)
+                        bodies,
+                    ).map(#original_name::#name)
                 }
             },
             |name, variant| {
@@ -49,7 +45,7 @@ impl GenerateEmitIR {
                     name,
                 )
             },
-            Some(marker),
+            false,
         )
     }
 
@@ -62,9 +58,8 @@ impl GenerateEmitIR {
         ast_name: &syn::Ident,
         variant_name: &syn::Ident,
     ) -> TokenStream {
-        let collected = variant.collect_fields();
-        let fields_in_fmt = get_fields_in_format(ir_input, variant);
-        let ast_fields = filter_ast_fields(&collected, &fields_in_fmt);
+        let syntax = &self.statements[&variant.name];
+        let ast_fields = syntax.ast_fields();
         let is_tuple = variant.is_tuple_style();
 
         let (pattern, emit_calls, constructor) = self.build_emit_components(
@@ -72,9 +67,8 @@ impl GenerateEmitIR {
             variant,
             original_name,
             Some(variant_name),
-            &collected,
+            &syntax.fields,
             &ast_fields,
-            &fields_in_fmt,
             false,
         );
 
@@ -106,7 +100,6 @@ impl GenerateEmitIR {
         all_fields: &[FieldInfo<ChumskyLayout>],
         ast_fields: &[&FieldInfo<ChumskyLayout>],
         field_vars: &[syn::Ident],
-        _fields_in_fmt: &HashSet<usize>,
         is_tuple: bool,
     ) -> TokenStream {
         let ast_field_vars: std::collections::HashMap<usize, &syn::Ident> = ast_fields

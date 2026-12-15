@@ -1270,14 +1270,14 @@ fn test_function_type_ast_inequality() {
 fn test_parse_ast_bool_true() {
     let result = crate::traits::parse_ast::<bool>("true");
     assert!(result.is_ok());
-    assert!(result.unwrap());
+    assert!(*result.unwrap());
 }
 
 #[test]
 fn test_parse_ast_bool_false() {
     let result = crate::traits::parse_ast::<bool>("false");
     assert!(result.is_ok());
-    assert!(!result.unwrap());
+    assert!(!*result.unwrap());
 }
 
 #[test]
@@ -1292,14 +1292,28 @@ fn test_parse_ast_bool_invalid() {
 fn test_parse_ast_string_identifier() {
     let result = crate::traits::parse_ast::<String>("hello");
     assert!(result.is_ok());
-    assert_eq!(result.unwrap(), "hello");
+    assert_eq!(*result.unwrap(), "hello");
 }
 
 #[test]
 fn test_parse_ast_string_quoted() {
     let result = crate::traits::parse_ast::<String>("\"world\"");
     assert!(result.is_ok());
-    assert_eq!(result.unwrap(), "world");
+    assert_eq!(*result.unwrap(), "world");
+}
+
+#[test]
+fn test_parse_ast_string_invalid_literal_reports_its_own_error() {
+    // These lex as string literals but do not unescape to a `String`. The
+    // literal's own error is reported, not an expected-string mismatch.
+    for (src, end) in [("\"\\u{D800}\"", 10), ("\"\\u{110000}\"", 12)] {
+        let errors = crate::traits::parse_ast::<String>(src).unwrap_err();
+        let errors: Vec<_> = errors
+            .iter()
+            .map(|e| (e.message.as_str(), e.span.into_range()))
+            .collect();
+        assert_eq!(errors, vec![("invalid string literal", 0..end)], "{src}");
+    }
 }
 
 // === nameof_ssa empty input ===
@@ -1383,49 +1397,39 @@ fn test_parse_ast_collects_errors_with_spans() {
 }
 
 // === Graph Parser Tests ===
+//
+// A body's statements are a region: the header parsers capture it, and
+// `region_content` parses it afterwards. The statements here are `i32`s.
 
-/// Helper macro: create a recursive parser stub for graph tests.
-macro_rules! graph_lang {
-    () => {{
-        use chumsky::prelude::*;
-        chumsky::recursive::recursive::<
-            _,
-            _,
-            chumsky::extra::Err<Rich<'_, kirin_lexer::Token<'_>>>,
-            _,
-            _,
-        >(|_| {
-            select! { kirin_lexer::Token::Int(v) => v.parse::<i32>().unwrap() }
-        })
-    }};
+/// Parse a region of `source` as `i32` statements.
+fn i32_region<'t>(source: &'t str, region: Region) -> RegionContent<'t, i32> {
+    test_parse!(
+        &source[region.span.start..region.span.end],
+        region_content::<_, i32>(region.kind)
+    )
+    .unwrap()
 }
 
 #[test]
 fn test_graph_header_ports_only() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "digraph ^dg0 ( %p0 : 1 ) { }",
-        digraph::<_, i32, _>(language)
-    );
-    assert!(result.is_ok());
-    let dg = result.unwrap();
+    let input = "digraph ^dg0 ( %p0 : 1 ) { }";
+    let dg = test_parse!(input, digraph::<_, i32>()).unwrap();
     assert_eq!(dg.name.unwrap().value, "dg0");
     assert_eq!(dg.ports.len(), 1);
     assert_eq!(dg.ports[0].value.name.value, "p0");
     assert!(dg.captures.is_empty());
-    assert!(dg.statements.is_empty());
-    assert!(dg.yields.is_empty());
+    let body = i32_region(input, dg.body);
+    assert!(body.statements.is_empty());
+    assert!(body.yields.is_empty());
 }
 
 #[test]
 fn test_graph_header_ports_and_captures() {
-    let language = graph_lang!();
-    let result = test_parse!(
+    let dg = test_parse!(
         "digraph ^dg0 ( %p0 : 1 , %p1 : 2 ) capture ( %theta : 3 ) { }",
-        digraph::<_, i32, _>(language)
-    );
-    assert!(result.is_ok());
-    let dg = result.unwrap();
+        digraph::<_, i32>()
+    )
+    .unwrap();
     assert_eq!(dg.ports.len(), 2);
     assert_eq!(dg.captures.len(), 1);
     assert_eq!(dg.captures[0].value.name.value, "theta");
@@ -1433,43 +1437,40 @@ fn test_graph_header_ports_and_captures() {
 
 #[test]
 fn test_digraph_with_yield() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "digraph ^dg0 ( %p0 : 1 ) { 42 ; yield %p0 ; }",
-        digraph::<_, i32, _>(language)
+    let input = "digraph ^dg0 ( %p0 : 1 ) { 42 ; yield %p0 ; }";
+    let dg = test_parse!(input, digraph::<_, i32>()).unwrap();
+    let body = i32_region(input, dg.body);
+    assert_eq!(body.statements.len(), 1);
+    assert_eq!(body.yields.len(), 1);
+    assert_eq!(body.yields[0].value, "p0");
+}
+
+#[test]
+fn region_captures_nested_braces_without_parsing_them() {
+    let input = "digraph ^dg0 ( ) { 1 ; { { } } 2 ; }";
+    let dg = test_parse!(input, digraph::<_, i32>()).unwrap();
+    assert_eq!(
+        &input[dg.body.span.start..dg.body.span.end],
+        " 1 ; { { } } 2 ; "
     );
-    assert!(result.is_ok());
-    let dg = result.unwrap();
-    assert_eq!(dg.statements.len(), 1);
-    assert_eq!(dg.yields.len(), 1);
-    assert_eq!(dg.yields[0].value, "p0");
+    assert!(test_parse!("digraph ^dg0 ( ) { { }", digraph::<_, i32>()).is_err());
 }
 
 #[test]
-fn digraph_yield_takes_precedence_over_language_yield() {
-    let language = recursive(|_| identifier("yield").ignore_then(ssa_name()).boxed());
-    let (statements, yields) = test_parse!("yield %x;", digraph_body_statements(language)).unwrap();
-    assert!(statements.is_empty());
-    assert_eq!(yields[0].value, "x");
-}
-
-#[test]
-fn digraph_yield_without_semicolon_reports_closing_brace() {
-    let input = "digraph ^dg0 ( %p0 : 1 ) { yield }";
-    let errors = digraph::<_, i32, _>(graph_lang!())
-        .parse(kirin_test_utils::parser::token_stream(input))
+fn digraph_yield_without_semicolon_reports_the_end_of_the_body() {
+    let errors = region_content::<_, i32>(RegionKind::DiGraph)
+        .parse(kirin_test_utils::parser::token_stream("yield"))
         .into_errors();
     let [error] = errors.as_slice() else {
         panic!("expected one error, got {errors:?}");
     };
-    assert_eq!(error.found(), Some(&kirin_lexer::Token::RBrace));
-    assert_eq!(error.span().start, input.rfind('}').unwrap());
+    assert_eq!(error.found(), None);
 }
 
 #[test]
 fn digraph_yield_with_non_ssa_operand_reports_operand() {
-    let input = "digraph ^dg0 ( %p0 : 1 ) { yield 3 ; }";
-    let errors = digraph::<_, i32, _>(graph_lang!())
+    let input = "yield 3 ;";
+    let errors = region_content::<_, i32>(RegionKind::DiGraph)
         .parse(kirin_test_utils::parser::token_stream(input))
         .into_errors();
     let [error] = errors.as_slice() else {
@@ -1481,58 +1482,65 @@ fn digraph_yield_with_non_ssa_operand_reports_operand() {
 
 #[test]
 fn test_ungraph_with_edge_prefix() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "ungraph ^ug0 ( %p0 : 1 ) { edge 10 ; 20 ; 30 ; }",
-        ungraph::<_, i32, _>(language)
-    );
-    assert!(result.is_ok());
-    let ug = result.unwrap();
-    assert_eq!(ug.statements.len(), 3);
-    assert!(ug.statements[0].is_edge);
-    assert!(!ug.statements[1].is_edge);
-    assert!(!ug.statements[2].is_edge);
+    let input = "ungraph ^ug0 ( %p0 : 1 ) { edge 10 ; 20 ; 30 ; }";
+    let ug = test_parse!(input, ungraph::<_, i32>()).unwrap();
+    let body = i32_region(input, ug.body);
+    assert_eq!(body.statements.len(), 3);
+    assert!(body.statements[0].edge.is_some());
+    assert!(body.statements[1].edge.is_none());
+    assert!(body.statements[2].edge.is_none());
 }
 
 #[test]
 fn test_ungraph_no_captures() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "ungraph ^ug0 ( %p0 : 1 ) { }",
-        ungraph::<_, i32, _>(language)
-    );
-    assert!(result.is_ok());
-    let ug = result.unwrap();
+    let input = "ungraph ^ug0 ( %p0 : 1 ) { }";
+    let ug = test_parse!(input, ungraph::<_, i32>()).unwrap();
     assert!(ug.captures.is_empty());
-    assert!(ug.statements.is_empty());
+    assert!(i32_region(input, ug.body).statements.is_empty());
 }
 
 #[test]
 fn test_digraph_no_yield() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "digraph ^dg0 ( %p0 : 1 ) { 42 ; }",
-        digraph::<_, i32, _>(language)
-    );
-    assert!(result.is_ok());
-    let dg = result.unwrap();
-    assert_eq!(dg.statements.len(), 1);
-    assert!(dg.yields.is_empty());
+    let input = "digraph ^dg0 ( %p0 : 1 ) { 42 ; }";
+    let dg = test_parse!(input, digraph::<_, i32>()).unwrap();
+    let body = i32_region(input, dg.body);
+    assert_eq!(body.statements.len(), 1);
+    assert!(body.yields.is_empty());
 }
 
 #[test]
 fn test_digraph_multiple_yields() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "digraph ^dg0 ( %p0 : 1 ) { yield %a , %b , %c ; }",
-        digraph::<_, i32, _>(language)
+    let input = "digraph ^dg0 ( %p0 : 1 ) { yield %a , %b , %c ; }";
+    let dg = test_parse!(input, digraph::<_, i32>()).unwrap();
+    let yields: Vec<_> = i32_region(input, dg.body)
+        .yields
+        .iter()
+        .map(|name| name.value)
+        .collect();
+    assert_eq!(yields, ["a", "b", "c"]);
+}
+
+#[test]
+fn ordered_exit_is_split_off_the_end() {
+    let lex = |text| -> Vec<_> {
+        kirin_lexer::lex_source(text)
+            .map(|(token, span)| (token, chumsky::span::SimpleSpan::from(span)))
+            .collect()
+    };
+    let tail = &[kirin_lexer::Token::Identifier("return")];
+    // A statement may start with the tail keyword before the exit.
+    let tokens = lex("1 return 2 return %a , %b");
+    let (end, yields) = split_ordered_exit(&tokens, tail).unwrap();
+    assert_eq!(end, 3);
+    assert_eq!(
+        yields.iter().map(|y| y.value).collect::<Vec<_>>(),
+        ["a", "b"]
     );
-    assert!(result.is_ok());
-    let dg = result.unwrap();
-    assert_eq!(dg.yields.len(), 3);
-    assert_eq!(dg.yields[0].value, "a");
-    assert_eq!(dg.yields[1].value, "b");
-    assert_eq!(dg.yields[2].value, "c");
+    // No yields.
+    let tokens = lex("1 return");
+    assert_eq!(split_ordered_exit(&tokens, tail).unwrap().0, 1);
+    // No exit.
+    assert!(split_ordered_exit(&lex("1 2 %a"), tail).is_none());
 }
 
 // === Body Kind Discriminator Tests ===
@@ -1548,26 +1556,21 @@ fn test_digraph_multiple_yields() {
 
 #[test]
 fn test_cfg_requires_the_cfg_keyword() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "cfg { ^bb0 ( %x : 1 ) { 42 ; } }",
-        cfg::<_, i32, _>(language)
-    );
-    let cfg = result.expect("tagged cfg should parse");
+    let input = "cfg { ^bb0 ( %x : 1 ) { 42 ; } }";
+    let cfg = test_parse!(input, cfg::<_, i32>()).expect("tagged cfg should parse");
     assert_eq!(cfg.blocks.len(), 1);
     assert_eq!(cfg.blocks[0].value.label.unwrap().value, "bb0");
     assert_eq!(cfg.blocks[0].value.arguments.len(), 1);
-    assert_eq!(cfg.blocks[0].value.statements.len(), 1);
+    assert_eq!(
+        i32_region(input, cfg.blocks[0].value.body).statements.len(),
+        1
+    );
 }
 
 #[test]
 fn test_cfg_member_blocks_are_untagged() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "cfg { ^entry { 1 ; } ^next { 2 ; } }",
-        cfg::<_, i32, _>(language)
-    );
-    let cfg = result.expect("multi-block tagged cfg should parse");
+    let cfg = test_parse!("cfg { ^entry { 1 ; } ^next { 2 ; } }", cfg::<_, i32>())
+        .expect("multi-block tagged cfg should parse");
     assert_eq!(cfg.blocks.len(), 2);
     assert_eq!(cfg.blocks[0].value.label.unwrap().value, "entry");
     assert_eq!(cfg.blocks[1].value.label.unwrap().value, "next");
@@ -1575,48 +1578,38 @@ fn test_cfg_member_blocks_are_untagged() {
 
 #[test]
 fn test_block_requires_the_block_keyword() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "block ^body ( %x : 1 ) { 42 ; }",
-        block::<_, i32, _>(language)
-    );
-    let block = result.expect("tagged block should parse").value;
+    let input = "block ^body ( %x : 1 ) { 42 ; }";
+    let block = test_parse!(input, block::<_, i32>())
+        .expect("tagged block should parse")
+        .value;
     assert_eq!(block.label.unwrap().value, "body");
     assert_eq!(block.arguments.len(), 1);
-    assert_eq!(block.statements.len(), 1);
+    assert_eq!(i32_region(input, block.body).statements.len(), 1);
 }
 
 #[test]
 fn test_digraph_keeps_its_discriminator() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "digraph ^g0 ( %x : 1 ) { 42 ; yield %x ; }",
-        digraph::<_, i32, _>(language)
-    );
-    let dg = result.expect("tagged digraph should parse");
+    let input = "digraph ^g0 ( %x : 1 ) { 42 ; yield %x ; }";
+    let dg = test_parse!(input, digraph::<_, i32>()).expect("tagged digraph should parse");
     assert_eq!(dg.name.unwrap().value, "g0");
-    assert_eq!(dg.statements.len(), 1);
-    assert_eq!(dg.yields.len(), 1);
+    let body = i32_region(input, dg.body);
+    assert_eq!(body.statements.len(), 1);
+    assert_eq!(body.yields.len(), 1);
 }
 
 #[test]
 fn test_ungraph_keeps_its_discriminator() {
-    let language = graph_lang!();
-    let result = test_parse!(
-        "ungraph ^u0 ( %x : 1 ) { edge 10 ; 20 ; }",
-        ungraph::<_, i32, _>(language)
-    );
-    let ug = result.expect("tagged ungraph should parse");
+    let input = "ungraph ^u0 ( %x : 1 ) { edge 10 ; 20 ; }";
+    let ug = test_parse!(input, ungraph::<_, i32>()).expect("tagged ungraph should parse");
     assert_eq!(ug.name.unwrap().value, "u0");
-    assert_eq!(ug.statements.len(), 2);
-    assert!(ug.statements[0].is_edge);
+    let body = i32_region(input, ug.body);
+    assert_eq!(body.statements.len(), 2);
+    assert!(body.statements[0].edge.is_some());
 }
 
 #[test]
 fn test_legacy_untagged_cfg_is_rejected() {
-    let language = graph_lang!();
-    let result: Result<CFG<'_, i32, i32>, _> =
-        test_parse!("{ ^bb0 { 42 ; } }", cfg::<_, i32, _>(language));
+    let result: Result<CFG<'_, i32>, _> = test_parse!("{ ^bb0 { 42 ; } }", cfg::<_, i32>());
     assert!(
         result.is_err(),
         "the pre-discriminator CFG form `{{ ^bb0 .. }}` must not parse"
@@ -1625,9 +1618,8 @@ fn test_legacy_untagged_cfg_is_rejected() {
 
 #[test]
 fn test_legacy_untagged_block_is_rejected() {
-    let language = graph_lang!();
-    let result: Result<Spanned<Block<'_, i32, i32>>, _> =
-        test_parse!("^body ( %x : 1 ) { 42 ; }", block::<_, i32, _>(language));
+    let result: Result<Spanned<Block<'_, i32>>, _> =
+        test_parse!("^body ( %x : 1 ) { 42 ; }", block::<_, i32>());
     assert!(
         result.is_err(),
         "the pre-discriminator Block form `^body(..) {{ .. }}` must not parse"
@@ -1636,9 +1628,8 @@ fn test_legacy_untagged_block_is_rejected() {
 
 #[test]
 fn test_block_keyword_with_cfg_shape_is_rejected() {
-    let language = graph_lang!();
-    let result: Result<Spanned<Block<'_, i32, i32>>, _> =
-        test_parse!("block { ^entry { 42 ; } }", block::<_, i32, _>(language));
+    let result: Result<Spanned<Block<'_, i32>>, _> =
+        test_parse!("block { ^entry { 42 ; } }", block::<_, i32>());
     assert!(
         result.is_err(),
         "`block {{ ^entry .. }}` mixes the Block tag with the CFG shape"
@@ -1647,9 +1638,8 @@ fn test_block_keyword_with_cfg_shape_is_rejected() {
 
 #[test]
 fn test_cfg_keyword_with_block_shape_is_rejected() {
-    let language = graph_lang!();
-    let result: Result<CFG<'_, i32, i32>, _> =
-        test_parse!("cfg ^body ( %x : 1 ) { 42 ; }", cfg::<_, i32, _>(language));
+    let result: Result<CFG<'_, i32>, _> =
+        test_parse!("cfg ^body ( %x : 1 ) { 42 ; }", cfg::<_, i32>());
     assert!(
         result.is_err(),
         "`cfg ^body(..) {{ .. }}` mixes the CFG tag with the Block shape"
@@ -1658,9 +1648,8 @@ fn test_cfg_keyword_with_block_shape_is_rejected() {
 
 #[test]
 fn test_tagged_member_block_inside_cfg_is_rejected() {
-    let language = graph_lang!();
-    let result: Result<CFG<'_, i32, i32>, _> =
-        test_parse!("cfg { block ^bb0 { 42 ; } }", cfg::<_, i32, _>(language));
+    let result: Result<CFG<'_, i32>, _> =
+        test_parse!("cfg { block ^bb0 { 42 ; } }", cfg::<_, i32>());
     assert!(
         result.is_err(),
         "a CFG's member blocks must stay untagged — `cfg {{ block ^bb0 .. }}` is not valid"
@@ -1780,4 +1769,87 @@ fn test_nested_scope_and_relaxed_dominance_guards() {
     assert!(!ctx.is_relaxed_dominance());
     // Outer scope name should still be visible
     assert_eq!(ctx.lookup_ssa("outer"), Some(ssa_outer));
+}
+
+// === Folded parsing ===
+//
+// The parse driver hands each parse its tokens with the bodies nested in
+// them folded away. Folding must give the exact parse, and braces that are
+// not a body must be parsed as written.
+
+/// A statement language with every kind of brace: a nested graph, a CFG
+/// whose braces hold blocks, a callable wrapping a tagged block, and a set
+/// whose braces hold values.
+#[derive(Clone, Debug, PartialEq)]
+enum Nest {
+    Leaf,
+    Graph(Region),
+    Cfg(Vec<Region>),
+    Callable(Region),
+    Set(Vec<i32>),
+}
+
+impl<'t> crate::HasParser<'t> for Nest {
+    type Output = Self;
+
+    fn parser<I: crate::TokenInput<'t>>() -> crate::BoxedParser<'t, I, Self> {
+        use kirin_lexer::Token;
+        let keyword = |name| just(Token::Identifier(name));
+        choice((
+            keyword("leaf").to(Nest::Leaf),
+            keyword("graph")
+                .ignore_then(braced_region(RegionKind::DiGraph))
+                .map(Nest::Graph),
+            cfg::<_, i32>().map(|cfg| Nest::Cfg(cfg.blocks.iter().map(|b| b.value.body).collect())),
+            keyword("fn")
+                .ignore_then(
+                    block::<_, i32>().delimited_by(just(Token::LBrace), just(Token::RBrace)),
+                )
+                .map(|block| Nest::Callable(block.value.body)),
+            keyword("set")
+                .ignore_then(
+                    select! { Token::Int(n) => n.parse().unwrap() }
+                        .separated_by(just(Token::Comma))
+                        .collect()
+                        .delimited_by(just(Token::LBrace), just(Token::RBrace)),
+                )
+                .map(Nest::Set),
+        ))
+        .boxed()
+    }
+
+    fn regions(output: &Self, regions: &mut Vec<Region>) {
+        match output {
+            Nest::Graph(region) | Nest::Callable(region) => regions.push(*region),
+            Nest::Cfg(blocks) => regions.extend(blocks),
+            Nest::Leaf | Nest::Set(_) => {}
+        }
+    }
+}
+
+fn parse_nest(text: &str, fold: bool) -> Result<Parsed<'_, Nest>, Vec<crate::ParseError>> {
+    let source = crate::traits::SourceTokens::new(text);
+    crate::traits::parse_regions::<Nest>(&source, text.len(), fold)
+}
+
+#[test]
+fn folded_parse_keeps_every_body() {
+    let text = "graph { cfg { ^a { fn { block ^b { graph { leaf; }; } }; } ^c { } }; leaf; }";
+    let folded = parse_nest(text, true).expect("every folded group is a body");
+    assert_eq!(folded, parse_nest(text, false).unwrap());
+}
+
+#[test]
+fn braces_that_are_not_a_body_are_parsed_as_written() {
+    let text = "graph { set { 1, 2 }; }";
+    // Folded, the set reads `{ }` and leaves the group uncaptured.
+    assert!(parse_nest(text, true).is_err());
+    let parsed = crate::parse_ast::<Nest>(text).unwrap();
+    let Nest::Graph(body) = *parsed.root() else {
+        panic!("expected a graph")
+    };
+    assert_eq!(
+        parsed.region(&body).statements[0].statement.value,
+        Nest::Set(vec![1, 2])
+    );
 }

@@ -4,31 +4,34 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "fn",
                 ),
             ],
-        ),
+            attached: false,
+        },
         Context(
             Name,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-        ),
+            attached: true,
+        },
         Field(
             "body",
             Body(
                 Ports,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
             ],
-        ),
+            attached: true,
+        },
     ],
 }
