@@ -39,7 +39,7 @@ pub use effect_language::EffectLanguage;
 #[cfg(feature = "graph-function-language")]
 pub use graph_function_language::GraphFunctionLanguage;
 #[cfg(feature = "struct-language")]
-pub use kirin_test_types::StructTestValue;
+pub use kirin_test_types::{StructConstValue, StructTestValue};
 #[cfg(feature = "namespaced-language")]
 pub use namespaced_language::NamespacedLanguage;
 #[cfg(feature = "optional-spacing-language")]

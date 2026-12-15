@@ -712,6 +712,7 @@ dependencies = [
  "kirin-cmp",
  "kirin-constant",
  "kirin-constprop",
+ "kirin-demand",
  "kirin-function",
  "kirin-interpreter",
  "kirin-ir",

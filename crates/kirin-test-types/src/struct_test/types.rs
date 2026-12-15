@@ -4,14 +4,25 @@ use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 use kirin_ir::Placeholder;
 use kirin_prettyless::PrettyPrintViaDisplay;
-use kirin_struct::{StructType, StructValue, interpreter::RecordValue};
+use kirin_struct::StructType;
 
 use crate::SimpleType;
 
+/// IR types of the struct test language: scalars and inline record schemas.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StructTestType {
     Scalar(SimpleType),
     Record(StructType<SimpleType>),
+}
+
+impl StructTestType {
+    /// The record schema, if this is a record type.
+    pub fn as_record(&self) -> Option<&StructType<SimpleType>> {
+        match self {
+            Self::Record(ty) => Some(ty),
+            Self::Scalar(_) => None,
+        }
+    }
 }
 
 impl Display for StructTestType {
@@ -41,37 +52,5 @@ impl<'t> HasParser<'t> for StructTestType {
             StructType::<SimpleType>::parser().map(Self::Record),
         ))
         .boxed()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StructTestValue {
-    Integer(i64),
-    Record(StructValue<Self, SimpleType>),
-}
-
-impl RecordValue<StructTestType> for StructTestValue {
-    type FieldType = SimpleType;
-
-    fn struct_type(ty: &StructTestType) -> Option<&StructType<Self::FieldType>> {
-        match ty {
-            StructTestType::Record(ty) => Some(ty),
-            StructTestType::Scalar(_) => None,
-        }
-    }
-
-    fn as_struct(&self) -> Option<&StructValue<Self, Self::FieldType>> {
-        match self {
-            Self::Record(record) => Some(record),
-            Self::Integer(_) => None,
-        }
-    }
-
-    fn from_struct(value: StructValue<Self, Self::FieldType>) -> Self {
-        Self::Record(value)
-    }
-
-    fn matches_field_type(&self, ty: &Self::FieldType) -> bool {
-        matches!((self, ty), (Self::Integer(_), SimpleType::I64))
     }
 }

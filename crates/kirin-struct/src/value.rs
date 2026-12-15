@@ -42,10 +42,6 @@ impl<V, E> StructValue<V, E> {
     }
 
     pub fn get(&self, name: &str) -> Option<&V> {
-        self.ty
-            .fields()
-            .iter()
-            .position(|field| field.name() == name)
-            .map(|index| &self.fields[index])
+        self.ty.field_index(name).map(|index| &self.fields[index])
     }
 }
