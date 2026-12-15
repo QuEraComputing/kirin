@@ -172,3 +172,7 @@ required-features = ["serde", "parser", "pretty"]
 name = "constprop"
 path = "benchmarks/constprop/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]
+
+[[bench]]
+name = "operand_cost"
+harness = false
