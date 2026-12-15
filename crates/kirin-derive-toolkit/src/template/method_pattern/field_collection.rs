@@ -294,7 +294,7 @@ pub struct FieldAccess<'a> {
     pub name: TokenStream,
     /// Whether the field is a single value, `Vec`, or `Option`.
     pub collection: Collection,
-    storage: Option<&'a ir::fields::SsaStorage>,
+    _phantom: std::marker::PhantomData<&'a ()>,
 }
 
 impl<'a> FieldAccess<'a> {
@@ -311,23 +311,23 @@ impl<'a> FieldAccess<'a> {
         Self {
             name,
             collection: field.collection.clone(),
-            storage: field.storage(),
+            _phantom: std::marker::PhantomData,
         }
     }
 
     /// Generate the iterator expression for this field (`once(f)`, `f.iter()`, or `f.iter_mut()`).
     pub fn iter_expr(&self, mutable: bool) -> TokenStream {
         let name = &self.name;
-        if let Some(storage) = self.storage {
-            let slice = storage.view(name, mutable);
-            return if mutable {
-                quote!(#slice.iter_mut())
-            } else {
-                quote!(#slice.iter())
-            };
-        }
-        match self.collection {
+        match &self.collection {
             Collection::Single => quote! { std::iter::once(#name) },
+            Collection::Storage(storage) => {
+                let slice = storage.view(name, mutable);
+                if mutable {
+                    quote!(#slice.iter_mut())
+                } else {
+                    quote!(#slice.iter())
+                }
+            }
             Collection::Vec | Collection::Option => {
                 if mutable {
                     quote! { #name.iter_mut() }
@@ -349,7 +349,7 @@ impl<'a> FieldAccess<'a> {
     ) -> TokenStream {
         match self.collection {
             Collection::Single => quote! { std::iter::Once<#matching_item> },
-            Collection::Vec => {
+            Collection::Vec | Collection::Storage(_) => {
                 if mutable {
                     quote! { std::slice::IterMut<#lifetime, #matching_type> }
                 } else {

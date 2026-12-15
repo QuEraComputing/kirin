@@ -74,9 +74,9 @@ fn build_fn_inputs(info: &StatementInfo, ir_type: &syn::Path) -> Vec<proc_macro2
     let mut inputs = Vec::new();
     // Add count/flag parameters for Vec/Option result fields
     for (field, name) in result_name_iter {
-        match field.collection {
-            Collection::Vec if field.storage().and_then(|s| s.fixed_len()).is_some() => {}
-            Collection::Vec => {
+        match &field.collection {
+            Collection::Storage(storage) if storage.fixed_len().is_some() => {}
+            Collection::Vec | Collection::Storage(_) => {
                 let count_param = format_ident!("{}_count", name);
                 inputs.push(quote! { #count_param: usize });
             }
@@ -196,9 +196,6 @@ pub(super) fn build_fn_let_inputs(
 }
 
 fn field_type_for_category(field: &FieldInfo<StandardLayout>) -> syn::Type {
-    if let Some(storage) = field.storage() {
-        return storage.ty.clone();
-    }
     let category = field.category();
     let collection = &field.collection;
     let base = match category {
@@ -222,6 +219,7 @@ fn field_type_for_category(field: &FieldInfo<StandardLayout>) -> syn::Type {
         Collection::Single => syn::parse_quote!(#base_ident),
         Collection::Vec => syn::parse_quote!(Vec<#base_ident>),
         Collection::Option => syn::parse_quote!(Option<#base_ident>),
+        Collection::Storage(storage) => storage.ty.clone(),
     }
 }
 
@@ -231,6 +229,7 @@ fn field_type_for_signature(collection: &Collection, ir_type: &syn::Path) -> syn
         Collection::Single => syn::parse_quote!(Signature<#ir_type>),
         Collection::Vec => syn::parse_quote!(Vec<Signature<#ir_type>>),
         Collection::Option => syn::parse_quote!(Option<Signature<#ir_type>>),
+        Collection::Storage(_) => unreachable!("only SSA lists have storage"),
     }
 }
 
@@ -275,7 +274,7 @@ fn build_fn_arg_type_checks(
         .iter()
         .filter(|field| {
             field.category() == FieldCategory::Argument
-                && (matches!(field.collection, Collection::Single) || field.storage().is_some())
+                && matches!(field.collection, Collection::Single | Collection::Storage(_))
         })
         .filter_map(|field| {
             let expected = field.ssa_type()?;
@@ -291,11 +290,12 @@ fn build_fn_arg_type_checks(
                     }
                 }
             };
-            if let Some(storage) = field.storage() {
-                let view = storage.view(&quote!((& #name)), false);
-                Some(quote!(for &#name in #view { #check }))
-            } else {
-                Some(check)
+            match &field.collection {
+                Collection::Storage(storage) => {
+                    let view = storage.view(&quote!((& #name)), false);
+                    Some(quote!(for &#name in #view { #check }))
+                }
+                _ => Some(check),
             }
         }).collect()
 }
@@ -419,17 +419,16 @@ fn let_name_eq_result_value(
                     results.push(quote! { __result_index += 1; });
                 }
             }
+            Collection::Storage(storage) => {
+                results.push(super::storage::build_results(
+                    storage,
+                    &name,
+                    &statement_id,
+                    ssa_ty,
+                    crate_path,
+                ));
+            }
             Collection::Vec => {
-                if let Some(storage) = field.storage() {
-                    results.push(super::storage::build_results(
-                        storage,
-                        &name,
-                        &statement_id,
-                        ssa_ty,
-                        crate_path,
-                    ));
-                    continue;
-                }
                 let count_param = format_ident!("{}_count", name);
                 results.push(quote! {
                     let #name: Vec<ResultValue> = (0..#count_param).map(|__i| {
@@ -487,7 +486,10 @@ pub(super) fn build_fn_for_statement(
         .fields
         .iter()
         .filter(|f| f.category() == FieldCategory::Result)
-        .filter_map(|f| f.storage().map(|s| &s.ty))
+        .filter_map(|f| match &f.collection {
+            Collection::Storage(storage) => Some(&storage.ty),
+            _ => None,
+        })
         .collect();
     let storage_args = (!types.is_empty()).then(|| quote!(<#(#types),*>));
     let result_names = result_names(info);
@@ -503,7 +505,10 @@ pub(super) fn build_fn_for_statement(
 
     let resolution_bound = if info.fields.iter().any(|field| {
         field.category() == FieldCategory::Argument
-            && (matches!(field.collection, Collection::Single) || field.storage().is_some())
+            && matches!(
+                field.collection,
+                Collection::Single | Collection::Storage(_)
+            )
             && field.ssa_type().is_some()
     }) {
         quote! { , Lang::Type: #crate_path::TypeResolution }
@@ -596,13 +601,12 @@ pub(super) fn build_result_impl(
 
     let mut params = Vec::new();
     for (field, name) in results.into_iter().zip(names) {
-        if field.storage().is_some() {
-            let param = format_ident!("__Storage{}", field.index);
-            fields.push(quote!(pub #name: #param,));
-            params.push(param);
-            continue;
-        }
         match field.collection {
+            Collection::Storage(_) => {
+                let param = format_ident!("__Storage{}", field.index);
+                fields.push(quote!(pub #name: #param,));
+                params.push(param);
+            }
             Collection::Single => {
                 fields.push(quote! {
                     pub #name: ResultValue,
@@ -820,7 +824,6 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection,
             data: FieldData::Result {
-                storage: None,
                 ssa_type: syn::parse_quote!(MyType::placeholder()),
                 is_auto_placeholder: true,
             },
@@ -833,7 +836,6 @@ mod tests {
             ident: Some(syn::Ident::new(name, proc_macro2::Span::call_site())),
             collection: Collection::Single,
             data: FieldData::Argument {
-                storage: None,
                 ssa_type: Some(syn::parse_quote!(MyType::placeholder())),
             },
         }

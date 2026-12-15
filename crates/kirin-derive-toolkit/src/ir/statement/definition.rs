@@ -230,10 +230,9 @@ impl<L: Layout> Statement<L> {
         let ident = f.ident.clone();
         let ty = &f.ty;
 
-        if let Some((category, collection, storage)) = SsaStorage::classify(ty, &kirin_opts)? {
+        if let Some((category, collection)) = SsaStorage::classify(ty, &kirin_opts)? {
             let data = if category == FieldCategory::Argument {
                 FieldData::Argument {
-                    storage,
                     ssa_type: kirin_opts.ssa_ty,
                 }
             } else {
@@ -242,7 +241,6 @@ impl<L: Layout> Statement<L> {
                     None => (syn::parse_quote!(#ir_type::placeholder()), true),
                 };
                 FieldData::Result {
-                    storage,
                     ssa_type,
                     is_auto_placeholder,
                 }

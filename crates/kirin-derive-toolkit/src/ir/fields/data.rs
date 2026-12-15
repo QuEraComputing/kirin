@@ -45,7 +45,6 @@ pub enum FieldData<L: Layout> {
     /// `#[kirin(type = ...)]`. This results in not verifying the input type. Does not
     /// default to `T::Placeholder`.
     Argument {
-        storage: Option<Box<super::SsaStorage>>,
         ssa_type: Option<syn::Expr>,
     },
     /// SSA output value. When the user omits `#[kirin(type = ...)]`, `ssa_type`
@@ -53,7 +52,6 @@ pub enum FieldData<L: Layout> {
     /// `#[kirin(type = T)]`) and `is_auto_placeholder` is set to `true`.
     /// Codegen uses this flag to conditionally add `T: Placeholder` bounds.
     Result {
-        storage: Option<Box<super::SsaStorage>>,
         ssa_type: syn::Expr,
         is_auto_placeholder: bool,
     },
@@ -75,16 +73,13 @@ pub enum FieldData<L: Layout> {
 impl<L: Layout> Clone for FieldData<L> {
     fn clone(&self) -> Self {
         match self {
-            FieldData::Argument { ssa_type, storage } => FieldData::Argument {
-                storage: storage.clone(),
+            FieldData::Argument { ssa_type } => FieldData::Argument {
                 ssa_type: ssa_type.clone(),
             },
             FieldData::Result {
-                storage,
                 ssa_type,
                 is_auto_placeholder,
             } => FieldData::Result {
-                storage: storage.clone(),
                 ssa_type: ssa_type.clone(),
                 is_auto_placeholder: *is_auto_placeholder,
             },

@@ -1,7 +1,7 @@
 //! Field category extensions and code generation helpers for chumsky derive.
 
 use kirin_derive_toolkit::ir::Layout;
-use kirin_derive_toolkit::ir::fields::{FieldCategory, FieldInfo};
+use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory, FieldInfo};
 use proc_macro2::TokenStream;
 use quote::quote;
 
@@ -278,7 +278,9 @@ pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     }
 
     match field.category() {
-        FieldCategory::Argument | FieldCategory::Result if field.storage().is_some() => {
+        FieldCategory::Argument | FieldCategory::Result
+            if matches!(field.collection, Collection::Storage(_)) =>
+        {
             let method = match opt {
                 FormatOption::Name => quote!(pretty_print_name),
                 FormatOption::Type => quote!(pretty_print_type),

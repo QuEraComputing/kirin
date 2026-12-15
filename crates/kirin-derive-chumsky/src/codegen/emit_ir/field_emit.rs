@@ -1,4 +1,4 @@
-use kirin_derive_toolkit::ir::fields::{FieldCategory, FieldInfo, StorageShape};
+use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory, FieldInfo, StorageShape};
 use proc_macro2::TokenStream;
 use quote::quote;
 
@@ -21,7 +21,10 @@ impl Syntax<'_> {
             .iter()
             .zip(field_vars)
             .filter_map(|(field, var)| {
-                let n = field.storage()?.fixed_len()?;
+                let Collection::Storage(storage) = &field.collection else {
+                    return None;
+                };
+                let n = storage.fixed_len()?;
                 let label = field.to_string();
                 Some(quote! {
                     if #var.len() != #n {
@@ -52,7 +55,7 @@ impl Syntax<'_> {
                 let emitted_var =
                     syn::Ident::new(&format!("{}_ir", var), proc_macro2::Span::call_site());
 
-                if let Some(storage) = field.storage() {
+                if let Collection::Storage(storage) = &field.collection {
                     let ty = &storage.ty;
                     let label = field.to_string();
                     // SmallVec::from_vec can retain a heap allocation based on
@@ -63,9 +66,10 @@ impl Syntax<'_> {
                                 .into_iter().collect();
                         };
                     }
-                    let convert = match storage.shape {
+                    let convert = match &storage.shape {
                         StorageShape::BoxedSingle => quote!(<[_; 1]>::try_from(__values).map(|[v]| ::std::boxed::Box::new(v))),
                         StorageShape::BoxedArray(_) => quote!(::core::convert::TryInto::try_into(__values).map(::std::boxed::Box::new)),
+                        StorageShape::BoxedCustom(inner) => quote!(<#inner as ::core::convert::TryFrom<_>>::try_from(__values).map(::std::boxed::Box::new)),
                         _ => quote!(<#ty as ::core::convert::TryFrom<_>>::try_from(__values)),
                     };
                     return quote! {

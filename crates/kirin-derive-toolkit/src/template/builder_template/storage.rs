@@ -22,12 +22,15 @@ pub(super) fn build_results(
             .ty(Lang::Type::from(#ssa_ty))
             .new())
     };
-    let init = match storage.shape {
+    let init = match &storage.shape {
         StorageShape::Array(_) => quote!(::core::array::from_fn(#create)),
         StorageShape::BoxedArray(_) => {
             quote!(::std::boxed::Box::new(::core::array::from_fn(#create)))
         }
         StorageShape::BoxedSingle => quote!(::std::boxed::Box::new((#create)(0usize))),
+        StorageShape::BoxedCustom(inner) => {
+            quote!(::std::boxed::Box::new((0..#count).map(#create).collect::<#inner>()))
+        }
         StorageShape::Slice | StorageShape::Inline => quote!((0..#count).map(#create).collect()),
     };
     quote! {

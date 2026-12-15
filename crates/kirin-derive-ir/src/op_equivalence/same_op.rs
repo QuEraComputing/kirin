@@ -47,12 +47,7 @@ impl OpEquivalenceCodegen<'_> {
         }
         for field in op.stmt.iter_all_fields() {
             let names = FieldNames::new(field.ident.as_ref(), field.index);
-            if let Some(storage) = field.storage() {
-                let (a, b) = (&names.ours, &names.theirs);
-                let lhs = storage.view(&quote!(#a), false);
-                let rhs = storage.view(&quote!(#b), false);
-                bind(&names, quote!(#lhs.len() == #rhs.len()));
-            } else if let Some(check) = field_check(
+            if let Some(check) = field_check(
                 field.category(),
                 &field.collection,
                 &names.ours,
@@ -98,6 +93,11 @@ fn field_check(
             Collection::Single => None,
             Collection::Vec => Some(quote! { #a.len() == #b.len() }),
             Collection::Option => Some(quote! { #a.is_some() == #b.is_some() }),
+            Collection::Storage(storage) => {
+                let lhs = storage.view(&quote!(#a), false);
+                let rhs = storage.view(&quote!(#b), false);
+                Some(quote! { #lhs.len() == #rhs.len() })
+            }
         },
         FieldCategory::Symbol => Some(match collection {
             Collection::Single => quote! { same_symbol(*#a, *#b) },
@@ -112,6 +112,7 @@ fn field_check(
                     _ => false,
                 }
             },
+            Collection::Storage(_) => unreachable!("only SSA lists have storage"),
         }),
         FieldCategory::Signature | FieldCategory::Value => Some(quote! { #a == #b }),
     }

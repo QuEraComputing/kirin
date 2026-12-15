@@ -50,7 +50,7 @@ pub enum StructuralLists {
     },
     #[chumsky(format = "$custom ({args})[ -> {outputs:type}]")]
     Custom {
-        #[kirin(operands)]
+        #[kirin(arguments)]
         args: Inputs,
         #[kirin(results)]
         outputs: AliasedResults,
@@ -59,5 +59,17 @@ pub enum StructuralLists {
     Single {
         args: Box<SSAValue>,
         outputs: Box<ResultValue>,
+    },
+    #[chumsky(format = "$fixed ({args}) -> {first:type}, {second:type}[, {rest:type}]")]
+    Fixed {
+        args: Vec<SSAValue>,
+        first: [ResultValue; 1],
+        second: Box<ResultValue>,
+        rest: Vec<ResultValue>,
+    },
+    #[chumsky(format = "$boxed_custom ({args})")]
+    BoxedCustom {
+        #[kirin(arguments)]
+        args: Box<Inputs>,
     },
 }

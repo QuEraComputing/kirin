@@ -5,7 +5,7 @@ use crate::codegen::Syntax;
 use crate::format::{FormatElement, FormatOption};
 use crate::validation::validate_format;
 use kirin_derive_toolkit::ir::DataEnum;
-use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
+use kirin_derive_toolkit::ir::fields::FieldCategory;
 use kirin_lexer::Token;
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -45,7 +45,7 @@ impl Syntax<'_> {
                         validate_format(variant, format, &syntax.fields).map_or(true, |v| {
                             v.occurrences.iter().any(|occ| {
                                 occ.field.category() == FieldCategory::Result
-                                    && occ.field.collection == Collection::Vec
+                                    && occ.field.collection.is_variadic()
                                     && matches!(occ.option, FormatOption::Type)
                             })
                         });

@@ -41,7 +41,3 @@ parser = ["kirin-chumsky/derive", "kirin-lexer"]
 pretty = ["kirin-prettyless", "kirin-derive-chumsky"]
 interpreter = ["kirin-interpreter/derive"]
 serde = ["dep:serde", "kirin-ir/serde", "kirin-test-types/serde", "kirin-arith?/serde", "kirin-bitwise?/serde", "kirin-cf?/serde", "kirin-constant?/serde", "kirin-function?/serde"]
-
-[[example]]
-name = "structural_operands"
-required-features = ["field-container-language"]

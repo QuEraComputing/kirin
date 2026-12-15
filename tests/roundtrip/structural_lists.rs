@@ -15,6 +15,9 @@ fn lists_roundtrip_and_keep_their_storage() {
         "%a, %b, %c = inline (%x, %x, %y) -> i64, i64, i64",
         "%a = custom (%x, %y) -> i64",
         "custom ()",
+        "%a, %b = fixed (%x) -> i64, i64",
+        "%a, %b, %c, %d = fixed (%x, %y) -> i64, i64, i64, i64",
+        "boxed_custom (%x, %y, %x)",
     ] {
         let (stage, stmt) = roundtrip::emit_statement::<Language>(input, operands);
         let printed = roundtrip::render_statement(&stage, stmt);
@@ -30,19 +33,46 @@ fn lists_roundtrip_and_keep_their_storage() {
 
 #[test]
 fn rejects_wrong_arity() {
-    for (input, field) in [
-        ("%a, %b = pair () -> i64, i64", "args"),
-        ("%a = pair (%x, %x) -> i64", "outputs"),
-        ("%a, %b, %c = boxed () -> i64, i64, i64", "outputs"),
+    let mut stage = StageInfo::<Language>::default();
+    let err = ParseStatementTextExt::parse_statement(&mut stage, "%a, %b = pair () -> i64, i64")
+        .unwrap_err();
+    assert!(err.to_string().contains("args expects 2 values"), "{err}");
+    // A literal result length is part of the syntax.
+    for input in [
+        "%a = pair (%x, %x) -> i64",
+        "%a, %b, %c = boxed () -> i64, i64, i64",
+        "%a, %b = pair (%x, %x) -> i64",
+        "%a = fixed () -> i64",
     ] {
         let mut stage = StageInfo::<Language>::default();
-        let err = ParseStatementTextExt::parse_statement(&mut stage, input).unwrap_err();
-        assert!(
-            err.to_string()
-                .contains(&format!("{field} expects 2 values")),
-            "{err}"
-        );
+        assert!(ParseStatementTextExt::parse_statement(&mut stage, input).is_err());
     }
+}
+
+#[test]
+fn fixed_results_take_their_own_names() {
+    let operands = &[("x", ArithType::I64)];
+    let (stage, stmt) =
+        roundtrip::emit_statement::<Language>("%a, %b, %c = fixed (%x) -> i64, i64, i64", operands);
+    let Language::Fixed {
+        first,
+        second,
+        rest,
+        ..
+    } = stmt.definition(&stage)
+    else {
+        panic!("expected fixed");
+    };
+    let results = [first[0], **second, rest[0]];
+    let names: Vec<_> = results
+        .iter()
+        .map(|r| {
+            let name = r.expect_info(&stage).name().unwrap();
+            stage.symbol_table().resolve(name).unwrap().clone()
+        })
+        .collect();
+    assert_eq!(names, ["a", "b", "c"]);
+    assert!(stmt.results(&stage).copied().eq(results));
 }
 
 #[test]

@@ -25,13 +25,17 @@ use generate::*;
 /// of a SmallVec is independent of its length.
 ///
 /// Type aliases are opaque. Mark an alias or custom contiguous container
-/// with `#[kirin(operands)]` or `#[kirin(results)]` to opt into list semantics.
-/// Plain value fields keep their existing behavior. For example,
+/// with `#[kirin(arguments)]` or `#[kirin(results)]` to opt into list
+/// semantics; a marked `Box<C>` is viewed through `C`. Plain value fields keep
+/// their existing behavior. A field whose outermost container holds `V`
+/// directly is rejected unless it is one of the forms above or marked; mark a
+/// field that holds SSA ids as plain data, such as `PhantomData<SSAValue>`,
+/// with `#[kirin(value)]`. For example,
 ///
 /// ```ignore
 /// type Inputs = Vec<SSAValue>;
 /// struct Pair {
-///     #[kirin(operands)]
+///     #[kirin(arguments)]
 ///     args: Inputs,
 ///     outputs: [ResultValue; 2],
 /// }
@@ -39,8 +43,11 @@ use generate::*;
 ///
 /// Custom storage must implement `AsRef<[V]>` and `AsMut<[V]>` with matching
 /// views. Mutable traversal can replace individual entries without resizing.
-/// Generated parsers additionally require `TryFrom<Vec<V>>`. As with Vec,
-/// a result list must be the final result field in the text format.
+/// Generated parsers additionally require `TryFrom<Vec<V>>`. A result list
+/// whose length the type spells as a literal (`[V; 2]`, `Box<[V; 2]>`,
+/// `Box<V>`) takes exactly that many results and may be followed by other
+/// result fields. As with Vec, any other result list must be the final result
+/// field in the text format.
 /// Dynamic result builders take a count and use `FromIterator<ResultValue>`.
 /// Conversions must preserve order and length. Use an explicit array type
 /// for fixed arity, including in builders where the count is then omitted.
