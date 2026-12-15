@@ -241,13 +241,17 @@ impl<L: Dialect> StageInfo<L> {
     /// The first SSA value the session created that is unresolved, a test
     /// placeholder, or untyped, as a [`FinalizeError`](crate::FinalizeError)
     /// naming it. Otherwise, if what was derived holds a reference to
-    /// something that is not live (an operand or yield naming a value that
-    /// was never allocated, was deleted, or belongs to another stage; a
-    /// successor or parent naming such a block or container), every such
+    /// something that is not live in this stage (an operand or yield naming
+    /// a value that was never allocated or was deleted; a successor or
+    /// parent naming such a block or container), every such
     /// [`Finding`](crate::Finding) as
     /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
     /// Like the derivation, the check covers only what the session added
     /// unless it changed something older.
+    ///
+    /// IR ids carry no stage, so an id taken from another stage is caught
+    /// only when its index names nothing live here. If it does, it is
+    /// indistinguishable from that local item and silently refers to it.
     ///
     /// The stage still holds everything that was built, with failed values
     /// left as empty slots, which lookups treat as absent. A stage left

@@ -492,8 +492,10 @@ fn an_operand_naming_an_erased_result_is_rejected() {
     );
 }
 
+/// SSA ids carry no stage, so another stage's value is caught only when its
+/// index names nothing live here: past this stage's arena, as below.
 #[test]
-fn an_operand_naming_another_stages_value_is_rejected() {
+fn an_operand_naming_another_stages_value_past_this_arena_is_rejected() {
     let (mut stage, _, _) = stage_with_x();
     let mut other = new_stage();
     let foreign = (0..50)
@@ -511,6 +513,43 @@ fn an_operand_naming_another_stages_value_is_rejected() {
     assert!(
         matches!(findings.as_slice(), [Finding::DanglingOperand { value, .. }] if *value == foreign),
         "{findings:?}"
+    );
+}
+
+/// The limit of the check: another stage's value whose index names a live
+/// value here is indistinguishable from that local value, so the session is
+/// accepted and the operand reads the local value.
+#[test]
+fn an_operand_naming_another_stages_value_inside_this_arena_reads_the_local_value() {
+    let (mut stage, x, _) = stage_with_x();
+    let mut other = new_stage();
+    // Allocate in the other stage until its id coincides with `x`.
+    let foreign = std::iter::repeat_with(|| {
+        other
+            .ssa()
+            .ty(TestType::I32)
+            .kind(BuilderSSAKind::Test)
+            .new()
+    })
+    .find(|v| Id::from(*v).raw() >= Id::from(x).raw())
+    .expect("an endless supply");
+    assert_eq!(foreign, x, "the same index in another stage");
+    let reader = stage
+        .with_builder(|b| {
+            let stmt = b.statement().definition(BuilderDialect::Use(foreign)).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().stmt(stmt).terminator(ret).new();
+            stmt
+        })
+        .expect("an in-range foreign id is accepted");
+    assert!(
+        x.expect_info(&stage)
+            .uses()
+            .contains(&Use::StatementOperand {
+                stmt: reader,
+                index: 0
+            }),
+        "the operand resolved to this stage's value"
     );
 }
 
