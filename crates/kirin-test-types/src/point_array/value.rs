@@ -2,7 +2,10 @@ use kirin_array::{
     ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
     interpreter::{ArrayRefValue, ArrayStorage, ArrayValue},
 };
-use kirin_struct::{StructType, StructValue, interpreter::RecordValue};
+use kirin_struct::{
+    StructType, StructValue,
+    interpreter::{RecordRepr, RecordValue},
+};
 
 use super::{PointArrayElement, PointArrayType};
 use crate::SimpleType;
@@ -10,6 +13,8 @@ use crate::SimpleType;
 #[derive(Debug, Clone, PartialEq)]
 pub enum PointArrayValue {
     Integer(i64),
+    /// A field type without a typed array factory.
+    Bool(bool),
     Record(StructValue<Self, PointArrayElement>),
     Array(ArrayStorage<'static, Self, PointArrayElement>),
     Ref(ArrayRef<Self, PointArrayElement>),
@@ -116,19 +121,28 @@ impl ArrayRefValue<PointArrayType> for PointArrayValue {
 }
 
 impl RecordValue<PointArrayType> for PointArrayValue {
-    type FieldType = PointArrayElement;
-
     fn struct_type(ty: &PointArrayType) -> Option<&StructType<PointArrayElement>> {
         match ty {
             PointArrayType::Element(PointArrayElement::Record(ty)) => Some(ty),
             _ => None,
         }
     }
+}
+
+impl RecordRepr for PointArrayValue {
+    type FieldType = PointArrayElement;
 
     fn as_struct(&self) -> Option<&StructValue<Self, PointArrayElement>> {
         match self {
             Self::Record(value) => Some(value),
             _ => None,
+        }
+    }
+
+    fn into_struct(self) -> Result<StructValue<Self, PointArrayElement>, Self> {
+        match self {
+            Self::Record(value) => Ok(value),
+            other => Err(other),
         }
     }
 
@@ -139,6 +153,7 @@ impl RecordValue<PointArrayType> for PointArrayValue {
     fn matches_field_type(&self, ty: &PointArrayElement) -> bool {
         match (self, ty) {
             (Self::Integer(_), PointArrayElement::Scalar(SimpleType::I64)) => true,
+            (Self::Bool(_), PointArrayElement::Scalar(SimpleType::Bool)) => true,
             (Self::Record(value), PointArrayElement::Record(ty)) => value.ty() == ty,
             _ => false,
         }

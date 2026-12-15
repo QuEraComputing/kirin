@@ -37,9 +37,10 @@ pass the existing `DenseArray` to `ArrayStorage::typed` to share its elements.
 
 An element type can also select a custom factory that returns an `ArrayStorage`
 created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
-reconstructs one value at a flat index. For example, a future record buffer can
-hold one child `ArrayStorage` per field and read those children with `get_flat`
-to reconstruct a single record. `ArrayValue` exposes shape and flat element
+reconstructs one value at a flat index. For example, `kirin-struct`'s
+`StructBuffer` (feature `array`) holds one child array per field and reads those
+children with `get_flat` to reconstruct a single record;
+`StructBuffer::factory()` selects it for record element types. `ArrayValue` exposes shape and flat element
 reads to the evaluator so rank, dimension, length, and extraction can use
 specialized storage directly. Other operations and references still use the
 `DenseArray<Value>` compatibility path, which materializes values on demand.

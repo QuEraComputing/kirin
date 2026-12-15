@@ -1,14 +1,17 @@
 use std::fmt;
 
 use kirin_array::{
-    ArrayError, ArrayRefType, ArrayType,
+    ArrayRefType, ArrayType,
     interpreter::{ArrayElementType, ArrayFactory, ArrayStorage},
 };
 use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 use kirin_ir::Placeholder;
 use kirin_prettyless::PrettyPrintViaDisplay;
-use kirin_struct::{StructType, array::StructBuffer};
+use kirin_struct::{
+    StructType,
+    array::{StructBuffer, StructElementType},
+};
 
 use super::PointArrayValue;
 
@@ -46,30 +49,18 @@ impl ArrayElementType<PointArrayValue> for PointArrayElement {
     fn typed_factory(&self) -> Option<ArrayFactory<PointArrayValue, Self>> {
         match self {
             Self::Scalar(SimpleType::I64) => Some(ArrayStorage::typed_factory::<i64>()),
-            Self::Record(_) => Some(Self::pack_records),
+            Self::Record(_) => Some(StructBuffer::factory()),
             Self::Scalar(_) => None,
         }
     }
 }
 
-impl PointArrayElement {
-    fn pack_records(
-        element: &Self,
-        shape: Box<[usize]>,
-        rows: Vec<PointArrayValue>,
-    ) -> Result<PointArrayValue, ArrayError> {
-        let Self::Record(ty) = element else {
-            return Err(ArrayError::ExpectedArrayType);
-        };
-        let buffer = StructBuffer::pack::<PointArrayType>(ty, shape, rows)?;
-        // Inspect the storage selected by array.from_elements before it is erased.
-        for (field, column) in ty.fields().iter().zip(buffer.columns()) {
-            let PointArrayValue::Array(column) = column else {
-                panic!("expected a column array");
-            };
-            assert_eq!(column.element_type().as_ref(), Some(field.ty()));
+impl StructElementType for PointArrayElement {
+    fn as_struct_type(&self) -> Option<&StructType<Self>> {
+        match self {
+            Self::Record(ty) => Some(ty),
+            Self::Scalar(_) => None,
         }
-        ArrayStorage::from_buffer(element.clone(), buffer).map(PointArrayValue::Array)
     }
 }
 

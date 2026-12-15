@@ -4,7 +4,10 @@ use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 use kirin_ir::Placeholder;
 use kirin_prettyless::PrettyPrintViaDisplay;
-use kirin_struct::{StructType, StructValue, interpreter::RecordValue};
+use kirin_struct::{
+    StructType, StructValue,
+    interpreter::{RecordRepr, RecordValue},
+};
 
 use crate::SimpleType;
 
@@ -51,19 +54,28 @@ pub enum StructTestValue {
 }
 
 impl RecordValue<StructTestType> for StructTestValue {
-    type FieldType = SimpleType;
-
     fn struct_type(ty: &StructTestType) -> Option<&StructType<Self::FieldType>> {
         match ty {
             StructTestType::Record(ty) => Some(ty),
             StructTestType::Scalar(_) => None,
         }
     }
+}
+
+impl RecordRepr for StructTestValue {
+    type FieldType = SimpleType;
 
     fn as_struct(&self) -> Option<&StructValue<Self, Self::FieldType>> {
         match self {
             Self::Record(record) => Some(record),
             Self::Integer(_) => None,
+        }
+    }
+
+    fn into_struct(self) -> Result<StructValue<Self, Self::FieldType>, Self> {
+        match self {
+            Self::Record(record) => Ok(record),
+            other => Err(other),
         }
     }
 

@@ -52,4 +52,20 @@ fn packs_and_extracts_points_after_text_roundtrip() {
     assert_eq!(point.ty(), &ty);
     assert_eq!(point.get("x"), Some(&Value::Integer(3)));
     assert_eq!(point.get("y"), Some(&Value::Integer(4)));
+
+    // Other operations read a packed array through its materialized records.
+    let reshaped: Result<Product<Value>, TestError> =
+        interp.call_by_name("test", "reshape", [Value::Array(array.clone())]);
+    let reshaped = reshaped.unwrap();
+    let [Value::Array(rows)] = reshaped.as_slice() else {
+        panic!("expected a reshaped array of points");
+    };
+    assert_eq!(rows.shape(), [1, 2]);
+    let rows = rows.as_values().unwrap().elements();
+    assert_eq!(rows[1], Value::Record(point.clone()));
+    let [Value::Record(first), _] = rows else {
+        panic!("expected two Points");
+    };
+    assert_eq!(first.get("x"), Some(&Value::Integer(1)));
+    assert_eq!(first.get("y"), Some(&Value::Integer(2)));
 }

@@ -1064,6 +1064,7 @@ dependencies = [
  "kirin-interpreter",
  "kirin-lexer",
  "kirin-prettyless",
+ "kirin-test-types",
  "thiserror 2.0.18",
 ]
 

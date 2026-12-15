@@ -54,8 +54,7 @@ impl<V> DenseArray<V> {
         Ok(&self.elements()[Self::offset_in(self.shape(), indices)?])
     }
 
-    /// Count logical elements for a shape, checking for overflow.
-    pub fn element_count(shape: &[usize]) -> Result<usize, ArrayError> {
+    pub(crate) fn element_count(shape: &[usize]) -> Result<usize, ArrayError> {
         if shape.contains(&0) {
             return Ok(0);
         }

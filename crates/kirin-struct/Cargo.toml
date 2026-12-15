@@ -16,3 +16,7 @@ thiserror = { workspace = true }
 
 [features]
 array = ["dep:kirin-array"]
+
+[dev-dependencies]
+kirin-array = { workspace = true }
+kirin-test-types = { workspace = true, features = ["point-array"] }
