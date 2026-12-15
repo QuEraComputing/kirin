@@ -179,3 +179,60 @@ fn attaching_older_statements_to_a_new_module_derives_only_what_was_added() {
         .expect("the session builds valid IR");
     crate::verify_derived(&attached).expect("mirrors match the IR");
 }
+
+/// No derived metadata reads a value's type, so retyping an older value
+/// derives only what was added; changing its kind derives everything, as
+/// graph topology reads it.
+#[test]
+fn retyping_an_older_value_derives_only_what_was_added() {
+    let (stage, blocks) = stage_of(3);
+    let x = first_value(&stage, blocks[0]);
+    let ssas = stage.ssas.len();
+    let since = since_after(stage.clone(), |b| {
+        b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
+    });
+    assert_eq!(since.ssas, ssas);
+
+    let since = since_after(stage.clone(), |b| {
+        b.ssa_mut(x)
+            .expect("x is live")
+            .set_kind(crate::SSAKind::BlockArgument(blocks[1], 0));
+    });
+    assert_eq!(since.ssas, 0);
+
+    let mut retyped = stage;
+    retyped
+        .with_builder(|b| b.ssa_mut(x).expect("x is live").set_ty(TestType::Any))
+        .expect("the session builds valid IR");
+    let info = retyped.ssas[x].as_ref().expect("x is live");
+    assert_eq!(info.ty(), &TestType::Any);
+    crate::verify_derived(&retyped).expect("mirrors match the IR");
+}
+
+/// On a stage of ten thousand blocks, every session that only adds IR
+/// reading older values derives only what it adds, so each costs what it
+/// builds. Guards against a change that makes a session derive the stage.
+#[test]
+fn sessions_on_a_large_stage_stay_incremental() {
+    let (mut stage, blocks) = stage_of(10_000);
+    for i in 0..20 {
+        let x = first_value(&stage, blocks[i * 487 % blocks.len()]);
+        let y = first_value(&stage, blocks[i * 911 % blocks.len()]);
+        let build = |b: &mut BuilderStageInfo<TestLang>| {
+            let add = b.statement().definition(TestLang::Add(x, y)).new();
+            let ret = b.statement().definition(TestLang::Return).new();
+            b.block().stmt(add).terminator(ret).new();
+        };
+        let sealed = (
+            stage.ssas.len(),
+            stage.nodes.statements.len(),
+            stage.nodes.blocks.len(),
+        );
+        let since = since_after(stage.clone(), build);
+        assert_eq!((since.ssas, since.statements, since.blocks), sealed);
+        stage
+            .with_builder(build)
+            .expect("the session builds valid IR");
+    }
+    crate::verify_derived(&stage).expect("mirrors match the IR");
+}

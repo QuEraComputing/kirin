@@ -244,6 +244,12 @@ impl<L: Dialect> StageInfo<L> {
     /// session again costs only what it builds. To undo part of a session
     /// and go on, use a [`Savepoint`](crate::Savepoint).
     ///
+    /// `with_builder` does not look at what `f` returns: a session is undone
+    /// only if `f` panics or the end-of-session check fails. If `f` returns
+    /// a `Result`, its `Err` keeps whatever `f` built before failing. For a
+    /// fallible session, use [`try_with_builder`](Self::try_with_builder),
+    /// which undoes the session when `f` fails.
+    ///
     /// # Errors
     ///
     /// The first SSA value the session created that is unresolved, a test
@@ -260,6 +266,15 @@ impl<L: Dialect> StageInfo<L> {
     /// IR ids carry no stage, so an id taken from another stage is caught
     /// only when its index names nothing live here. If it does, it is
     /// indistinguishable from that local item and silently refers to it.
+    ///
+    /// # Hazards
+    ///
+    /// Undoing a session frees the ids it handed out, and the next session
+    /// hands them out again, as [`rollback_to`](crate::BuilderStageInfo::rollback_to)
+    /// does. An id obtained inside a session that is undone (one smuggled
+    /// out of `f` through a captured variable, say) must not be used
+    /// afterwards: it names nothing, or whatever is created next in its
+    /// place, and nothing reports the mix-up.
     ///
     /// # Panics
     ///
@@ -286,6 +301,11 @@ impl<L: Dialect> StageInfo<L> {
     /// fails, the session is undone and its error returned; otherwise the
     /// end-of-session check is, converted into `E`, and a failed check also
     /// undoes the session.
+    ///
+    /// # Hazards
+    ///
+    /// As [`with_builder`](Self::with_builder): an id obtained inside a
+    /// session that is undone must not be used afterwards.
     ///
     /// # Panics
     ///

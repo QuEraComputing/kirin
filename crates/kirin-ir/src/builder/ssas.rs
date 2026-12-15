@@ -51,9 +51,17 @@ impl<L: Dialect> Copy for SSARef<'_, L> {}
 /// Mutable access to a builder's SSA value. A value the stage already had
 /// can only be given a type and a resolved kind; only a new value can hold
 /// a placeholder.
+///
+/// Retyping a value the stage already had leaves the session incremental:
+/// no derived metadata reads a value's type. Changing its kind does not, as
+/// graph topology reads which statement a value is a result of.
 #[derive(Debug)]
-pub enum SSAMut<'a, L: Dialect> {
-    Finished(&'a mut SSAInfo<L>),
+pub struct SSAMut<'a, L: Dialect>(Target<'a, L>);
+
+#[derive(Debug)]
+enum Target<'a, L: Dialect> {
+    /// A value the stage had, with its arena's write mark if it is sealed.
+    Finished(&'a mut SSAInfo<L>, Option<&'a mut bool>),
     New(&'a mut BuilderSSAInfo<L>),
 }
 
@@ -97,18 +105,31 @@ impl<'a, L: Dialect> SSARef<'a, L> {
 }
 
 impl<L: Dialect> SSAMut<'_, L> {
+    /// The value as it reads now.
+    pub fn as_ref(&self) -> SSARef<'_, L> {
+        match &self.0 {
+            Target::Finished(info, _) => SSARef::Finished(info),
+            Target::New(info) => SSARef::New(info),
+        }
+    }
+
     pub fn set_ty(&mut self, ty: L::Type) {
-        match self {
-            Self::Finished(info) => info.set_ty(ty),
-            Self::New(info) => info.set_ty(ty),
+        match &mut self.0 {
+            Target::Finished(info, _) => info.set_ty(ty),
+            Target::New(info) => info.set_ty(ty),
         }
     }
 
     /// Give the value a resolved kind.
     pub fn set_kind(&mut self, kind: SSAKind) {
-        match self {
-            Self::Finished(info) => info.kind = kind,
-            Self::New(info) => info.set_builder_kind(kind.into()),
+        match &mut self.0 {
+            Target::Finished(info, mark) => {
+                if let Some(written) = mark {
+                    **written = true;
+                }
+                info.kind = kind;
+            }
+            Target::New(info) => info.set_builder_kind(kind.into()),
         }
     }
 }
@@ -144,8 +165,13 @@ impl<L: Dialect> BuilderSSAs<L> {
             Some(slot) => self
                 .layer
                 .get_mut(slot)
-                .map(|item| SSAMut::New(&mut **item)),
-            None => self.finished.get_mut(ssa)?.as_mut().map(SSAMut::Finished),
+                .map(|item| SSAMut(Target::New(&mut **item))),
+            None => {
+                // Only `set_kind` reaches a mirror, and it sets the mark.
+                let (item, mark) = self.finished.get_mut_with_mark(ssa)?;
+                let info = item.data.as_mut()?;
+                Some(SSAMut(Target::Finished(info, mark)))
+            }
         }
     }
 

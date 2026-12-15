@@ -37,7 +37,10 @@ a made-up kind, without saying so.
    attaching a detached statement to a module writes it through
    `get_mut_unmirrored`, which records the prior value for rollback but
    leaves the seal unwritten: program text creates each module in a session
-   after the one that emitted its members, and stays incremental.
+   after the one that emitted its members, and stays incremental. Likewise
+   no mirror reads a value's type, so `ssa_mut(v).set_ty(..)` on an older
+   value leaves the seal unwritten; `set_kind` marks it written, since graph
+   topology reads which statement a value is a result of.
 4. **Incremental derivation.** `Since::incremental` decides where the
    end-of-session derivation starts. It starts past the sealed slots when none
    of the six mirrored arenas was written below its seal, every new statement
@@ -69,8 +72,10 @@ a made-up kind, without saying so.
    opens a nested frame inside a session (or on a builder that is not in
    one): `rollback_to` undoes what was done since, and `release` keeps it
    while the enclosing frame can still undo it. Each frame has a serial
-   unique within the process (a static counter, so a clone of the stage or
-   an unrelated builder never shares one), and a `Savepoint` carries its
+   unique within the process (from a static counter, which each thread
+   draws from in blocks, so the parser's per-statement savepoints rarely
+   touch it; a clone of the stage or an unrelated builder never shares
+   one), and a `Savepoint` carries its
    frame's, so one that was closed, or taken in another session or on
    another builder, is rejected rather than
    undoing whatever frame is open at its depth. Since the frames live
@@ -86,13 +91,21 @@ a made-up kind, without saying so.
    is left empty, since nothing can restore it. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no
    statement reading a forward reference that was never defined, even on a
-   builder that is not in a session.
+   builder that is not in a session; the names that emission bound to the
+   values and blocks it created are forgotten with them. Ids carry no
+   generation, so an id obtained inside undone work must not be used
+   afterwards: rolling back hands it out again. `with_builder`,
+   `try_with_builder` and `rollback_to` say so under `# Hazards`. Keeping
+   rolled-back slots as tombstones would keep ids unique, but a failed
+   session would then leave the stage larger than before.
 7. **Same result.** Under those conditions an older container's mirror
    cannot change, and new statements and graphs come after older ones in
    arena order, so inserting an older value's new statement uses before its
    graph yields, and appending its new yields and predecessors, gives the list
    a full derivation gives. `tests/incremental_finalize.rs` checks this
-   against a full derivation over random sessions, both paths included.
+   against a full derivation over random sessions, both paths included, and
+   `derived/since_tests.rs` checks that sessions adding IR to a stage of ten
+   thousand blocks derive only what they add.
 
 Checked `finalize()` still validates every value the builder created and
 derives everything, reporting malformed IR.
@@ -122,11 +135,19 @@ session records the prior value of each older item it writes, once, and a
 failed session costs what it did to undo; afterwards the stage is sealed as
 before, so later sessions still cost what they build.
 
+Known limits: `ParseStatementText::parse_statement` seeds its emit context
+with every named value of the stage, so parsing one statement at a time
+still costs the size of the stage per call. Resolving names on demand would
+need a name index kept on the stage. Recording an older slot clones the
+whole item, even for a write of a few fields; the clone is shallow (bodies
+are ids), and each slot is recorded at most once per frame.
+
 ## API breaks and migration
 
 - `StageInfo::with_builder` returns `Result<R, FinalizeError>`. Use
   `try_with_builder` for a session that returns a `Result` whose error
-  converts from `FinalizeError`. `EmitError` gains a `Finalize` variant, and
+  converts from `FinalizeError`: `with_builder` ignores what its closure
+  returns, so an `Err` from it keeps what the closure built. `EmitError` gains a `Finalize` variant, and
   `ChumskyError` and `FunctionParseError` convert from `FinalizeError`.
 - `BuilderStageInfo::ssa_arena()` and `ssa_arena_mut()` are gone. Use
   `ssa_info(id)`, `ssa_infos()`, `ssa_mut(id)`, `new_ssa_mut(id)` and
@@ -135,7 +156,8 @@ before, so later sessions still cost what they build.
   value can be created without one; ending the session reports it if it is
   still untyped.
 - `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
-  `ProgramStagedError` gains a `Finalize` variant.
+  `ProgramStagedError` gains a `Finalize` variant (and converts from
+  `FinalizeError`).
 - A session that fails, or panics, is undone rather than leaving what it
   built in the stage. A session that replaces its builder panics.
 - `BuilderStageInfo::savepoint`, `rollback_to` and `release` (with the

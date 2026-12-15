@@ -742,23 +742,23 @@ where
     }
 
     let staged_function = stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .staged_function()
                 .name(function_symbol)
                 .signature(header.signature.clone())
                 .new()
+                .map_err(|err| {
+                    FunctionParseError::new(
+                        FunctionParseErrorKind::EmitFailed,
+                        Some(header.span),
+                        err.to_string(),
+                    )
+                })
         })
         .map_err(|err| FunctionParseError {
-            span: Some(header.span),
-            ..err.into()
-        })?
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(header.span),
-                err.to_string(),
-            )
+            span: err.span.or(Some(header.span)),
+            ..err
         })?;
     staged_lookup.insert(key, staged_function);
 
@@ -904,23 +904,23 @@ where
     // Auto-create staged function from extracted signature.
     // This supports `specialize` without a preceding `stage` declaration.
     let staged_function = stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .staged_function()
                 .name(function_symbol)
                 .signature(signature.clone())
                 .new()
+                .map_err(|err| {
+                    FunctionParseError::new(
+                        FunctionParseErrorKind::EmitFailed,
+                        Some(span),
+                        format!("failed to auto-create staged function: {}", err),
+                    )
+                })
         })
         .map_err(|err| FunctionParseError {
-            span: Some(span),
-            ..err.into()
-        })?
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                format!("failed to auto-create staged function: {}", err),
-            )
+            span: err.span.or(Some(span)),
+            ..err
         })?;
 
     staged_lookup.insert(key, staged_function);

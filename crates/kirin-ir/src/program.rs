@@ -488,15 +488,14 @@ impl<S> Program<S> {
             .ok_or(ProgramError::UnknownFunction(func))?;
 
         // Delegate to BuilderStageInfo::staged_function via with_builder.
-        let sf = stage_info
-            .with_builder(|b| {
-                b.staged_function()
-                    .maybe_name(name)
-                    .signature(signature)
-                    .maybe_backedges(backedges)
-                    .new()
-            })
-            .map_err(ProgramStagedError::Finalize)??;
+        let sf = stage_info.try_with_builder(|b| {
+            b.staged_function()
+                .maybe_name(name)
+                .signature(signature)
+                .maybe_backedges(backedges)
+                .new()
+                .map_err(ProgramStagedError::from)
+        })?;
 
         // Auto-link the staged function to the abstract Function.
         self.functions
@@ -573,9 +572,13 @@ impl<S> Program<S> {
             .and_then(|s| HasStageInfo::<L>::try_stage_info_mut(s))
             .ok_or(ProgramError::UnknownFunction(func))?;
 
-        let spec = stage_info
-            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())
-            .map_err(ProgramStagedError::Finalize)??;
+        let spec = stage_info.try_with_builder(|b| {
+            b.specialize()
+                .staged_func(sf)
+                .definition(definition)
+                .new()
+                .map_err(ProgramStagedError::from)
+        })?;
 
         Ok((func, sf, spec))
     }

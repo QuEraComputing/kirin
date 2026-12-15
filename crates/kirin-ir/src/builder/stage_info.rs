@@ -327,10 +327,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                 .ssas
                 .get_mut(arg.into())
                 .expect("block argument SSA not found in builder stage");
-            let kind = match &arg_info {
-                SSAMut::Finished(info) => (*info.kind()).into(),
-                SSAMut::New(info) => *info.builder_kind(),
-            };
+            let kind = arg_info.as_ref().builder_kind();
             if let BuilderSSAKind::BlockArgument(owner, _) = kind {
                 debug_assert_eq!(
                     owner, real,
