@@ -700,7 +700,8 @@ where
 fn declarations_parse_as_they_would_against_the_rest_of_the_program() {
     let unit = [
         format!("stage @A fn @foo(()) -> (); specialize @A fn @foo(()) -> () {BODY}"),
-        "specialize @A fn @f(()) -> () cfg { ^0() { stage @x; } } stage @A fn @g(()) -> ();".to_string(),
+        "specialize @A fn @f(()) -> () cfg { ^0() { stage @x; } } stage @A fn @g(()) -> ();"
+            .to_string(),
         "stage @A fn @foo(()) -> () stage @A fn @bar(()) -> ();".to_string(),
         "specialize @A fn @foo(()) -> (); stage @A fn @bar(()) -> ();".to_string(),
         format!(
