@@ -290,3 +290,61 @@ fn many_new_readers_of_an_older_value_install_in_linear_time() {
         "installing {READERS} uses took {elapsed:?}"
     );
 }
+
+/// A session reading an older value costs what it adds, not the length of
+/// that value's existing use list: the splice point for its new statement
+/// uses is found from the end of the list, where the yields sit.
+#[test]
+fn reading_a_widely_used_older_value_costs_what_the_session_adds() {
+    const OLDER_USES: usize = 200_000;
+    const SESSIONS: usize = 20_000;
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let reader = stage.statement().definition(BuilderDialect::Use(x)).new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(reader)
+        .terminator(ret)
+        .new();
+    let mut stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+    stage
+        .with_builder(|b| {
+            let readers: Vec<_> = (1..OLDER_USES)
+                .map(|_| b.statement().definition(BuilderDialect::Use(x)).new())
+                .collect();
+            let node = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.digraph().node(node).yield_value(x).new();
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            readers
+                .into_iter()
+                .fold(b.block(), |block, stmt| block.stmt(stmt))
+                .terminator(ret)
+                .new();
+        })
+        .expect("the session builds valid IR");
+
+    let start = std::time::Instant::now();
+    for _ in 0..SESSIONS {
+        stage
+            .with_builder(|b| {
+                let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+                let ret = b.statement().definition(BuilderDialect::Return).new();
+                b.block().stmt(reader).terminator(ret).new();
+            })
+            .expect("the session builds valid IR");
+    }
+    let elapsed = start.elapsed();
+    let uses = x.expect_info(&stage).uses();
+    assert_eq!(uses.len(), OLDER_USES + 2 + SESSIONS);
+    assert!(matches!(uses.last(), Some(Use::DiGraphYield { .. })));
+    assert_matches_full_derivation(&stage, SESSIONS);
+    // Each session does a few microseconds of work; scanning the older
+    // list from the front costs 4·10^9 steps over all sessions.
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "{SESSIONS} one-reader sessions took {elapsed:?}"
+    );
+}

@@ -125,7 +125,9 @@ impl UseMap {
                 .expect("a recorded value is live")
                 .uses_mut();
             let is_yield = |u: &Use| matches!(u, Use::DiGraphYield { .. });
-            let at = uses.iter().position(is_yield).unwrap_or(uses.len());
+            // A derived list ends in its yields; search from the back so
+            // the cost is the older yields, not the whole list.
+            let at = uses.len() - uses.iter().rev().take_while(|u| is_yield(u)).count();
             let (yields, statements): (Vec<Use>, Vec<Use>) =
                 group.iter().map(|&(_, used)| used).partition(is_yield);
             uses.insert_many(at, statements);

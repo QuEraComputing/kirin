@@ -349,7 +349,7 @@ impl Dialect for BuilderDialect {
 
 /// Create a Wire edge statement that produces a ResultValue.
 ///
-/// Uses `ssa_arena().next_id()` to peek at the next SSA id, creates the Wire
+/// Uses `next_ssa_id()` to peek at the next SSA id, creates the Wire
 /// statement with that id as its ResultValue, then allocates the SSA result
 /// via the public `ssa()` builder.
 #[allow(dead_code)]
