@@ -8,8 +8,8 @@ fn main() {
     let mut stage: StageInfo<SimpleLanguage> = StageInfo::default();
     let mut other: StageInfo<SimpleLanguage> = StageInfo::default();
     let _ = stage.with_builder(|b| {
-        let _taken: StageArenas<SimpleLanguage> = std::mem::take(&mut **b);
-        std::mem::swap(&mut **b, &mut *other);
+        let _taken: StageArenas<SimpleLanguage> = std::mem::take(&mut ***b);
+        std::mem::swap(&mut ***b, &mut *other);
         *b.symbol_table_mut() = InternTable::default();
     });
 }
