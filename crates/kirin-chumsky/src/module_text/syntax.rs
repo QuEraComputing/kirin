@@ -91,7 +91,9 @@ mod tests {
     fn a_closer_of_the_wrong_kind_is_reported_where_it_stands() {
         let input = "mod @m { g digraph ^a { leaf 0; ) ; leaf 1; }; }";
         let source = SourceTokens::new(input);
-        let errors = parse_regions::<ModuleText<'_>>(&source, input.len(), false).unwrap_err();
+        let errors =
+            parse_regions::<ModuleText<'_>>(&source, input.len(), false, &mut Default::default())
+                .unwrap_err();
         assert_eq!(errors[0].span, (32..33).into(), "{errors:?}");
     }
 
@@ -102,7 +104,9 @@ mod tests {
             second;
         }"#;
         let source = SourceTokens::new(input);
-        let ast = parse_regions::<ModuleText<'_>>(&source, input.len(), false).unwrap();
+        let ast =
+            parse_regions::<ModuleText<'_>>(&source, input.len(), false, &mut Default::default())
+                .unwrap();
         let members: Vec<_> = ast
             .members
             .iter()

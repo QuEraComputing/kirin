@@ -77,8 +77,13 @@ impl PendingModule {
         // The module's braces hold its members, not a body, so they are
         // parsed as written.
         let source = crate::traits::SourceTokens::new(input);
-        let ast = crate::traits::parse_regions::<ModuleText<'_>>(&source, input.len(), false)?
-            .into_root();
+        let ast = crate::traits::parse_regions::<ModuleText<'_>>(
+            &source,
+            input.len(),
+            false,
+            &mut Default::default(),
+        )?
+        .into_root();
         let name = ast
             .name
             .as_ref()
