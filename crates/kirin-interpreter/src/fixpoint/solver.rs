@@ -79,3 +79,108 @@ where
         analysis.complete_work(self, work, completion)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use kirin_ir::{CompileStage, Statement};
+
+    use crate::{EnvIndex, ForwardEval, FrameEffect, InterpreterError};
+
+    use super::*;
+
+    struct TestInterp;
+
+    impl Interp for TestInterp {
+        type Value = ();
+        type Error = InterpreterError;
+        type Effect = ();
+        type Semantics = ForwardEval;
+
+        fn stage(&self) -> CompileStage {
+            unreachable!("the test does not interpret statements")
+        }
+
+        fn statement(&self) -> Statement {
+            unreachable!("the test does not interpret statements")
+        }
+
+        fn index(&self) -> EnvIndex {
+            unreachable!("the test does not interpret statements")
+        }
+    }
+
+    struct VisitProfile;
+
+    impl FixpointProfile<TestInterp> for VisitProfile {
+        type Work = char;
+        type Frame = VisitFrame;
+        type Completion = ();
+    }
+
+    type Driver = StandardFixpointInterpreter<TestInterp, VisitProfile, Vec<char>>;
+
+    struct VisitFrame(char);
+
+    impl Frame<Driver> for VisitFrame {
+        type Completion = ();
+
+        fn step_into(self, driver: &mut Driver) -> Result<FrameEffect<Self, ()>, InterpreterError> {
+            assert_eq!(driver.current_work(), Some(&self.0));
+            if driver.store().is_empty() {
+                driver.schedule(self.0);
+                driver.schedule(self.0);
+            }
+            driver.store_mut().push(self.0);
+            Ok(FrameEffect::Complete(()))
+        }
+
+        fn resume_done_into(
+            self,
+            _: &mut Driver,
+        ) -> Result<FrameEffect<Self, ()>, InterpreterError> {
+            unreachable!("visit frames have no children")
+        }
+
+        fn resume_into(
+            self,
+            _: (),
+            _: &mut Driver,
+        ) -> Result<FrameEffect<Self, ()>, InterpreterError> {
+            unreachable!("visit frames have no children")
+        }
+    }
+
+    struct RecordVisits;
+
+    impl WorkAnalysis<Driver, char, VisitFrame, (), InterpreterError> for RecordVisits {
+        fn entry_frame(
+            &mut self,
+            _: &mut Driver,
+            work: &char,
+        ) -> Result<VisitFrame, InterpreterError> {
+            Ok(VisitFrame(*work))
+        }
+
+        fn complete_work(
+            &mut self,
+            _: &mut Driver,
+            _: char,
+            _: (),
+        ) -> Result<(), InterpreterError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn duplicate_requests_preserve_fifo_and_dequeued_work_can_run_again() {
+        let mut driver = Driver::new(TestInterp, Vec::new());
+        let mut analysis = RecordVisits;
+        driver
+            .solve_many(&mut analysis, ['a', 'b', 'a', 'c', 'b'])
+            .unwrap();
+        assert_eq!(driver.store(), &['a', 'b', 'c', 'a']);
+
+        driver.solve_many(&mut analysis, ['b', 'b']).unwrap();
+        assert_eq!(driver.store(), &['a', 'b', 'c', 'a', 'b']);
+    }
+}
