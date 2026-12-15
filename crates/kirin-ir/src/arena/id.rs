@@ -32,13 +32,20 @@ pub trait GetInfo<L: Dialect>: std::fmt::Debug {
     fn get_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> Option<&'a Self::Info>;
     /// Get a reference to the context info for the given node pointer, panicking if not found.
     fn expect_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> &'a Self::Info {
-        self.get_info(stage).unwrap_or_else(|| {
-            panic!(
-                "Expected to find info for ID {:?} in stage, but none was found.",
-                self
-            )
-        })
+        self.get_info(stage).unwrap_or_else(|| missing_info(self))
     }
+}
+
+// Keep formatting off the successful lookup path. Statement and SSA lookups
+// pass their small Copy IDs by value so the caller need not spill an ID to
+// the stack just to make it available to the error path.
+#[cold]
+#[inline(never)]
+pub(crate) fn missing_info<T: std::fmt::Debug>(id: T) -> ! {
+    panic!(
+        "Expected to find info for ID {:?} in stage, but none was found.",
+        id
+    )
 }
 
 /// Mutable node lookup, the write half of [`GetInfo`].

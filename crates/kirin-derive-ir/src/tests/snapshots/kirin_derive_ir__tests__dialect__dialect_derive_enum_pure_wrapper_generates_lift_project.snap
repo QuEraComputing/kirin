@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for CompositeOps {
     type Iter = CompositeOpsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Alpha(field_0) => CompositeOpsArgumentsIter::Alpha(
@@ -29,11 +30,23 @@ pub enum CompositeOpsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CompositeOpsArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Alpha(inner) => inner.next(),
             Self::Beta(inner) => inner.next(),
             Self::Gamma(inner) => inner.next(),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            Self::Alpha(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Beta(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Gamma(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {

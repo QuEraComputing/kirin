@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for CfOps {
     type Iter = CfOpsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsArgumentsIter::Branch(
@@ -25,10 +26,21 @@ pub enum CfOpsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            Self::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {

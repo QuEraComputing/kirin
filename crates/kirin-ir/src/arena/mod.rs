@@ -4,6 +4,6 @@ mod id;
 mod item;
 
 pub use data::Arena;
-pub(crate) use id::GetInfoMut;
 pub use id::{GetInfo, Id, Identifier};
+pub(crate) use id::{GetInfoMut, missing_info};
 pub use item::Item;

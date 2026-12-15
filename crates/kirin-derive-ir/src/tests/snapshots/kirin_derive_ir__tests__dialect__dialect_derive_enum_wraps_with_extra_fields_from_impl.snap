@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for MixedWraps {
     type Iter = MixedWrapsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsArgumentsIter::Simple(
@@ -25,10 +26,21 @@ pub enum MixedWrapsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            Self::Simple(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Wrapped(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {

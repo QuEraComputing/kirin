@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for CallableLanguage {
     type Iter = CallableLanguageArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageArgumentsIter::Function(std::iter::empty::<
@@ -29,11 +30,23 @@ pub enum CallableLanguageArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
             Self::Nop(inner) => inner.next(),
             Self::Lambda(inner) => inner.next(),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            Self::Function(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Nop(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Lambda(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {

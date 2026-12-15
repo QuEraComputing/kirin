@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasArguments<'a> for PatternOps<L> {
     type Iter = PatternOpsArgumentsIter<'a, L>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -25,10 +26,21 @@ pub enum PatternOpsArgumentsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsArgumentsIter<'a, L> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            Self::Op(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            Self::Hole(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {

@@ -437,6 +437,11 @@ where
         // Deref through Item to Option<SSAInfo<L>>, then unwrap the Option ref
         (**item).as_ref()
     }
+
+    fn expect_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> &'a Self::Info {
+        self.get_info(stage)
+            .unwrap_or_else(|| crate::arena::missing_info(*self))
+    }
 }
 
 impl<L: Dialect, T> GetInfoMut<L> for T
