@@ -100,3 +100,16 @@ fn owned_value_enum_parses_only_the_chosen_variant() {
     );
     assert!(parse_ast::<Mode>("memory").is_err());
 }
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "func {name} {{")]
+struct Declaration<'t> {
+    name: SymbolName<'t>,
+}
+
+#[test]
+fn value_record_can_end_with_a_literal_brace() {
+    let declaration = parse_ast::<Declaration>("func @main {").unwrap();
+    assert_eq!(declaration.name.name, "main");
+    assert!(parse_ast::<Declaration>("func @main").is_err());
+}

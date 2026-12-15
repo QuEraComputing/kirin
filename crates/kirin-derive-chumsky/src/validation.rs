@@ -31,10 +31,17 @@ pub fn validate_format<'ir>(
         }
         variadic = field.collection == Collection::Vec;
     }
-    // First, validate optional section structural rules
-    validate_optional_sections(format, stmt, collected)?;
     crate::regions::validate_regions(format, stmt.name.span())?;
-    // Then run the existing visitor-based validation
+    validate_fields(stmt, format, collected)
+}
+
+/// Value records have no IR regions. Their literal braces are ordinary tokens.
+pub(crate) fn validate_fields<'ir>(
+    stmt: &'ir Statement<ChumskyLayout>,
+    format: &Format<'_>,
+    collected: &'ir [FieldInfo<ChumskyLayout>],
+) -> syn::Result<ValidationResult<'ir>> {
+    validate_optional_sections(format, stmt, collected)?;
     ValidationVisitor::new().validate(stmt, format, collected)
 }
 
