@@ -97,6 +97,9 @@ impl Syntax<'_> {
             }
         }
 
+        if let Some(choice) = self.host_choice(ir_input, data, &variant_parsers) {
+            return choice;
+        }
         let variant_parsers = self.keyword_groups(data, variant_parsers);
 
         // A left fold of `.or()` nests one type per variant, eventually

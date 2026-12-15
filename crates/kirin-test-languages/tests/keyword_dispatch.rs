@@ -528,3 +528,48 @@ fn leading_wrapper_defers_the_rest_until_its_first_miss() {
     let error = parse_ast::<Host>("shift 1 later").unwrap_err();
     assert_eq!(error[0].span.into_range(), 8..13);
 }
+
+// Graph-like hosts mix direct body owners with trailing wrapped dialects.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Routed {
+    #[chumsky(format = "fn {count}")]
+    Definition {
+        #[chumsky(with = Tracked)]
+        count: u32,
+    },
+    #[chumsky(format = "$scope {body}")]
+    Scope { body: kirin_ir::DiGraph },
+    #[chumsky(format = "$run {count} now")]
+    Immediate { count: u32 },
+    #[wraps]
+    Direct(Command),
+    #[wraps]
+    #[chumsky(format = "other")]
+    Other(Command),
+}
+
+#[test]
+fn direct_regions_and_wrappers_skip_unrelated_parsers() {
+    BUILDS.set(0);
+    let input = "scope digraph ^outer() { scope digraph ^inner() { other.run 7; yield; }; yield; }";
+    let parsed = parse_ast::<Routed>(input).unwrap();
+    assert!(matches!(parsed.root(), RoutedAST::Scope { .. }));
+    // Only the namespaced command constructs a Tracked parser. The two
+    // scopes must not fall back to trying the literal-led definition.
+    assert_eq!(BUILDS.get(), 1);
+}
+
+#[test]
+fn shared_head_keeps_priority_and_falls_back_after_a_failed_suffix() {
+    assert!(matches!(
+        parse_ast::<Routed>("run 7 now").unwrap().root(),
+        RoutedAST::Immediate { count: 7 }
+    ));
+    assert!(matches!(
+        parse_ast::<Routed>("run 7").unwrap().root(),
+        RoutedAST::Direct(_)
+    ));
+    assert_eq!(first_error::<Routed>("run wrong").0, 4..9);
+}

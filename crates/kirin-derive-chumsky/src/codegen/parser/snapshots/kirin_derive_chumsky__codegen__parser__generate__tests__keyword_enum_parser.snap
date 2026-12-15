@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
-assertion_line: 325
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -9,6 +8,8 @@ where
     SimpleType: ::kirin::parsers::HasParser<'t, Output = SimpleType> + 't,
 {
     type Output = ArithOpsAST<'t>;
+    const KEYWORD_HEADS: ::core::option::Option<&'static [(&'static str, usize)]> =
+        ::core::option::Option::Some(&[("add", 1usize), ("sub", 1usize)]);
     #[inline]
     fn namespaced_parser<I>(
         namespace: &[&'static str],

@@ -52,6 +52,11 @@ pub trait HasRegions {
 pub trait HasDialectParser<'t>: Sized {
     type Output: Clone + PartialEq + Debug + HasRegions;
 
+    /// Mandatory keyword and result count for each fixed-arity alternative.
+    /// Unknown or handwritten grammars retain ordered choice.
+    #[doc(hidden)]
+    const KEYWORD_HEADS: Option<&'static [(&'static str, usize)]> = None;
+
     /// Parse one statement whose keyword carries the wrapper `namespace`.
     fn namespaced_parser<I>(namespace: &[&'static str]) -> BoxedParser<'t, I, Self::Output>
     where
