@@ -282,3 +282,79 @@ fn no_statement_can_take_the_exit() {
     let err = parse_ast::<Ordered>("arrow (%x: f64) { f %x }").unwrap_err();
     assert!(err[0].message.contains("expected `->`"), "{err:?}");
 }
+
+#[test]
+fn variadic_operands_scale_to_long_lists() {
+    let source = format!("sink {}", vec!["%x"; 4096].join(", "));
+    let parsed = parse_ast::<Ordered>(&source).unwrap();
+    let OrderedAST::Sink { values } = parsed.root() else {
+        panic!("expected sink")
+    };
+    assert_eq!(values.len(), 4096);
+    assert_eq!(values[4095].name.span.end, source.len());
+}
+
+#[test]
+fn malformed_results_and_operands_are_rejected() {
+    for source in [
+        "% = copy %x",
+        "%x, = copy %y",
+        "sink %x,,",
+        "sink %x: missing",
+    ] {
+        assert!(parse_ast::<Ordered>(source).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn operand_and_result_list_errors_list_every_continuation() {
+    let kernel = |body: &str| format!("kernel (%x: f64) {{ {body} return %x }}");
+    for (source, message, span) in [
+        // Result names that end the operands are reported as a whole.
+        (
+            "sink %a =".to_string(),
+            "found '%a' expected something else",
+            5..9,
+        ),
+        (
+            "sink %x %a , %a =".to_string(),
+            "found '%a' expected ':', ',', or end of input",
+            8..10,
+        ),
+        (
+            "mv %x %a = copy %x".to_string(),
+            "found '%a' expected ':', ',', '=', or end of input",
+            6..8,
+        ),
+        (
+            "sink %x: f64 %a".to_string(),
+            "found '%a' expected ',', or end of input",
+            13..15,
+        ),
+        (
+            "sink =".to_string(),
+            "found '=' expected SSA value, or end of input",
+            5..6,
+        ),
+        (
+            "sink %x, =".to_string(),
+            "found '=' expected SSA value, or end of input",
+            9..10,
+        ),
+        // A result name list can continue with `,`.
+        (
+            "%a".to_string(),
+            "found end of input expected ',', or '='",
+            2..2,
+        ),
+        (
+            kernel("sink %x %a :"),
+            "found ':' expected ',', or '='",
+            30..31,
+        ),
+    ] {
+        let errors = parse_ast::<Ordered>(&source).unwrap_err();
+        assert_eq!(errors[0].message, message, "{source}");
+        assert_eq!(errors[0].span.into_range(), span, "{source}");
+    }
+}
