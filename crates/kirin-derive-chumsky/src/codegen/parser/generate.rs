@@ -160,7 +160,11 @@ impl Syntax<'_> {
             pattern,
             optional_bindings,
         } = self.build_parser_chain(format, &occurrences, crate_path, ir_type);
-        let return_type = self.shape.reference(&ir_input.generics, ast_name);
+        let return_type = if ir_input.extra_attrs.value {
+            quote!(Self)
+        } else {
+            self.shape.reference(&ir_input.generics, ast_name)
+        };
 
         let fixed = syntax.fixed_results;
         let optional_fields = optional_rebindings(&occurrences, crate_path);
@@ -170,7 +174,7 @@ impl Syntax<'_> {
             ast_name,
             variant,
             syntax,
-            stmt.is_tuple_style(),
+            stmt.is_tuple_style() && (!ir_input.extra_attrs.value || stmt.field_count() != 0),
             &occurrences,
             crate_path,
         );

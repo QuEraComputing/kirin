@@ -71,6 +71,22 @@ impl Layout for PrettyPrintLayout {
     }
 }
 
+/// Generate Kirin syntax for a dialect, keyword enum, or plain value.
+///
+/// Use `#[chumsky(value, format = "...")]` to parse directly into the
+/// annotated struct. On an enum, put `#[chumsky(value)]` on the enum and
+/// a format on each variant. Values implement `HasParser<Output = Self>`
+/// and can be nested in other formats. Fields must parse to their declared
+/// types. Use the input lifetime `'t` for fields borrowing source text.
+///
+/// ```ignore
+/// #[derive(Clone, Debug, PartialEq, HasParser)]
+/// #[chumsky(value, format = "entry {function}[limit {limit}]")]
+/// struct Header<'t> {
+///     function: SymbolName<'t>,
+///     limit: Option<u64>,
+/// }
+/// ```
 #[proc_macro_derive(HasParser, attributes(kirin, chumsky, wraps))]
 pub fn derive_has_parser(input: TokenStream) -> TokenStream {
     derive_syntax(input, true)
@@ -97,7 +113,7 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
     };
 
     // Type enums get a simpler codegen path: Display + HasParser + DirectlyParsable
-    if !derive_parser && ir_input.extra_attrs.format.is_some() {
+    if !derive_parser && (ir_input.extra_attrs.format.is_some() || ir_input.extra_attrs.value) {
         return syn::Error::new_spanned(
             &ast.ident,
             "HasAST uses a handwritten parser. Use HasParser for a format string.",
@@ -105,7 +121,7 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
         .to_compile_error()
         .into();
     }
-    if derive_parser && is_type_enum(&ir_input) {
+    if derive_parser && !ir_input.extra_attrs.value && is_type_enum(&ir_input) {
         return GenerateTypeEnum::generate(&ir_input).into();
     }
 
@@ -113,6 +129,13 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
         Ok(syntax) => syntax,
         Err(err) => return err.into_compile_error().into(),
     };
+    if ir_input.extra_attrs.value {
+        return syntax
+            .generate_value_parser(&ir_input)
+            .unwrap_or_else(syn::Error::into_compile_error)
+            .into();
+    }
+
     let ast_tokens = syntax.generate_ast(&ir_input);
     let parser_tokens = if derive_parser {
         syntax.generate_parser(&ir_input)
