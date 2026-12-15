@@ -153,11 +153,11 @@ pub mod engine {
         ConcreteInterpreter, ConcreteInterpreterCore, CrossStageLinker, DefaultCallBodyTraversal,
         DenseBackwardCompletion, DenseBackwardFrameEngine, DenseBackwardInterp,
         DenseBackwardInterpreter, DenseBlockFrame, DiGraphFrame, DiGraphQueries, Env,
-        ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect, FrameEngine,
-        FrameStack, Interp, InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker,
-        SSABinding, SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp,
-        SparseBackwardInterpreter, SparseForwardAnalysis, SparseForwardInterp,
-        SparseForwardInterpreter, StandardAbstractFrame, StatementDispatch, SummaryBudget,
-        WideningStrategy, drive_frames, expect_single,
+        ForwardDataflowFrameEngine, ForwardFrameEngine, Frame, FrameEffect, FrameEngine, Interp,
+        InterpDispatch, InterpreterError, JoinThenWiden, LinkTarget, Linker, SSABinding,
+        SameStageLinker, SparseBackwardAnalysis, SparseBackwardInterp, SparseBackwardInterpreter,
+        SparseForwardAnalysis, SparseForwardInterp, SparseForwardInterpreter,
+        StandardAbstractFrame, StatementDispatch, SummaryBudget, WideningStrategy, drive_frames,
+        expect_single,
     };
 }

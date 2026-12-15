@@ -1003,17 +1003,24 @@ boilerplate. Its repeated `From` and three-method dispatch arms are mechanical
 boilerplate, but remain handwritten during this prototype so the contract can
 stabilize before considering narrowly scoped code generation.
 
-**Stack storage.** The standard engines reuse a `Vec<F>`. A custom engine can
-call `drive_frames` with a `SmallVec<[F; N]>` or implement `FrameStack` for
-its own growable LIFO stack. Push and pop dispatch statically. Inline storage
-can avoid allocating for shallow runs, at the cost of space for `N` frames in
-the stack object and a spill when the chain outgrows it. Frame types and
-dialect rules are independent of the storage choice.
+**Stack storage.** `drive_frames` accepts any `FrameStack`: a growable LIFO
+stack with static push and pop. The shipped engines (`ConcreteInterpreterCore`
+and the fixpoint driver) keep a `Vec<F>` and do not expose the storage as a
+parameter; another storage is available only to an engine written directly on
+`drive_frames`. The framework implements `FrameStack` for `Vec` and forwards it
+through `Box` and `&mut`, so a boxed or borrowed stack (including
+`Box<dyn FrameStack<Item = F>>`) can be passed as is. Storage from another
+crate needs a local newtype. Frame types and dialect rules are independent of
+the storage choice. `FrameStack` is exported from the crate root only, not from
+the `engine` prelude.
+
+A successful run empties the stack. On error the failed run's continuations
+stay on it, so an engine that reuses its stack clears it before the next run;
+both shipped engines do this and keep the capacity.
 
 Direct calls with a `Vec`, including `drive_frames::<I, F>`, keep their syntax.
-A wrapper that used to dereference to `Vec<F>` may need an explicit borrow
-such as `boxed_stack.as_mut()`. When storing the driver as a function pointer,
-specify the desired stack type in the pointer signature.
+Storing the driver as a function pointer needs the stack type in the pointer
+signature.
 
 `Frame` is anchored only on `FrameEngine` (a total `Error`), **not** on the
 forward value engine `Interp` — so the frame protocol is decoupled from forward

@@ -1,7 +1,5 @@
-use kirin_interpreter::engine::{
-    Frame, FrameEffect, FrameEngine, FrameStack, InterpreterError, drive_frames,
-};
-use smallvec::SmallVec;
+use kirin_interpreter::FrameStack;
+use kirin_interpreter::engine::{Frame, FrameEffect, FrameEngine, InterpreterError, drive_frames};
 
 struct Engine;
 
@@ -83,14 +81,16 @@ fn vec_accepts_existing_type_arguments() {
 }
 
 #[test]
-fn inline_and_spilled_stacks_resume_in_the_same_order() {
-    let mut inline = SmallVec::<[Step; 4]>::new();
-    check_driver(&mut inline);
-    assert!(!inline.spilled());
+fn boxed_and_borrowed_stacks_forward_to_the_inner_stack() {
+    let mut boxed: Box<Vec<Step>> = Box::default();
+    check_driver(&mut boxed);
 
-    let mut spilled = SmallVec::<[Step; 2]>::new();
-    check_driver(&mut spilled);
-    assert!(spilled.spilled());
+    let mut inner = Vec::new();
+    let mut borrowed = &mut inner;
+    check_driver(&mut borrowed);
+
+    let mut dynamic: Box<dyn FrameStack<Item = Step>> = Box::new(Vec::new());
+    check_driver(&mut dynamic);
 }
 
 #[test]

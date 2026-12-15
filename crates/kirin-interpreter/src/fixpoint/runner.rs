@@ -31,8 +31,10 @@ where
 
         let mut frames = std::mem::take(&mut self.frame_stack);
         frames.push(root);
-        let completion = drive_frames(self, &mut frames)?;
+        let completion = drive_frames(self, &mut frames);
+        // Drop a failed run's continuations but keep the capacity.
+        frames.clear();
         self.frame_stack = frames;
-        Ok(completion)
+        completion
     }
 }

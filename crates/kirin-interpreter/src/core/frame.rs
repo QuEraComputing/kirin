@@ -169,9 +169,11 @@ pub trait Frame<I: FrameEngine, F = Self>: Sized {
 /// Run a caller-owned stack of frames until the root completes.
 ///
 /// The stack must already contain a frame. A successful run empties the
-/// stack. On error, unconsumed frames remain in it. Standard engines reuse
-/// a `Vec<F>`. Callers may also pass a `smallvec::SmallVec<[F; N]>` or a
-/// custom [`FrameStack`] with the same LIFO semantics.
+/// stack. On error, unconsumed frames remain in it; a caller that reuses the
+/// stack must clear them before the next run, or the next root's completion
+/// would resume a stale parent. The shipped engines keep a `Vec<F>`; a
+/// hand-written engine may pass any [`FrameStack`] with the same LIFO
+/// semantics.
 pub fn drive_frames<I, F>(
     engine: &mut I,
     frames: &mut impl FrameStack<Item = F>,
