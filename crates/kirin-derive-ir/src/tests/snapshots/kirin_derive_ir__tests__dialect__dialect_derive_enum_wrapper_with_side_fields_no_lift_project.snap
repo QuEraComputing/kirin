@@ -734,6 +734,20 @@ impl ::kirin::ir::BranchOp for MixedWraps {
             }
         }
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        match self {
+            Self::Simple(field_0) => {
+                <SimpleOp as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
+            }
+            Self::Wrapped { inner, tag } => {
+                <InnerOp as ::kirin::ir::BranchOp>::edit_successor_operands(inner, index, edit)
+            }
+        }
+    }
 }
 #[doc = "Which [`MixedWraps`] operation a statement is."]
 #[automatically_derived]

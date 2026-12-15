@@ -483,6 +483,14 @@ impl ::kirin::ir::BranchOp for WrapperOp {
         let Self(field_0) = self;
         <InnerOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
+    }
 }
 #[automatically_derived]
 impl ::core::convert::From<InnerOp> for WrapperOp {

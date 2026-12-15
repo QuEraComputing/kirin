@@ -95,4 +95,11 @@ impl<L: Dialect> BranchOp for PatternLanguage<L> {
             Self::Wildcard(statement) => statement.successor_operands_mut(index),
         }
     }
+
+    fn edit_successor_operands(&mut self, index: usize, edit: SuccessorOperandEdit) -> Option<()> {
+        match self {
+            Self::Op(op) => op.edit_successor_operands(index, edit),
+            Self::Wildcard(statement) => statement.edit_successor_operands(index, edit),
+        }
+    }
 }

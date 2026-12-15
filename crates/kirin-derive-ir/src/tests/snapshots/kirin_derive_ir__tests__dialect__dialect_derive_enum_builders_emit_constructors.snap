@@ -929,6 +929,27 @@ impl<T: CompileTimeValue> ::kirin::ir::BranchOp for Arith<T> {
             }
         }
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => {
+                let _ = (index, edit);
+                ::core::option::Option::None
+            }
+            Self::CondBr { condition, target } => {
+                let _ = (index, edit);
+                ::core::option::Option::None
+            }
+        }
+    }
 }
 #[doc = "Which [`Arith`] operation a statement is."]
 #[automatically_derived]

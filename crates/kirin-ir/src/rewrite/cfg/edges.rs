@@ -3,6 +3,7 @@ use smallvec::SmallVec;
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
     Block, BlockArgument, Dialect, SSAKind, SSAValue, Statement, StatementParent, Successor,
+    SuccessorOperandEdit,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
@@ -98,8 +99,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     index,
                 });
             }
-            operands.insert(index, forwarded(stmt, successor));
-            Ok(())
+            Ok(SuccessorOperandEdit::Insert {
+                at: index,
+                value: forwarded(stmt, successor),
+            })
         })?;
 
         let arg = self.alloc_block_argument(block, index, ty);
@@ -149,8 +152,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     index,
                 });
             }
-            operands.remove(index);
-            Ok(())
+            Ok(SuccessorOperandEdit::Remove { at: index })
         })?;
 
         if let Some(info) = block.get_info_mut(self.stage) {
@@ -174,7 +176,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     fn prepare_incoming_edges(
         &self,
         block: Block,
-        mut edit: impl FnMut(Statement, usize, &mut Vec<SSAValue>) -> Result<(), RewriteError>,
+        mut edit: impl FnMut(
+            Statement,
+            usize,
+            &[SSAValue],
+        ) -> Result<SuccessorOperandEdit, RewriteError>,
     ) -> Result<Vec<(Statement, PreparedReplacement, L)>, RewriteError> {
         let mut edges = Vec::new();
         for &pred in &self.live_block(block)?.predecessors {
@@ -194,9 +200,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let mut definition = definition.clone();
             for successor in positions {
                 let operands = definition
-                    .successor_operands_mut(successor)
+                    .successor_operands(successor)
                     .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
-                edit(stmt, successor, operands)?;
+                let change = edit(stmt, successor, operands)?;
+                definition
+                    .edit_successor_operands(successor, change)
+                    .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
             }
             let prepared = self.prepare_replacement(stmt, &definition)?;
             edges.push((stmt, prepared, definition));

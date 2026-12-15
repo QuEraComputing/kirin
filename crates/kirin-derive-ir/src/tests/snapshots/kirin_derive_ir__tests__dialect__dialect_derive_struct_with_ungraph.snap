@@ -554,6 +554,16 @@ impl ::kirin::ir::BranchOp for ZxEval {
             ::core::option::Option::None
         }
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        {
+            let _ = (index, edit);
+            ::core::option::Option::None
+        }
+    }
 }
 #[doc = "Which [`ZxEval`] operation a statement is."]
 #[automatically_derived]

@@ -16,11 +16,17 @@ fn branch_op_body(
     full_trait_path: &syn::Path,
     trait_method: &syn::Ident,
     is_struct: bool,
+    args: &[syn::Ident],
 ) -> darling::Result<TokenStream> {
     if !stmt_ctx.is_wrapper {
         // A block, since enum variant bodies become `match` arm expressions.
+        let unused = if let [only] = args {
+            quote!(#only)
+        } else {
+            quote!((#(#args),*))
+        };
         return Ok(quote! {{
-            let _ = index;
+            let _ = #unused;
             ::core::option::Option::None
         }});
     }
@@ -31,7 +37,7 @@ fn branch_op_body(
         .wrapper_binding
         .as_ref()
         .expect("wrapper binding should be present");
-    let call = quote! { <#wrapper_ty as #full_trait_path>::#trait_method(#field, index) };
+    let call = quote! { <#wrapper_ty as #full_trait_path>::#trait_method(#field, #(#args),*) };
     if is_struct {
         let pattern = &stmt_ctx.pattern;
         Ok(quote! {
@@ -48,6 +54,7 @@ fn branch_op_method(
     name: &str,
     self_arg: TokenStream,
     return_type: TokenStream,
+    edit_type: Option<TokenStream>,
 ) -> MethodSpec<StandardLayout> {
     let mut full_trait_path = crate_path.clone();
     full_trait_path
@@ -58,18 +65,28 @@ fn branch_op_method(
         )));
     let trait_method: syn::Ident = from_str(name);
     let (struct_path, struct_method) = (full_trait_path.clone(), trait_method.clone());
+    // A wrapped variant may itself bind a field named index or edit.
+    let index = syn::Ident::new("index", proc_macro2::Span::mixed_site());
+    let mut params = vec![quote! { #index: usize }];
+    let mut args = vec![index];
+    if let Some(ty) = edit_type {
+        let edit = syn::Ident::new("edit", proc_macro2::Span::mixed_site());
+        params.push(quote! { #edit: #ty });
+        args.push(edit);
+    }
+    let struct_args = args.clone();
     let pattern = Custom::separate(
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &struct_path, &struct_method, true)
+            branch_op_body(stmt_ctx, &struct_path, &struct_method, true, &struct_args)
         },
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &full_trait_path, &trait_method, false)
+            branch_op_body(stmt_ctx, &full_trait_path, &trait_method, false, &args)
         },
     );
     MethodSpec {
         name: from_str(name),
         self_arg,
-        params: vec![quote! { index: usize }],
+        params,
         return_type: Some(return_type),
         pattern: Box::new(pattern),
         generics: None,
@@ -91,11 +108,20 @@ pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<St
             "successor_operands",
             quote! { &self },
             quote! { ::core::option::Option<&[#crate_path::SSAValue]> },
+            None,
         ))
         .method(branch_op_method(
             crate_path,
             "successor_operands_mut",
             quote! { &mut self },
             quote! { ::core::option::Option<&mut ::std::vec::Vec<#crate_path::SSAValue>> },
+            None,
+        ))
+        .method(branch_op_method(
+            crate_path,
+            "edit_successor_operands",
+            quote! { &mut self },
+            quote! { ::core::option::Option<()> },
+            Some(quote! { #crate_path::SuccessorOperandEdit }),
         ))
 }

@@ -124,13 +124,22 @@ pub trait IsEdge {
     fn is_edge(&self) -> bool;
 }
 
+/// A length-changing edit to one successor's forwarded values.
+/// Existing slots can be rewritten through [`HasArgumentsMut`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuccessorOperandEdit {
+    /// Insert before `at`, or append at the current length.
+    Insert { at: usize, value: crate::SSAValue },
+    /// Delete the operand at `at` and shift the following values left.
+    Remove { at: usize },
+}
+
 /// The operands a branch-like statement forwards to each successor's block
 /// arguments, after MLIR's `BranchOpInterface`.
 ///
 /// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Both methods return `None` when the statement forwards nothing to that
-/// successor in an editable list: it is not a branch, `index` is out of
-/// range, or the edge carries no operand list.
+/// Return `None` for a missing edge or unsupported operation. A present
+/// empty list is distinct from a missing list.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect whose
@@ -138,7 +147,29 @@ pub trait IsEdge {
 /// implements this trait by hand.
 pub trait BranchOp {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
-    fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
+    /// Compatibility hook for branches that store operands in a vector.
+    /// Other representations can implement [`Self::edit_successor_operands`] directly.
+    fn successor_operands_mut(&mut self, _index: usize) -> Option<&mut Vec<crate::SSAValue>> {
+        None
+    }
+
+    /// Apply one edit to a detached definition, preserving operand order.
+    /// Return `Some(())` on success. Return `None` without changing the list
+    /// for an unsupported edit, invalid index or insufficient capacity.
+    /// The rewriter stages all edge edits on clones before committing any.
+    fn edit_successor_operands(&mut self, index: usize, edit: SuccessorOperandEdit) -> Option<()> {
+        let list = self.successor_operands_mut(index)?;
+        match edit {
+            SuccessorOperandEdit::Insert { at, value } if at <= list.len() => {
+                list.insert(at, value)
+            }
+            SuccessorOperandEdit::Remove { at } if at < list.len() => {
+                list.remove(at);
+            }
+            _ => return None,
+        }
+        Some(())
+    }
 }
 
 /// The base trait that all dialects must implement.

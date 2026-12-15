@@ -707,6 +707,22 @@ impl<L: Dialect> ::kirin::ir::BranchOp for PatternOps<L> {
             }
         }
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        match self {
+            Self::Op(field_0) => {
+                <L as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
+            }
+            Self::Hole(field_0) => {
+                <HoleOp<L::Type> as ::kirin::ir::BranchOp>::edit_successor_operands(
+                    field_0, index, edit,
+                )
+            }
+        }
+    }
 }
 #[automatically_derived]
 impl<L: Dialect> ::core::convert::From<HoleOp<L::Type>> for PatternOps<L> {

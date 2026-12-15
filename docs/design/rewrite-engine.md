@@ -2872,11 +2872,16 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   `InsertionPoint::Terminator` closes a block that has none.
 - [x] Add the grouped operation-owned `HasCfgEdges` view that preserves each
   successor together with its forwarded arguments. Landed as the `BranchOp`
-  trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
-  `successor_operands(index)` / `successor_operands_mut(index)` give the
-  operands forwarded to each successor. `#[derive(Dialect)]` generates it
-  (forwarding through `#[wraps]`, `None` otherwise); branch dialects opt out
-  with `#[kirin(branch_op)]` and implement it by hand, as `kirin-cf` does.
+  trait, a `Dialect` supertrait modeled on MLIR's `BranchOpInterface`.
+  Read the forwarded slice with `successor_operands(index)`. The rewriter
+  calls `edit_successor_operands(index, edit)` on a cloned definition for
+  each insertion or removal. Existing Vec-backed dialects such as `kirin-cf`
+  can keep implementing `successor_operands_mut(index)`. Other storage can
+  implement the edit directly, returning `None` for unsupported operations
+  such as appending beyond a fixed capacity. An edit failure discards all
+  prepared replacements and leaves the original CFG and use lists intact.
+  `#[derive(Dialect)]` forwards these methods through `#[wraps]`. Implement
+  them by hand on the owning dialect with `#[kirin(branch_op)]`.
 - [x] **`Cfg` block-list surgery**: append/insert/erase/split/merge blocks,
   retarget successors, insert/erase block arguments across incoming edges.
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability

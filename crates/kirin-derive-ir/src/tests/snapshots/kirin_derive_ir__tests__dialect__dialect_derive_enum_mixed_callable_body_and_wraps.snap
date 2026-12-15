@@ -828,6 +828,25 @@ impl ::kirin::ir::BranchOp for CallableLanguage {
             }
         }
     }
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::option::Option<()> {
+        match self {
+            Self::Function { body } => {
+                let _ = (index, edit);
+                ::core::option::Option::None
+            }
+            Self::Nop { value } => {
+                let _ = (index, edit);
+                ::core::option::Option::None
+            }
+            Self::Lambda(field_0) => {
+                <LambdaOp as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
+            }
+        }
+    }
 }
 #[doc = "Which [`CallableLanguage`] operation a statement is."]
 #[automatically_derived]
