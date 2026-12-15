@@ -167,7 +167,43 @@ pub(super) fn tokenize<'src>(src: &'src str) -> Vec<(Token<'src>, SimpleSpan)> {
         .collect()
 }
 
+/// Parse the declaration that starts `tokens`.
+///
+/// A parse reads its whole input, so parsing every declaration against the
+/// rest of the program would cost time quadratic in the number of
+/// declarations. A declaration ends before the next `stage @..` or
+/// `specialize @..`, so the tokens up to there are parsed first. A parse
+/// that succeeds on them never looked past them: a declaration cut short
+/// lacks its `;` or closing `}`. Otherwise, as when a body itself holds such
+/// a keyword, the rest of the program is parsed, which reports the errors.
 pub(super) fn parse_one_declaration<'src, L>(
+    tokens: &[(Token<'src>, SimpleSpan)],
+) -> Result<(Declaration<'src, L::Type>, SimpleSpan), Vec<RichError<'src>>>
+where
+    L: Dialect + HasParser<'src>,
+    L::Type: HasParser<'src, Output = L::Type>,
+{
+    let next = tokens
+        .windows(2)
+        .skip(1)
+        .position(|pair| {
+            matches!(
+                pair,
+                [
+                    (Token::Identifier("stage" | "specialize"), _),
+                    (Token::Symbol(_), _)
+                ]
+            )
+        })
+        .map_or(tokens.len(), |index| index + 1);
+    match next < tokens.len() {
+        true => parse_declaration_tokens::<L>(&tokens[..next])
+            .or_else(|_| parse_declaration_tokens::<L>(tokens)),
+        false => parse_declaration_tokens::<L>(tokens),
+    }
+}
+
+pub(super) fn parse_declaration_tokens<'src, L>(
     tokens: &[(Token<'src>, SimpleSpan)],
 ) -> Result<(Declaration<'src, L::Type>, SimpleSpan), Vec<RichError<'src>>>
 where
