@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use kirin_ir::{BuilderSSAInfo, BuilderSSAKind, BuilderStageInfo, Dialect};
 use rustc_hash::FxHashMap;
 
@@ -184,8 +186,15 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     ///
     /// Returns an error if the name already exists in the current scope,
     /// enforcing the SSA single-assignment invariant within each scope level.
-    pub fn register_ssa(&mut self, name: String, ssa: kirin_ir::SSAValue) -> Result<(), EmitError> {
-        self.ssa_scopes.register(name, ssa)
+    /// Accepts a borrowed or an owned name; a borrowed one is copied only
+    /// into the scope's key, which holds short names inline.
+    #[inline]
+    pub fn register_ssa<'n>(
+        &mut self,
+        name: impl Into<Cow<'n, str>>,
+        ssa: kirin_ir::SSAValue,
+    ) -> Result<(), EmitError> {
+        self.ssa_scopes.register(name.into(), ssa)
     }
 
     /// Look up a block by name, searching from innermost scope outward.

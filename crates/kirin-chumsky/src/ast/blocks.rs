@@ -168,7 +168,7 @@ pub(crate) fn open_block<IR: Dialect>(
         .map(|arg| kirin_ir::SSAValue::from(Id::from(*arg)))
         .collect();
     for ((name, _), value) in arguments.iter().zip(values) {
-        ctx.register_ssa(name.clone(), value)?;
+        ctx.register_ssa(name.as_str(), value)?;
     }
     Ok(block)
 }

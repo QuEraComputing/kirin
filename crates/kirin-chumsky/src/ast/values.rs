@@ -114,38 +114,26 @@ where
             return Ok(existing.into());
         }
 
-        // Create a new SSA value with the parsed name and type.
-        // If no type annotation, create with ty: None (will be resolved later or
-        // caught by finalize).
-        let ssa = if let Some(ty) = ty {
-            ctx.stage
-                .ssa()
-                .name(self.name.value.to_string())
-                .ty(ty)
-                .kind(BuilderSSAKind::Unresolved(
-                    kirin_ir::ResolutionInfo::Result(result_index),
-                ))
-                .new()
-        } else {
-            // No type annotation — create SSA with ty: None directly
-            let symbol = ctx
-                .stage
-                .symbol_table_mut()
-                .intern(self.name.value.to_string());
-            let ssas = ctx.stage.ssa_arena_mut();
-            let id = ssas.next_id();
-            let ssa_info = kirin_ir::BuilderSSAInfo::new(
-                id,
-                Some(symbol),
-                None,
-                BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index)),
-            );
-            let _ = ssas.alloc(ssa_info);
-            id
+        // Create a new SSA value with the parsed name and type. Without a type
+        // annotation it has ty: None (resolved later or caught by finalize).
+        // The name is interned only on its first occurrence.
+        let name = self.name.value;
+        let symbols = ctx.stage.symbol_table_mut();
+        let symbol = match symbols.lookup(name) {
+            Some(symbol) => symbol,
+            None => symbols.intern(name.to_owned()),
         };
+        let ssas = ctx.stage.ssa_arena_mut();
+        let ssa = ssas.next_id();
+        let _ = ssas.alloc(kirin_ir::BuilderSSAInfo::new(
+            ssa,
+            Some(symbol),
+            ty,
+            BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index)),
+        ));
 
         // Register the SSA in the symbol table for later reference
-        ctx.register_ssa(self.name.value.to_string(), ssa)?;
+        ctx.register_ssa(name, ssa)?;
 
         Ok(ssa.into())
     }
