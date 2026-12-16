@@ -1571,7 +1571,10 @@ one use of a high-fan-out value does not search the list; it never decides
 what a list holds or its order. It survives `with_builder` and `Clone`, is not
 serialized, and is rebuilt from the current lists when turned on. When it is
 on, verification also compares every cached offset with the list it indexes
-(`Mismatch::PositionCache`).
+(`Mismatch::PositionCache`). Turning it on costs a rebuild proportional to the
+stage's total uses, and so does every `with_builder` while it stays on. Neither
+the rewrite driver nor `kirin-database` turns it on, so the caller that turns
+it on for a burst of edits restores the previous setting afterwards.
 
 *Chain summaries* — `BlockInfo::statements` and `CFGInfo::blocks` — are compared
 exactly. A summary is three scalars in a fixed relationship, not a bag, so an

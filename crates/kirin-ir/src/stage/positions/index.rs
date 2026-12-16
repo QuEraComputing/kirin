@@ -42,6 +42,11 @@ impl UseIndex {
             0
         } else {
             let removed: FxHashSet<Use> = removed.iter().copied().collect();
+            if self.0.is_none() {
+                uses.retain(|site| !removed.contains(site));
+                return;
+            }
+            // Only the cache needs the first removed offset.
             let first = uses
                 .iter()
                 .position(|site| removed.contains(site))
@@ -114,6 +119,12 @@ impl<L: Dialect> StageInfo<L> {
     /// setting survives [`with_builder`](Self::with_builder) and `Clone`, but
     /// is not serialized: a deserialized stage starts with the cache off.
     /// Use lists and their order are the same either way.
+    ///
+    /// Turning the cache on rebuilds it, at a cost proportional to the
+    /// stage's total uses, and every `with_builder` call rebuilds it again
+    /// while it is on. Nothing in the workspace (the rewrite driver,
+    /// `kirin-database`) turns it on, so a caller that enables it for a burst
+    /// of edits should restore the previous setting afterwards.
     pub fn set_use_positions(&mut self, enabled: bool) {
         if enabled == self.use_positions() {
             return;
