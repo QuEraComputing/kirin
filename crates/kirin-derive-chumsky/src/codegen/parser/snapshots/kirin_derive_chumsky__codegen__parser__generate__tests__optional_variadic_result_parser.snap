@@ -18,6 +18,9 @@ where
         use kirin_chumsky::chumsky::prelude::*;
         {
             use kirin_chumsky::Token;
+            const __ARITY: &str = "result names and result types have different lengths";
+            const __INFER: &str = "result types are required: the IR type does not set \
+                                               `HasParser::INFER_RESULT_TYPES`";
             kirin_chumsky::result_name_list()
                 .or_not()
                 .map(::core::option::Option::unwrap_or_default)
@@ -34,14 +37,13 @@ where
                         .or_not(),
                     ),
                 )
-                .try_map(|(__result_names, results_type), span| {
+                .try_map_with(|(__result_names, results_type), extra| {
                     let __inferred_type: ::core::option::Option<SimpleType> =
                         if results_type.is_none() && __result_names.len() > 0usize {
                             if !<SimpleType as kirin_chumsky::HasParser<'t>>::INFER_RESULT_TYPES {
                                 return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                                    span,
-                                    "result types are required: the IR type does not set \
-                                     `HasParser::INFER_RESULT_TYPES`",
+                                    extra.span(),
+                                    __INFER,
                                 ));
                             }
                             Some(<SimpleType as ::kirin::ir::Placeholder>::placeholder())
@@ -53,8 +55,8 @@ where
                         && __result_names.len() != 0usize + results_type.len()
                     {
                         return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                            span,
-                            "result names and result types have different lengths",
+                            extra.span(),
+                            __ARITY,
                         ));
                     }
                     Ok(ManyAST {
@@ -72,6 +74,14 @@ where
                             })
                             .collect::<::std::vec::Vec<_>>(),
                     })
+                })
+                .map_err_with_state(|error, span, _| match error.reason() {
+                    kirin_chumsky::chumsky::error::RichReason::Custom(message)
+                        if message == __ARITY || message == __INFER =>
+                    {
+                        kirin_chumsky::chumsky::error::Rich::custom(span, message.clone())
+                    }
+                    _ => error,
                 })
         }
         .boxed()

@@ -126,13 +126,14 @@ fn result_arity_mismatch_backtracks_to_shared_keyword_overload() {
     let parsed = format!("{:?}", *parsed);
     assert!(parsed.starts_with("Pair"), "{parsed}");
 
-    // No overload fits, so the variadic variant's arity error is reported.
+    // No overload fits, so the variadic variant's error is reported: its
+    // types were omitted and `SimpleType` does not opt in to inferring them.
     let input = "%a, %b, %c = foo(%x)";
     let errors = parse_ast::<Overloaded>(input).unwrap_err();
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_eq!(
         errors[0].message,
-        "result names and result types have different lengths"
+        "result types are required: the IR type does not set `HasParser::INFER_RESULT_TYPES`"
     );
     assert_eq!(errors[0].span.into_range(), 0..input.len());
 }

@@ -192,31 +192,43 @@ impl Syntax<'_> {
                 let optional = types.in_optional;
                 let types = &types.var_name;
                 let ir_path = &self.ir_path;
-                let infer = if optional {
-                    quote! {
-                        if #types.is_none() && __result_names.len() > #fixed {
-                            if !<#ir_type as #crate_path::HasParser<'t>>::INFER_RESULT_TYPES {
-                                return Err(#crate_path::chumsky::error::Rich::custom(extra.span(),
-                                    "result types are required: the IR type does not set \
-                                     `HasParser::INFER_RESULT_TYPES`"));
+                let (infer_message, infer) = if optional {
+                    let message = quote! {
+                        const __INFER: &str = "result types are required: the IR type does not set \
+                                               `HasParser::INFER_RESULT_TYPES`";
+                    };
+                    (
+                        message,
+                        quote! {
+                            if #types.is_none() && __result_names.len() > #fixed {
+                                if !<#ir_type as #crate_path::HasParser<'t>>::INFER_RESULT_TYPES {
+                                    return Err(#crate_path::chumsky::error::Rich::custom(extra.span(), __INFER));
+                                }
+                                Some(<#ir_type as #ir_path::Placeholder>::placeholder())
+                            } else {
+                                None
                             }
-                            Some(<#ir_type as #ir_path::Placeholder>::placeholder())
-                        } else {
-                            None
-                        }
-                    }
+                        },
+                    )
                 } else {
-                    quote!(None)
+                    (TokenStream::new(), quote!(None))
+                };
+                let infer_matches = if optional {
+                    quote!(message == __ARITY || message == __INFER)
+                } else {
+                    quote!(message == __ARITY)
                 };
                 Ok(quote! {{
                     use #crate_path::Token;
-                    // An arity mismatch is a parser failure, so `choice` still
+                    // An arity mismatch (or omitted types the IR type cannot
+                    // infer) is a parser failure, so `choice` still
                     // tries later variants sharing this keyword. It fails where
                     // the statement ends and merges with the alt errors there,
                     // which keep their own span; restore the statement span.
                     // `map_err_with_state` also sets earlier alternatives' alt
                     // error aside, so their attribute diagnostics survive.
                     const __ARITY: &str = "result names and result types have different lengths";
+                    #infer_message
                     #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
                         #optional_bindings
                         let __inferred_type: ::core::option::Option<#ir_type> = #infer;
@@ -226,8 +238,8 @@ impl Syntax<'_> {
                         }
                         Ok(#constructor)
                     }).map_err_with_state(|error, span, _| match error.reason() {
-                        #crate_path::chumsky::error::RichReason::Custom(message) if message == __ARITY => {
-                            #crate_path::chumsky::error::Rich::custom(span, __ARITY)
+                        #crate_path::chumsky::error::RichReason::Custom(message) if #infer_matches => {
+                            #crate_path::chumsky::error::Rich::custom(span, message.clone())
                         }
                         _ => error,
                     })

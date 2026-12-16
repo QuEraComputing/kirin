@@ -174,8 +174,7 @@ fn unknown_keyword_lists_expectations_in_declaration_order() {
     );
 }
 
-// A typed variadic result list fails through `try_map`, which drops the
-// errors recorded before it. Ordered choice runs `Call` before the others.
+// An unrelated typed variadic result list must preserve earlier errors.
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
 #[kirin(type = SimpleType, crate = kirin_ir)]
 #[chumsky(crate = kirin_chumsky)]
@@ -395,8 +394,8 @@ enum Far {
     Far { x: u32, y: u32, z: u32 },
 }
 
-// `Typed::Call` drops the errors recorded before it when it fails, here
-// those of `Far`, which reach further than `Typed::A` stops.
+// `Far` can reach further than `Typed::A` stops. Its errors should survive
+// a keyword mismatch in `Typed::Call`, even with variadic results.
 #[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
 #[kirin(type = SimpleType, crate = kirin_ir)]
 #[chumsky(crate = kirin_chumsky)]
@@ -408,10 +407,10 @@ enum Outer {
 }
 
 #[test]
-fn selection_after_typed_results_erases_like_ordered_choice() {
+fn selection_after_typed_results_preserves_earlier_errors() {
     let cases = [
-        ("a 1 2", 4..5, "found '2' expected end of input"),
-        ("a 1 x", 4..5, "found 'x' expected end of input"),
+        ("a 1 2", 5..5, "found end of input expected u32"),
+        ("a 1 x", 4..5, "found 'x' expected u32, or end of input"),
     ];
     for (text, span, message) in cases {
         assert_eq!(

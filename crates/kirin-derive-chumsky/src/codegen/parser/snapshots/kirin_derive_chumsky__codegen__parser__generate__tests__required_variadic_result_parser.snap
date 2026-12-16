@@ -18,6 +18,7 @@ where
         use kirin_chumsky::chumsky::prelude::*;
         {
             use kirin_chumsky::Token;
+            const __ARITY: &str = "result names and result types have different lengths";
             kirin_chumsky::result_name_list()
                 .filter(|names| names.len() >= 1usize)
                 .then(
@@ -32,13 +33,13 @@ where
                                 .collect::<::std::vec::Vec<_>>(),
                         ),
                 )
-                .try_map(|(__result_names, tail_type), span| {
+                .try_map_with(|(__result_names, tail_type), extra| {
                     let __inferred_type: ::core::option::Option<SimpleType> = None;
                     if __inferred_type.is_none() && __result_names.len() != 1usize + tail_type.len()
                     {
                         return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                            span,
-                            "result names and result types have different lengths",
+                            extra.span(),
+                            __ARITY,
                         ));
                     }
                     Ok(TailAST {
@@ -61,6 +62,14 @@ where
                             })
                             .collect::<::std::vec::Vec<_>>(),
                     })
+                })
+                .map_err_with_state(|error, span, _| match error.reason() {
+                    kirin_chumsky::chumsky::error::RichReason::Custom(message)
+                        if message == __ARITY =>
+                    {
+                        kirin_chumsky::chumsky::error::Rich::custom(span, message.clone())
+                    }
+                    _ => error,
                 })
         }
         .boxed()
