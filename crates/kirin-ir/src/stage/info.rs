@@ -257,7 +257,8 @@ impl<L: Dialect> StageInfo<L> {
     /// naming it. Otherwise, if what was derived holds a reference to
     /// something that is not live in this stage (an operand or yield naming
     /// a value that was never allocated or was deleted; a successor or
-    /// parent naming such a block or container), every such
+    /// parent naming such a block or container; a value whose kind names
+    /// such a statement, block or graph as its owner), every such
     /// [`Finding`](crate::Finding) as
     /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
     /// Like the derivation, the check covers only what the session added

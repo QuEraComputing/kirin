@@ -51,8 +51,10 @@ a made-up kind, without saying so.
 5. **Dangling references are rejected.** The derivation's findings end the
    session too: an operand or graph yield naming a value that is not live,
    a successor (also on a detached terminator) naming a block that is not
-   live, or a parent naming a container that is not live, each reported in
-   `FinalizeError::MalformedIR`. The incremental derivation finds them in
+   live, a parent naming a container that is not live, a body (block, CFG
+   or graph) whose parent statement is not live, or a value whose kind
+   names a statement, block or graph that is not live as its owner, each
+   reported in `FinalizeError::MalformedIR`. The incremental derivation finds them in
    what the session added, and the session is undone, so no stage keeps a
    dangling reference a later session would have to look for.
 6. **All-or-nothing sessions.** A session that fails (the closure of

@@ -38,6 +38,10 @@
 //! - [`verify_derived`] is **read-only**: it derives a fresh copy, compares it
 //!   with what is installed, and throws the copy away.
 //!
+//! Derivation also checks the links no mirror is derived from: every SSA
+//! value's kind must name a live owner, and every body's parent statement
+//! must be live (see [`owners`](self::owners)).
+//!
 //! The two error types name the two different diagnoses:
 //!
 //! - [`DeriveError`] — the authoritative IR is corrupt (an operand names a
@@ -52,6 +56,7 @@ mod error;
 #[cfg(test)]
 mod graph_tests;
 mod mirrors;
+mod owners;
 mod since;
 #[cfg(test)]
 mod since_tests;

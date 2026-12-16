@@ -672,3 +672,107 @@ fn a_session_after_a_rejected_one_does_not_see_it() {
         .expect("the session builds valid IR");
     assert_matches_full_derivation(&stage, 3);
 }
+
+/// The findings of a session that `build` makes malformed.
+fn malformed(
+    stage: &mut StageInfo<BuilderDialect>,
+    build: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>),
+) -> Vec<Finding> {
+    let before = dump(stage);
+    let err = stage
+        .with_builder(build)
+        .expect_err("the session names an owner that does not exist");
+    assert_eq!(dump(stage), before, "the rejected session is undone");
+    match err {
+        FinalizeError::MalformedIR(findings) => findings,
+        other => panic!("expected malformed IR, got {other}"),
+    }
+}
+
+/// A new value's kind names the item that defines it. One naming a block,
+/// statement or graph that was never allocated would start naming whatever
+/// a later session allocates there, so the session is rejected.
+#[test]
+fn a_new_value_owned_by_something_never_allocated_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let owners: [fn(&BuilderStageInfo<BuilderDialect>) -> BuilderSSAKind; 4] = [
+        |b| BuilderSSAKind::BlockArgument(b.block_arena().next_id(), 0),
+        |b| BuilderSSAKind::Result(b.statement_arena().next_id(), 0),
+        |b| BuilderSSAKind::Port(PortParent::DiGraph(b.digraph_arena().next_id()), 0),
+        |b| BuilderSSAKind::Port(PortParent::UnGraph(b.ungraph_arena().next_id()), 0),
+    ];
+    for owner in owners {
+        let mut named = None;
+        let findings = malformed(&mut stage, |b| {
+            let kind = owner(b);
+            named = Some(b.ssa().ty(TestType::I32).kind(kind).new());
+        });
+        assert!(
+            matches!(findings.as_slice(), [Finding::DanglingOwner { value, .. }] if Some(*value) == named),
+            "{findings:?}"
+        );
+    }
+    assert_matches_full_derivation(&stage, 0);
+}
+
+/// Changing an older value's kind to name a missing owner is caught too.
+#[test]
+fn an_older_value_changed_to_a_missing_owner_is_rejected() {
+    let (mut stage, x, _) = stage_with_x();
+    let findings = malformed(&mut stage, |b| {
+        let future = b.digraph_arena().next_id();
+        b.ssa_mut(x)
+            .expect("x is live")
+            .set_kind(SSAKind::Port(PortParent::DiGraph(future), 0));
+    });
+    assert!(
+        matches!(findings.as_slice(), [Finding::DanglingOwner { value, .. }] if *value == x),
+        "{findings:?}"
+    );
+}
+
+/// A body whose parent statement was never allocated is rejected.
+#[test]
+fn a_body_owned_by_a_never_allocated_statement_is_rejected() {
+    let (mut stage, _, _) = stage_with_x();
+    let findings = malformed(&mut stage, |b| {
+        let future = b.statement_arena().next_id();
+        b.digraph().parent(future).new();
+    });
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [Finding::DanglingParent(
+                DanglingParent::DiGraphOfStatement { .. }
+            )]
+        ),
+        "{findings:?}"
+    );
+    let findings = malformed(&mut stage, |b| {
+        let future = b.statement_arena().next_id();
+        b.ungraph().parent(future).new();
+    });
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [Finding::DanglingParent(
+                DanglingParent::UnGraphOfStatement { .. }
+            )]
+        ),
+        "{findings:?}"
+    );
+    let findings = malformed(&mut stage, |b| {
+        let future = b.statement_arena().next_id();
+        b.cfg().parent(Some(future)).new();
+    });
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [Finding::DanglingParent(
+                DanglingParent::CFGOfStatement { .. }
+            )]
+        ),
+        "{findings:?}"
+    );
+    assert_matches_full_derivation(&stage, 0);
+}

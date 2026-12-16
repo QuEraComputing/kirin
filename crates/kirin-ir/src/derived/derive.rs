@@ -7,7 +7,7 @@ use super::mirrors::cfg_blocks::{self, CFGBlocksMap};
 use super::mirrors::graph_topology::{self, DiGraphTopologyMap, UnGraphTopologyMap};
 use super::mirrors::predecessors::{self, PredecessorMap};
 use super::mirrors::uses::{self, UseMap};
-use super::{DeriveError, Finding, Mismatch, Since, VerifyError};
+use super::{DeriveError, Finding, Mismatch, Since, VerifyError, owners};
 
 /// Every derived mirror of one stage, collected by [`derive_mirrors`] in its
 /// traversal of the IR. The mirrors' implementations live in [`mirrors`]; this is the
@@ -35,6 +35,7 @@ pub(crate) fn derive_partial<L: Dialect>(
     let cfg_blocks = cfg_blocks::derive(stage, since, &mut findings);
     let digraph_topology = graph_topology::derive_digraphs(stage, since, &mut findings);
     let ungraph_topology = graph_topology::derive_ungraphs(stage, since, &mut findings);
+    owners::check(stage, since, &mut findings);
 
     (
         Mirrors {
