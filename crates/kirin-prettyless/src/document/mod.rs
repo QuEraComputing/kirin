@@ -10,5 +10,6 @@ mod module;
 
 pub use builder::Document;
 
+mod regions;
 #[cfg(test)]
 mod tests;

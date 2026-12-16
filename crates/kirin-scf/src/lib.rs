@@ -10,7 +10,7 @@
 //! | Operation | Description |
 //! |-----------|-------------|
 //! | `if %cond then {..} else {..} [-> types]` | Two-way conditional with 0-to-N results |
-//! | `for %iv in %lo..%hi step %s iter_args(..) do {..} [-> types]` | Counted loop with multi-accumulator support |
+//! | `for %lo..%hi step %s iter_args(..) do {..} [-> types]` | Counted loop with multi-accumulator support |
 //! | `yield [%v1, %v2, ..]` | Terminates an SCF body block, yielding 0-to-N values to the parent |
 //!
 //! # Block vs CFG
@@ -102,12 +102,11 @@ impl<T: CompileTimeValue> If<T> {
 /// Corresponds to MLIR's `scf.for`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[chumsky(
-    format = "$for {induction_var} in {start}..{end} step {step} iter_args({init_args}) do {body}[ -> {results:type}]"
+    format = "$for {start}..{end} step {step} iter_args({init_args}) do {body}[ -> {results:type}]"
 )]
 #[kirin(builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct For<T: CompileTimeValue> {
-    induction_var: SSAValue,
     start: SSAValue,
     end: SSAValue,
     step: SSAValue,
@@ -119,9 +118,9 @@ pub struct For<T: CompileTimeValue> {
 }
 
 impl<T: CompileTimeValue> For<T> {
-    /// The induction variable (also the first block argument of `body`).
-    pub fn induction_var(&self) -> SSAValue {
-        self.induction_var
+    /// The induction variable (the first block argument of `body`).
+    pub fn induction_var<L: Dialect>(&self, stage: &StageInfo<L>) -> SSAValue {
+        self.body.expect_info(stage).arguments()[0].into()
     }
 
     /// Lower bound of the induction range.

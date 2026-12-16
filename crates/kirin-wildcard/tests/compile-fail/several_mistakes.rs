@@ -17,8 +17,8 @@ fn is_power_of_two(x: i64) -> bool {
 fn rule() {
     is_power_of_two(a);
     is_power_of_two(b);
-    let unused = op![Arith::neg(z)];
-    let r = op![Arith::neg(x)];
+    let unused = match_stmt![Arith::neg(z)];
+    let r = match_stmt![Arith::neg(x)];
     replace!(r, x)
 }
 

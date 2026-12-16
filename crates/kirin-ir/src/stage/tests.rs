@@ -196,6 +196,7 @@ pub(crate) struct LangA;
 impl_empty_dialect_traits!(LangA);
 impl Dialect for LangA {
     type Type = TestType;
+    type Signatures = crate::ShapeSemantics;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,6 +204,7 @@ struct LangB;
 impl_empty_dialect_traits!(LangB);
 impl Dialect for LangB {
     type Type = TestType;
+    type Signatures = crate::ShapeSemantics;
 }
 
 #[derive(Debug)]
@@ -985,3 +987,7 @@ fn a_panic_inside_with_builder_keeps_what_was_built() {
         "a panic must not empty the stage"
     );
 }
+
+impl crate::HasModuleSymbols for LangA {}
+
+impl crate::HasModuleSymbols for LangB {}

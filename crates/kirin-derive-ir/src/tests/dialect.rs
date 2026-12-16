@@ -493,3 +493,38 @@ fn operand_resolution_bound_only_for_checked_fields() {
     assert!(code.contains("Lang::Type: custom_ir::TypeResolution"));
     assert!(code.contains("custom_ir::TypeResolution::is_resolved"));
 }
+
+#[test]
+fn module_symbol_marker_rejects_invalid_fields_and_wrappers() {
+    let invalid_type = "#[kirin(module_symbol)] requires a single Symbol field";
+    let invalid_placement = "a direct definition may declare only one #[kirin(module_symbol)] name";
+    for (input, expected) in [
+        (
+            syn::parse_quote! { #[kirin(type = T)] struct Bad { #[kirin(module_symbol)] name: String } },
+            invalid_type,
+        ),
+        (
+            syn::parse_quote! { #[kirin(type = T)] struct Bad { #[kirin(module_symbol)] names: Vec<Symbol> } },
+            invalid_type,
+        ),
+        (
+            syn::parse_quote! {
+                #[kirin(type = T)]
+                struct Bad {
+                    #[kirin(module_symbol)]
+                    a: Symbol,
+                    #[kirin(module_symbol)]
+                    b: Symbol,
+                }
+            },
+            invalid_placement,
+        ),
+        (
+            syn::parse_quote! { #[kirin(type = T)] #[wraps] struct Bad(#[kirin(module_symbol)] Symbol); },
+            invalid_placement,
+        ),
+    ] {
+        let error = generate_dialect(&input).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+}

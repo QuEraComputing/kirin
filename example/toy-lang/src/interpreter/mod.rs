@@ -9,6 +9,8 @@ mod error;
 mod frame;
 
 #[cfg(test)]
+mod multi_return_tests;
+#[cfg(test)]
 mod tests;
 
 pub use error::ToyError;
@@ -19,8 +21,8 @@ use frame::ToyFrame;
 use std::hash::Hash;
 
 use kirin::prelude::{CFG, CompileStage, Program, SSAValue};
-use kirin_constprop::{ConstPropContext, ConstPropValue};
-use kirin_demand::{Demand, DemandAnalysis, DemandCallCtx};
+use kirin_constprop::{ConstPropAnalysis, ConstPropValue};
+use kirin_demand::{Demand, DemandAnalysis, DemandSummaryKey};
 use kirin_interpreter::engine::{
     AnalysisResults, ConcreteInterpreterCore, CrossStageLinker, LinkTarget, Linker,
     SameStageLinker, SparseForwardInterpreter, expect_single,
@@ -81,8 +83,8 @@ pub type ToyConstProp<'ir, C, Lk = CrossStageLinker> = SparseForwardInterpreter<
     Stage,
     ConstPropValue<C>,
     ToyError,
+    ConstPropAnalysis<C>,
     Lk,
-    ConstPropContext<C>,
     ToyAbstractFrame<ConstPropValue<C>, ToyError>,
 >;
 
@@ -159,8 +161,8 @@ where
             Stage,
             ConstPropValue<C>,
             ToyError,
+            ConstPropAnalysis<C>,
             CrossStageLinker,
-            ConstPropContext<C>,
             ToyAbstractFrame<ConstPropValue<C>, ToyError>,
         >,
     >,
@@ -201,10 +203,7 @@ pub fn analyze_demand(
     program: &Program<Stage>,
     stage_name: &str,
     function_name: &str,
-) -> Result<
-    AnalysisResults<(LinkTarget, DemandCallCtx), SSAValue, Demand, StrongDemand>,
-    InterpreterError,
-> {
+) -> Result<AnalysisResults<DemandSummaryKey, SSAValue, Demand, StrongDemand>, InterpreterError> {
     let stage = program
         .stage_by_name(stage_name)
         .ok_or_else(|| InterpreterError::MissingStageName(stage_name.into()))?;

@@ -1,10 +1,10 @@
 use kirin::parsers::ast;
 use kirin::parsers::chumsky::prelude::*;
-use kirin::parsers::{HasDialectEmitIR, HasParserEmitIR};
+use kirin::parsers::{Bodies, HasDialectEmitIR, HasParserEmitIR, HasRegions, OpenBody};
 use kirin::prelude::{
     BoxedParser, ChumskyError, CompileTimeValue, Dialect, EmitContext, EmitError, EmitIR,
-    HasDialectParser, HasParser, ParseEmit, PrettyPrint, RecursiveParser, Statement, Token,
-    TokenInput, Typeof, parse_ast, ssa_name,
+    HasDialectParser, HasParser, ParseEmit, PrettyPrint, Statement, Token, TokenInput, Typeof,
+    parse_ast, ssa_name,
 };
 
 use crate::Constant;
@@ -14,6 +14,10 @@ use crate::Constant;
 pub struct ConstantAst<'t, ValueOutput, Ty> {
     value: ValueOutput,
     result: ast::ResultValue<'t, Ty>,
+}
+
+impl<ValueOutput, Ty> HasRegions for ConstantAst<'_, ValueOutput, Ty> {
+    fn regions(&self, _regions: &mut Vec<ast::Region>) {}
 }
 
 impl<'t, T, Ty> Constant<T, Ty>
@@ -84,45 +88,35 @@ where
     T: CompileTimeValue + Typeof<Ty> + PrettyPrint + HasParser<'t> + 't,
     Ty: CompileTimeValue + HasParser<'t, Output = Ty> + 't,
 {
-    type Output<TypeOutput, LanguageOutput>
-        = ConstantAst<'t, T::Output, Ty>
-    where
-        TypeOutput: Clone + PartialEq + 't,
-        LanguageOutput: Clone + PartialEq + 't;
+    type Output = ConstantAst<'t, T::Output, Ty>;
 
-    fn namespaced_parser<I, TypeOutput, LanguageOutput>(
-        _language: RecursiveParser<'t, I, LanguageOutput>,
+    fn namespaced_parser<I: TokenInput<'t>>(
         namespace: &[&'static str],
-    ) -> BoxedParser<'t, I, Self::Output<TypeOutput, LanguageOutput>>
-    where
-        I: TokenInput<'t>,
-        TypeOutput: Clone + PartialEq + 't,
-        LanguageOutput: Clone + PartialEq + 't,
-    {
+    ) -> BoxedParser<'t, I, Self::Output> {
         Self::text_parser(namespace)
     }
 }
 
-impl<'t, T, Ty, L, LanguageOutput> HasDialectEmitIR<'t, L, LanguageOutput> for Constant<T, Ty>
+impl<'t, T, Ty, L> HasDialectEmitIR<'t, L> for Constant<T, Ty>
 where
     T: CompileTimeValue + Typeof<Ty> + PrettyPrint + HasParser<'t> + 't,
     Ty: CompileTimeValue + HasParser<'t, Output = Ty> + EmitIR<L, Output = Ty> + 't,
     T::Output: EmitIR<L, Output = T>,
     L: Dialect<Type = Ty>,
-    LanguageOutput: Clone + PartialEq + 't,
 {
-    fn emit_output<TypeOutput, EmitLanguageOutput>(
-        output: &Self::Output<TypeOutput, LanguageOutput>,
+    fn open_body(
+        _output: &Self::Output,
+        _index: usize,
+        _ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Option<OpenBody<L>>, EmitError> {
+        Ok(None)
+    }
+
+    fn emit_output(
+        output: &Self::Output,
         ctx: &mut EmitContext<'_, L>,
-        _emit_language_output: &EmitLanguageOutput,
-    ) -> Result<Self, EmitError>
-    where
-        TypeOutput: Clone + PartialEq + 't,
-        EmitLanguageOutput: for<'ctx> Fn(
-            &LanguageOutput,
-            &mut EmitContext<'ctx, L>,
-        ) -> Result<Statement, EmitError>,
-    {
+        _bodies: &mut Bodies,
+    ) -> Result<Self, EmitError> {
         Self::emit_constant(output, ctx)
     }
 }
@@ -145,9 +139,18 @@ where
     Ty: CompileTimeValue + HasParser<'t, Output = Ty> + EmitIR<Self, Output = Ty> + 't,
     T::Output: EmitIR<Self, Output = T>,
 {
-    fn emit_parsed(
+    fn open_body(
+        _output: &Self::Output,
+        _index: usize,
+        _ctx: &mut EmitContext<'_, Self>,
+    ) -> Result<Option<OpenBody<Self>>, EmitError> {
+        Ok(None)
+    }
+
+    fn emit_statement(
         output: &Self::Output,
         ctx: &mut EmitContext<'_, Self>,
+        _bodies: &mut Bodies,
     ) -> Result<Statement, EmitError> {
         let definition = Self::emit_constant(output, ctx)?;
         Ok(ctx.stage.statement().definition(definition).new())

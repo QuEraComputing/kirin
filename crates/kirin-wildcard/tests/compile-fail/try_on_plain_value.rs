@@ -11,7 +11,7 @@ fn argument_index(_stage: &StageInfo<L>, _x: SSAValue) -> i64 {
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     let index = argument_index(x)?;
     replace!(r, x)
 }

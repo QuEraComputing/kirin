@@ -57,7 +57,9 @@ impl<T: fmt::Display> ArrayType<T> {
 
 impl<T: Clone> DirectlyParsable for ArrayType<T> {}
 
-impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> HasParser<'t> for ArrayType<T> {
+impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> HasParser<'t>
+    for ArrayType<T>
+{
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
@@ -115,7 +117,9 @@ impl<T: fmt::Display> fmt::Display for ArrayRefType<T> {
 
 impl<T: Clone> DirectlyParsable for ArrayRefType<T> {}
 
-impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> HasParser<'t> for ArrayRefType<T> {
+impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> HasParser<'t>
+    for ArrayRefType<T>
+{
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {

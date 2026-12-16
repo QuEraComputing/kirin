@@ -34,6 +34,8 @@ pub struct Statement<L: Layout> {
     pub fields: Vec<FieldInfo<L>>,
     /// The explicitly designated callable body, if this is a direct definition.
     pub callable_body: Option<FieldIndex>,
+    /// Explicit module symbol field, independent of ordinary symbol attributes.
+    pub module_symbol: Option<FieldIndex>,
     /// Delegation target if this variant uses `#[wraps]`.
     pub wraps: Option<Wrapper>,
     /// Layout-specific extra data computed per statement.
@@ -58,6 +60,7 @@ impl<L: Layout> Statement<L> {
             attrs,
             fields: Vec::new(),
             callable_body: None,
+            module_symbol: None,
             wraps: None,
             extra,
             extra_attrs,
@@ -132,7 +135,23 @@ impl<L: Layout> Statement<L> {
 
         let is_wrapper = wraps.is_some() || field_wraps.iter().any(Option::is_some);
         for (index, field) in fields.iter().enumerate() {
-            if !KirinFieldOptions::from_field(field)?.callable_body {
+            let options = KirinFieldOptions::from_field(field)?;
+            if options.module_symbol {
+                if is_wrapper || self.module_symbol.is_some() {
+                    return Err(darling::Error::custom("a direct definition may declare only one #[kirin(module_symbol)] name; wrappers delegate").with_span(field));
+                }
+                if !matches!(
+                    Collection::from_type(&field.ty, "Symbol"),
+                    Some(Collection::Single)
+                ) {
+                    return Err(darling::Error::custom(
+                        "#[kirin(module_symbol)] requires a single Symbol field",
+                    )
+                    .with_span(field));
+                }
+                self.module_symbol = Some(FieldIndex::new(field.ident.clone(), index));
+            }
+            if !options.callable_body {
                 continue;
             }
             if is_wrapper {

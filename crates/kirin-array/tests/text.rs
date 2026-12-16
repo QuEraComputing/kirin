@@ -105,7 +105,7 @@ const MATRIX: &str = include_str!("programs/matrix.kirin");
 fn dense_constant_records_its_shape_in_ssa() {
     let mut stage = BuilderStageInfo::<ArrayLanguage>::default();
     let value = parse_ast::<DenseArray<i64>>("dense<[2, 1], [7, 8]>").unwrap();
-    let constant = Constant::<DenseArray<i64>, ArrayTestType>::new(&mut stage, value);
+    let constant = Constant::<DenseArray<i64>, ArrayTestType>::new(&mut stage, (*value).clone());
     let ty = ArrayTestType::Array(ArrayType::new(SimpleType::I64, [Some(2), Some(1)]));
     assert_eq!(
         stage
@@ -483,7 +483,7 @@ fn compact_array_types_roundtrip_with_nested_element_types() {
     )
     .unwrap();
     assert_eq!(nested.shape(), &[Some(2)]);
-    assert_eq!(nested.element(), &ty);
+    assert_eq!(nested.element(), &*ty);
     assert_eq!(nested.to_string(), "array<2xarray<?x4xi64>>");
     assert_eq!(
         parse_ast::<ArrayType<ArrayType<SimpleType>>>(&nested.to_string()).unwrap(),
@@ -492,7 +492,7 @@ fn compact_array_types_roundtrip_with_nested_element_types() {
 
     let ref_type = "array_ref<?x4xi64>";
     let reference = parse_ast::<ArrayRefType<SimpleType>>(ref_type).unwrap();
-    assert_eq!(reference.contents(), &ty);
+    assert_eq!(reference.contents(), &*ty);
     assert_eq!(reference.to_string(), ref_type);
 }
 

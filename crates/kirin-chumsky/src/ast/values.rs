@@ -110,13 +110,9 @@ impl<TypeOutput> ResultValue<'_, TypeOutput> {
     ) -> Result<kirin_ir::ResultValue, EmitError> {
         let result_index = self.result_index;
 
-        // Check if a forward-reference placeholder exists for this name
-        if let Some(existing) = ctx.lookup_ssa(self.name.value)
+        // A forward reference recorded in this scope is defined here.
+        if let Some(existing) = ctx.take_forward_reference(self.name.value)
             && let Some(info) = ctx.stage.ssa_arena_mut().get_mut(existing)
-            && matches!(
-                info.builder_kind(),
-                BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(_))
-            )
         {
             // Reuse the forward-ref SSA — update type and result index in place
             if let Some(ty) = ty {

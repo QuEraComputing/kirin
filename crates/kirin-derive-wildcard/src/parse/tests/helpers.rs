@@ -11,11 +11,12 @@ pub(super) fn parser() -> RuleParser {
 }
 
 /// A parser whose match already binds `r`, the result of
-/// `op![Arith::neg(x)]`, so rewrite actions have a matched op to act on.
+/// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched op to act
+/// on.
 pub(super) fn matched_parser() -> RuleParser {
     let mut parser = parser();
     let ids = parser
-        .parse_statement(&parse_quote!(let r = op![Arith::neg(x)];))
+        .parse_statement(&parse_quote!(let r = match_stmt![Arith::neg(x)];))
         .unwrap();
     for id in ids {
         parser.push_body(id);

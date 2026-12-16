@@ -68,7 +68,7 @@ stage @test fn @main(i64, i64, i64) -> i64;
 specialize @test fn @main(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
     %init = add %lo, %lo -> i64;
-    %sum = for %lo in %lo..%hi step %s iter_args(%init) do block ^body(%i: i64, %acc: i64) {
+    %sum = for %lo..%hi step %s iter_args(%init) do block ^body(%i: i64, %acc: i64) {
       %next = add %acc, %i -> i64;
       yield %next;
     } -> i64;
@@ -86,7 +86,7 @@ stage @test fn @main(i64, i64, i64) -> i64;
 
 specialize @test fn @main(i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64) {
-    %r = for %lo in %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
       yield %i;
     } -> i64;
     ret %r;
@@ -140,7 +140,7 @@ stage @test fn @main(i64, i64, i64, i64) -> i64;
 specialize @test fn @main(i64, i64, i64, i64) -> i64 cfg {
   ^entry(%lo: i64, %hi: i64, %s: i64, %init2: i64) {
     %init1 = add %lo, %lo -> i64;
-    %r1, %r2 = for %lo in %lo..%hi step %s iter_args(%init1, %init2) do block ^body(%i: i64, %acc1: i64, %acc2: i64) {
+    %r1, %r2 = for %lo..%hi step %s iter_args(%init1, %init2) do block ^body(%i: i64, %acc1: i64, %acc2: i64) {
       %next1 = add %acc1, %i -> i64;
       %next2 = add %acc2, %i -> i64;
       yield %next1, %next2;
