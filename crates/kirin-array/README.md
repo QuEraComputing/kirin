@@ -8,9 +8,10 @@ shape and strides describe a contiguous row-major buffer.
 
 Shared ownership makes cloning a snapshot or constant independent of the element
 count. Reshape changes the shape and strides while retaining the buffer. An
-update can reuse a uniquely owned buffer. When another snapshot shares that
-buffer, the update copies the elements before writing. `ArrayRef` owns the
-shared identity of the mutable slot. Replacing the slot is visible to all its
+update copies the elements before writing when another handle shares the
+buffer. The forward evaluator reads its operand as a clone of the SSA binding,
+so `array.set` always copies the buffer; it never updates one in place.
+`ArrayRef` owns the shared identity of the mutable slot. Replacing the slot is visible to all its
 aliases, while an earlier snapshot keeps its old value.
 
 `ArrayD` is useful for constructing a buffer, but cloning it copies the elements.
@@ -22,13 +23,15 @@ snapshot own a share of the buffer independently.
 `ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
 feature disabled. A runtime supplies forward execution through `ArrayEval`.
 
-When executing `array.from_elements`, the CPU interpreter asks the declared
-result element type for an optional typed factory. The language can select
-`ArrayStorage::typed_factory::<T>()` using `TryFrom<Value>` for `T` and
-`From<T>` for `Value`. The `derive` feature exposes `ArrayElementType` for
-generating this mapping from `#[array(value = Value)]` on an enum and
-`#[array(native = T)]` on its typed variants. The factory gets the declared
-element type directly, including for empty arrays. The CPU runtime packs the
+When executing `array.from_elements`, the CPU interpreter first checks every
+element with `ArrayRefValue::matches_element_type`, then asks the value domain
+for an optional typed factory through `ArrayRefValue::array_factory`, given the
+declared result element type. The value domain chooses the factory, so the type
+enum does not depend on any interpreter value and one type can serve several
+value domains. It can select `ArrayStorage::typed_factory::<T>()` using
+`TryFrom<Value>` for `T` and `From<T>` for `Value`; `TryFrom` only converts the
+representation. The factory gets the declared element type directly, including
+for empty arrays. The CPU runtime packs the
 elements into the same `DenseArray<T>` used for constants. `ArrayStorage<'a, V, E>` gives the
 interpreter one handle for a concrete buffer whose Rust element type may be
 erased. It exposes the shape and declared element type and can carry borrows
@@ -39,11 +42,16 @@ An element type can also select a custom factory that returns an `ArrayStorage`
 created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
 reconstructs one value at a flat index. For example, `kirin-struct`'s
 `StructBuffer` (feature `array`) holds one child array per field and reads those
-children with `get_flat` to reconstruct a single record;
-`StructBuffer::factory()` selects it for record element types. `ArrayValue` exposes shape and flat element
-reads to the evaluator so rank, dimension, length, and extraction can use
-specialized storage directly. Other operations and references still use the
-`DenseArray<Value>` compatibility path, which materializes values on demand.
+children with `get_flat` to reconstruct a single record; a value domain returns
+`StructBuffer::factory()` from `array_factory` for record element types, and
+each field's column uses the factory the domain selects for the field type.
+`ArrayValue` exposes shape and flat element reads and writes to the evaluator
+so rank, dimension, length, extraction, and `array.set` can use specialized
+storage directly. `ArrayStorage::set_flat` keeps a native buffer typed when the
+new element converts to `T`; otherwise the result stores values. Other
+operations and references use the `DenseArray<Value>` compatibility path.
+`ArrayValue::as_array` returns a `Cow`, so that path builds a temporary copy of
+a typed buffer and does not keep it.
 
 ## Constants in Kirin text
 
@@ -66,6 +74,8 @@ the Rust builder and a conversion from the payload to its interpreter value.
 `Constant::new` and unannotated text both derive the SSA result type from
 `value.type_of()`. The parser validates an explicit type with
 `Typeof::is_type_compatible` and keeps the annotation when it is compatible.
+The default accepts every annotation, so only a value type that overrides it
+rejects one; `DenseArray<i64>` in the test language does.
 The array test language accepts dynamic extents such as `array<?x2xi64>` for
 the matrix above. It rejects a conflicting static extent, rank, or element type.
 Printing includes the resolved SSA type in either form.

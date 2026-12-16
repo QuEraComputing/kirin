@@ -66,7 +66,7 @@ mod pretty_impl {
         where
             L::Type: std::fmt::Display,
         {
-            doc.text(format!("@{}", self.name))
+            doc.text(format!("@{}", kirin_lexer::quote_name(self.name)))
         }
     }
 }

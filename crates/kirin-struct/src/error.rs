@@ -19,13 +19,6 @@ pub enum StructError {
 
 impl From<StructError> for kirin_interpreter::InterpreterError {
     fn from(error: StructError) -> Self {
-        Self::Custom(match error {
-            StructError::DuplicateField(_) => "duplicate struct field",
-            StructError::Arity { .. } => "invalid struct field count",
-            StructError::FieldType { .. } => "invalid struct field type",
-            StructError::ExpectedStructType => "struct.new requires a struct result type",
-            StructError::ExpectedStructValue => "struct.get requires a struct value",
-            StructError::UnknownField(_) => "unknown struct field",
-        })
+        Self::Message(error.to_string())
     }
 }

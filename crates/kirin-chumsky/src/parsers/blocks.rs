@@ -20,14 +20,6 @@ where
     .labelled("block label")
 }
 
-/// Type alias for the parsed statement output of a dialect.
-///
-/// The `D` parameter is the dialect being parsed.
-/// The `TypeOutput` parameter is the parsed type representation.
-/// The `LanguageOutput` parameter is the AST type for nested statements.
-pub type StmtOutput<'t, D, TypeOutput, LanguageOutput> =
-    <D as HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>;
-
 /// Parses a block argument.
 ///
 /// Matches: `%arg: type`
@@ -120,179 +112,70 @@ where
         .labelled("block header")
 }
 
-/// Parses a block with header and statements, **without** the `block`
-/// discriminator keyword.
-///
-/// Matches: `^bb0(%arg: i32) { ... }`
-///
-/// This is the shared block grammar. It is internal on purpose: the two public
-/// entry points differ only in what wraps it.
-///
-/// - [`block`] prefixes the `block` keyword — a standalone `Block` body is
-///   always tagged.
-/// - [`cfg()`] and [`cfg_body()`] use it directly — a CFG's member blocks stay
-///   untagged, because the enclosing `cfg { ... }` already names the body kind.
-///
-/// Requires a parser for the language/dialect statements.
-///
-/// The type parameter `T` specifies the type annotation type (typically the TypeLattice).
-/// The type parameter `S` is the statement AST type produced by the language parser.
-/// The parser produces `Block<'t, <T as HasParser>::Output, S>`.
-fn untagged_block<'t, I, T, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, Spanned<Block<'t, <T as HasParser<'t>>::Output, S>>, ParserError<'t>>
+fn untagged_block<'t, I, T>()
+-> impl Parser<'t, I, Spanned<Block<'t, <T as HasParser<'t>>::Output>>, ParserError<'t>>
 where
     I: TokenInput<'t>,
     T: HasParser<'t>,
-    S: Clone,
 {
-    let header = block_header::<_, T>();
-    let statements = language
-        .clone()
-        .map_with(|stmt, e| Spanned {
-            value: stmt,
-            span: e.span(),
+    block_header::<_, T>()
+        .then(super::braced_region(RegionKind::Block))
+        .map_with(|(header, body), e| {
+            let h = header.value;
+            Spanned {
+                value: Block {
+                    label: Some(h.label.name),
+                    arguments: h.arguments,
+                    body,
+                },
+                span: e.span(),
+            }
         })
-        .then_ignore(just(Token::Semicolon))
-        .repeated()
-        .collect::<Vec<_>>()
-        .or(empty().to(Vec::new()))
-        .delimited_by(just(Token::LBrace), just(Token::RBrace))
-        .labelled("block statements");
-
-    header.then(statements).map_with(|(header, statements), e| {
-        let h = header.value;
-        Spanned {
-            value: Block {
-                label: Some(h.label.name),
-                arguments: h.arguments,
-                statements,
-            },
-            span: e.span(),
-        }
-    })
 }
 
-/// Parses a complete standalone `Block` body, including its `block` discriminator.
-///
-/// Matches:
-/// ```text
-/// block ^bb0(%arg: i32) {
-///     %x = add %arg, %arg;
-///     ret %x;
-/// }
-/// ```
-///
-/// This is the parser behind the default `{body}` interpolation of a `Block`
-/// field. The `block` keyword is **required** — the untagged form
-/// `^bb0(...) { ... }` is only valid for a CFG's member blocks, where
-/// [`cfg()`] supplies the discriminator once for the whole body.
-///
-/// Requires a parser for the language/dialect statements.
-///
-/// The type parameter `T` specifies the type annotation type (typically the TypeLattice).
-/// The type parameter `S` is the statement AST type produced by the language parser.
-/// The parser produces `Block<'t, <T as HasParser>::Output, S>`.
-pub fn block<'t, I, T, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, Spanned<Block<'t, <T as HasParser<'t>>::Output, S>>, ParserError<'t>>
+/// Parses a standalone block: `block ^bb0(%x: i32) { ... }`.
+pub fn block<'t, I, T>()
+-> impl Parser<'t, I, Spanned<Block<'t, <T as HasParser<'t>>::Output>>, ParserError<'t>>
 where
     I: TokenInput<'t>,
     T: HasParser<'t>,
-    S: Clone,
 {
     just(Token::Identifier("block"))
-        .ignore_then(untagged_block::<_, T, S>(language))
+        .ignore_then(untagged_block::<_, T>())
         .labelled("block")
 }
 
-/// Parses a CFG containing multiple blocks, including its `cfg` discriminator.
-///
-/// Matches:
-/// ```text
-/// cfg {
-///     ^bb0(%arg: i32) {
-///         %x = add %arg, %arg;
-///         ret %x;
-///     }
-/// }
-/// ```
-///
-/// This is the parser behind the default `{body}` interpolation of a `CFG`
-/// field. The `cfg` keyword is **required**; the member blocks are untagged
-/// (`^bb0 { ... }`, never `block ^bb0 { ... }`) because `cfg` already names
-/// the body kind for the whole container.
-///
-/// The type parameter `T` specifies the type annotation type (typically the TypeLattice).
-/// The type parameter `S` is the statement AST type produced by the language parser.
-/// The parser produces `CFG<'t, <T as HasParser>::Output, S>`.
-pub fn cfg<'t, I, T, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, CFG<'t, <T as HasParser<'t>>::Output, S>, ParserError<'t>>
+/// Parses a CFG: `cfg { ^entry() { ... } ^exit() { ... } }`.
+pub fn cfg<'t, I, T>() -> impl Parser<'t, I, CFG<'t, <T as HasParser<'t>>::Output>, ParserError<'t>>
 where
     I: TokenInput<'t>,
     T: HasParser<'t>,
-    S: Clone,
 {
     just(Token::Identifier("cfg"))
-        .ignore_then(callable_cfg::<_, T, S>(language))
+        .ignore_then(callable_cfg::<_, T>())
         .labelled("cfg")
 }
 
-/// Parse a brace-delimited CFG without a body-kind keyword.
-pub fn callable_cfg<'t, I, T, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, CFG<'t, <T as HasParser<'t>>::Output, S>, ParserError<'t>>
+/// Parses a callable's braced CFG without the `cfg` discriminator.
+pub fn callable_cfg<'t, I, T>()
+-> impl Parser<'t, I, CFG<'t, <T as HasParser<'t>>::Output>, ParserError<'t>>
 where
     I: TokenInput<'t>,
     T: HasParser<'t>,
-    S: Clone,
 {
-    cfg_body::<_, T, S>(language)
+    cfg_body::<_, T>()
         .delimited_by(just(Token::LBrace), just(Token::RBrace))
         .map(|blocks| CFG { blocks })
 }
 
-/// Parses block body statements (without header, without braces).
-///
-/// Matches a sequence of `statement ;` pairs. This is the inner content of
-/// a block body, used for `{field:body}` projections on Block fields where the
-/// caller provides surrounding syntax via the format string. It stays raw: no
-/// `block` keyword and no braces are injected.
-pub fn block_body_statements<'t, I, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, Vec<Spanned<S>>, ParserError<'t>>
-where
-    I: TokenInput<'t>,
-    S: Clone,
-{
-    language
-        .map_with(|stmt, e| Spanned {
-            value: stmt,
-            span: e.span(),
-        })
-        .then_ignore(just(Token::Semicolon))
-        .repeated()
-        .collect::<Vec<_>>()
-        .labelled("block body statements")
-}
-
-/// Parses CFG body (untagged blocks, without the `cfg` keyword or outer braces).
-///
-/// Matches a sequence of untagged blocks, each optionally terminated by a
-/// semicolon. This is the inner content of a CFG, used for `{field:body}`
-/// projections on CFG fields where the caller provides surrounding syntax via
-/// the format string. It stays raw: no `cfg` keyword is injected, so a dialect
-/// author can spell their own wrapper.
-pub fn cfg_body<'t, I, T, S>(
-    language: RecursiveParser<'t, I, S>,
-) -> impl Parser<'t, I, Vec<Spanned<Block<'t, <T as HasParser<'t>>::Output, S>>>, ParserError<'t>>
+/// Parses the blocks of a CFG without delimiters, for `{body:body}`.
+pub fn cfg_body<'t, I, T>()
+-> impl Parser<'t, I, Vec<Spanned<Block<'t, <T as HasParser<'t>>::Output>>>, ParserError<'t>>
 where
     I: TokenInput<'t>,
     T: HasParser<'t>,
-    S: Clone,
 {
-    untagged_block::<_, T, S>(language)
+    untagged_block::<_, T>()
         .then_ignore(just(Token::Semicolon).or_not())
         .repeated()
         .collect::<Vec<_>>()

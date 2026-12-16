@@ -4,85 +4,112 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "fn",
                 ),
             ],
-        ),
+            attached: [
+                false,
+            ],
+        },
         Context(
             Name,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-        ),
+            attached: [
+                true,
+            ],
+        },
         Field(
             "sig",
             Signature(
                 Inputs,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
                 Arrow,
             ],
-        ),
+            attached: [
+                true,
+                false,
+            ],
+        },
         Field(
             "sig",
             Signature(
                 Return,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-        ),
+            attached: [
+                false,
+            ],
+        },
         Field(
             "body",
             Body(
                 Ports,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
                 Identifier(
                     "captures",
                 ),
                 LParen,
             ],
-        ),
+            attached: [
+                true,
+                false,
+                false,
+            ],
+        },
         Field(
             "body",
             Body(
                 Captures,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
             ],
-        ),
-        Token(
-            [
+            attached: [
+                true,
+            ],
+        },
+        Token {
+            tokens: [
                 EscapedLBrace,
             ],
-        ),
+            attached: [
+                false,
+            ],
+        },
         Field(
             "body",
             Body(
                 Body,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedRBrace,
             ],
-        ),
+            attached: [
+                false,
+            ],
+        },
     ],
 }

@@ -31,8 +31,9 @@ The first implementation should be conservative:
    and verify its incrementally maintained derived mirrors before returning it.
 3. Add the permanent native-rule path with a simple walk/fixpoint scheduler.
 4. Add structural single-statement wildcard matching and ordered replacements.
-5. Drop cached analyses when mutation begins; defer persistent revision-based
-   caching.
+5. Compute analysis results before a pass and keep them across passes that
+   don't edit; drop all of them after a pass that does. Defer keeping the
+   results an edit did not affect.
 6. Leave rule constraints, semantic proofs, SMT integration, CFG-wide matching,
    graph matching, and equality saturation as later layers.
 
@@ -104,7 +105,10 @@ flowchart TB
     RD["RewriteDriver<br/>Walk · Chain · Fixpoint"]:::partial
     WM["WildcardMatcher"]:::planned
     RI["RuleIndex<br/>root-op indexing"]:::planned
-    AM["AnalysisManager<br/>drop cache on mutation"]:::planned
+  end
+
+  subgraph LDB["kirin-database — analysis caching"]
+    AM["Database<br/>caches analysis results · drops them after an edit"]:::done
   end
 
   subgraph L2["kirin-wildcard — rule data"]
@@ -124,6 +128,8 @@ flowchart TB
 
   LF -.->|gates rule applicability, later| L3
   L3 -->|depends on| L2
+  L3 -->|depends on| LDB
+  LDB -->|depends on| L1
   L2 -->|depends on| L1
   RW -.maintains.-> UES
   RW -->|edits StageInfo in place| IR
@@ -163,7 +169,7 @@ Diagram C.
 
 ```mermaid
 flowchart TB
-  PUB["Owned StageInfo"] --> OWN["run_pass owns stage<br/>drop cached analyses"]
+  PUB["Owned StageInfo"] --> OWN["run_pass owns stage"]
   RR["RewriteRule<br/>(kirin-wildcard)"] --> M["WildcardMatcher<br/>(kirin-rewrite)"]
   RI["RuleIndex root-op"] --> M
   OWN --> IRIN["Current in-place IR<br/>(operationally coherent,<br/>possibly verification-invalid)"]
@@ -185,8 +191,9 @@ flowchart TB
   OUT -.->|optional future program step| VER["Independent whole-stage Verifier"]
   VER -->|success| VOUT["Verified StageInfo"]
   VER -->|failure| ABT
-  OWN --> AM["AnalysisManager<br/>drop cached results"]
-  ANA["Analyses: constprop · liveness"] -->|only before mutation| M
+  OUT -->|the pass edited| AM["Database<br/>drop cached results"]
+  ABT --> AM
+  ANA["Analyses: constprop · demand"] -->|computed before the pass · a snapshot| M
   AM -.->|recompute at later pass boundary| ANA
   RB["RuleProver · SMT/Z3 — future"] -.->|discharges proofs| CHK
 
@@ -213,15 +220,12 @@ sequenceDiagram
   participant D as RewriteDriver
   participant RS as RuleSet
   participant M as WildcardMatcher
-  participant AM as AnalysisManager
   participant RW as Rewriter
   participant IR as StageInfo
-  D->>IR: take ownership · drop cached analyses
+  D->>IR: take ownership
   Note over D: visiting %r = arith.add %x, %zero
   D->>RS: rules_for(op_key arith.add)
   RS-->>D: [add_zero, ...]
-  D->>AM: require(add_zero.analyses = none)
-  AM-->>D: facts
   D->>M: match(add_zero.pattern, candidate %r)
   M->>IR: follow %zero to its def, read operands
   IR-->>M: %zero defined by constant 0, operands read
@@ -250,12 +254,15 @@ kirin-ir
 kirin-wildcard
   Wildcards, match/replacement fragments, RewriteRule data, printing/diffing
        ^
+kirin-database
+  Analysis caching: Database, Analysis, Requirement
+       ^
 kirin-rewrite
-  Matching, RuleIndex, scheduling, fixpoints, analysis integration
+  Matching, RuleIndex, scheduling, fixpoints
 ```
 
-The arrows mean "depends on": `kirin-wildcard` depends on `kirin-ir`, and
-`kirin-rewrite` depends on both lower layers. Dependencies must never point in
+The arrows mean "depends on": `kirin-wildcard` and `kirin-database` depend on
+`kirin-ir`, and `kirin-rewrite` depends on all three. Dependencies must never point in
 the other direction.
 
 ### `kirin-ir`
@@ -289,6 +296,14 @@ structural rule representation is working.
 This crate builds on `kirin-ir`, but concrete IR does not know wildcard
 semantics.
 
+### `kirin-database`
+
+Owns analysis caching: the `Database`, which holds the program, computes the
+analysis results a pass requires, caches them per analysis and key, and drops
+them once a pass edits the IR. See [Analysis Manager](analysis-manager.md).
+It builds on `kirin-ir` only, so an analysis crate can implement `Analysis`
+without depending on rewrite rules.
+
 ### `kirin-rewrite`
 
 Owns execution of rewrite rules:
@@ -296,15 +311,17 @@ Owns execution of rewrite rules:
 - root-operation indexing and matching;
 - native-rule escape hatches;
 - walk, chain, worklist, and fixpoint scheduling;
-- analysis acquisition and conservative cache invalidation;
+- reading the analysis results a rule declares from `kirin-database`;
 - ownership of the pass boundary and application of `RewriteRule` actions
   through `kirin_ir::Rewriter`.
 
 Constraint evaluation and optional proof backends are future responsibilities
 of this layer, not first-draft APIs.
 
-Concrete analyses may integrate through registered keys or traits. Do not make
-`kirin-ir` depend on the interpreter or the rewrite scheduler.
+Concrete analyses integrate by implementing `Analysis` for the program's
+stage type, in the language crate that knows how to run them (see
+[`analysis-manager.md`](analysis-manager.md)). Do not make `kirin-ir` depend
+on the interpreter or the rewrite scheduler.
 
 ---
 
@@ -329,7 +346,7 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **semantic preservation** | Preservation of observable program meaning under the compiler's declared equivalence or refinement relation, including values, effects, control behavior, memory/concurrency, and domain protocols. |
 | **verification condition** | A logical obligation generated from a proposed rewrite and discharged before mutation by a future solver or proof checker. Structural IR verification is a different concern. |
 | **scheduler** | The driver that decides which rules to try, where, in what order, and when to stop. |
-| **analysis manager** | A component that runs, caches, and invalidates typed analyses. |
+| **analysis manager** | A component that runs, caches, and invalidates typed analyses: the `Database` in `kirin-database`. |
 | **action contract** | What must still hold between two `Rewriter` calls, so the next call can traverse and edit the stage. Weaker than whole-IR validity by design. |
 | **authoritative IR** | Arena fields that directly express program structure and semantics. Derived structures must be reproducible from them. |
 | **derived mirror** | An incrementally maintained query representation of authoritative IR, such as reverse uses, block summaries, or petgraph topology. |
@@ -338,7 +355,7 @@ Concrete analyses may integrate through registered keys or traits. Do not make
 | **rewrite-pass contract** | A pass owns the stage exclusively, preserves operational coherence and mirrors after every successful action, and returns it only after derived verification succeeds. |
 | **rewrite pass** | One ownership-scoped mutation run. Success returns the same stage by value; any error or panic returns a diagnostic-only quarantined stage. |
 | **quarantined stage** | A non-`Clone`, non-`Default` owner of failed `StageInfo` plus cause and mutation events. It exposes diagnostic rendering but no `Deref`, `GetInfo`, or safe extraction. |
-| **worklist** | The queue of statements a driver sweep still has to visit. After every match and rewrite, the driver pushes the statement itself and the result users of each statement the rewrite changed, replaced, or inserted (with native rules, also its owner, unless that is the root, and its operand producers), so a new match they now have is found in the same sweep. Example: folding `%y = arith.add %c1, %c2` into a constant pushes the users of `%y`, which may now fold too. |
+| **worklist** | The queue of statements a driver sweep still has to visit. After every match and rewrite, the driver pushes the statement itself and the result users of each statement the rewrite changed, replaced, created, or newly placed under the root (with native rules, also its owner, unless that is the root, and its operand producers), so a new match they now have is found in the same sweep. Example: folding `%y = arith.add %c1, %c2` into a constant pushes the users of `%y`, which may now fold too. |
 | **mutation event** | A structured summary of an edit, such as `ErasedStatement`, `ReplacedUses`, or `ChangedCfg`; the driver reads the events of each rewrite to decide what to push onto the worklist. |
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
@@ -524,7 +541,8 @@ Which analyses are stale after an edit?
 The dependency direction should be:
 
 ```text
-RewriteDriver -> AnalysisManager -> interpreter-based analyses
+Database -> interpreter-based analyses
+Database -> pass -> RewriteDriver, which reads an AnalysisCache
 RewriteDriver -> PatternMatcher
 RewriteDriver -> Rewriter
 ```
@@ -1014,7 +1032,21 @@ There is no intermediate plan between the match and the IR: each step is one
 - `erase ?op`, which calls `erase_statement` on a matched op;
 - `native_call`, a registered Rust function given `&mut Rewriter` and the
   step's arguments; the values it returns are bound to the step's results, so
-  later steps can read them.
+  later steps can read them;
+- `create![..]` in the rewrite body, which builds a new op, e.g.
+  `let s = create![Arith::add(x, y)];`. The driver clones the pattern op,
+  then sets its operands to the values the match bound, its results to fresh
+  values of the placeholder type (`new_result`), as the dialect's builder gives
+  a result without `#[kirin(type = ..)]`, and its symbols to the stage's
+  symbols of the same name. `create` inserts it just before the
+  root, or as a new member of the root's graph if the root is in one. Later
+  steps can read its results. Ops with bodies or successors, and terminators,
+  which neither insertion point can hold, are rejected when the rule is built.
+  A built op may read a result of the root only if the root is in a graph,
+  where order does not matter; elsewhere the op would come before the value
+  it reads, and the driver fails the match before any edit
+  (`DriverError::BuiltReadsRoot`). In a graph, `replace!`-ing the root's
+  result by such an op closes a cycle, as in a feedback loop.
 
 The body ends in a walk result (`advance`, `skip`, `interrupt`, or
 `walk_result`) telling the driver how to go on walking.
@@ -1036,7 +1068,8 @@ match the rule's pattern at stmt
 run the rewrite body's steps in order through Rewriter,
 resolving each pattern value a step reads through the match's bindings
     each step records mutation events
-for each statement the events name as changed, replaced, or inserted:
+for each statement the events name as changed, replaced, created, or newly
+placed under the root:
     push the statement itself and the users of its results onto the
     worklist, plus its owner (unless it is the root) and the producers of
     its operands if the rule set has native rules,
@@ -1106,8 +1139,11 @@ auditing every existing rewrite rule.
 For v1:
 
 1. Every rewrite records mutation events through `Rewriter`.
-2. The first mutation drops every cached whole-stage analysis.
-3. New whole-stage analyses run only at a later pass boundary.
+2. The facts a pass is given are a snapshot: nothing updates or drops them
+   while the pass runs, so after its first edit they may be stale.
+3. Once a pass that edited the IR ends, every cached result is dropped, at
+   every stage.
+4. New results are computed only at a later pass boundary.
 
 ### Mutation Events
 
@@ -1145,18 +1181,18 @@ published as a successful commit record. The driver relies on these events
 twice: each rewrite's events decide which statements go back on the worklist,
 and the fixpoint ends at the first sweep that records none.
 
-The first `AnalysisManager` must not attempt fine-grained event-to-analysis
-mapping. Its safe policy is:
+The `Database` must not attempt fine-grained event-to-analysis mapping. Its
+safe policy is:
 
 ```text
-first in-place mutation
-    -> drop every cached analysis for that stage
+a pass that edited the IR ends
+    -> drop every cached result, at every stage
 ```
 
-Stage revisions and persistent cross-pass caches are deferred. Fine-grained
-invalidation is an optimization for later, after concrete analysis clients
-demonstrate which distinctions are useful. Analyses, rather than individual
-rewrite rules, should eventually decide whether an event invalidates them.
+A pass with no edits keeps every result. Fine-grained invalidation is an
+optimization for later, after concrete analysis clients demonstrate which
+distinctions are useful. Analyses, rather than individual rewrite rules,
+should eventually decide whether an event invalidates them.
 
 Kirin-python has no general freshness manager. `RewriteResult` carries a
 `has_done_something` bit for brute-force fixpoints. Analysis-driven passes run
@@ -1165,7 +1201,7 @@ before folding) and commonly copy results into `SSAValue.hints`. A later
 rewrite does not centrally invalidate those hints; correctness relies on pass
 ordering, rerunning the analysis by convention, or manually propagating hints
 to replacement values. Kirin-rust should keep the simple fixpoint baseline but
-must not retain cached whole-stage facts after mutation in v1.
+must not keep cached facts past a pass that edits the IR in v1.
 
 ### Analysis Invalidation Policy
 
@@ -1197,26 +1233,29 @@ type info invalidated by:
   CreatedStatement with fresh result definitions
 ```
 
-Start coarse. The first implementation drops all cached analyses when mutation
-begins. Refine only after the basic engine is correct.
+Start coarse. The first implementation drops every cached result once a pass
+that edited the IR ends. Refine only after the basic engine is correct.
 
 ### Ensuring Fresh Analyses
 
-The driver asks the analysis manager for required analyses before it transfers
-the stage into the pass:
+`Database::run_pass` computes the results a pass requires before it moves the
+stage out of the program, then hands them to the pass:
 
 ```text
-facts = analysis_manager.require(pass.required_analyses)
-move stage into run_pass; drop cached analyses
-for rule in candidate_rules:
-    if matcher.matches(rule, facts):
-        rewriter.apply(rule)  # facts become stale after mutation
+compute every result in rules.required() not already cached
+move stage into run_pass
+driver.with_cache(cache).run(rewriter):
+    fail with MissingAnalysis if a rule's requirement is not cached
+    for rule in candidate_rules:  # native rules built from the cache
+        if matcher.matches(rule):
+            rewriter.apply(rule)  # the cache may be stale after an edit
 derive expected mirrors and compare them with installed mirrors
+if the pass edited the IR or failed: drop every cached result
 ```
 
-The manager must not silently rerun a whole-IR analysis inside the mutation
-phase. Split analysis and rewriting into separate pass boundaries when a
-transformation needs refreshed facts.
+No analysis runs inside a pass: the pass holds the stage, and an analysis
+needs the whole program. Split analysis and rewriting into separate pass
+boundaries when a transformation needs refreshed facts.
 
 This is the generalization of Kirin-python's manual `HintConst` pattern:
 
@@ -1226,7 +1265,7 @@ Kirin-python:
 
 Kirin-rust:
   Constant-folding rule declares constprop as a requirement.
-  AnalysisManager ensures constprop is available and fresh.
+  Database::run_pass computes constprop, fresh, before the pass.
 ```
 
 ---
@@ -1282,7 +1321,7 @@ This is the first correctness baseline.
 More precise:
 
 ```text
-move StageInfo into run_pass; drop cached analyses
+move StageInfo into run_pass
 repeat:                                    # a sweep; at most max_sweeps
     worklist = all statements, in walk order (a snapshot)
     while worklist not empty:
@@ -1292,7 +1331,8 @@ repeat:                                    # a sweep; at most max_sweeps
             if rule applies:
                 apply rewrite in place through Rewriter
         fail after max_rewrites_per_sweep rewrites; stop the sweep on interrupt
-        for each statement a mutation event names as changed/replaced/inserted:
+        for each statement a mutation event names as changed, replaced,
+        created or newly placed under the root:
             enqueue it and its users, plus its owner (unless the root) and
             its producers if there are native rules, whichever
             are under the root (ones already in the queue keep their place)
@@ -1658,7 +1698,7 @@ One rewrite pass owns and mutates one `StageInfo`:
 
 ```text
 owned StageInfo
-  -> move into run_pass; drop cached analyses
+  -> move into run_pass
   -> for each statement popped from the worklist, for each rule that matches:
        run its rewrite body in place through Rewriter, then push the owner,
        producers, and users of each rewritten statement onto the worklist
@@ -1736,8 +1776,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         stmt: Statement,
     ) -> Result<(), RewriteError>;
 
-    // `InsertionPoint`: Before(Statement), After(Statement), Terminator(Block),
-    // DiGraph(DiGraph), UnGraph(UnGraph).
+    // `InsertionPoint`: Before(Statement), After(Statement),
+    // BeforeTerminator(Block), Terminator(Block), DiGraph(DiGraph),
+    // UnGraph(UnGraph).
     pub fn create(
         &mut self,
         insertion_pt: InsertionPoint,
@@ -1855,11 +1896,12 @@ stage remains valid.
 | `replace_uses_if` | `replace_all_uses` restricted to the use sites a predicate accepts; the predicate gets the stage and each site, all before any write, and rejected sites stay uses of `old`. | as `replace_all_uses` for the rewritten slots; `ReplacedUses` only if every use was selected | returns count of slots rewritten; self-replace is `Ok(0)`; `old` and `new` must be live |
 | `replace_all_uses_except_stmt` / `_stmts` | `replace_uses_if` keeping the operands of the given statement(s); uses nested in their bodies are still replaced. | as `replace_uses_if` | the excepted statements must be live |
 | `erase_statement` | Tombstone the statement, unlink it from its block list (or remove its graph node and the edges touching it, or drop an `UnGraph` edge statement from the member map), drop its operand uses, tombstone its (unused) result values. Statement-owned blocks, `Cfg`s, `DiGraph`s, and `UnGraph`s nested in it are tombstoned with it. Erasing a terminator clears the block's terminator and removes its outgoing edges, leaving the block unterminated. | `ErasedStatement` for each statement nested in it, then for it (the nested bodies record no CFG or graph events), then `ChangedTerminator` for a terminator, `ChangedDiGraphTopology` for a `DiGraph` member, or `ChangedUnGraphTopology` for an `UnGraph` member | parented by a block or graph; no live result uses (a `DiGraph` yield is a use, and so is a node reading an edge statement's wire); no surviving block branches to a block nested in it at any depth (edges from an erased terminator's block go away with it) |
+| `erase_digraph_members` | Erase several members of one `DiGraph` at once, as `erase_statement` would one by one, in one pass over the graph's members; the other members keep their order, and a statement listed twice is erased once. | `ErasedStatement` for each statement (nested ones first, as for `erase_statement`), then one `ChangedDiGraphTopology`; nothing for an empty list | live graph; every statement a live member of it; results used only by operands of the erased statements, not by a yield or another statement, so a dead chain goes in one call; no surviving block branches to a block nested at any depth in an erased statement |
 | `new_result` | Allocate a typed result value for a statement not created yet; its arena slot stays empty (not live) until `create` binds it. | none | a value its `Rewriter` never binds is tombstoned when the `Rewriter` is dropped (`run_pass` drops it before verifying) |
 | `new_block` | Allocate an empty block with fresh typed arguments, owned by nothing, to become a statement's body (such as an `scf.if` branch); fill it with `create`, then name it in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a block no statement owns is tombstoned when `into_events` runs, which records `ErasedStatement` for each of its statements, or when the `Rewriter` is dropped without calling it. Neither path makes the outside-reference checks `erase_body` makes. After a panic it is left in place |
 | `new_cfg` | Allocate an empty `Cfg` owned by nothing, to become a statement's body (such as a lambda's); create its blocks with `append_block` / `insert_block_*` (`new_block` blocks cannot be moved into a `Cfg`), fill them, then name the `Cfg` in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its statements count as uses of the values they read as soon as they are added, even while it is owned by nothing; a `Cfg` no statement owns is tombstoned when `into_events` runs, which records `ErasedStatement` for each of its statements, or when the `Rewriter` is dropped without calling it. Neither path makes the outside-reference checks `erase_body` makes. After a panic it is left in place |
 | `new_digraph` / `new_ungraph` | Allocate an empty `DiGraph` / `UnGraph` owned by nothing, with fresh typed edge ports followed by capture ports, no name, and (for a `DiGraph`) no yields, to become a statement's body; add members with `create` at `InsertionPoint::DiGraph` / `InsertionPoint::UnGraph` and set a `DiGraph`'s yields with `set_yields`, then name the graph in the definition of a new statement or a replacement. | none; the adopting statement records `CreatedStatement` or `ChangedBodyNesting` (edits inside it record their usual events) | as for `new_block`: its members count as uses of the values they read as soon as they are added, even while it is owned by nothing; a graph no statement owns is tombstoned when `into_events` runs, which records `ErasedStatement` for each of its statements, or when the `Rewriter` is dropped without calling it. Neither path makes the outside-reference checks `erase_body` makes. After a panic it is left in place |
-| `create` | Allocate `definition` as a statement at an `InsertionPoint`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. `Before`/`After` splice it adjacent to an anchor in a block body (`Before` a terminator appends to the end of the chain). `Terminator` makes it the terminator of a block that has none and adds predecessor entries. `DiGraph` adds a member and node with an edge from each member producer of an operand. `UnGraph` adds an edge statement if the definition is one, otherwise a node whose wire operands become endpoints (a wire with two endpoints is an edge). | `CreatedStatement` (covers the adopted bodies), then `ChangedTerminator`, `ChangedDiGraphTopology` or `ChangedUnGraphTopology` for those points | operands live; results distinct, unbound `new_result` values; for `Before`/`After` and graphs a non-terminator with no successors; for `Terminator` a result-less terminator with live successors; an `UnGraph` edge statement has no operands; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, created by this `Rewriter` (a `new_*` body or a `clone_cfg` copy), named once, and does not contain the block or graph the point is in |
+| `create` | Allocate `definition` as a statement at an `InsertionPoint`, bind its results, add operand uses; return the new id; the new statement becomes the parent of the bodies `definition` names. `Before`/`After` splice it adjacent to an anchor in a block body (`Before` a terminator appends to the end of the chain). `BeforeTerminator` appends it to the end of a block's chain, before its terminator or where the terminator will go, so a new block is filled in order and closed last with `Terminator`, even when the terminator reads the statements before it. `Terminator` makes it the terminator of a block that has none and adds predecessor entries. `DiGraph` adds a member and node with an edge from each member producer of an operand. `UnGraph` adds an edge statement if the definition is one, otherwise a node whose wire operands become endpoints (a wire with two endpoints is an edge). | `CreatedStatement` (covers the adopted bodies), then `ChangedTerminator`, `ChangedDiGraphTopology` or `ChangedUnGraphTopology` for those points | operands live; results distinct, unbound `new_result` values; for `Before`/`After`/`BeforeTerminator` and graphs a non-terminator with no successors; for `BeforeTerminator` and `Terminator` a live block; for `Terminator` a result-less terminator with live successors; an `UnGraph` edge statement has no operands; a wire may exceed two endpoints (reported by `verify_derived`; it then has no edge); every named body is live, owned by nothing, created by this `Rewriter` (a `new_*` body or a `clone_cfg` copy), named once, and does not contain the block or graph the point is in |
 | `insert` | Place a detached statement (one this `Rewriter` made but has not placed, such as a copy) at an `InsertionPoint`, as `create` does. | `PlacedStatement` (the statement was recorded when it was made), then the events that follow `CreatedStatement` for `create` | the statement is detached and belongs to this `Rewriter`; it fits the point as for `create`. Detached statements never inserted are tombstoned by `into_events` or the drop, each recording `ErasedStatement` |
 | `move_before` / `move_after` | Unlink a statement and link it adjacent to `anchor`, in any block body; id, results, uses and nested bodies are unchanged. | `PlacedStatement` | both are block-parented; the moved statement is not a terminator; only `move_before` may anchor on the terminator, which appends to the end of the chain; the anchor is not nested in the moved statement; moving next to itself is a no-op |
 | `splice_block_before` / `splice_block_after` | Move every statement of `source` but its terminator, in order, adjacent to `anchor` in any block body; redirect `source`'s arguments to `arg_replacements`. `source` keeps its arguments and terminator and is not erased. | the `replace_all_uses` events, then, if `source` has statements besides its terminator, one `PlacedStatement` per moved statement and `SplicedBlock` | the anchor is block-parented, not in `source` and not nested in its statements; only `splice_block_before` may anchor on the terminator, which appends to the end of the chain; exact argument arity; replacements must be live and may be `source`'s own arguments |
@@ -1880,7 +1922,9 @@ inlines one level of calls in a CFG to specialized functions in the same stage,
 leaving the calls the inlined code brings in for another run. A single-block
 callee is copied in front of the call; any other callee is copied between the
 halves of the call's split block. Its walk order moves each statement at most
-once, so a run is linear in the size of its result.
+once, a split reads only the statements it moves and the terminator, and the
+calls' results are redirected once all are inlined, each straight to the value
+it ends up as, so a run is linear in the size of its result.
 
 Deferred to later slices (each is rejected, not silently mishandled):
 `UnGraph`-body surgery; single dead-result trimming (`remove_result`, below); the owning pass driver and quarantine boundary; and the pure derive/install/verify split described under
@@ -2022,9 +2066,9 @@ to one in-place stage:
 - I7 is never established by the mutation layer.
 - erasures tombstone and ids stay stable while bindings/worklists exist;
   optional compaction occurs only at a controlled pass boundary.
-- mutation drops cached analyses; success returns the owned stage, while a
-  rewrite, driver, derivation, mismatch, or panic failure quarantines it and
-  requires the caller to abandon that compilation unit.
+- a pass that edits drops cached analyses; success returns the owned stage,
+  while a rewrite, driver, derivation, mismatch, or panic failure quarantines
+  it and requires the caller to abandon that compilation unit.
 
 #### `RewriteError`
 
@@ -2043,9 +2087,10 @@ axis — hence the column.
 |---|---|---|---|
 | `UnknownStatement(stmt)` | liveness | id does not resolve to a live (non-tombstoned) statement | all statement methods |
 | `UnknownValue(value)` | liveness | SSA id does not resolve to a live value | `replace_operand`, `replace_all_uses`, `create`, `replace_statement`, `splice_block_*` |
-| `UnknownBlock(block)` | liveness | a block id (anchor, operand block, or successor target) does not resolve to a live block | `replace_statement`, CFG block-list methods |
+| `UnknownBlock(block)` | liveness | a block id (anchor, operand block, or successor target) does not resolve to a live block | `create`/`insert` at `BeforeTerminator`/`Terminator`, `replace_statement`, CFG block-list methods |
 | `UnknownCfg(cfg)` | liveness | the `Cfg` id does not resolve to a live `Cfg` | `append_block`, `splice_cfg_after` |
-| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `create`/`insert` at `DiGraph`, `replace_yield` |
+| `UnknownDiGraph(graph)` | liveness | the `DiGraph` id does not resolve to a live `DiGraph` | `create`/`insert` at `DiGraph`, `replace_yield`, `erase_digraph_members` |
+| `NotDiGraphMember { stmt, graph }` | liveness | the statement is not a live member of the `DiGraph` | `erase_digraph_members` |
 | `YieldIndexOutOfRange { graph, index }` | liveness | yield index past the graph's yield list | `replace_yield` |
 | `UnknownUnGraph(graph)` | liveness | the `UnGraph` id does not resolve to a live `UnGraph` | `create`/`insert` at `UnGraph` |
 | `EdgeStatementWithOperands` | guard | an edge statement has operands; a wire consumes no values | `create`/`insert` at `UnGraph`, `replace_statement` |
@@ -2057,16 +2102,16 @@ axis — hence the column.
 | `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks`, `splice_block_*` |
 | `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg` |
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
-| `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `replace_statement`, `merge_blocks` |
+| `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
 | `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
 | `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
-| `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body); replace those uses first | `erase_statement`, `erase_body` |
+| `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body; for `erase_digraph_members`, outside the erased statements); replace those uses first | `erase_statement`, `erase_body`, `erase_digraph_members` |
 | `AnchorIsTerminator(stmt)` | guard | nothing can follow a terminator, so `After` cannot anchor on one | `create`/`insert` at `After`, `move_after`, `splice_block_after` |
-| `UnexpectedTerminator` | guard | the inserted statement is a terminator where a non-terminator is required (not spliced mid-block, use `InsertionPoint::Terminator`; graphs have none) | `create`/`insert` at `Before`/`After`/graphs, `move_*` |
-| `NonTerminatorWithSuccessors` | guard | the definition is a non-terminator carrying successors; only a terminator may transfer control | `create`/`insert` at `Before`/`After`/graphs, `replace_statement` |
+| `UnexpectedTerminator` | guard | the inserted statement is a terminator where a non-terminator is required (not spliced mid-block, use `InsertionPoint::Terminator`; graphs have none) | `create`/`insert` at `Before`/`After`/`BeforeTerminator`/graphs, `move_*` |
+| `NonTerminatorWithSuccessors` | guard | the definition is a non-terminator carrying successors; only a terminator may transfer control | `create`/`insert` at `Before`/`After`/`BeforeTerminator`/graphs, `replace_statement` |
 | `CannotInsertTerminatorWithResults` | guard | the terminator declares results, which nothing could use | `create`/`insert` at `Terminator` |
 | `ResultNotFresh(value)` | guard | a result slot of the definition is not a distinct, unbound `new_result` value of this `Rewriter` | `create` |
 | `NotDetached(stmt)` | guard | the statement is not a detached statement of this `Rewriter`: it is already in the IR, or already inserted | `insert` |
@@ -2155,13 +2200,13 @@ individual action:
 ```text
 1. Begin
    - move `StageInfo<L>` into `run_pass`;
-   - lend `&mut StageInfo<L>` only to the closure executing the pass;
-   - drop cached whole-stage analyses.
+   - lend `&mut StageInfo<L>` only to the closure executing the pass.
 
 2. Rewrite
    - after each match, run the rule's rewrite body in place through
      Rewriter, then push the owner, producers, and users of each statement
-     it changed, replaced, or inserted onto the worklist;
+     it changed, replaced, created, or newly placed under the root onto the
+     worklist;
    - keep referential/traversal invariants;
    - allow whole-IR type, dominance, CFG, and dialect validity to be
      temporarily false;
@@ -2172,7 +2217,8 @@ individual action:
    - derive expected mirrors from authoritative IR and compare without repair;
    - return `(StageInfo<L>, RewriteChange)` on success;
    - on any error or panic, return `Quarantined<StageInfo<L>>` with the cause
-     and event log.
+     and event log;
+   - if the pass edited the IR or failed, drop every cached analysis result.
 ```
 
 A rule's rewrite body runs inside step 2, one `Rewriter` call per step, right
@@ -2459,14 +2505,16 @@ kirin-rewrite
   rule
     NativeRule
     RuleSet
-  analysis
-    AnalysisManager
-    AnalysisKey
-    InvalidationPolicy
   schedule
     RewriteDriver
     Worklist
     Fixpoint
+
+kirin-database
+  Database
+  Analysis, AnalysisKind
+  AnalysisCache
+  Requirement
 ```
 
 This module layout is illustrative. Keep `mod.rs` files declarative and split
@@ -2495,10 +2543,14 @@ A later version may add applicability constraints and analysis requirements.
 An executable Rust rule used when matching or replacement cannot yet be
 expressed as declarative `RewriteRule` data. It has a name, which driver
 errors report, and its scope is the trait it implements: `StatementRule` or
-`BlockRule`. Once the analysis manager (M3) lands, it will also declare the
-analyses it requires, which the driver checks before running it. Native rules
-remain subject to restricted in-place mutation through the pass's
-`Rewriter`; “native” is not raw mutable arena access.
+`BlockRule`. It declares the analysis results it reads with
+`.requires::<A>(key)` before it is passed to `add_statement_rule` or
+`add_block_rule`, and its recipe builds it from those results, handed over
+as an `AnalysisCache`. Before its first sweep, the driver checks that the cache
+holds every declared result, and fails with `MissingAnalysis` before editing
+anything otherwise. Native rules remain subject to restricted in-place
+mutation through the pass's `Rewriter`; “native” is not raw mutable arena
+access.
 
 Native rules are a supported long-term extension point for stateful,
 algorithmic, analysis-driven, and larger-scope transformations. Declarative
@@ -2569,22 +2621,21 @@ The restricted in-place mutation capability. Rules should not mutate
 invariants, exact mirror maintenance, fresh-id allocation, and change events; it does not
 prove whole-IR validity after each action.
 
-### `AnalysisManager`
+### `Database`
 
 Owns:
 
-- cached typed results;
-- freshness state;
-- invalidation from mutation events;
-- rerun policy.
+- the program;
+- the cached analysis results, one per analysis and key, each recording the
+  revision it was computed at;
+- a registry of how to compute each analysis a pass may require.
 
-Start with conservative invalidation:
-
-```text
-first mutation drops all cached analyses
-```
-
-Then refine.
+`Database::run_pass` computes the results a pass requires, then runs the
+pass, handing it the cached results. Invalidation is conservative: a pass
+that edits the IR, or fails, bumps the revision, which drops every cached
+result, and a pass with no edits keeps them. An edit outside a pass goes
+through `Database::program_mut`, which bumps the revision the same way. See
+[`analysis-manager.md`](analysis-manager.md).
 
 ### `RewriteDriver`
 
@@ -2716,8 +2767,8 @@ have.
   `DiGraph`, `UnGraph`).
 - [x] Keep the low-level `Rewriter` in `kirin-ir`.
 - [x] Put wildcard IR and `RewriteRule` data in `kirin-wildcard`.
-- [x] Put matching, scheduling, fixpoints, and analysis integration in
-  `kirin-rewrite`.
+- [x] Put matching, scheduling, and fixpoints in `kirin-rewrite`, and
+  analysis caching in `kirin-database`.
 - [x] Defer applicability constraints, semantic proof APIs, and SMT integration
   until after the first structural rewrite engine works.
 
@@ -2912,8 +2963,9 @@ policy.
   result slot is either bound or a real tombstone. Replacement-arena result SSA
   records already carry the types to copy. `Rewriter` allocates fresh ids and
   checks mechanical arity but makes no generic type-compatibility judgment; that
-  belongs to rule authoring or later verification. Generated field-wise
-  remapping in M4 must solve result allocation anyway.
+  belongs to rule authoring or later verification. The pattern driver (M4) is
+  a client: each op a `rewrite!` body builds with `create![..]` gets its
+  results from `new_result`, with the placeholder type.
 - [ ] `remove_result` — see
   [`remove_result` (speculative)](#remove_result-speculative--deferred-past-m1).
 - [ ] Independent non-panicking verifier — deferred outside the rewrite-engine
@@ -2966,8 +3018,9 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   (macro-built patterns use placeholder types). At each statement the driver
   skips the pattern rules whose root op has another `kind()`, comparing
   kinds rule by rule in rule order; there is no hashed root-op index.
-- Rewrite bodies support `replace`, `erase`, and native actions; building new
-  ops in a rewrite body is not yet supported.
+- Rewrite bodies support `replace`, `erase`, native actions, and building ops
+  without bodies or successors that are not terminators (`create![..]`);
+  building ops with bodies, such as `scf.if`, is not yet supported.
 - A block rule gets a fresh copy per block, so a block rule doing
   common-subexpression elimination (CSE) starts each block with an empty
   table of the expressions seen so far. It therefore cannot reuse a value
@@ -2990,13 +3043,19 @@ This provides a Kirin-python-equivalent baseline over Kirin-rust.
 
 ### M3: Analysis Manager
 
-- Add typed analysis cache.
-- Drop all cached whole-stage analyses when mutation starts.
-- Support `require(AnalysisKey)` before a rewrite rule runs.
-- Wire constprop and demand/liveness as first clients.
-- Defer stage revisions and persistent cross-pass caches.
-- Defer fine-grained event-to-analysis policies until concrete clients justify
-  them.
+Designed in [`analysis-manager.md`](analysis-manager.md).
+
+- [x] Add a typed analysis cache, one result per analysis and key
+  (`Database`, `AnalysisCache`).
+- [x] Compute the results a pass requires before it runs; drop every cached
+  result once a pass edits the IR, and keep them after a pass with no edits.
+- [x] Let native rules declare the results they read
+  (`.requires::<A>(key)`) and read them through their recipe; have the
+  driver check the cache holds them before editing.
+- [x] Wire constprop and demand as first clients, caching the interpreter's
+  owned `AnalysisResults`.
+- Defer selective invalidation (keeping the results an edit did not affect)
+  until concrete clients justify it.
 
 ### M4: Wildcard IR MVP
 
@@ -3131,8 +3190,9 @@ can also implement `OpEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The driver uses `kind()` to skip incompatible pattern
-rules, and the matcher calls `same_op()` before binding SSA values. Remapping
-operands and results for construction is follow-up work.
+rules, and the matcher calls `same_op()` before binding SSA values. The driver
+builds an op by cloning the pattern op and overwriting its operand, result and
+symbol slots through the `Dialect` `_mut` iterators.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 
@@ -3196,7 +3256,7 @@ prior art for one input to matching.
   [The `?` sigil marks pattern text](#the--sigil-marks-pattern-text).
 - `Rewrite { searcher, applier }` ≈ `RewriteRule { pattern, replacement }`; a
   custom `Applier` ≈ `NativeRule`; `Analysis` (`make` / `merge` / `modify`,
-  monotone e-class data) ≈ `AnalysisManager`.
+  monotone e-class data) ≈ the analysis manager (`Database`).
 - `egg` is non-destructive, value/expression-level, and assumes operations are
   pure and congruent. It has no SSA-external-use, CFG, dominance, effect, linear
   value, or arena-mutation model. It therefore maps to the **M8** equality-

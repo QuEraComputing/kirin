@@ -1,4 +1,5 @@
 mod arith;
+mod array;
 mod bitwise;
 mod body_kinds;
 mod cf;
@@ -8,11 +9,14 @@ mod composite;
 mod constant;
 mod digraph;
 mod digraph_scf_yield;
+mod field_containers;
 mod function;
 mod module;
 mod namespace;
 mod point_array;
-mod record;
 mod scf;
+mod structs;
 mod tuple;
 mod ungraph;
+
+mod module_symbols;

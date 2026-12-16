@@ -6,26 +6,41 @@ use kirin_interpreter::dialect::{
 
 use crate::{Struct, StructError, StructType, StructValue};
 
-/// Embeds immutable records in the language's runtime value domain.
+/// Embeds immutable records in a language's runtime value domain.
+///
+/// One implementation serves concrete execution and abstract interpretation:
+/// an abstract domain answers [`StructView::Summary`] for values, such as ⊥
+/// or ⊤, that stand for records without listing their fields.
 pub trait RecordRepr: Sized {
     type FieldType: CompileTimeValue;
 
-    fn as_struct(&self) -> Option<&StructValue<Self, Self::FieldType>>;
+    fn as_struct(&self) -> StructView<'_, Self, Self::FieldType>;
     /// Take the record out of a value, or return the value unchanged.
     fn into_struct(self) -> Result<StructValue<Self, Self::FieldType>, Self>;
     fn from_struct(value: StructValue<Self, Self::FieldType>) -> Self;
     fn matches_field_type(&self, ty: &Self::FieldType) -> bool;
 }
 
-/// Connects the language's IR types to the record schemas of its values.
-pub trait RecordValue<T>: RecordRepr {
+/// Connects a language's IR types to the record schemas of its values.
+pub trait StructDomain<T>: RecordRepr {
     fn struct_type(ty: &T) -> Option<&StructType<Self::FieldType>>;
+}
+
+/// How a value of the domain presents itself to `struct.get`.
+pub enum StructView<'a, V, E> {
+    /// A record whose fields are known individually.
+    Record(&'a StructValue<V, E>),
+    /// A value that stands for records without listing their fields; every
+    /// field reads as the carried value (for example ⊥ for ⊥ and ⊤ for ⊤).
+    Summary(V),
+    /// Not a record.
+    NotStruct,
 }
 
 impl<I, T> Interpretable<I, ForwardEval> for Struct<T>
 where
     I: SparseForwardInterp,
-    I::Value: RecordValue<T> + Clone,
+    I::Value: StructDomain<T>,
     I::Error: From<StructError>,
     T: CompileTimeValue + PrettyPrint,
 {
@@ -34,7 +49,8 @@ where
             Self::New { fields, ty, result } => {
                 let ty = I::Value::struct_type(ty).ok_or(StructError::ExpectedStructType)?;
                 let fields = interp.read_many(fields)?.into_iter().collect();
-                let record = StructValue::new(ty.clone(), fields, I::Value::matches_field_type)?;
+                let matches = <I::Value as RecordRepr>::matches_field_type;
+                let record = StructValue::new(ty.clone(), fields, matches)?;
                 interp.write(*result, I::Value::from_struct(record))?;
             }
             Self::Get {
@@ -42,12 +58,14 @@ where
                 field,
                 result,
             } => {
-                let source = interp.read(*source)?;
-                let record = source.as_struct().ok_or(StructError::ExpectedStructValue)?;
-                let value = record
-                    .get(field)
-                    .cloned()
-                    .ok_or_else(|| StructError::UnknownField(field.clone()))?;
+                let value = match interp.read(*source)?.as_struct() {
+                    StructView::Record(record) => record
+                        .get(field)
+                        .cloned()
+                        .ok_or_else(|| StructError::UnknownField(field.clone()))?,
+                    StructView::Summary(value) => value,
+                    StructView::NotStruct => return Err(StructError::ExpectedStructValue.into()),
+                };
                 interp.write(*result, value)?;
             }
         }

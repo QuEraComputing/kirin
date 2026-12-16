@@ -2,6 +2,7 @@
 //! backward engines.
 
 use kirin::prelude::*;
+use kirin_arith::ArithType;
 use kirin_demand::{Demand, DemandAnalysis};
 use kirin_interpreter::{
     Body, Callee, CrossStageLinker, InterpreterError, LinkTarget, Linker, SameStageLinker,
@@ -54,12 +55,16 @@ specialize @test fn @undirected(i64) -> i64 ungraph ^graph(%x: i64) {
 const AMBIGUOUS_PROGRAM: &str = r#"
 stage @test fn @ambiguous(i64, i64) -> i64;
 
-specialize @test fn @ambiguous(i64) -> i64 block ^first(%x: i64) {
-  ret %x;
+specialize @test fn @ambiguous(i64, f64) -> i64 {
+  block ^first(%x: i64, %y: f64) {
+    ret %x;
+  }
 }
 
-specialize @test fn @ambiguous(i64, i64) -> i64 block ^second(%x: i64, %y: i64) {
-  ret %x;
+specialize @test fn @ambiguous(i64, i64) -> i64 {
+  block ^second(%x: i64, %y: i64) {
+    ret %x;
+  }
 }
 "#;
 
@@ -77,25 +82,19 @@ fn function_callee(program: &Program<TestStage>, name: &str) -> (CompileStage, C
     (stage, Callee::Function(function))
 }
 
-/// Replace `specialization` with one whose definition is `definition`, via the
-/// builder; it does not check the statement, so it may be non-callable or
-/// unallocated.
-fn redefine(
+/// Try to add `definition` as another specialization of `specialization`'s
+/// staged function.
+fn specialize_with(
     program: &mut Program<TestStage>,
     stage: CompileStage,
     specialization: SpecializedFunction,
     definition: Statement,
-) -> SpecializedFunction {
+) -> Result<SpecializedFunction, SpecializeError> {
     program.stage_mut(stage).unwrap().with_builder(|b| {
-        let Err(SpecializeError::Duplicate(conflict)) = b
-            .specialize()
+        b.specialize()
             .staged_func(specialization.id().0)
             .definition(definition)
             .new()
-        else {
-            panic!("the existing specialization holds this signature");
-        };
-        b.redefine_specialization(conflict)
     })
 }
 
@@ -141,7 +140,7 @@ fn every_callee_variant_uses_the_same_backward_root_protocol() {
         let dense = DenseLiveness::<TestStage>::new(&program)
             .analyze(stage, callee)
             .expect("dense succeeds");
-        assert_eq!(*dense.root(), root.0);
+        assert_eq!(*dense.root(), demand_target);
     }
 }
 
@@ -211,10 +210,6 @@ fn cross_stage_linking_discovers_the_body_at_the_target_stage() {
         .analyze(source, callee, [Demand::Live])
         .expect("cross-stage demand succeeds");
     let root = demand.root();
-    assert_eq!(
-        root.0.stage, lowered,
-        "the root context is the resolved target"
-    );
     let demand_target = demand.callable_of(root).expect("root context is selected");
     let dense = DenseLiveness::<TestStage>::new(&program)
         .with_linker(CrossStageLinker)
@@ -222,7 +217,7 @@ fn cross_stage_linking_discovers_the_body_at_the_target_stage() {
         .expect("cross-stage dense succeeds");
     assert_eq!(demand_target.stage, lowered);
     assert!(matches!(demand_target.body(&program), Ok(Body::Block(_))));
-    assert_eq!(*dense.root(), root.0);
+    assert_eq!(*dense.root(), demand_target);
 }
 
 #[derive(Clone, Copy)]
@@ -240,7 +235,7 @@ impl Linker<TestStage> for FixedTargetLinker {
 }
 
 #[test]
-fn a_resolved_non_callable_definition_is_reported_by_shared_body_discovery() {
+fn a_non_callable_statement_cannot_define_a_specialization() {
     let mut program = parse(BLOCK_PROGRAM);
     let (stage, callee) = function_callee(&program, "linear");
     let target = SameStageLinker
@@ -256,20 +251,66 @@ fn a_resolved_non_callable_definition_is_reported_by_shared_body_discovery() {
         .statements(info)
         .next()
         .expect("body contains an arithmetic statement");
-    // The specialization record is the sole source of its definition.
-    redefine(&mut program, stage, target.specialization, non_callable);
+
+    // The definition statement owns the signature, so a statement that
+    // declares none never becomes a specialization: the engines cannot be
+    // handed one.
+    assert!(matches!(
+        specialize_with(&mut program, stage, target.specialization, non_callable),
+        Err(SpecializeError::MissingSignature(stmt)) if stmt == non_callable
+    ));
+
+    DemandAnalysis::<TestStage>::new(&program)
+        .analyze(stage, callee, [Demand::Live])
+        .expect("the original specialization is untouched");
+    DenseLiveness::<TestStage>::new(&program)
+        .analyze(stage, callee)
+        .expect("the original specialization is untouched");
+}
+
+#[test]
+fn a_resolved_bodiless_definition_is_reported_by_shared_body_discovery() {
+    let mut program = parse(BLOCK_PROGRAM);
+    let (stage, callee) = function_callee(&program, "linear");
+    let target = SameStageLinker
+        .resolve(&program, stage, &callee)
+        .expect("function resolves");
+
+    // A signature does not imply a callable body: a declaration is a valid
+    // specialization definition that body discovery must still reject.
+    let declaration = program.stage_mut(stage).unwrap().with_builder(|b| {
+        let declaration = b
+            .statement()
+            .definition(GraphFunctionLanguage::Declaration {
+                sig: Signature::new()
+                    .takes([ArithType::I64])
+                    .returns(ArithType::I64),
+            })
+            .new();
+        let Err(SpecializeError::Duplicate(conflict)) = b
+            .specialize()
+            .staged_func(target.specialization.id().0)
+            .definition(declaration)
+            .new()
+        else {
+            panic!("the existing specialization holds this signature");
+        };
+        b.redefine_specialization(conflict)
+            .expect("a declaration is a valid specialization definition");
+        declaration
+    });
 
     let demand_error = DemandAnalysis::<TestStage>::new(&program)
         .analyze(stage, callee, [Demand::Live])
         .err()
-        .expect("non-callable definition must fail");
-    assert_eq!(demand_error, InterpreterError::NotCallable(non_callable));
+        .expect("a bodiless definition must fail");
+    assert_eq!(demand_error, InterpreterError::NotCallable(declaration));
 
     let dense_error = DenseLiveness::<TestStage>::new(&program)
         .analyze(stage, callee)
         .err()
-        .expect("non-callable definition must fail");
-    assert_eq!(dense_error, InterpreterError::NotCallable(non_callable));
+        .expect("a bodiless definition must fail");
+    assert_eq!(dense_error, InterpreterError::NotCallable(declaration));
 }
 
 #[test]
@@ -296,9 +337,8 @@ fn specialized_handles_are_validated_before_accepting_a_candidate_stage() {
         .with_linker(CrossStageLinker)
         .analyze(source, callee)
         .unwrap();
-    let root = demand.root();
-    assert_eq!(root.0, target);
-    assert_eq!(*dense.root(), root.0);
+    assert_eq!(demand.callable_of(demand.root()), Some(target));
+    assert_eq!(*dense.root(), target);
 }
 
 #[test]
@@ -341,50 +381,27 @@ fn malformed_custom_targets_return_errors_without_panicking() {
         );
     }
 
+    // A statement the stage does not hold cannot be registered as a
+    // definition, so no specialization record can point at one.
     let missing_definition = program.stage(lowered).unwrap().statement_arena().next_id();
-    let target = LinkTarget {
-        specialization: redefine(
-            &mut program,
-            lowered,
-            target.specialization,
-            missing_definition,
-        ),
-        ..target
-    };
-    let expected = InterpreterError::MissingStatement(missing_definition);
-    assert_eq!(
-        DemandAnalysis::<TestStage>::new(&program)
-            .with_linker(FixedTargetLinker(target))
-            .analyze(source, callee, [Demand::Live])
-            .err()
-            .unwrap(),
-        expected
-    );
-    assert_eq!(
-        DenseLiveness::<TestStage>::new(&program)
-            .with_linker(FixedTargetLinker(target))
-            .analyze(source, callee)
-            .err()
-            .unwrap(),
-        expected
-    );
+    assert!(matches!(
+        specialize_with(&mut program, lowered, target.specialization, missing_definition),
+        Err(SpecializeError::UnknownDefinition(stmt)) if stmt == missing_definition
+    ));
 }
 
 #[test]
 fn unsupported_graph_roots_fail_instead_of_producing_empty_facts() {
     let program = parse(GRAPH_PROGRAM);
 
+    let (stage, callee) = function_callee(&program, "undirected");
+    assert!(matches!(
+        DemandAnalysis::<TestStage>::new(&program).analyze(stage, callee, [Demand::Live]),
+        Err(InterpreterError::NoDefaultWalker(Body::UnGraph(_)))
+    ));
+
     for name in ["directed", "undirected"] {
         let (stage, callee) = function_callee(&program, name);
-        let demand_error = DemandAnalysis::<TestStage>::new(&program)
-            .analyze(stage, callee, [Demand::Live])
-            .err()
-            .expect("graph demand is not implemented");
-        assert!(matches!(
-            demand_error,
-            InterpreterError::NoDefaultWalker(Body::DiGraph(_) | Body::UnGraph(_))
-        ));
-
         let dense_error = DenseLiveness::<TestStage>::new(&program)
             .analyze(stage, callee)
             .err()

@@ -6,6 +6,7 @@ mod derived;
 mod intern;
 mod language;
 mod lattice;
+mod module_symbols;
 mod node;
 mod op_equivalence;
 mod product;
@@ -26,8 +27,8 @@ pub use rewrite::walk;
 pub use arena::{Arena, GetInfo, Id, Identifier, Item};
 pub use body::{Body, HasCallableBody};
 pub use builder::error::{
-    DuplicateSpecialization, ProgramError, ProgramStagedError, SpecializeError,
-    StagedFunctionConflictKind, StagedFunctionError,
+    DuplicateSpecialization, InterfaceMismatch, ProgramError, ProgramStagedError, SpecializeError,
+    StagedFunctionConflictKind, StagedFunctionError, UnknownSpecialization,
 };
 pub use builder::{AsBuildStage, BuilderStageInfo, FinalizeError};
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
@@ -43,6 +44,7 @@ pub use language::{
     IsSpeculatable, IsTerminator,
 };
 pub use lattice::{FiniteLattice, HasBottom, HasTop, Lattice, TypeLattice, Widen};
+pub use module_symbols::{HasModuleSymbols, ModuleSymbolError, ModuleSymbolRef};
 pub use node::{
     Block, BlockArgument, BlockInfo, BlockParent, BuilderKey, BuilderSSAInfo, BuilderSSAKind, CFG,
     CompileStage, DeletedSSAValue, DiGraph, DiGraphExtra, DiGraphInfo, Function, FunctionInfo,
@@ -60,7 +62,8 @@ pub use rewrite::{
     IRMap, InsertionPoint, MutationEvent, QuarantineCause, Quarantined, RewriteError, Rewriter,
 };
 pub use signature::{
-    ExactSemantics, HasSignature, LatticeSemantics, Signature, SignatureCmp, SignatureSemantics,
+    ExactSemantics, HasSignature, LatticeSemantics, ShapeSemantics, Signature, SignatureCmp,
+    SignatureSemantics,
 };
 pub use stage::{
     HasStageInfo, StageAction, StageActionMut, StageArenas, StageDispatch, StageDispatchMiss,
@@ -84,7 +87,7 @@ pub mod prelude {
 #[cfg(feature = "derive")]
 pub use kirin_derive_ir::{
     Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
-    HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut,
-    HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure,
-    IsSpeculatable, IsTerminator, LiftProject, ParseDispatch, StageMeta,
+    HasDigraphs, HasDigraphsMut, HasModuleSymbols, HasResults, HasResultsMut, HasSuccessors,
+    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge,
+    IsPure, IsSpeculatable, IsTerminator, LiftProject, ParseDispatch, StageMeta,
 };

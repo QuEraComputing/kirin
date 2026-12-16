@@ -61,7 +61,8 @@ fn packs_and_extracts_points_after_text_roundtrip() {
         panic!("expected a reshaped array of points");
     };
     assert_eq!(rows.shape(), [1, 2]);
-    let rows = rows.as_values().unwrap().elements();
+    let rows = rows.as_values().unwrap();
+    let rows = rows.elements();
     assert_eq!(rows[1], Value::Record(point.clone()));
     let [Value::Record(first), _] = rows else {
         panic!("expected two Points");

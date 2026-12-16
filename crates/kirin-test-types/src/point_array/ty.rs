@@ -1,19 +1,11 @@
 use std::fmt;
 
-use kirin_array::{
-    ArrayRefType, ArrayType,
-    interpreter::{ArrayElementType, ArrayFactory, ArrayStorage},
-};
+use kirin_array::{ArrayRefType, ArrayType, HasArrayType};
 use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 use kirin_ir::Placeholder;
 use kirin_prettyless::PrettyPrintViaDisplay;
-use kirin_struct::{
-    StructType,
-    array::{StructBuffer, StructElementType},
-};
-
-use super::PointArrayValue;
+use kirin_struct::{StructType, array::StructElementType};
 
 use crate::SimpleType;
 
@@ -45,16 +37,6 @@ impl<'t> HasParser<'t> for PointArrayElement {
     }
 }
 
-impl ArrayElementType<PointArrayValue> for PointArrayElement {
-    fn typed_factory(&self) -> Option<ArrayFactory<PointArrayValue, Self>> {
-        match self {
-            Self::Scalar(SimpleType::I64) => Some(ArrayStorage::typed_factory::<i64>()),
-            Self::Record(_) => Some(StructBuffer::factory()),
-            Self::Scalar(_) => None,
-        }
-    }
-}
-
 impl StructElementType for PointArrayElement {
     fn as_struct_type(&self) -> Option<&StructType<Self>> {
         match self {
@@ -77,6 +59,24 @@ impl fmt::Display for PointArrayType {
             Self::Element(ty) => ty.fmt(f),
             Self::Array(ty) => ty.fmt(f),
             Self::Ref(ty) => ty.fmt(f),
+        }
+    }
+}
+
+impl HasArrayType for PointArrayType {
+    type Element = PointArrayElement;
+
+    fn as_array_type(&self) -> Option<&ArrayType<PointArrayElement>> {
+        match self {
+            Self::Array(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn as_array_ref_type(&self) -> Option<&ArrayRefType<PointArrayElement>> {
+        match self {
+            Self::Ref(ty) => Some(ty),
+            _ => None,
         }
     }
 }

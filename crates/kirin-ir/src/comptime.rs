@@ -58,11 +58,13 @@ pub trait Typeof<Ty> {
     fn type_of(&self) -> Ty;
 
     /// Whether this value can be used with an explicit type annotation.
-    fn is_type_compatible(&self, annotation: &Ty) -> bool
-    where
-        Ty: PartialEq,
-    {
-        &self.type_of() == annotation
+    ///
+    /// The default accepts every annotation, so an annotated constant takes the
+    /// annotation as its result type. A value type overrides this to reject
+    /// annotations it cannot inhabit under its language's type order.
+    fn is_type_compatible(&self, annotation: &Ty) -> bool {
+        let _ = annotation;
+        true
     }
 }
 

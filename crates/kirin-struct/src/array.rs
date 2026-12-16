@@ -1,23 +1,25 @@
 //! Columnar storage for arrays of records.
 
-use std::{fmt::Debug, sync::Arc};
+use std::fmt::Debug;
 
+use kirin::prelude::CompileTimeValue;
 use kirin_array::{
     ArrayError, DenseArray,
-    interpreter::{ArrayBuffer, ArrayElementType, ArrayFactory, ArrayStorage, ArrayValue},
+    interpreter::{ArrayBuffer, ArrayFactory, ArrayRefValue, ArrayStorage, ArrayValue},
 };
 
-use crate::{StructType, StructValue, interpreter::RecordRepr};
+use crate::{RecordRepr, StructType, StructValue};
 
 /// An array element type that can name a record schema.
 pub trait StructElementType: Sized {
     fn as_struct_type(&self) -> Option<&StructType<Self>>;
 }
 
-/// Stores each field in its own array using the field type's storage factory.
+/// Stores each field in its own array, using the storage the value domain
+/// selects for the field type.
 #[derive(Debug)]
 pub struct StructBuffer<V, E> {
-    ty: Arc<StructType<E>>,
+    ty: StructType<E>,
     shape: Box<[usize]>,
     len: usize,
     columns: Vec<V>,
@@ -25,10 +27,12 @@ pub struct StructBuffer<V, E> {
 
 impl<V, E> StructBuffer<V, E>
 where
-    V: ArrayValue + RecordRepr<FieldType = E>,
-    E: ArrayElementType<V>,
+    V: ArrayRefValue<E> + RecordRepr<FieldType = E>,
+    E: CompileTimeValue,
 {
-    /// Pack records of one schema. Fields without a factory use dense value storage.
+    /// Pack records of one schema. Each field uses the storage the value domain
+    /// selects through [`ArrayRefValue::array_factory`]; fields without a
+    /// factory use dense value storage.
     ///
     /// `values` holds one record per element of `shape` in row-major order, as
     /// an [`ArrayFactory`] receives them.
@@ -43,25 +47,17 @@ where
             .iter()
             .map(|_| Vec::with_capacity(len))
             .collect();
-        // Records built from the same schema share it, so most rows match by pointer.
-        let mut schema: Option<Arc<StructType<E>>> = None;
+        // Records built from the same schema share it, so the comparison
+        // usually stops at the shared pointer.
         for (index, value) in values.into_iter().enumerate() {
             let record = value
                 .into_struct()
                 .ok()
-                .filter(|record| match &schema {
-                    Some(schema) => {
-                        Arc::ptr_eq(record.schema(), schema) || record.ty() == &**schema
-                    }
-                    None => record.ty() == ty,
-                })
+                .filter(|record| record.ty() == ty)
                 .ok_or_else(|| ArrayError::ElementType {
                     index,
                     expected: ty.to_string(),
                 })?;
-            if schema.is_none() {
-                schema = Some(record.schema().clone());
-            }
             for (column, field) in fields.iter_mut().zip(record.into_fields()) {
                 column.push(field);
             }
@@ -70,13 +66,13 @@ where
             .fields()
             .iter()
             .zip(fields)
-            .map(|(field, elements)| match field.ty().typed_factory() {
+            .map(|(field, elements)| match V::array_factory(field.ty()) {
                 Some(pack) => pack(field.ty(), shape.clone(), elements),
                 None => DenseArray::new(shape.clone(), elements).map(V::from_array),
             })
             .collect::<Result<_, _>>()?;
         Ok(Self {
-            ty: schema.unwrap_or_else(|| Arc::new(ty.clone())),
+            ty: ty.clone(),
             shape,
             len,
             columns,
@@ -110,7 +106,7 @@ where
 impl<V, E> ArrayBuffer<V> for StructBuffer<V, E>
 where
     V: ArrayValue + RecordRepr<FieldType = E> + Debug + Send + Sync,
-    E: Debug + Send + Sync,
+    E: Clone + Debug + Send + Sync,
 {
     fn shape(&self) -> &[usize] {
         &self.shape

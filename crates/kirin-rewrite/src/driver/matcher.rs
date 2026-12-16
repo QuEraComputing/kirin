@@ -54,7 +54,7 @@ impl Match {
             })
     }
 
-    /// The IR statement matched pattern statement `stmt` matched.
+    /// The IR statement that pattern statement `stmt` matched.
     pub(crate) fn statement(&self, stmt: Statement) -> Option<Statement> {
         self.statements.get(&stmt).copied()
     }
@@ -176,7 +176,7 @@ impl Match {
     }
 
     /// Bind pattern value `pattern` to `value`, or check it already is.
-    fn bind(&mut self, pattern: SSAValue, value: SSAValue) -> bool {
+    pub(super) fn bind(&mut self, pattern: SSAValue, value: SSAValue) -> bool {
         self.values
             .entry(pattern)
             .or_insert_with(|| value.into())

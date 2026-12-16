@@ -15,8 +15,8 @@ members = [
   "crates/kirin-cmp",
   "crates/kirin-constant",
   "crates/kirin-constprop",
+  "crates/kirin-database",
   "crates/kirin-demand",
-  "crates/kirin-derive-array",
   "crates/kirin-derive-chumsky",
   "crates/kirin-derive-interpreter",
   "crates/kirin-derive-ir",
@@ -48,6 +48,7 @@ rust-version = "1.98"
 
 [workspace.dependencies]
 darling = "0.23"
+derive-where = "1"
 manyhow = { version = "0.11", features = ["darling"] }
 # Proc-macro ecosystem - standardized versions
 proc-macro2 = "1.0"
@@ -55,7 +56,8 @@ quote = "1.0"
 syn = { version = "2.0", features = ["extra-traits", "full"] }
 
 # Parser ecosystem
-chumsky = "0.10"
+# Nesting is parsed with an explicit worklist, so chumsky needs no stack growth.
+chumsky = { version = "0.10", default-features = false, features = ["std"] }
 logos = "0.16"
 num-traits = "0.2"
 strsim = "0.11"
@@ -82,8 +84,8 @@ kirin-chumsky = { path = "crates/kirin-chumsky", version = "0.1.0" }
 kirin-cmp = { path = "crates/kirin-cmp", version = "0.1.0" }
 kirin-constant = { path = "crates/kirin-constant", version = "0.1.0" }
 kirin-constprop = { path = "crates/kirin-constprop", version = "0.1.0" }
+kirin-database = { path = "crates/kirin-database", version = "0.1.0" }
 kirin-demand = { path = "crates/kirin-demand", version = "0.1.0" }
-kirin-derive-array = { path = "crates/kirin-derive-array", version = "0.1.0" }
 kirin-derive-chumsky = { path = "crates/kirin-derive-chumsky", version = "0.1.0" }
 kirin-derive-interpreter = { path = "crates/kirin-derive-interpreter", version = "0.1.0" }
 kirin-derive-ir = { path = "crates/kirin-derive-ir", version = "0.1.0" }
@@ -126,28 +128,31 @@ kirin-prettyless = { path = "crates/kirin-prettyless", version = "0.1.0", featur
 serde = { version = "1.0.228", optional = true }
 
 # Re-export dependencies needed by derive macros
-chumsky = { version = "0.10", optional = true }
+chumsky = { version = "0.10", default-features = false, features = ["std"], optional = true }
 kirin-lexer = { path = "crates/kirin-lexer", version = "0.1.0", optional = true }
 
 [dev-dependencies]
 serde_json = "1.0"
 kirin-arith = { workspace = true }
+kirin-array = { workspace = true }
 kirin-bitwise = { workspace = true }
 kirin-cf = { workspace = true }
 kirin-cmp = { workspace = true }
 kirin-constant = { workspace = true }
 kirin-constprop = { workspace = true }
+kirin-demand = { workspace = true }
 kirin-function = { workspace = true }
 kirin-scf = { workspace = true }
-kirin-array = { workspace = true }
 kirin-struct = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
+  "module-symbol-language",
   "arith-function-language",
   "graph-function-language",
   "interpreter",
   "bitwise-function-language",
   "callable-language",
+  "field-container-language",
   "namespaced-language",
   "optional-spacing-language",
   "parser",
@@ -156,6 +161,7 @@ kirin-test-languages = { workspace = true, features = [
   "struct-language",
   "point-array-language",
 ] }
+kirin-test-types = { workspace = true, features = ["array"] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
 kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }
@@ -166,7 +172,7 @@ trybuild = { workspace = true }
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]
-serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-tuple/serde"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-test-types/serde", "kirin-arith/serde", "kirin-array/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-tuple/serde"]
 
 [[example]]
 name = "json_roundtrip"

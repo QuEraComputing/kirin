@@ -1,24 +1,18 @@
-use std::sync::Arc;
-
 use crate::{StructError, StructType};
 
 /// An immutable runtime record whose values are stored in schema order.
-///
-/// The schema is shared, so cloning a record or rebuilding one from stored
-/// columns does not copy it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StructValue<V, E> {
-    ty: Arc<StructType<E>>,
+    ty: StructType<E>,
     fields: Vec<V>,
 }
 
 impl<V, E> StructValue<V, E> {
     pub fn new(
-        ty: impl Into<Arc<StructType<E>>>,
+        ty: StructType<E>,
         fields: Vec<V>,
         mut matches_field_type: impl FnMut(&V, &E) -> bool,
     ) -> Result<Self, StructError> {
-        let ty = ty.into();
         if fields.len() != ty.fields().len() {
             return Err(StructError::Arity {
                 expected: ty.fields().len(),
@@ -37,17 +31,12 @@ impl<V, E> StructValue<V, E> {
 
     /// Rebuild a record from fields that were checked against `ty` when stored.
     #[cfg(feature = "array")]
-    pub(crate) fn from_parts(ty: Arc<StructType<E>>, fields: Vec<V>) -> Self {
+    pub(crate) fn from_parts(ty: StructType<E>, fields: Vec<V>) -> Self {
         debug_assert_eq!(fields.len(), ty.fields().len());
         Self { ty, fields }
     }
 
     pub fn ty(&self) -> &StructType<E> {
-        &self.ty
-    }
-
-    #[cfg(feature = "array")]
-    pub(crate) fn schema(&self) -> &Arc<StructType<E>> {
         &self.ty
     }
 
@@ -60,10 +49,6 @@ impl<V, E> StructValue<V, E> {
     }
 
     pub fn get(&self, name: &str) -> Option<&V> {
-        self.ty
-            .fields()
-            .iter()
-            .position(|field| field.name() == name)
-            .map(|index| &self.fields[index])
+        self.ty.field_index(name).map(|index| &self.fields[index])
     }
 }

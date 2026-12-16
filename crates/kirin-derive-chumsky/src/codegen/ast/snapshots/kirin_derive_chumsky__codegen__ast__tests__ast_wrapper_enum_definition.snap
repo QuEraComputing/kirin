@@ -1,126 +1,31 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
+assertion_line: 139
 expression: generate_ast_code(input)
 ---
+#[derive(Clone, Debug, PartialEq)]
 #[doc(hidden)]
-pub enum MyLanguageAST<'t, TypeOutput, LanguageOutput>
+pub enum MyLanguageAST<'t>
 where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
 {
-    Arith(<ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>),
-    Cf(<CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>),
-    #[doc(hidden)]
-    __Marker(
-        ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)>,
-        ::core::convert::Infallible,
-    ),
+    Arith(<ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output),
+    Cf(<CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output),
 }
-impl<'t, TypeOutput, LanguageOutput> Clone for MyLanguageAST<'t, TypeOutput, LanguageOutput>
+#[automatically_derived]
+impl<'t> ::kirin::parsers::HasRegions for MyLanguageAST<'t>
 where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-    <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>: Clone,
-    <CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>: Clone,
+    ArithOps: ::kirin::parsers::HasDialectParser<'t> + 't,
+    CfOps: ::kirin::parsers::HasDialectParser<'t> + 't,
 {
-    fn clone(&self) -> Self {
+    #[allow(unused_variables)]
+    fn regions(&self, regions: &mut ::std::vec::Vec<::kirin::parsers::Region>) {
+        #[allow(unreachable_patterns)]
         match self {
-            MyLanguageAST::Arith(inner) => MyLanguageAST::Arith(inner.clone()),
-            MyLanguageAST::Cf(inner) => MyLanguageAST::Cf(inner.clone()),
-            MyLanguageAST::__Marker(_, unreachable) => match *unreachable {},
+            MyLanguageAST::Arith(inner) => ::kirin::parsers::HasRegions::regions(inner, regions),
+            MyLanguageAST::Cf(inner) => ::kirin::parsers::HasRegions::regions(inner, regions),
+            _ => {}
         }
-    }
-}
-impl<'t, TypeOutput, LanguageOutput> ::core::fmt::Debug
-    for MyLanguageAST<'t, TypeOutput, LanguageOutput>
-where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-    <SimpleType as ::kirin::parsers::HasParser<'t>>::Output: ::core::fmt::Debug,
-    LanguageOutput: ::core::fmt::Debug,
-{
-    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        match self {
-            MyLanguageAST::Arith(_) => f.debug_tuple("Arith").field(&"..").finish(),
-            MyLanguageAST::Cf(_) => f.debug_tuple("Cf").field(&"..").finish(),
-            MyLanguageAST::__Marker(_, unreachable) => match *unreachable {},
-        }
-    }
-}
-impl<'t, TypeOutput, LanguageOutput> PartialEq for MyLanguageAST<'t, TypeOutput, LanguageOutput>
-where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-    <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>:
-        PartialEq,
-    <CfOps as ::kirin::parsers::HasDialectParser<'t>>::Output<TypeOutput, LanguageOutput>:
-        PartialEq,
-{
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (MyLanguageAST::Arith(a), MyLanguageAST::Arith(b)) => a == b,
-            (MyLanguageAST::Cf(a), MyLanguageAST::Cf(b)) => a == b,
-            (MyLanguageAST::__Marker(_, unreachable), _) => match *unreachable {},
-            (_, MyLanguageAST::__Marker(_, unreachable)) => match *unreachable {},
-            _ => false,
-        }
-    }
-}
-#[doc(hidden)]
-pub struct MyLanguageASTSelf<'t, TypeOutput>(
-    pub MyLanguageAST<'t, TypeOutput, MyLanguageASTSelf<'t, TypeOutput>>,
-    ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput)>,
-)
-where
-    TypeOutput: Clone + PartialEq,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>;
-impl<'t, TypeOutput> Clone for MyLanguageASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-{
-    fn clone(&self) -> Self {
-        Self(self.0.clone(), ::core::marker::PhantomData)
-    }
-}
-impl<'t, TypeOutput> ::core::fmt::Debug for MyLanguageASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-{
-    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        f.debug_tuple("MyLanguageASTSelf").field(&"..").finish()
-    }
-}
-impl<'t, TypeOutput> PartialEq for MyLanguageASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-{
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-impl<'t, TypeOutput> MyLanguageASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-    ArithOps: ::kirin::parsers::HasDialectParser<'t>,
-    CfOps: ::kirin::parsers::HasDialectParser<'t>,
-{
-    #[doc = r" Creates a new ASTSelf wrapper."]
-    pub fn new(inner: MyLanguageAST<'t, TypeOutput, MyLanguageASTSelf<'t, TypeOutput>>) -> Self {
-        Self(inner, ::core::marker::PhantomData)
     }
 }

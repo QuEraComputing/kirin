@@ -3,7 +3,7 @@ use kirin_ir::{
     BuilderStageInfo, CompileStage, Dialect, Module, Program, StageInfo, Statement, Symbol,
 };
 
-use crate::{ChumskyError, EmitContext, ParseEmit, ParseError, parse_ast};
+use crate::{ChumskyError, EmitContext, ParseEmit, ParseError};
 
 use super::syntax::ModuleText;
 
@@ -74,7 +74,16 @@ impl PendingModule {
     where
         L: Dialect + ParseEmit<L>,
     {
-        let ast = parse_ast::<ModuleText<'_>>(input)?;
+        // The module's braces hold its members, not a body, so they are
+        // parsed as written.
+        let source = crate::traits::SourceTokens::new(input);
+        let ast = crate::traits::parse_regions::<ModuleText<'_>>(
+            &source,
+            input.len(),
+            false,
+            &mut Default::default(),
+        )?
+        .into_root();
         let name = ast
             .name
             .as_ref()
@@ -88,6 +97,7 @@ impl PendingModule {
             }]));
         }
         let mut members = Vec::with_capacity(ast.members.len());
+        let mut spans = Vec::with_capacity(ast.members.len());
         let mut bindings = Vec::new();
         for (specialization, span) in ast.members {
             if !program_text && let Some(name) = &specialization {
@@ -110,14 +120,20 @@ impl PendingModule {
             let mut ctx = EmitContext::new(stage);
             let member =
                 L::parse_and_emit(&input[span.start..span.end], &mut ctx).map_err(shift)?;
-            ctx.stage
-                .check_module_member(member)
-                .map_err(|message| ChumskyError::Parse(vec![ParseError { message, span }]))?;
             if let Some(name) = specialization {
                 bindings.push((member, name.span));
             }
             members.push(member);
+            spans.push(span);
         }
+        stage
+            .check_module_members(&members)
+            .map_err(|(index, message)| {
+                ChumskyError::Parse(vec![ParseError {
+                    message,
+                    span: spans[index],
+                }])
+            })?;
         Ok(Self {
             name,
             members,

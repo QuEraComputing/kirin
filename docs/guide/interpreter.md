@@ -525,8 +525,9 @@ interpreter. This is implemented in the `kirin-constprop` sub-crate. When we
 take a look at this crate, we see that it implements a type alias:
 
 ```rust
-pub type ConstProp<'ir, S, E, Lk = kirin_interpreter::SameStageLinker> =
-    kirin_interpreter::SparseForwardInterpreter<'ir, S, ConstPropValue, E, Lk, ConstPropContext>;
+// Default linker parameter omitted.
+pub type ConstProp<'ir, S, C, E> =
+    kirin_interpreter::SparseForwardInterpreter<'ir, S, ConstPropValue<C>, E, ConstPropAnalysis<C>>;
 ```
 
 We see that the `ConstProp` interpreter engine is a specialization of a
@@ -557,49 +558,11 @@ to run frames. Sparse-forward analysis also has an internal fixpoint driver:
 its worklist determines which analysis items need to run, and its `run_frame`
 method delegates each frame computation to `drive_frames`.
 
-```rust
-pub struct SparseForwardInterpreter<
-    'ir,
-    S: StageMeta,
-    V,
-    E,
-    Lk = SameStageLinker,
-    P = ContextInsensitive,
-    F = StandardAbstractFrame<V, E, <P as CallContext<V>>::Key>,
-    Sem = ForwardEval,
-> where
-    V: Clone + HasBottom,
-    E: From<InterpreterError>,
-    P: CallContext<V>,
-    Sem: SparseForwardSemantic,
-{
-    driver: ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>,
-}
-```
-
-It is this `ForwardDriver` that implements the fixpoint analysis mechanism that
-runs constant propagation until there are no more changes in the analysis:
-
-```rust
-type ForwardDriver<'ir, S, V, E, Lk, P, F, Sem> = StandardFixpointInterpreter<
-    SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>,
-    SparseForwardProfile<V, E, <P as CallContext<V>>::Key, F>,
-    (),
-    ForwardDeps<<P as CallContext<V>>::Key>,
->;
-```
-
-The `()` argument means the shared driver's auxiliary store is unused here.
-`ForwardDeps` combines explicit summary dependencies, stored in
-`ExplicitSummaryDeps`, with dependencies from SSA values to the analysis items
-that read them. These dependencies determine what must be analyzed again when
-a fact changes.
-
-Frames traverse the IR and invoke [dialect rules](#dialect-rules) to compute
-analysis values. The forward driver schedules affected work until the analysis
-reaches a fixed point. Forward fact merging and widening remain in the engine's
-`apply_update` path and analysis policy; its `Summary::merge` implementation is
-a no-op that returns `false`.
+The sparse-forward engine takes an analysis type implementing
+`SparseForwardAnalysis<V>` to define the key for each call summary. Entry
+merging uses the separate `WideningStrategy<V>` contract. Frames traverse the IR and invoke
+[dialect rules](#dialect-rules). The fixpoint driver schedules affected work
+when an SSA fact or a return summary changes.
 
 `ConstProp` doesn’t need to re-implement any of this mechanism. Instead, it
 defines the lattice of values (`ConstPropValue`) that the constant propagation
@@ -620,10 +583,9 @@ It also defines functions for converting from other value kinds (e.g.
 `ArithValue` to `Const` or `Top` if not `i64`) that are produced by the dialect
 rules.
 
-Additionally, `SparseForwardInterpreter`'s default `CallContext` is
-context-insensitive meaning that every call site of a function shares the same
-analysis value. We would like the constant propagation to be more granular, and
-compute distinct analysis values depending on the arguments passed at each call
-site. For this purpose, the `CallCtx` and `ConstPropContext` types are defined.
+Constprop uses the full abstract argument tuple to identify a call summary
+for a resolved callee. Calls with different known arguments or different
+partial structs can preserve distinct results. Each callee defaults to 64
+dedicated summaries and has a shared summary for unadmitted tuples.
 
 For further details, take a look at the [ConstProp Framework documentation](../design/constprop-framework.md).

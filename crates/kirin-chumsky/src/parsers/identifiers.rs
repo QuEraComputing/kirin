@@ -50,3 +50,18 @@ where
     }}
     .labelled("symbol")
 }
+
+/// Match a handwritten statement keyword under the enclosing wrapper namespace.
+pub fn namespaced_keyword<'t, I: TokenInput<'t>>(
+    namespace: &[&'static str],
+    keyword: &'static str,
+) -> BoxedParser<'t, I, ()> {
+    let mut parser = identifier(keyword).ignored().boxed();
+    for &part in namespace.iter().rev() {
+        parser = identifier(part)
+            .then_ignore(just(Token::Dot))
+            .ignore_then(parser)
+            .boxed();
+    }
+    parser
+}

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fmt::{self, Display};
+use std::sync::Arc;
 
 use chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
@@ -33,8 +34,14 @@ impl<E> StructField<E> {
 }
 
 /// A named, ordered record schema. Field names are unique within each schema.
+///
+/// The schema is shared: cloning a `StructType`, or a [`StructValue`](crate::StructValue)
+/// that carries one, copies a reference rather than the field names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct StructType<E> {
+pub struct StructType<E>(Arc<Schema<E>>);
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct Schema<E> {
     name: String,
     fields: Vec<StructField<E>>,
 }
@@ -47,18 +54,23 @@ impl<E> StructType<E> {
                 return Err(StructError::DuplicateField(field.name().to_owned()));
             }
         }
-        Ok(Self {
+        Ok(Self(Arc::new(Schema {
             name: name.into(),
             fields,
-        })
+        })))
     }
 
     pub fn name(&self) -> &str {
-        &self.name
+        &self.0.name
     }
 
     pub fn fields(&self) -> &[StructField<E>] {
-        &self.fields
+        &self.0.fields
+    }
+
+    /// The position of the named field in schema order.
+    pub fn field_index(&self, name: &str) -> Option<usize> {
+        self.fields().iter().position(|field| field.name() == name)
     }
 
     /// Parses an inline schema using the embedding language's field parser.
@@ -92,8 +104,8 @@ impl<E> StructType<E> {
 
 impl<E: Display> Display for StructType<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "struct<{}, [", Self::text_name(&self.name))?;
-        for (index, field) in self.fields.iter().enumerate() {
+        write!(f, "struct<{}, [", Self::text_name(self.name()))?;
+        for (index, field) in self.fields().iter().enumerate() {
             if index > 0 {
                 f.write_str(", ")?;
             }
@@ -118,7 +130,7 @@ impl<E: Clone> DirectlyParsable for StructType<E> {}
 
 impl<'t, E> HasParser<'t> for StructType<E>
 where
-    E: HasParser<'t, Output = E> + Clone + PartialEq + 't,
+    E: HasParser<'t, Output = E> + Clone + PartialEq + std::fmt::Debug + 't,
 {
     type Output = Self;
 

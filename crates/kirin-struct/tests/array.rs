@@ -1,9 +1,7 @@
 //! `StructBuffer` packing and reconstruction over the point-array test types.
 
-use kirin_array::{ArrayError, interpreter::ArrayElementType};
-use kirin_struct::{
-    StructField, StructType, StructValue, array::StructBuffer, interpreter::RecordRepr,
-};
+use kirin_array::{ArrayError, interpreter::ArrayRefValue};
+use kirin_struct::{RecordRepr, StructField, StructType, StructValue, array::StructBuffer};
 use kirin_test_types::{PointArrayElement as Element, PointArrayValue as Value, SimpleType};
 
 type Buffer = StructBuffer<Value, Element>;
@@ -61,7 +59,7 @@ fn fields_without_a_factory_use_value_storage() {
             ("n", Element::Scalar(SimpleType::I64)),
         ],
     );
-    assert!(Element::Scalar(SimpleType::Bool).typed_factory().is_none());
+    assert!(Value::array_factory(&Element::Scalar(SimpleType::Bool)).is_none());
     let rows = vec![
         record(&ty, vec![Value::Bool(true), Value::Integer(1)]),
         record(&ty, vec![Value::Bool(false), Value::Integer(2)]),

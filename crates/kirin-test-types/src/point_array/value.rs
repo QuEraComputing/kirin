@@ -1,10 +1,11 @@
+use std::borrow::Cow;
+
 use kirin_array::{
-    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
-    interpreter::{ArrayRefValue, ArrayStorage, ArrayValue},
+    ArrayError, ArrayRef, DenseArray,
+    interpreter::{ArrayFactory, ArrayRefValue, ArrayStorage, ArrayValue},
 };
 use kirin_struct::{
-    StructType, StructValue,
-    interpreter::{RecordRepr, RecordValue},
+    RecordRepr, StructDomain, StructType, StructValue, StructView, array::StructBuffer,
 };
 
 use super::{PointArrayElement, PointArrayType};
@@ -41,7 +42,7 @@ impl From<ArrayStorage<'static, Self, PointArrayElement>> for PointArrayValue {
 }
 
 impl ArrayValue for PointArrayValue {
-    fn as_array(&self) -> Result<&DenseArray<Self>, ArrayError> {
+    fn as_array(&self) -> Result<Cow<'_, DenseArray<Self>>, ArrayError> {
         match self {
             Self::Array(array) => array.as_values(),
             _ => Err(ArrayError::ExpectedArray),
@@ -87,9 +88,7 @@ impl ArrayValue for PointArrayValue {
     }
 }
 
-impl ArrayRefValue<PointArrayType> for PointArrayValue {
-    type Element = PointArrayElement;
-
+impl ArrayRefValue<PointArrayElement> for PointArrayValue {
     fn as_array_ref(&self) -> Result<&ArrayRef<Self, PointArrayElement>, ArrayError> {
         match self {
             Self::Ref(reference) => Ok(reference),
@@ -101,26 +100,22 @@ impl ArrayRefValue<PointArrayType> for PointArrayValue {
         Self::Ref(reference)
     }
 
-    fn array_type(ty: &PointArrayType) -> Option<&ArrayType<PointArrayElement>> {
-        match ty {
-            PointArrayType::Array(ty) => Some(ty),
-            _ => None,
-        }
-    }
-
-    fn array_ref_type(ty: &PointArrayType) -> Option<&ArrayRefType<PointArrayElement>> {
-        match ty {
-            PointArrayType::Ref(ty) => Some(ty),
-            _ => None,
-        }
-    }
-
     fn matches_element_type(&self, ty: &PointArrayElement) -> bool {
         self.matches_field_type(ty)
     }
+
+    fn array_factory(element: &PointArrayElement) -> Option<ArrayFactory<Self, PointArrayElement>> {
+        match element {
+            PointArrayElement::Scalar(SimpleType::I64) => {
+                Some(ArrayStorage::typed_factory::<i64>())
+            }
+            PointArrayElement::Record(_) => Some(StructBuffer::factory()),
+            PointArrayElement::Scalar(_) => None,
+        }
+    }
 }
 
-impl RecordValue<PointArrayType> for PointArrayValue {
+impl StructDomain<PointArrayType> for PointArrayValue {
     fn struct_type(ty: &PointArrayType) -> Option<&StructType<PointArrayElement>> {
         match ty {
             PointArrayType::Element(PointArrayElement::Record(ty)) => Some(ty),
@@ -132,10 +127,10 @@ impl RecordValue<PointArrayType> for PointArrayValue {
 impl RecordRepr for PointArrayValue {
     type FieldType = PointArrayElement;
 
-    fn as_struct(&self) -> Option<&StructValue<Self, PointArrayElement>> {
+    fn as_struct(&self) -> StructView<'_, Self, PointArrayElement> {
         match self {
-            Self::Record(value) => Some(value),
-            _ => None,
+            Self::Record(value) => StructView::Record(value),
+            _ => StructView::NotStruct,
         }
     }
 

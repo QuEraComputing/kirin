@@ -11,7 +11,7 @@ fn value(_rewriter: &mut Rewriter<'_, L>, x: SSAValue) -> SSAValue {
 
 #[rewrite_rule(language = L)]
 fn rule() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     rewrite!(r, {
         let y = value(x)?;
         replace!(r, y);

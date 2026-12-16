@@ -61,6 +61,11 @@ fn insert_rejects_a_place_nested_in_its_own_body() {
     assert_eq!(rw.insert(after_mid, copy), Err(into_itself(after_mid)));
     let before_deep = InsertionPoint::Before(deep);
     assert_eq!(rw.insert(before_deep, copy), Err(into_itself(before_deep)));
+    let end_of_inner = InsertionPoint::BeforeTerminator(inner);
+    assert_eq!(
+        rw.insert(end_of_inner, copy),
+        Err(into_itself(end_of_inner))
+    );
 
     rw.insert(InsertionPoint::Before(top), copy).unwrap();
     drop(rw);

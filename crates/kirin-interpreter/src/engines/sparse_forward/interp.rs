@@ -8,9 +8,9 @@
 //!
 //! - **[`SparseForwardTransfer`]** is the [`Interp`] delegate and the target
 //!   of rule dispatch: program, linker, the [`EnvStore`] container (one
-//!   environment per analysis context, addressed by the policy's context key,
-//!   holding SSA facts), the contexts (entry, return, and callers), analysis
-//!   policy, and the SSA facts that changed; it provides the dialect-dispatch
+//!   environment per analysis context, addressed by the analysis's summary key,
+//!   holding SSA facts), the contexts (entry, return, and callers), the
+//!   analysis, and the SSA facts that changed; it provides the dialect-dispatch
 //!   / IR-query surface ([`StatementDispatch`], [`BlockQueries`],
 //!   [`CFGQueries`], [`DiGraphQueries`], and — for concrete-shaped callers —
 //!   [`CallServices`]).
@@ -24,7 +24,7 @@
 //! dependency-ordered pass over a graph body ([`Body::DiGraph`]). Writes join
 //! into the environment ([`EnvStore::join`]); entries — a call's arguments, a
 //! CFG edge's arguments — merge into the unit's parameters through the
-//! analysis policy (join, then widen by visits) and schedule the unit on first
+//! analysis (join, then widen by visits) and schedule the unit on first
 //! reach or when a parameter rose. A reached `ret` joins slot by slot into its
 //! context's return and, if it rose, reruns the context's callers. A rising SSA
 //! fact reruns, through the IR's use list, the innermost reached unit around
@@ -32,7 +32,6 @@
 //! their enclosing unit), so direct dominated cross-block uses see it.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
 use std::marker::PhantomData;
 
 use kirin_ir::{
@@ -40,6 +39,7 @@ use kirin_ir::{
     Widen,
 };
 
+use super::{SparseForwardAnalysis, WideningStrategy};
 use crate::core::query;
 use crate::{
     AbstractBlockFrame, AbstractCompletion, AbstractDiGraphFrame, AbstractInterpreter,
@@ -49,71 +49,6 @@ use crate::{
     Linker, SSABinding, SameStageLinker, SparseForwardEffect, SparseForwardSemantic, StageQuery,
     StandardAbstractFrame, StandardFixpointInterpreter, StatementDispatch, WorkAnalysis,
 };
-
-// ===========================================================================
-// Pluggable analysis seams (policy `P`)
-// ===========================================================================
-
-/// Context-key strategy: maps a resolved call target plus its abstract arguments
-/// to the key that selects that function context's environment.
-pub trait CallContext<V> {
-    type Key: Clone + Eq + Hash;
-
-    fn key(&mut self, target: &LinkTarget, args: &Product<V>) -> Self::Key;
-}
-
-/// Explore/join strategy: combines an `incoming` abstract state into the
-/// `current` state at a merge point, deciding join vs. widening from `visits`.
-pub trait WideningStrategy<V> {
-    fn merge(
-        &self,
-        current: &Product<V>,
-        incoming: &Product<V>,
-        visits: usize,
-    ) -> Result<Product<V>, InterpreterError>;
-}
-
-/// Default analysis: context-insensitive keys and join-until-`widen_after` then
-/// widen.
-#[derive(Clone, Copy, Debug)]
-pub struct ContextInsensitive {
-    pub widen_after: usize,
-}
-
-impl Default for ContextInsensitive {
-    fn default() -> Self {
-        Self { widen_after: 3 }
-    }
-}
-
-/// One context per resolved [`LinkTarget`], shared by every call site of that
-/// target.
-///
-/// The target *is* the context-insensitive key: it already identifies the stage
-/// and specialization a call resolved to, so re-deriving a tuple from it would
-/// only be a second spelling of the same identity. Context sensitivity is what
-/// *adds* to this key (see `ConstPropContext`), never what re-spells it.
-impl<V> CallContext<V> for ContextInsensitive {
-    type Key = LinkTarget;
-
-    fn key(&mut self, target: &LinkTarget, _args: &Product<V>) -> Self::Key {
-        *target
-    }
-}
-
-impl<V> WideningStrategy<V> for ContextInsensitive
-where
-    V: Clone + Widen,
-{
-    fn merge(
-        &self,
-        current: &Product<V>,
-        incoming: &Product<V>,
-        visits: usize,
-    ) -> Result<Product<V>, InterpreterError> {
-        join_products(current, incoming, visits > self.widen_after)
-    }
-}
 
 // ===========================================================================
 // Anchors, contexts, work items
@@ -144,14 +79,14 @@ pub struct SparseForwardProfile<V, E, F> {
     _marker: PhantomData<fn() -> (V, E, F)>,
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem>
-    FixpointProfile<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>
+impl<'ir, S, V, E, A, Lk, F, Sem>
+    FixpointProfile<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>
     for SparseForwardProfile<V, E, F>
 where
     S: StageMeta,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     type Work = ForwardWork;
@@ -162,8 +97,8 @@ where
 /// The forward driver: a [`StandardFixpointInterpreter`] over
 /// [`SparseForwardTransfer`] whose work items are block and graph walks. It
 /// keeps no readers: the IR's use lists name them.
-type ForwardDriver<'ir, S, V, E, Lk, P, F, Sem> = StandardFixpointInterpreter<
-    SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>,
+type ForwardDriver<'ir, S, V, E, A, Lk, F, Sem> = StandardFixpointInterpreter<
+    SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>,
     SparseForwardProfile<V, E, F>,
     (),
 >;
@@ -173,33 +108,33 @@ type ForwardDriver<'ir, S, V, E, Lk, P, F, Sem> = StandardFixpointInterpreter<
 // ===========================================================================
 
 /// The transfer of the forward abstract interpreter: program, linker, the
-/// facts of every selected context, their metadata, the analysis policy, and
+/// facts of every selected context, their metadata, the analysis, and
 /// the per-walk logs. Dialect rules dispatch on it.
 pub struct SparseForwardTransfer<
     'ir,
     S: StageMeta,
     V,
     E,
+    A,
     Lk = SameStageLinker,
-    P = ContextInsensitive,
     F = StandardAbstractFrame<V, E>,
     Sem = ForwardEval,
 > where
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     program: &'ir Program<S>,
     linker: Lk,
-    /// One environment per analysis context, addressed by the policy's context
+    /// One environment per call summary, addressed by the analysis's summary
     /// key. Blocks of the same context share it (so direct dominated
     /// cross-block uses resolve); distinct contexts are isolated.
-    env: EnvStore<<P as CallContext<V>>::Key, SSAValue, V>,
+    env: EnvStore<A::SummaryKey, SSAValue, V>,
     /// Selected contexts, by environment.
     contexts: HashMap<EnvIndex, ForwardContext<V>>,
     /// Entry merges per unit, for widening by visits. A unit is reached once
     /// it has an entry here.
     entry_joins: HashMap<ForwardWork, usize>,
-    analysis: P,
+    analysis: A,
     max_iterations: usize,
     location: Option<InterpLocation>,
     /// SSA facts that rose since the driver last reran their uses.
@@ -208,23 +143,12 @@ pub struct SparseForwardTransfer<
     _marker: PhantomData<fn() -> (E, F, Sem)>,
 }
 
-impl<'ir, S: StageMeta, V, E, P, F, Sem>
-    SparseForwardTransfer<'ir, S, V, E, SameStageLinker, P, F, Sem>
+impl<'ir, S: StageMeta, V, E, A, Lk, F, Sem> SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
-    P: CallContext<V> + Default,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
-    fn new(program: &'ir Program<S>) -> Self {
-        Self::with_parts(program, SameStageLinker, P::default())
-    }
-}
-
-impl<'ir, S: StageMeta, V, E, Lk, P, F, Sem> SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
-where
-    P: CallContext<V>,
-    Sem: SparseForwardSemantic,
-{
-    fn with_parts(program: &'ir Program<S>, linker: Lk, analysis: P) -> Self {
+    fn with_parts(program: &'ir Program<S>, linker: Lk, analysis: A) -> Self {
         Self {
             program,
             linker,
@@ -240,30 +164,8 @@ where
     }
 
     /// Swap the linker, resetting the analysis state.
-    fn with_linker<Lk2>(self, linker: Lk2) -> SparseForwardTransfer<'ir, S, V, E, Lk2, P, F, Sem> {
+    fn with_linker<Lk2>(self, linker: Lk2) -> SparseForwardTransfer<'ir, S, V, E, A, Lk2, F, Sem> {
         let mut transfer = SparseForwardTransfer::with_parts(self.program, linker, self.analysis);
-        transfer.max_iterations = self.max_iterations;
-        transfer
-    }
-
-    /// Swap the analysis policy (and so the context key type), resetting the
-    /// analysis state.
-    #[allow(clippy::type_complexity)]
-    fn with_analysis<P2>(
-        self,
-        analysis: P2,
-    ) -> SparseForwardTransfer<'ir, S, V, E, Lk, P2, StandardAbstractFrame<V, E>, Sem>
-    where
-        P2: CallContext<V>,
-    {
-        let mut transfer = SparseForwardTransfer::with_parts(self.program, self.linker, analysis);
-        transfer.max_iterations = self.max_iterations;
-        transfer
-    }
-
-    /// Replace the policy value, resetting the analysis state.
-    fn with_policy(self, analysis: P) -> Self {
-        let mut transfer = Self::with_parts(self.program, self.linker, analysis);
         transfer.max_iterations = self.max_iterations;
         transfer
     }
@@ -295,11 +197,11 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     /// The SSA values a unit's entry binds: a block's parameters, or a
@@ -317,13 +219,12 @@ where
     }
 }
 
-// Policy-driven merge, kept on the transfer (the analysis `P`
-// lives here). The driver's `ForwardDataflowFrameEngine` impl delegates to these.
-impl<'ir, S: StageMeta, V, E, Lk, P, F, Sem> SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+// The driver's `ForwardDataflowFrameEngine` impl delegates merges to the analysis.
+impl<'ir, S: StageMeta, V, E, A, Lk, F, Sem> SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     V: Clone + PartialEq + Widen,
     E: From<InterpreterError>,
-    P: CallContext<V> + WideningStrategy<V>,
+    A: SparseForwardAnalysis<V> + WideningStrategy<V>,
     Sem: SparseForwardSemantic,
 {
     fn merge_products(
@@ -336,19 +237,14 @@ where
             .merge(current, incoming, visits)
             .map_err(E::from)
     }
-
-    /// Key a resolved call target through the analysis.
-    fn key(&mut self, target: &LinkTarget, args: &Product<V>) -> <P as CallContext<V>>::Key {
-        self.analysis.key(target, args)
-    }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> Interp for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> Interp for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageMeta,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     type Value = V;
@@ -369,12 +265,12 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> Env for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> Env for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageMeta,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     /// The sparse-forward shape anchors its facts on SSA values.
@@ -396,13 +292,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> AbstractInterpreter
-    for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> AbstractInterpreter
+    for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageMeta,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
 }
@@ -412,14 +308,14 @@ where
 // though the abstract frames never use it: `SparseForwardTransfer` is also the
 // engine a concrete-shaped caller can drive, and keeping it whole preserves the
 // existing delegation to `ForwardDriver` unchanged.
-impl<'ir, S, V, E, Lk, P, F, Sem> CallServices
-    for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> CallServices
+    for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery + InterpDispatch<Self>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn alloc_env(&mut self) -> EnvIndex {
@@ -441,14 +337,14 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> StatementDispatch
-    for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> StatementDispatch
+    for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery + InterpDispatch<Self>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn run_statement(
@@ -472,14 +368,14 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> BlockQueries
-    for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> BlockQueries
+    for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery + InterpDispatch<Self>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn block_params(&self, stage: CompileStage, block: Block) -> Result<Vec<SSAValue>, E> {
@@ -500,13 +396,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> CFGQueries for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> CFGQueries for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery + InterpDispatch<Self>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn cfg_entry(&self, stage: CompileStage, cfg: CFG) -> Result<Option<Block>, E> {
@@ -514,14 +410,14 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> DiGraphQueries
-    for SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> DiGraphQueries
+    for SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>
 where
     S: StageQuery + InterpDispatch<Self>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn digraph_walk_plan(
@@ -538,13 +434,13 @@ where
 // ===========================================================================
 
 // Delegation is unchanged; only the trait each group of methods belongs to.
-impl<'ir, S, V, E, Lk, P, F, Sem> CallServices for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> CallServices for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn alloc_env(&mut self) -> EnvIndex {
@@ -564,13 +460,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> StatementDispatch for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> StatementDispatch for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn run_statement(
@@ -583,13 +479,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> BlockQueries for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> BlockQueries for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn block_params(&self, stage: CompileStage, block: Block) -> Result<Vec<SSAValue>, E> {
@@ -610,13 +506,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> CFGQueries for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> CFGQueries for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn cfg_entry(&self, stage: CompileStage, cfg: CFG) -> Result<Option<Block>, E> {
@@ -624,13 +520,13 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> DiGraphQueries for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> DiGraphQueries for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     fn digraph_walk_plan(
@@ -642,14 +538,14 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem> ForwardDataflowFrameEngine
-    for ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> ForwardDataflowFrameEngine
+    for ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + PartialEq + Widen + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V> + WideningStrategy<V>,
+    A: SparseForwardAnalysis<V> + WideningStrategy<V>,
     Sem: SparseForwardSemantic,
 {
     fn analysis_merge(
@@ -721,14 +617,14 @@ where
 
 // Every fact change and every reschedule flows through these driver methods:
 // SSA facts join on write (`Env::env_write`), entries merge through the
-// analysis policy (join or widen by visits), and returns join per slot.
-impl<'ir, S, V, E, Lk, P, F, Sem> ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>
+// analysis (join or widen by visits), and returns join per slot.
+impl<'ir, S, V, E, A, Lk, F, Sem> ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + PartialEq + Widen + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V> + WideningStrategy<V>,
+    A: SparseForwardAnalysis<V> + WideningStrategy<V>,
     Sem: SparseForwardSemantic,
 {
     /// Resolve and key a call, select (allocating on first use) the context's
@@ -741,7 +637,7 @@ where
     ) -> Result<EnvIndex, E> {
         let target = self.inner().resolve_callee(lookup_stage, callee)?;
         let body = target.body(self.inner().program()).map_err(E::from)?;
-        let key = self.inner_mut().key(&target, &args);
+        let key = self.inner_mut().analysis.summary_key(target, &args);
         let env = self.inner_mut().env.get_or_allocate(key);
         if !self.inner().contexts.contains_key(&env) {
             // The one place a function becomes runnable work: a CFG's entry
@@ -773,7 +669,7 @@ where
     }
 
     /// Merge incoming arguments into a unit's entry parameters through the
-    /// analysis policy (join, then widen by visits). Schedule the unit on its
+    /// analysis (join, then widen by visits). Schedule the unit on its
     /// first reach or when a parameter rose, and record every parameter that
     /// changed.
     fn merge_entry(&mut self, work: ForwardWork, args: Product<V>) -> Result<(), E> {
@@ -901,26 +797,26 @@ impl<V> SparseForwardWorkAnalysis<V> {
     }
 }
 
-impl<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem>
     WorkAnalysis<
-        ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>,
+        ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>,
         ForwardWork,
         F,
         AbstractCompletion<V>,
         E,
     > for SparseForwardWorkAnalysis<V>
 where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + PartialEq + Widen + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V> + WideningStrategy<V>,
+    A: SparseForwardAnalysis<V> + WideningStrategy<V>,
     Sem: SparseForwardSemantic,
     F: From<AbstractBlockFrame<V, E>> + From<AbstractDiGraphFrame<V, E>>,
 {
     fn entry_frame(
         &mut self,
-        interp: &mut ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>,
+        interp: &mut ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>,
         &(env, body): &ForwardWork,
     ) -> Result<F, E> {
         let stage = interp.inner().context(env)?.target.stage;
@@ -945,7 +841,7 @@ where
 
     fn complete_work(
         &mut self,
-        interp: &mut ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>,
+        interp: &mut ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>,
         work: ForwardWork,
         completion: AbstractCompletion<V>,
     ) -> Result<(), E> {
@@ -983,16 +879,16 @@ where
 ///
 /// Drives the same forward dialect rules (`Interpretable<I, ForwardEval>`) and
 /// [`SparseForwardEffect`] as concrete execution, over an abstract value domain.
-/// Traversal is owned by the total frame type `F`; context keying and merge/widen
-/// behavior are owned by the policy `P`.
+/// The total frame type `F` owns traversal. The analysis `A` defines summary
+/// identity and supplies its entry merge through `WideningStrategy`.
 ///
 /// `analyze` consumes the engine and returns an owned [`AnalysisResults`].
 /// Each analysis is fresh: analyzing another root takes another engine.
 ///
 /// ```ignore
-/// let analyzed = SparseForwardInterpreter::<Stage, ConstPropValue<MyConst>, MyError>::new(&program)
+/// let analyzed = SparseForwardInterpreter::<Stage, MyValue, MyError, MyAnalysis>::new(&program)
 ///     .with_linker(CrossStageLinker)
-///     .analyze_by_name("source", "abs", [ConstPropValue::Const(value)])?;
+///     .analyze_by_name("source", "abs", [value])?;
 /// let result = analyzed.response(analyzed.root());
 /// ```
 pub struct SparseForwardInterpreter<
@@ -1000,39 +896,51 @@ pub struct SparseForwardInterpreter<
     S: StageMeta,
     V,
     E,
+    A,
     Lk = SameStageLinker,
-    P = ContextInsensitive,
     F = StandardAbstractFrame<V, E>,
     Sem = ForwardEval,
 > where
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
-    driver: ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>,
+    driver: ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>,
 }
 
-impl<'ir, S: StageMeta, V, E, P, F, Sem>
-    SparseForwardInterpreter<'ir, S, V, E, SameStageLinker, P, F, Sem>
+impl<'ir, S: StageMeta, V, E, A, F, Sem>
+    SparseForwardInterpreter<'ir, S, V, E, A, SameStageLinker, F, Sem>
 where
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V> + Default,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
-    pub fn new(program: &'ir Program<S>) -> Self {
+    /// Create a fresh interpreter with the default value of its analysis type.
+    pub fn new(program: &'ir Program<S>) -> Self
+    where
+        A: Default,
+    {
+        Self::new_with_analysis(program, A::default())
+    }
+
+    /// Create a fresh interpreter with a configured analysis.
+    pub fn new_with_analysis(program: &'ir Program<S>, analysis: A) -> Self {
         Self {
-            driver: StandardFixpointInterpreter::new(SparseForwardTransfer::new(program), ()),
+            driver: StandardFixpointInterpreter::new(
+                SparseForwardTransfer::with_parts(program, SameStageLinker, analysis),
+                (),
+            ),
         }
     }
 }
 
-impl<'ir, S: StageMeta, V, E, Lk, P, F, Sem> SparseForwardInterpreter<'ir, S, V, E, Lk, P, F, Sem>
+impl<'ir, S: StageMeta, V, E, A, Lk, F, Sem> SparseForwardInterpreter<'ir, S, V, E, A, Lk, F, Sem>
 where
     V: Clone + HasBottom,
     E: From<InterpreterError>,
-    P: CallContext<V>,
+    A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
     /// Swap the calling-convention component (the [`Linker`]). Preserves the frame
@@ -1040,35 +948,9 @@ where
     pub fn with_linker<Lk2>(
         self,
         linker: Lk2,
-    ) -> SparseForwardInterpreter<'ir, S, V, E, Lk2, P, F, Sem> {
+    ) -> SparseForwardInterpreter<'ir, S, V, E, A, Lk2, F, Sem> {
         let transfer = self.driver.into_inner().with_linker(linker);
         SparseForwardInterpreter {
-            driver: StandardFixpointInterpreter::new(transfer, ()),
-        }
-    }
-
-    /// Swap the analysis policy (context abstraction + join/widen). Changes the
-    /// [`CallContext::Key`] type, so this resets the analysis state; the frame
-    /// type resets to [`StandardAbstractFrame`].
-    #[allow(clippy::type_complexity)]
-    pub fn with_analysis<P2>(
-        self,
-        analysis: P2,
-    ) -> SparseForwardInterpreter<'ir, S, V, E, Lk, P2, StandardAbstractFrame<V, E>, Sem>
-    where
-        P2: CallContext<V>,
-    {
-        let transfer = self.driver.into_inner().with_analysis(analysis);
-        SparseForwardInterpreter {
-            driver: StandardFixpointInterpreter::new(transfer, ()),
-        }
-    }
-
-    /// Replace the analysis policy *value* while keeping its type (and so the
-    /// [`CallContext::Key`]) and the frame type `F`. Resets the analysis state.
-    pub fn with_policy(self, analysis: P) -> Self {
-        let transfer = self.driver.into_inner().with_policy(analysis);
-        Self {
             driver: StandardFixpointInterpreter::new(transfer, ()),
         }
     }
@@ -1078,30 +960,15 @@ where
     }
 }
 
-impl<'ir, S: StageMeta, V, E, Lk, F, Sem>
-    SparseForwardInterpreter<'ir, S, V, E, Lk, ContextInsensitive, F, Sem>
+impl<'ir, S, V, E, A, Lk, F, Sem> SparseForwardInterpreter<'ir, S, V, E, A, Lk, F, Sem>
 where
-    V: Clone + HasBottom,
-    E: From<InterpreterError>,
-    Sem: SparseForwardSemantic,
-{
-    /// Number of joins at a merge point before switching from join to widening
-    /// (only available with [`ContextInsensitive`]).
-    pub fn widen_after(mut self, joins: usize) -> Self {
-        self.driver.inner_mut().analysis.widen_after = joins;
-        self
-    }
-}
-
-impl<'ir, S, V, E, Lk, P, F, Sem> SparseForwardInterpreter<'ir, S, V, E, Lk, P, F, Sem>
-where
-    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, Lk, P, F, Sem>>,
+    S: StageQuery + InterpDispatch<SparseForwardTransfer<'ir, S, V, E, A, Lk, F, Sem>>,
     V: Clone + PartialEq + Widen + HasBottom,
     E: From<InterpreterError>,
     Lk: Linker<S>,
-    P: CallContext<V> + WideningStrategy<V>,
+    A: SparseForwardAnalysis<V> + WideningStrategy<V>,
     Sem: SparseForwardSemantic,
-    F: Frame<ForwardDriver<'ir, S, V, E, Lk, P, F, Sem>, F, Completion = AbstractCompletion<V>>
+    F: Frame<ForwardDriver<'ir, S, V, E, A, Lk, F, Sem>, F, Completion = AbstractCompletion<V>>
         + From<AbstractBlockFrame<V, E>>
         + From<AbstractDiGraphFrame<V, E>>,
 {
@@ -1112,7 +979,7 @@ where
         stage_name: &str,
         function_name: &str,
         args: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         let stage = self
             .driver
             .inner()
@@ -1136,7 +1003,7 @@ where
         stage: CompileStage,
         symbol: Symbol,
         args: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         self.analyze(stage, symbol.into(), args)
     }
 
@@ -1149,7 +1016,7 @@ where
         stage: CompileStage,
         callee: Callee,
         args: impl IntoIterator<Item = V>,
-    ) -> Result<AnalysisResults<P::Key, SSAValue, V, Sem>, E> {
+    ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         let args: Product<V> = args.into_iter().collect();
         let env = self.driver.contribute_call_entry(stage, &callee, args)?;
         self.driver.wake_changed()?;
@@ -1169,26 +1036,4 @@ where
             .map(|(env, context)| (env, context.target, context.ret));
         Ok(AnalysisResults::new(root, transfer.env, contexts))
     }
-}
-
-/// Element-wise join (or widen) of two products of equal arity.
-fn join_products<V>(
-    old: &Product<V>,
-    new: &Product<V>,
-    widen: bool,
-) -> Result<Product<V>, InterpreterError>
-where
-    V: Clone + Widen,
-{
-    if old.len() != new.len() {
-        return Err(InterpreterError::ProductArityMismatch {
-            expected: old.len(),
-            actual: new.len(),
-        });
-    }
-    Ok(old
-        .iter()
-        .zip(new.iter())
-        .map(|(old, new)| if widen { old.widen(new) } else { old.join(new) })
-        .collect())
 }
