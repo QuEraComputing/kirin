@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 /// bytes. Slots `0..u32::MAX` are representable; allocating slot `u32::MAX`
 /// panics before insertion. Raw indices and serialized IDs keep their
 /// zero-based usize format.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] pub(crate) NonZeroU32);
 
@@ -57,6 +57,14 @@ impl Id {
     #[inline]
     pub fn raw(self) -> usize {
         (self.0.get() - 1) as usize
+    }
+}
+
+// Id(slot) with the zero-based slot, matching the identifier! macro, instead
+// of the stored `slot + 1`.
+impl std::fmt::Debug for Id {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Id({})", self.raw())
     }
 }
 
@@ -139,6 +147,16 @@ mod tests {
             assert_eq!(Id::from_allocated(i), Id::new(i));
         }
         assert!(Id::new(0) < Id::new(1));
+    }
+
+    #[test]
+    fn debug_prints_the_zero_based_slot() {
+        assert_eq!(format!("{:?}", Id::new(0)), "Id(0)");
+        assert_eq!(format!("{:?}", Id::new(41)), "Id(41)");
+        assert_eq!(
+            format!("{:?}", Id::new(Id::MAX_SLOTS - 1)),
+            format!("Id({})", u32::MAX - 1)
+        );
     }
 
     #[test]
