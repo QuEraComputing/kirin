@@ -683,6 +683,49 @@ specialize @source fn @branch(i64) -> i64 cfg {
 }
 
 #[test]
+fn scf_if_trap_and_early_return_leave_no_fallthrough() {
+    let program = build_program(
+        r#"
+stage @source fn @branch(i64) -> i64;
+specialize @source fn @branch(i64) -> i64 cfg {
+  ^entry(%cond: i64) {
+    %unused = if %cond then block ^then() {
+      %one = constant 1 -> i64;
+      %zero = constant 0 -> i64;
+      %quotient = div %one, %zero -> i64;
+      yield %quotient;
+    } else block ^else() {
+      %seven = constant 7 -> i64;
+      ret %seven;
+    } -> i64;
+    %fallback = constant 99 -> i64;
+    ret %fallback;
+  }
+}
+"#,
+    );
+
+    assert_eq!(run_source_i64(&program, "branch", &[0]).unwrap(), 7);
+    let error = run_source_i64(&program, "branch", &[1]).unwrap_err();
+    assert_eq!(error.to_string(), "division by zero");
+
+    for (cond, expected) in [
+        (ConstProp::Const(0), Some(ConstProp::Const(7))),
+        (ConstProp::Const(1), None),
+        (ConstProp::Top, Some(ConstProp::Const(7))),
+    ] {
+        let analyzed = ToyConstProp::new(&program)
+            .analyze_by_name("source", "branch", [cond])
+            .unwrap();
+        let response = analyzed.response(analyzed.root());
+        assert_eq!(
+            response.as_ref().map(|values| values.as_slice()),
+            expected.as_ref().map(std::slice::from_ref)
+        );
+    }
+}
+
+#[test]
 fn constprop_revisits_a_trap_when_its_divisor_widens() {
     let program = build_program(
         r#"

@@ -558,11 +558,16 @@ where
     }
 
     fn contribute_return(&mut self, values: Product<V>) -> Result<(), E> {
-        let (env, _) = *self.current_work().ok_or_else(|| {
+        let (env, body) = *self.current_work().ok_or_else(|| {
             E::from(InterpreterError::Custom(
                 "a return was reached outside propagation work",
             ))
         })?;
+        if matches!(body, Body::DiGraph(_)) {
+            return Err(E::from(InterpreterError::Custom(
+                "return bubbled into a digraph body",
+            )));
+        }
         self.raise_return(env, values)
     }
 

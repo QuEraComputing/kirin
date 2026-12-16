@@ -38,11 +38,13 @@ use kirin_function::Lexical;
 use kirin_interpreter::{
     AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame, BlockFrame,
     Body, CFGFrame, CallFrame, CallRequest, Callee, Completion, ConcreteInterpreter,
-    ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame, Frame, FrameEffect,
-    FrameEngine, Interpretable, InterpreterError, SameStageLinker, SparseForwardInterpreter,
-    expect_single,
+    ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame, ForwardEval, Frame,
+    FrameEffect, FrameEngine, Interpretable, InterpreterError, SameStageLinker,
+    SparseForwardEffect, SparseForwardInterp, SparseForwardInterpreter, expect_single,
 };
-use kirin_scf::{ScfForFrame, ScfIfFrame, StructuredControlFlow};
+use kirin_scf::{
+    AbstractScfForFrame, AbstractScfIfFrame, ScfForFrame, ScfIfFrame, StructuredControlFlow,
+};
 use kirin_test_languages::GraphFunctionLanguage;
 
 /// Total error for the test engines: the framework error plus the value
@@ -279,6 +281,8 @@ enum ScfLanguage {
     #[wraps]
     Lexical(Lexical<ArithType>),
     #[wraps]
+    Graph(ScfGraphDefinition),
+    #[wraps]
     Structured(StructuredControlFlow<ArithType>),
     #[wraps]
     Constant(Constant<ArithValue, ArithType>),
@@ -286,6 +290,21 @@ enum ScfLanguage {
     Arith(Arith<ArithType>),
     #[wraps]
     Cmp(Cmp<ArithType>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+#[chumsky(format = "fn {:name}{sig} {body:callable}")]
+struct ScfGraphDefinition {
+    #[kirin(callable_body)]
+    body: DiGraph,
+    sig: Signature<ArithType>,
+}
+
+impl<I: SparseForwardInterp> Interpretable<I, ForwardEval> for ScfGraphDefinition {
+    fn interpret(&self, _interp: &mut I) -> Result<I::Effect, I::Error> {
+        Ok(SparseForwardEffect::Next)
+    }
 }
 
 /// Private composition root shared by the concrete configurations in this
@@ -690,6 +709,63 @@ type AbstractEngine<'ir> = SparseForwardInterpreter<
 /// The value these tests run constant propagation over: the graph language
 /// computes on `i64`.
 type TestValue = ConstPropValue<i64>;
+
+#[derive(kirin_interpreter::Frame)]
+enum ScfAbstractFrame<V, E> {
+    Block(AbstractBlockFrame<V, E>),
+    Call(AbstractCallFrame<V, E>),
+    DiGraph(AbstractDiGraphFrame<V, E>),
+    ScfIf(AbstractScfIfFrame<V, E>),
+    ScfFor(AbstractScfForFrame<V, E>),
+}
+
+#[test]
+fn digraph_rejects_nested_return_in_both_engines() {
+    let program = parse_scf(
+        r#"
+stage @test fn @branch(i64) -> i64;
+specialize @test fn @branch(i64) -> i64 digraph ^graph(%cond: i64) {
+  %value = if %cond then block ^then() {
+    %seven = constant 7 -> i64;
+    ret %seven;
+  } else block ^else() {
+    %eleven = constant 11 -> i64;
+    yield %eleven;
+  } -> i64;
+  yield %value;
+}
+"#,
+    );
+    let analyze = |cond| {
+        let engine: SparseForwardInterpreter<
+            '_,
+            ScfL,
+            TestValue,
+            TestError,
+            ConstPropAnalysis<i64>,
+            SameStageLinker,
+            ScfAbstractFrame<TestValue, TestError>,
+        > = SparseForwardInterpreter::new(&program);
+        engine
+            .analyze_by_name("test", "branch", [ConstPropValue::Const(cond)])
+            .map(|result| result.response(result.root()).unwrap())
+    };
+
+    assert_eq!(run_scf(&program, "branch", &[0]).unwrap(), 11);
+    assert_eq!(analyze(0).unwrap().as_slice(), &[ConstPropValue::Const(11)]);
+    assert!(matches!(
+        run_scf(&program, "branch", &[1]),
+        Err(TestError::Core(InterpreterError::Custom(
+            "return bubbled into a digraph body"
+        )))
+    ));
+    assert!(matches!(
+        analyze(1),
+        Err(TestError::Core(InterpreterError::Custom(
+            "return bubbled into a digraph body"
+        )))
+    ));
+}
 
 /// Run constant propagation from `function` and return its inferred return
 /// value at the fixpoint.
