@@ -3,6 +3,7 @@ use kirin_ir::{
     Block, CFG, DiGraph, Dialect, GetInfo, GlobalSymbol, GraphMember, Id, Module, Port, SSAInfo,
     SSAValue, Signature, SpecializedFunction, StagedFunction, Statement, Symbol, UnGraph,
 };
+use kirin_lexer::quote_name;
 use prettyless::DocAllocator;
 
 use crate::{ArenaDoc, PrettyPrint};
@@ -27,7 +28,7 @@ where
             self.stage
                 .symbol_table()
                 .resolve(name_sym)
-                .map(|s| format!("^{}", s))
+                .map(|s| format!("^{}", quote_name(s)))
         })
         .unwrap_or_else(|| format!("{}", fallback))
     }
@@ -43,7 +44,7 @@ where
     {
         let name = self.ssa_name(value);
         let info = value.expect_info(self.stage);
-        self.text(format!("%{}: {}", name, info.ty()))
+        self.text(format!("%{}: {}", quote_name(&name), info.ty()))
     }
 
     /// Print an SSA value reference as `%name`.
@@ -54,7 +55,7 @@ where
         V: Copy + GetInfo<L, Info = SSAInfo<L>>,
         Id: From<V>,
     {
-        self.text(format!("%{}", self.ssa_name(value)))
+        self.text(format!("%{}", quote_name(&self.ssa_name(value))))
     }
 
     /// Print the type of an SSA value.
@@ -86,12 +87,12 @@ where
         self.text(parts.join(", "))
     }
 
-    /// Print a signature's return type.
+    /// Print a signature's return types.
     pub fn print_signature_return<T: std::fmt::Display>(
         &'a self,
         sig: &Signature<T>,
     ) -> ArenaDoc<'a> {
-        self.text(format!("{}", sig.ret()))
+        self.text(sig.rets_to_string())
     }
 
     /// Pretty print a statement by printing its definition.
@@ -430,17 +431,20 @@ where
             + self.text(";")
     }
 
-    /// Render `name(T0, T1) -> Ret` — shared by all header variants.
+    /// Render `name(T0, T1) -> R0, R1` — shared by all header variants. A
+    /// signature with no returns renders `name(T0, T1)`.
     fn print_fn_signature(
         &'a self,
         name: Option<GlobalSymbol>,
         sig: &Signature<L::Type>,
     ) -> ArenaDoc<'a> {
         let params = self.list(sig.params().iter(), ", ", |p| self.text(format!("{}", p)));
-        self.text(self.function_symbol_text(name))
-            + params.enclose("(", ")")
-            + self.text(" -> ")
-            + self.text(format!("{}", sig.ret()))
+        let header = self.text(self.function_symbol_text(name)) + params.enclose("(", ")");
+        if sig.rets().is_empty() {
+            header
+        } else {
+            header + self.text(" -> ") + self.text(sig.rets_to_string())
+        }
     }
 
     fn function_symbol_text(&self, name: Option<GlobalSymbol>) -> String {
@@ -460,7 +464,8 @@ where
 
     fn resolve_global_symbol(&self, symbol: GlobalSymbol) -> String {
         self.global_symbols
-            .and_then(|symbols| symbols.resolve(symbol).cloned())
+            .and_then(|symbols| symbols.resolve(symbol))
+            .map(|name| quote_name(name).into_owned())
             .unwrap_or_else(|| usize::from(symbol).to_string())
     }
 
@@ -504,7 +509,7 @@ where
         self.list(yields.iter(), ", ", |ssa| self.print_ssa_type(*ssa))
     }
 
-    /// Print a DiGraph body only: statements in id order + yield, no header,
+    /// Print a DiGraph body only: statements in dependency order + yield, no header,
     /// no braces.
     pub fn print_digraph_body_only(&'a self, digraph: &DiGraph) -> ArenaDoc<'a> {
         if let Some(elided) = self.abbreviated_body("...") {
@@ -512,9 +517,11 @@ where
         }
         let info = digraph.expect_info(self.stage);
 
+        // Definitions before uses, so a graph that allows no forward
+        // references reparses. Member order is kept where it already is.
         let mut inner = self.nil();
         let mut first = true;
-        for (stmt, _) in info.members() {
+        for stmt in self.dependency_order(digraph) {
             if !first {
                 inner += self.line_();
             }

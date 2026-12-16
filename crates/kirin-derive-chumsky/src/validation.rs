@@ -873,13 +873,19 @@ mod tests {
             // An ordered tail is literal, so its end is known.
             "$op {{ {body:statements} {body:ports} {body:yields} }}",
             "$op {{ {body:statements} return }} {body:yields}",
+            // Without a tail nothing separates the statements from the yields.
+            "$op ({body:ports}) {{ {body:statements} {body:yields} }}",
+            // The exit is split off from the end, past SSA names and commas.
+            "$op ({body:ports}) {{ {body:statements} out %done {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} , {body:yields} }}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
         }
         for text in [
             "$op {{ {body:statements} return {body:yields} }}",
-            "$op ({body:ports}) {{ {body:statements} {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} return now {body:yields} }}",
+            "$op ({body:ports}) {{ {body:statements} out , {body:yields} }}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             validate_format(&stmt, &fmt, &fields).unwrap_or_else(|err| panic!("{text}: {err}"));
@@ -894,6 +900,21 @@ mod tests {
             "$op ({body:ports}) {body:body}",
             "$op ({body:ports}) {{ {body:body} done }}",
             "$op ({body:ports}) [{{ {body:body} }}]",
+        ] {
+            let fmt = Format::parse(text, None).unwrap();
+            assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn literal_braces_only_delimit_bodies() {
+        let fields = vec![make_cfg(0, "body")];
+        let stmt = make_stmt(fields.clone());
+        for text in [
+            "$op {{ {body} }}",
+            "$op {{ }} {{ {body:body} }}",
+            "$op {{ {body:body} }} }}",
+            "$op {{ {{ {body:body} }}",
         ] {
             let fmt = Format::parse(text, None).unwrap();
             assert!(validate_format(&stmt, &fmt, &fields).is_err(), "{text}");

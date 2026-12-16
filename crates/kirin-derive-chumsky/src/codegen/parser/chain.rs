@@ -55,6 +55,7 @@ impl Syntax<'_> {
         let mut optional_bindings = TokenStream::new();
         self.collect_parser_parts(
             format.elements(),
+            None,
             &mut occurrence_iter,
             &mut parser_parts,
             crate_path,
@@ -187,6 +188,7 @@ impl Syntax<'_> {
     fn collect_parser_parts<'a, 'b>(
         &self,
         elements: &[FormatElement<'_>],
+        after: Option<&FormatElement<'_>>,
         occurrence_iter: &mut impl Iterator<Item = &'b FieldOccurrence<'a>>,
         parser_parts: &mut Vec<ParserPart>,
         crate_path: &syn::Path,
@@ -235,6 +237,7 @@ impl Syntax<'_> {
                     occurrence_iter
                         .next()
                         .expect("validation pairs :statements with :yields");
+                    let tail = tail.iter().map(|token| self.runtime_token(token));
                     parser_parts.push(ParserPart::Field(
                         quote! { #crate_path::ordered_region(&[#(#tail),*]) },
                         occurrence.var_name.clone(),
@@ -246,8 +249,30 @@ impl Syntax<'_> {
                         .next()
                         .expect("occurrence sequence mismatch");
                     after_region = opens_region(elem);
+                    // An operand that ends a statement is not followed by `=`,
+                    // directly or at the start of an optional section.
+                    let starts_with_equal = |element: Option<&FormatElement<'_>>| {
+                        matches!(
+                            element,
+                            Some(FormatElement::Token { tokens, .. })
+                                if tokens.first() == Some(&kirin_lexer::Token::Equal)
+                        )
+                    };
+                    // Optional sections may be absent, so look past them.
+                    let mut rest = elements[index..].iter().chain(after);
+                    let followed_by_equal = loop {
+                        match rest.next() {
+                            Some(FormatElement::Optional(inner)) => {
+                                if starts_with_equal(inner.first()) {
+                                    break true;
+                                }
+                            }
+                            next => break starts_with_equal(next),
+                        }
+                    };
+                    let ends_statement = !followed_by_equal;
                     parser_parts.push(ParserPart::Field(
-                        self.field_parser(crate_path, occurrence, ir_type),
+                        self.field_parser(crate_path, occurrence, ir_type, ends_statement),
                         occurrence.var_name.clone(),
                     ));
                 }
@@ -263,6 +288,7 @@ impl Syntax<'_> {
                     let mut inner_parts = Vec::new();
                     self.collect_parser_parts(
                         inner,
+                        elements.get(index).or(after),
                         occurrence_iter,
                         &mut inner_parts,
                         crate_path,
@@ -280,15 +306,30 @@ impl Syntax<'_> {
         crate_path: &syn::Path,
         occurrence: &FieldOccurrence<'_>,
         ir_type: &syn::Path,
+        ends_statement: bool,
     ) -> TokenStream {
         let field = occurrence.field;
-        let base = field_kind::parser_expr(
+        let mut base = field_kind::parser_expr(
             field,
             crate_path,
             &occurrence.option,
             ir_type,
             occurrence.in_optional,
         );
+        // A trailing operand sequence can be followed immediately by
+        // the next statement's result names in an ordered body.
+        if field.category() == FieldCategory::Argument
+            && matches!(occurrence.option, FormatOption::Default)
+        {
+            if field.collection == Collection::Vec {
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+            }
+            if ends_statement && occurrence.in_optional {
+                base = quote! {
+                    #crate_path::result_name_list().not().ignore_then(#base)
+                };
+            }
+        }
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
@@ -594,39 +635,39 @@ impl Syntax<'_> {
             .expect("validation ensures {sig:inputs} is present");
         let return_var = find_sig_var(SignatureProjection::Return)
             .expect("validation ensures {sig:return} is present");
-        quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
+        quote! { #ir_path::Signature::new().takes(#inputs_var).returns_each(#return_var) }
+    }
+
+    /// The runtime token a format token matches. In the format string `{{`
+    /// is `EscapedLBrace`, but input text lexes a literal `{` as `LBrace`;
+    /// `[[` likewise stands for a literal `[`.
+    fn runtime_token(&self, token: &kirin_lexer::Token<'_>) -> TokenStream {
+        use kirin_lexer::Token as T;
+        let crate_path = &self.crate_path;
+        match token {
+            T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
+            T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
+            T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
+            T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
+            other => quote! { #other },
+        }
     }
 
     pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
-        use kirin_lexer::Token as T;
         let crate_path = &self.crate_path;
+        let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
 
-        // Map format-string escape tokens to their runtime equivalents.
-        // In the format string, {{ produces EscapedLBrace, but at runtime
-        // the input lexer produces LBrace for literal {.
-        // Similarly, [[ produces EscapedLBracket, but at runtime
-        // the input lexer produces LBracket for literal [.
-        let map_token = |tok: &kirin_lexer::Token<'_>| -> TokenStream {
-            match tok {
-                T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
-                T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
-                T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
-                T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-                other => quote! { #other },
+        match tokens {
+            [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
+            [token] => {
+                let token = map_token(token);
+                quote! { #crate_path::chumsky::prelude::just(#token) }
             }
-        };
-
-        let mut iter = tokens.iter();
-        let Some(first) = iter.next() else {
-            return quote! { #crate_path::chumsky::prelude::empty().ignored() };
-        };
-        let first_tok = map_token(first);
-        let mut parser = quote! { #crate_path::chumsky::prelude::just(#first_tok) };
-        for tok in iter {
-            let mapped = map_token(tok);
-            parser = quote! { #parser.then_ignore(#crate_path::chumsky::prelude::just(#mapped)) };
+            _ => {
+                let tokens = tokens.iter().map(map_token);
+                quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
+            }
         }
-        parser
     }
 }
 

@@ -14,35 +14,50 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
-        // A token tree keeps semicolons inside bodies, tuples, and lists from
-        // splitting a member. The lexer already handles strings and comments.
-        let tree = recursive(|tree| {
-            let leaf = any().filter(|token| {
-                !matches!(
-                    token,
-                    Token::LBrace
-                        | Token::RBrace
-                        | Token::LParen
-                        | Token::RParen
-                        | Token::LBracket
-                        | Token::RBracket
-                )
-            });
-            choice((
-                leaf,
-                tree.clone()
-                    .repeated()
-                    .delimited_by(just(Token::LBrace), just(Token::RBrace))
-                    .to(Token::LBrace),
-                tree.clone()
-                    .repeated()
-                    .delimited_by(just(Token::LParen), just(Token::RParen))
-                    .to(Token::LParen),
-                tree.repeated()
-                    .delimited_by(just(Token::LBracket), just(Token::RBracket))
-                    .to(Token::LBracket),
-            ))
-        });
+        // A bracketed group keeps semicolons inside bodies, tuples, and lists
+        // from splitting a member. Its brackets are paired with a stack on
+        // the heap, so nesting needs no recursion. The group stops before a
+        // closer of the wrong kind or the end of input, where nothing in a
+        // member can continue, so the error is reported there. The lexer
+        // already handles strings and comments.
+        let closer = |token: &Token<'_>| match token {
+            Token::LBrace => Some(Token::RBrace),
+            Token::LParen => Some(Token::RParen),
+            Token::LBracket => Some(Token::RBracket),
+            _ => None,
+        };
+        let open = move |token: &Token<'_>| closer(token).is_some();
+        let close =
+            |token: &Token<'_>| matches!(token, Token::RBrace | Token::RParen | Token::RBracket);
+        let group = any()
+            .filter(open)
+            .rewind()
+            .ignore_then(custom(move |input| {
+                let mut expected = Vec::new();
+                loop {
+                    match input.peek() {
+                        Some(token) if open(&token) => expected.extend(closer(&token)),
+                        Some(token) if close(&token) => {
+                            if expected.last() != Some(&token) {
+                                return Ok(());
+                            }
+                            expected.pop();
+                            if expected.is_empty() {
+                                input.skip();
+                                return Ok(());
+                            }
+                        }
+                        Some(_) => {}
+                        None => return Ok(()),
+                    }
+                    input.skip();
+                }
+            }))
+            .to(Token::LBrace);
+        let tree = choice((
+            any().filter(move |token| !open(token) && !close(token)),
+            group,
+        ));
         let specialization = identifier("specialize")
             .ignore_then(identifier("fn").ignore_then(symbol()).rewind())
             .or_not();
@@ -70,7 +85,17 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
 #[cfg(test)]
 mod tests {
     use super::ModuleText;
-    use crate::parse_ast;
+    use crate::traits::{SourceTokens, parse_regions};
+
+    #[test]
+    fn a_closer_of_the_wrong_kind_is_reported_where_it_stands() {
+        let input = "mod @m { g digraph ^a { leaf 0; ) ; leaf 1; }; }";
+        let source = SourceTokens::new(input);
+        let errors =
+            parse_regions::<ModuleText<'_>>(&source, input.len(), false, &mut Default::default())
+                .unwrap_err();
+        assert_eq!(errors[0].span, (32..33).into(), "{errors:?}");
+    }
 
     #[test]
     fn member_spans_keep_nested_delimiters_strings_and_comments() {
@@ -78,7 +103,10 @@ mod tests {
             first "a; } b" [1, (2, 3)] { nested; }; // ignored ; }
             second;
         }"#;
-        let ast = parse_ast::<ModuleText<'_>>(input).unwrap();
+        let source = SourceTokens::new(input);
+        let ast =
+            parse_regions::<ModuleText<'_>>(&source, input.len(), false, &mut Default::default())
+                .unwrap();
         let members: Vec<_> = ast
             .members
             .iter()

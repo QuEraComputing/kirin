@@ -166,7 +166,7 @@ specialize @target fn @f(i64) -> i64 cfg { ^entry(%x: i64) { ret %x; } }
         else {
             panic!("the existing specialization holds this signature");
         };
-        b.redefine_specialization(conflict);
+        b.redefine_specialization(conflict).unwrap();
         let conflict = b
             .staged_function()
             .maybe_name(name)
