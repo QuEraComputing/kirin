@@ -9,11 +9,12 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::stage::arenas::Arenas;
+use crate::stage::arenas::{Arenas, StageScalars};
 use crate::{BuilderStageInfo, Dialect, StageInfo};
 
 /// The serials handed out to threads so far, a block at a time. Each frame
-/// gets a serial no other frame of any stage shares, a clone's included. A
+/// gets a serial no other frame of any stage shares; cloning a stage gives
+/// the clone's frames new serials too. A
 /// [`Savepoint`] carries its frame's serial, so one taken on another builder
 /// never matches a frame of this one.
 static SERIALS_RESERVED: AtomicU64 = AtomicU64::new(0);
@@ -53,6 +54,16 @@ impl<L: Dialect> Arenas<L> {
         self.ungraphs.begin_frame();
         self.modules.begin_frame();
         self.symbols.begin_frame();
+    }
+
+    /// The open frames for a clone of these arenas, each under a new serial:
+    /// the clone is another builder, so a savepoint taken before cloning is
+    /// not open on it, and a clone put in place of a lent builder is caught.
+    pub(crate) fn clone_frames(&self) -> Vec<(u64, StageScalars)> {
+        self.frames
+            .iter()
+            .map(|&(_, scalars)| (next_serial(), scalars))
+            .collect()
     }
 
     pub(crate) fn rollback_frame(&mut self) {

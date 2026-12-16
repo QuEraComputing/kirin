@@ -29,7 +29,8 @@ a made-up kind, without saying so.
    that fails; `try_with_builder` takes a fallible session and returns its
    own error first, since a session that stopped part way may well leave
    values unresolved. A failed session is undone (design item 6), and so is
-   one that panics, before the panic resumes.
+   one that panics, before the panic resumes, whether the panic comes from
+   the closure or from dialect code run while the session is checked.
 3. **Sealed slots.** Each `Arena` records how many slots the mirrors cover
    (`seal`, called whenever mirrors are installed), and whether any of them
    has been mutably borrowed since (`get_mut`, `IndexMut`, `iter_mut`,
@@ -76,8 +77,8 @@ a made-up kind, without saying so.
    while the enclosing frame can still undo it. Each frame has a serial
    unique within the process (from a static counter, which each thread
    draws from in blocks, so the parser's per-statement savepoints rarely
-   touch it; a clone of the stage or an unrelated builder never shares
-   one), and a `Savepoint` carries its
+   touch it; an unrelated builder never shares one, and cloning a stage
+   gives the clone's open frames new serials), and a `Savepoint` carries its
    frame's, so one that was closed, or taken in another session or on
    another builder, is rejected rather than
    undoing whatever frame is open at its depth. Since the frames live

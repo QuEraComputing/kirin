@@ -410,6 +410,44 @@ fn swapping_in_a_builder_made_outside_the_session_panics() {
     let _ = stage.with_builder(|b| std::mem::swap(b, &mut outside));
 }
 
+/// A clone of the builder's arenas carries copies of its open frames. Put in
+/// place of the builder, it must not pass for the builder the session lent,
+/// or the session would commit without the original SSA arena.
+#[test]
+#[should_panic(expected = "the builder lent to this session was replaced")]
+fn a_session_that_puts_a_clone_of_its_arenas_in_place_panics() {
+    let (mut stage, _, _) = stage_with_x();
+    let _ = stage.with_builder(|b| {
+        let mut copy = StageInfo::default();
+        *copy = (**b).clone();
+        *b = BuilderStageInfo::from(copy);
+    });
+}
+
+/// A dialect's code runs after the closure returns, while the session's
+/// metadata is derived. A panic there undoes the session and resumes, as a
+/// panic in the closure does, instead of losing the stage.
+#[test]
+fn a_panic_while_ending_a_session_undoes_it() {
+    let (mut stage, _, _) = stage_with_x();
+    let before = snapshot(&stage);
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = stage.with_builder(|b| {
+            // Not placed in a block: building one would read its operands
+            // inside the closure.
+            b.statement()
+                .definition(BuilderDialect::PanicsOnArguments)
+                .new();
+        });
+    }));
+    let payload = caught.expect_err("the panic must not be swallowed");
+    assert_eq!(
+        payload.downcast_ref::<&'static str>(),
+        Some(&"PanicsOnArguments has no operands"),
+    );
+    assert_unchanged(&mut stage, &before);
+}
+
 #[test]
 fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
     let (mut stage, x, _) = stage_with_x();

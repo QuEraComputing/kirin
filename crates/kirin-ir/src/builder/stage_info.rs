@@ -236,45 +236,59 @@ impl<L: Dialect> BuilderStageInfo<L> {
         Ok(stage)
     }
 
-    /// End a [`StageInfo::with_builder`] session: put the IR back in a
-    /// [`StageInfo`], and either keep and check it or undo the session.
+    /// End a [`StageInfo::with_builder`] session: put the IR back in
+    /// `stage`, and either keep and check it or undo the session.
     ///
     /// If `keep` is false, or the check fails, the session is rolled back:
     /// the stage is exactly as it was when the session began, sealed as it
     /// was, at the cost of what the session did. The check reports the first
     /// SSA value the builder created that may not be finalized, and otherwise
     /// every [`Finding`] about the derived IR (an operand, yield, successor,
-    /// or parent naming something that is not live) as
+    /// parent or value owner naming something that is not live) as
     /// [`FinalizeError::MalformedIR`]. Only what the builder created is
     /// checked, converted, and, unless something older changed, derived; see
     /// [`Since::incremental`].
-    pub(crate) fn finish_session(self, keep: bool) -> (StageInfo<L>, Result<(), FinalizeError>) {
+    ///
+    /// Deriving runs dialect code, which may panic. The session is then
+    /// rolled back into `stage` before the panic resumes, so the stage is
+    /// never lost.
+    pub(crate) fn finish_session(
+        self,
+        keep: bool,
+        stage: &mut StageInfo<L>,
+    ) -> Result<(), FinalizeError> {
         let checked = if keep { self.ssas.check() } else { Ok(()) };
-        let mut stage = StageInfo {
+        *stage = StageInfo {
             nodes: self.nodes,
             ssas: self.ssas.into_finished(),
         };
         if !keep {
             stage.rollback_session();
-            return (stage, Ok(()));
+            return Ok(());
         }
-        let derived = checked.and_then(|()| {
-            let (mirrors, findings) = derive_partial(&stage, Since::incremental(&stage));
-            match findings.is_empty() {
-                true => Ok(mirrors),
-                false => Err(FinalizeError::MalformedIR(findings)),
-            }
-        });
+        let derived = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            checked.and_then(|()| {
+                let (mirrors, findings) = derive_partial(stage, Since::incremental(stage));
+                match findings.is_empty() {
+                    true => Ok(mirrors),
+                    false => Err(FinalizeError::MalformedIR(findings)),
+                }
+            })
+        }));
         match derived {
-            Ok(mirrors) => {
+            Ok(Ok(mirrors)) => {
                 // Installing writes older items; nothing is left to undo.
                 stage.commit_session();
-                install_mirrors(&mut stage, mirrors);
-                (stage, Ok(()))
+                install_mirrors(stage, mirrors);
+                Ok(())
             }
-            Err(error) => {
+            Ok(Err(error)) => {
                 stage.rollback_session();
-                (stage, Err(error))
+                Err(error)
+            }
+            Err(payload) => {
+                stage.rollback_session();
+                std::panic::resume_unwind(payload)
             }
         }
     }

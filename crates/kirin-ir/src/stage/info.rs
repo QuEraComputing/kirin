@@ -280,7 +280,8 @@ impl<L: Dialect> StageInfo<L> {
     /// # Panics
     ///
     /// A panic inside `f` undoes the session, as an error does, and then
-    /// resumes.
+    /// resumes. So does a panic while the session is checked, in a dialect's
+    /// [`HasArguments`](crate::HasArguments) say, after `f` has returned.
     ///
     /// The frames that undo the session live inside the builder, so `f` must
     /// not replace it (`std::mem::take(b)`, `*b = ..`, `std::mem::swap(b,
@@ -358,8 +359,8 @@ impl<L: Dialect> StageInfo<L> {
             }
         }
         let keep = result.as_ref().is_ok_and(keep);
-        let (stage, checked) = builder.finish_session(keep);
-        *self = stage;
+        // Puts the stage back even if deriving panics.
+        let checked = builder.finish_session(keep, self);
 
         match result {
             Ok(value) => (value, checked),
