@@ -13,7 +13,7 @@ mod value;
 
 #[cfg(feature = "cpu")]
 pub use buffer::{ArrayBuffer, ArrayFactory, ArrayStorage};
-pub use eval::ArrayEval;
+pub use eval::{ArrayEval, ArrayRefEval};
 #[cfg(feature = "derive")]
 pub use kirin_derive_array::ArrayElementType;
 #[cfg(feature = "cpu")]

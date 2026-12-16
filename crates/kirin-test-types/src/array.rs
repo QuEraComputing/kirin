@@ -131,13 +131,6 @@ where
 }
 
 impl ArrayValue for ArrayTestValue {
-    fn as_array(&self) -> Result<&DenseArray<Self>, ArrayError> {
-        match self {
-            Self::Array(array) => array.as_values(),
-            _ => Err(ArrayError::ExpectedArray),
-        }
-    }
-
     fn into_array(self) -> Result<DenseArray<Self>, ArrayError> {
         match self {
             Self::Array(array) => array.into_values(),

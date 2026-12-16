@@ -42,7 +42,8 @@ impl<T: fmt::Display> fmt::Display for ArrayType<T> {
 }
 
 impl<T: fmt::Display> ArrayType<T> {
-    fn fmt_ranked(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result {
+    /// Print as `name<4x?xelement>`, the form [`ArrayType::ranked_parser`] reads.
+    pub fn fmt_ranked(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result {
         write!(f, "{name}<")?;
         for extent in &self.shape {
             match extent {
@@ -65,7 +66,9 @@ impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> HasParser<'t> fo
 }
 
 impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> ArrayType<T> {
-    fn ranked_parser<I: TokenInput<'t>>(name: &'static str) -> BoxedParser<'t, I, Self> {
+    /// Parse a ranked type spelled `name<4x?xelement>`. A language can reuse it
+    /// for its own ranked type names, such as `tensor`.
+    pub fn ranked_parser<I: TokenInput<'t>>(name: &'static str) -> BoxedParser<'t, I, Self> {
         let extent = just(Token::QuestionMark).to(None).or(select! {
             Token::Int(text) => text,
         }

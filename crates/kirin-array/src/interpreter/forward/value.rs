@@ -1,8 +1,8 @@
 use kirin::prelude::{CompileTimeValue, PrettyPrint, SSAValue};
 use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
-use super::{ArrayElementType, ArrayEval, ArrayRefValue, ArrayValue};
-use crate::{Array, ArrayError, ArrayRef, DenseArray};
+use crate::interpreter::{ArrayElementType, ArrayEval, ArrayRefValue, ArrayValue};
+use crate::{Array, ArrayError, DenseArray};
 
 impl<I, T, V> ArrayEval<I, T> for V
 where
@@ -35,44 +35,6 @@ where
                 .map_err(|_| ArrayError::Size)
         };
         let (result, value) = match op {
-            Array::NewRef {
-                initial,
-                ty,
-                result,
-            } => {
-                let ty = V::array_ref_type(ty).ok_or(ArrayError::ExpectedArrayRefType)?;
-                let initial = interp.read(*initial)?.into_array()?;
-                let reference = ArrayRef::new(ty.clone(), initial, V::matches_element_type)?;
-                (result, V::from_array_ref(reference))
-            }
-            Array::Snapshot {
-                reference,
-                ty,
-                result,
-            } => {
-                let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
-                let reference = interp.read(*reference)?;
-                let reference = reference.as_array_ref()?;
-                let expected = reference.ty().contents().element();
-                if ty.element() != expected {
-                    return Err(ArrayError::SnapshotElementType {
-                        expected: expected.to_string(),
-                        actual: ty.element().to_string(),
-                    }
-                    .into());
-                }
-                let value = reference.snapshot()?;
-                ty.validate_shape(value.shape())?;
-                (result, V::from_array(value))
-            }
-            Array::Replace {
-                reference,
-                contents,
-            } => {
-                let contents = interp.read(*contents)?.into_array()?;
-                interp.read(*reference)?.as_array_ref()?.replace(contents)?;
-                return Ok(SparseForwardEffect::Next);
-            }
             Array::FromElements {
                 elements,
                 result,
@@ -167,7 +129,7 @@ where
                 result,
                 ..
             } => {
-                let value = interp.read(*source)?.as_array()?.slice(
+                let value = interp.read(*source)?.into_array()?.slice(
                     index(*axis)?,
                     bound(start)?,
                     bound(stop)?,
@@ -183,7 +145,7 @@ where
                 result,
                 ..
             } => {
-                let value = interp.read(*source)?.as_array()?.window(
+                let value = interp.read(*source)?.into_array()?.window(
                     index(*axis)?,
                     index(*start)?,
                     extent(*size)?,
@@ -197,8 +159,7 @@ where
                 result,
                 ..
             } => {
-                let indices = interp.read(*indices)?;
-                let indices = indices.as_array()?;
+                let indices = interp.read(*indices)?.into_array()?;
                 indices.len()?;
                 let indices = indices
                     .elements()
@@ -207,7 +168,7 @@ where
                     .collect::<Result<Vec<_>, _>>()?;
                 let value = interp
                     .read(*source)?
-                    .as_array()?
+                    .into_array()?
                     .take(index(*axis)?, &indices)?;
                 (result, V::from_array(value))
             }
@@ -220,10 +181,10 @@ where
                 ..
             } => {
                 let replacement = interp.read(*replacement)?;
-                let value = interp.read(*source)?.as_array()?.splice(
+                let value = interp.read(*source)?.into_array()?.splice(
                     index(*start)?,
                     index(*stop)?,
-                    replacement.as_array()?,
+                    &replacement.into_array()?,
                 )?;
                 (result, V::from_array(value))
             }
@@ -237,11 +198,11 @@ where
                 ..
             } => {
                 let replacement = interp.read(*replacement)?;
-                let value = interp.read(*source)?.as_array()?.set_slice(
+                let value = interp.read(*source)?.into_array()?.set_slice(
                     bound(start)?,
                     bound(stop)?,
                     index(*step)?,
-                    replacement.as_array()?,
+                    &replacement.into_array()?,
                 )?;
                 (result, V::from_array(value))
             }
@@ -253,7 +214,7 @@ where
                 result,
                 ..
             } => {
-                let value = interp.read(*source)?.as_array()?.delete_slice(
+                let value = interp.read(*source)?.into_array()?.delete_slice(
                     bound(start)?,
                     bound(stop)?,
                     index(*step)?,
@@ -264,7 +225,10 @@ where
                 lhs, rhs, result, ..
             } => {
                 let rhs = interp.read(*rhs)?;
-                let value = interp.read(*lhs)?.as_array()?.concat(rhs.as_array()?)?;
+                let value = interp
+                    .read(*lhs)?
+                    .into_array()?
+                    .concat(&rhs.into_array()?)?;
                 (result, V::from_array(value))
             }
             Array::Repeat {
@@ -273,7 +237,7 @@ where
                 result,
                 ..
             } => {
-                let value = interp.read(*source)?.as_array()?.repeat(index(*count)?)?;
+                let value = interp.read(*source)?.into_array()?.repeat(index(*count)?)?;
                 (result, V::from_array(value))
             }
         };

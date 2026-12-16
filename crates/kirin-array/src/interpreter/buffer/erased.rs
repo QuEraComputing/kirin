@@ -1,4 +1,4 @@
-use std::{fmt::Debug, sync::OnceLock};
+use std::fmt::Debug;
 
 use crate::{ArrayError, DenseArray};
 
@@ -12,7 +12,9 @@ pub trait ArrayBuffer<V>: Debug + Send + Sync {
 
 pub(super) trait TypedBuffer<V>: ArrayBuffer<V> {
     fn len(&self) -> usize;
-    fn as_values(&self) -> Result<&DenseArray<V>, ArrayError>;
+    /// Build a `DenseArray<V>` copy. Nothing is cached, so the buffer never holds
+    /// a second copy of its elements.
+    fn to_values(&self) -> Result<DenseArray<V>, ArrayError>;
 }
 
 #[derive(Debug)]
@@ -32,14 +34,14 @@ where
     }
 }
 
+/// A buffer with its element count, so reads past the shape return `None`.
 #[derive(Debug)]
-pub(super) struct CachedBuffer<B, V> {
+pub(super) struct SizedBuffer<B> {
     pub(super) buffer: B,
     pub(super) len: usize,
-    pub(super) values: OnceLock<Result<DenseArray<V>, ArrayError>>,
 }
 
-impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> ArrayBuffer<V> for CachedBuffer<B, V> {
+impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> ArrayBuffer<V> for SizedBuffer<B> {
     fn shape(&self) -> &[usize] {
         self.buffer.shape()
     }
@@ -53,24 +55,19 @@ impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> ArrayBuffer<V> for CachedBuffer<
     }
 }
 
-impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> TypedBuffer<V> for CachedBuffer<B, V> {
+impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> TypedBuffer<V> for SizedBuffer<B> {
     fn len(&self) -> usize {
         self.len
     }
 
-    fn as_values(&self) -> Result<&DenseArray<V>, ArrayError> {
-        self.values
-            .get_or_init(|| {
-                let mut values = DenseArray::reserve(self.len)?;
-                for index in 0..self.len {
-                    values.push(
-                        self.get_flat(index)
-                            .ok_or(ArrayError::MissingBufferElement { index })?,
-                    );
-                }
-                DenseArray::new(self.shape(), values)
-            })
-            .as_ref()
-            .map_err(Clone::clone)
+    fn to_values(&self) -> Result<DenseArray<V>, ArrayError> {
+        let mut values = DenseArray::reserve(self.len)?;
+        for index in 0..self.len {
+            values.push(
+                self.get_flat(index)
+                    .ok_or(ArrayError::MissingBufferElement { index })?,
+            );
+        }
+        DenseArray::new(self.shape(), values)
     }
 }

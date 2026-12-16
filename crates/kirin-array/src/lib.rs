@@ -15,7 +15,7 @@ mod ty;
 #[cfg(feature = "cpu")]
 pub use dense::DenseArray;
 pub use error::ArrayError;
-pub use ops::Array;
+pub use ops::{Array, ArrayRefOps};
 #[cfg(feature = "cpu")]
 pub use reference::ArrayRef;
 pub use ty::{ArrayRefType, ArrayType};

@@ -1,9 +1,9 @@
 pub use logos::Logos;
 
-mod array_dimension;
+mod ranked_dimension;
 mod string_literal;
 
-use array_dimension::ArrayDimension;
+use ranked_dimension::RankedDimension;
 pub use string_literal::{escape_string_literal, unescape_string_literal};
 
 #[derive(Logos, Debug, Clone, PartialEq)]
@@ -143,18 +143,22 @@ impl std::fmt::Display for Token<'_> {
 
 /// Tokenize source text with byte spans. Doubled delimiters are escapes in
 /// derive format strings, and ordinary adjacent delimiters in source files.
+///
+/// Right after `name<`, for any identifier `name`, leading `<extent>x` and `?x`
+/// pairs are lexed as a ranked shape, so `tensor<4x?xf32>` yields `4`, `x`, `?`,
+/// `x`, `f32`. The rule does not depend on the type's name.
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
     let mut lexer = Token::lexer(input);
-    let mut after_array = false;
+    let mut after_identifier = false;
     let mut in_dimensions = false;
     std::iter::from_fn(move || {
-        if in_dimensions && let Some(tokens) = ArrayDimension::lex(&mut lexer) {
+        if in_dimensions && let Some(tokens) = RankedDimension::lex(&mut lexer) {
             return Some(tokens.map(Some));
         }
         let token = lexer.next()?.unwrap_or(Token::Error);
         let span = lexer.span();
-        in_dimensions = after_array && token == Token::LAngle;
-        after_array = matches!(token, Token::Identifier("array" | "array_ref"));
+        in_dimensions = after_identifier && token == Token::LAngle;
+        after_identifier = matches!(token, Token::Identifier(_));
 
         let delimiter = match token {
             Token::EscapedLBrace => Some(Token::LBrace),

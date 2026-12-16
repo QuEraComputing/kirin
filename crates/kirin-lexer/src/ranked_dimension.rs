@@ -4,21 +4,22 @@ use logos::{Lexer, Logos};
 
 use crate::Token;
 
-/// After `array<` or `array_ref<`, recognize dimensions separately from the element type.
+/// After `name<`, recognize the dimensions of a ranked type separately from its
+/// element type, whatever the type's name is.
 /// For example, `0xi64` starts with a zero extent here, and `x` in `xi64`
 /// elsewhere is part of an identifier.
 #[derive(Logos)]
 #[logos(skip r"[ \t\n\r\f]+")]
 #[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
 #[logos(skip r"/\*([^*]|\*+[^*/])*\*+/")]
-pub(super) enum ArrayDimension<'src> {
+pub(super) enum RankedDimension<'src> {
     #[regex(r"[0-9]+|\?", |lex| lex.slice())]
     Extent(&'src str),
     #[token("x")]
     Separator,
 }
 
-impl<'src> ArrayDimension<'src> {
+impl<'src> RankedDimension<'src> {
     pub(super) fn lex(
         lexer: &mut Lexer<'src, Token<'src>>,
     ) -> Option<[(Token<'src>, Range<usize>); 2]> {
@@ -70,6 +71,26 @@ mod tests {
                 (Token::RAngle, 13..14),
                 (Token::Unsigned("4"), 15..18),
                 (Token::Identifier("xi64"), 19..23),
+            ],
+        );
+    }
+
+    #[test]
+    fn compact_dimensions_do_not_depend_on_the_type_name() {
+        let tokens: Vec<_> = lex_source("tensor<4x?xf32>")
+            .map(|(token, _)| token)
+            .collect();
+        assert_eq!(
+            tokens,
+            [
+                Token::Identifier("tensor"),
+                Token::LAngle,
+                Token::Int("4"),
+                Token::Identifier("x"),
+                Token::QuestionMark,
+                Token::Identifier("x"),
+                Token::Identifier("f32"),
+                Token::RAngle,
             ],
         );
     }

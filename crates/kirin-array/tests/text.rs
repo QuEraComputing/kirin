@@ -195,7 +195,7 @@ specialize @test fn @empty() -> array<0xi64> {
             assert!(!payload.is_unique(), "the result shares the IR buffer");
         }
         assert_eq!(
-            storage.as_values().unwrap().elements(),
+            storage.clone().into_values().unwrap().elements(),
             &[7.into(), 8.into()]
         );
         drop(result);
@@ -262,7 +262,7 @@ fn typed_cpu_storage_accepts_borrowed_elements_and_values() {
     };
     assert_eq!(array.element_type(), Some(true));
     assert!(matches!(
-        array.as_values().unwrap().elements(),
+        array.into_values().unwrap().elements(),
         [BorrowedValue::Scalar("borrowed")]
     ));
 }

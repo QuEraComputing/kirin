@@ -1,11 +1,8 @@
-use std::{
-    fmt::Debug,
-    sync::{Arc, OnceLock},
-};
+use std::{fmt::Debug, sync::Arc};
 
 use kirin::ir::CompileTimeValue;
 
-use super::erased::{ArrayBuffer, CachedBuffer, NativeBuffer, TypedBuffer};
+use super::erased::{ArrayBuffer, NativeBuffer, SizedBuffer, TypedBuffer};
 use crate::{ArrayError, DenseArray};
 
 /// Builds an array from its declared element type and checked shape and operands.
@@ -58,11 +55,7 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
     {
         Self(Buffer::Typed {
             element_type,
-            buffer: Arc::new(CachedBuffer {
-                buffer,
-                len,
-                values: OnceLock::new(),
-            }),
+            buffer: Arc::new(SizedBuffer { buffer, len }),
         })
     }
 
@@ -116,34 +109,37 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
         }
     }
 
-    /// Materialize interpreter values on first access to a typed buffer.
-    pub fn as_values(&self) -> Result<&DenseArray<V>, ArrayError> {
-        match &self.0 {
-            Buffer::Values(buffer) => Ok(buffer),
-            Buffer::Typed { buffer, .. } => buffer.as_values(),
-        }
-    }
-
-    pub fn into_values(self) -> Result<DenseArray<V>, ArrayError>
-    where
-        V: Clone,
-    {
+    /// Convert to interpreter values. A typed buffer builds a new
+    /// `DenseArray<V>` on each call and keeps no copy.
+    pub fn into_values(self) -> Result<DenseArray<V>, ArrayError> {
         match self.0 {
             Buffer::Values(buffer) => Ok(buffer),
-            Buffer::Typed { buffer, .. } => buffer.as_values().cloned(),
+            Buffer::Typed { buffer, .. } => buffer.to_values(),
         }
     }
 }
 
-impl<V: PartialEq, E> PartialEq for ArrayStorage<'_, V, E> {
+/// Two typed buffers are equal only when they declare the same element type.
+/// A typed buffer and a `DenseArray<V>` compare by shape and element values.
+impl<V: PartialEq, E: PartialEq> PartialEq for ArrayStorage<'_, V, E> {
     fn eq(&self, other: &Self) -> bool {
         if self.shape() != other.shape() {
             return false;
         }
         match (&self.0, &other.0) {
             (Buffer::Values(lhs), Buffer::Values(rhs)) => lhs == rhs,
-            (Buffer::Typed { buffer: lhs, .. }, Buffer::Typed { buffer: rhs, .. }) => {
-                (0..lhs.len()).all(|index| {
+            (
+                Buffer::Typed {
+                    element_type: lhs_type,
+                    buffer: lhs,
+                },
+                Buffer::Typed {
+                    element_type: rhs_type,
+                    buffer: rhs,
+                },
+            ) => {
+                lhs_type == rhs_type
+                    && (0..lhs.len()).all(|index| {
                     matches!((lhs.get_flat(index), rhs.get_flat(index)), (Some(lhs), Some(rhs)) if lhs == rhs)
                 })
             }

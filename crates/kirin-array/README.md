@@ -7,11 +7,14 @@ feature. `IxDyn` lets the same Rust value type represent any rank. The array's
 shape and strides describe a contiguous row-major buffer.
 
 Shared ownership makes cloning a snapshot or constant independent of the element
-count. Reshape changes the shape and strides while retaining the buffer. An
-update can reuse a uniquely owned buffer. When another snapshot shares that
-buffer, the update copies the elements before writing. `ArrayRef` owns the
-shared identity of the mutable slot. Replacing the slot is visible to all its
-aliases, while an earlier snapshot keeps its old value.
+count. Reshape changes the shape and strides while retaining the buffer.
+`array.set` and the other updates are functional: they copy the buffer whenever
+another value shares it. In the interpreter, reading an operand clones the value
+out of its environment slot, so the slot always shares the buffer and every
+`array.set` costs O(n). A loop that writes n elements one at a time costs
+O(n^2). `ArrayRef` owns the shared identity of the mutable slot. Replacing the
+slot is visible to all its aliases, while an earlier snapshot keeps its old
+value.
 
 `ArrayD` is useful for constructing a buffer, but cloning it copies the elements.
 `ArrayView` and `ArrayViewMut` are useful as temporary kernel arguments because
@@ -20,7 +23,11 @@ so any borrowed array still has to keep its owner alive. `ArcArray` lets each
 snapshot own a share of the buffer independently.
 
 `ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
-feature disabled. A runtime supplies forward execution through `ArrayEval`.
+feature disabled. `Array` holds the value operations, which are pure, and
+`ArrayRefOps` holds `new_ref`, `snapshot`, and `replace`, which are not. A
+language registers each dialect it needs. A runtime supplies forward execution
+through `ArrayEval` for value operations and `ArrayRefEval` for reference
+operations.
 
 When executing `array.from_elements`, the CPU interpreter asks the declared
 result element type for an optional typed factory. The language can select
@@ -41,8 +48,9 @@ reconstructs one value at a flat index. For example, a future record buffer can
 hold one child `ArrayStorage` per field and read those children with `get_flat`
 to reconstruct a single record. `ArrayValue` exposes shape and flat element
 reads to the evaluator so rank, dimension, length, and extraction can use
-specialized storage directly. Other operations and references still use the
-`DenseArray<Value>` compatibility path, which materializes values on demand.
+specialized storage directly. Other operations and references convert the
+buffer to a new `DenseArray<Value>` each time and return that form. Nothing
+caches the converted copy.
 
 ## Constants in Kirin text
 

@@ -13,23 +13,14 @@ pub trait ArrayElementType<V>: CompileTimeValue {
 
 /// Embed arrays and indices into a language's value domain.
 pub trait ArrayValue: Clone {
-    fn as_array(&self) -> Result<&DenseArray<Self>, ArrayError>;
     fn into_array(self) -> Result<DenseArray<Self>, ArrayError>;
     fn from_array(array: DenseArray<Self>) -> Self;
 
     /// Read shape metadata. Specialized storage can do this without materializing values.
-    fn array_shape(&self) -> Result<&[usize], ArrayError> {
-        self.as_array().map(DenseArray::shape)
-    }
+    fn array_shape(&self) -> Result<&[usize], ArrayError>;
 
     /// Read one element at a row-major offset. The evaluator checks coordinates.
-    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError> {
-        self.as_array()?
-            .elements()
-            .get(index)
-            .cloned()
-            .ok_or(ArrayError::MissingBufferElement { index })
-    }
+    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError>;
 
     fn as_index(&self) -> Result<i64, ArrayError>;
     fn from_index(index: i64) -> Self;

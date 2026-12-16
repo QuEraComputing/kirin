@@ -1,4 +1,4 @@
-use kirin_array::{Array, DenseArray};
+use kirin_array::{Array, ArrayRefOps, DenseArray};
 use kirin_constant::Constant;
 use kirin_function::Lexical;
 use kirin_interpreter::Interpretable;
@@ -29,4 +29,7 @@ pub enum ArrayLanguage {
     #[wraps]
     #[chumsky(format = "array")]
     Array(Array<ArrayTestType>),
+    #[wraps]
+    #[chumsky(format = "array")]
+    ArrayRef(ArrayRefOps<ArrayTestType>),
 }
