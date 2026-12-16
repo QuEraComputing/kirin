@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use kirin_chumsky::chumsky::prelude::{Parser, custom};
-use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput, parse_ast};
+use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, ParseField, TokenInput, parse_ast};
 use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue, Symbol};
 use kirin_test_languages::SimpleType;
 
@@ -48,13 +48,19 @@ enum Wrapped {
     #[chumsky(format = "arith.shift {count} by {other} now")]
     Earlier { count: u32, other: u32 },
     #[chumsky(format = "$push {value}")]
-    Push { value: u32 },
+    Push {
+        #[chumsky(with = Tracked)]
+        value: u32,
+    },
     #[chumsky(format = "$pop {count}")]
     Pop { count: u32 },
     #[chumsky(format = "$stop {count}")]
     Stop { count: u32 },
     #[chumsky(format = "$reset {count}")]
-    Reset { count: u32 },
+    Reset {
+        #[chumsky(with = Tracked)]
+        count: u32,
+    },
     #[wraps]
     #[chumsky(format = "arith")]
     Ops(Arithmetic),
@@ -443,4 +449,82 @@ fn checked_selection_parses_once() {
         assert!(parse_ast::<Checked>(text).is_ok(), "{text}");
         assert_eq!(LEAF_PARSES.with(Cell::get), 1, "{text}");
     }
+}
+
+thread_local! {
+    static BUILDS: Cell<usize> = const { Cell::new(0) };
+}
+
+struct Tracked;
+impl<'t> ParseField<'t, u32> for Tracked {
+    type Parsed = u32;
+    fn parse_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, u32> {
+        BUILDS.set(BUILDS.get() + 1);
+        u32::parser()
+    }
+}
+
+#[test]
+fn builds_only_the_attempted_parsers_and_reuses_them() {
+    use kirin_chumsky::Token;
+
+    BUILDS.set(0);
+    let parser = Wrapped::parser::<&[Token]>();
+    parser
+        .parse(&[Token::Identifier("pop"), Token::Int("1")])
+        .unwrap();
+    assert_eq!(BUILDS.get(), 0);
+    for _ in 0..2 {
+        parser
+            .parse(&[Token::Identifier("push"), Token::Int("2")])
+            .unwrap();
+    }
+    assert_eq!(BUILDS.get(), 1);
+    assert!(parser.parse(&[Token::Identifier("unknown")]).has_errors());
+    assert_eq!(BUILDS.get(), 2);
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky, format = "$run {count}")]
+struct Command {
+    #[chumsky(with = Tracked)]
+    count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Host {
+    #[wraps]
+    Ops(Arithmetic),
+    #[wraps]
+    #[chumsky(format = "other")]
+    Other(Command),
+    #[chumsky(format = "$tail {value}")]
+    Tail {
+        #[chumsky(with = Tracked)]
+        value: u32,
+    },
+}
+
+#[test]
+fn leading_wrapper_defers_the_rest_until_its_first_miss() {
+    use Token::{Dot, Identifier, Int};
+    use kirin_chumsky::{Token, chumsky::Parser};
+
+    BUILDS.set(0);
+    let parser = Host::parser::<&[Token]>();
+    parser.parse(&[Identifier("bits"), Int("2")]).unwrap();
+    assert_eq!(BUILDS.get(), 0);
+    for _ in 0..2 {
+        parser
+            .parse(&[Identifier("other"), Dot, Identifier("run"), Int("3")])
+            .unwrap();
+    }
+    assert_eq!(BUILDS.get(), 2);
+    parser.parse(&[Identifier("tail"), Int("4")]).unwrap();
+    assert_eq!(BUILDS.get(), 2);
+    let error = parse_ast::<Host>("shift 1 later").unwrap_err();
+    assert_eq!(error[0].span.into_range(), 8..13);
 }

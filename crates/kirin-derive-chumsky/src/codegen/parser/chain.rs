@@ -635,7 +635,7 @@ impl Syntax<'_> {
             .expect("validation ensures {sig:inputs} is present");
         let return_var = find_sig_var(SignatureProjection::Return)
             .expect("validation ensures {sig:return} is present");
-        quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
+        quote! { #ir_path::Signature::new().takes(#inputs_var).returns_each(#return_var) }
     }
 
     /// The runtime token a format token matches. In the format string `{{`
