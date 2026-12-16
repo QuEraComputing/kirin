@@ -138,6 +138,29 @@ fn checked_float_div_rem_with_zero_divisors() {
 }
 
 #[test]
+fn fixed_point_division_with_unknown_dividend_stays_top() {
+    // The stored integer is scaled by 1/128, so 0.5 is representable but 1 is not.
+    #[derive(Debug, PartialEq)]
+    struct Fixed(i8);
+
+    impl CheckedDiv for Fixed {
+        fn checked_div(self, rhs: Self) -> Option<Self> {
+            let quotient = (i16::from(self.0) * 128).checked_div(i16::from(rhs.0))?;
+            i8::try_from(quotient).ok().map(Self)
+        }
+    }
+
+    type Fact = ConstPropValue<Fixed>;
+
+    assert_eq!(Fixed(64).checked_div(Fixed(64)), None);
+    assert_eq!(Fixed(0).checked_div(Fixed(64)), Some(Fixed(0)));
+    assert_eq!(
+        Fact::Top.checked_div(Fact::Const(Fixed(64))),
+        Some(Fact::Top)
+    );
+}
+
+#[test]
 fn scalar_arithmetic_overflow_becomes_unknown() {
     assert_eq!(Value::Const(i64::MAX) + Value::Const(1), Value::Top);
     assert_eq!(Value::Const(i64::MIN) - Value::Const(1), Value::Top);
