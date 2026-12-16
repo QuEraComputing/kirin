@@ -789,12 +789,11 @@ fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
                 FunctionParseError::new(kind, Some(span), message)
             })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                err.to_string(),
-            )
+        // A finalization failure arrives without a span; keep its kind and
+        // source.
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(span)),
+            ..err
         })
 }
 
@@ -851,12 +850,9 @@ fn register_specialization<L: Dialect + kirin_ir::HasSignature<L>>(
                     )
                 })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                err.to_string(),
-            )
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(span)),
+            ..err
         })?;
 
     ctx.state.record(function);
