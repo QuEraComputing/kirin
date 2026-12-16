@@ -6,7 +6,7 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 
 use super::Template;
-use super::method_pattern::field_collection::{FieldCollection, FieldIterKind};
+use super::method_pattern::field_collection::FieldCollection;
 use super::trait_impl::FieldIterConfig;
 
 /// A composite template set for field iterator traits.
@@ -15,6 +15,11 @@ use super::trait_impl::FieldIterConfig;
 /// 1. Trait impl (e.g., `impl HasArguments for Type`)
 /// 2. Iterator struct/enum definition
 /// 3. `Iterator` impl for the generated iterator type
+///
+/// The trait method and the iterator's `next`/`nth` are one-line forwarders,
+/// all marked `#[inline]` for every field kind: a non-generic dialect compiled
+/// in another crate could otherwise not inline them into operand walks
+/// (`arguments().enumerate()`) or indexed lookups (`arguments().nth(i)`).
 pub struct FieldIterTemplateSet {
     collection: FieldCollection,
     iter_name_suffix: syn::Ident,
@@ -78,12 +83,6 @@ impl FieldIterTemplateSet {
         }
     }
 
-    // A rewrite looks up the same slot through immutable then mutable wrappers.
-    // Allow cross-crate inlining without changing when the mutable borrow occurs.
-    fn inline_arguments(&self) -> Option<TokenStream> {
-        matches!(self.collection.field_kind, FieldIterKind::Arguments).then(|| quote!(#[inline]))
-    }
-
     fn trait_impl(
         &self,
         ctx: &DeriveContext<'_, StandardLayout>,
@@ -99,12 +98,11 @@ impl FieldIterTemplateSet {
         let method = &self.collection.trait_method;
         let assoc = &self.collection.trait_type_iter;
         let mutable = self.collection.mutable.then(|| quote!(mut));
-        let inline = self.inline_arguments();
         quote! {
             #[automatically_derived]
             impl #impl_generics #path<#lifetime> for #input #type_generics #where_clause {
                 type #assoc = #iter_type;
-                #inline
+                #[inline]
                 fn #method(&#lifetime #mutable self) -> Self::#assoc { #body }
             }
         }
@@ -159,17 +157,17 @@ impl FieldIterTemplateSet {
 
         // `nth` is forwarded so it skips through the inner iterator instead
         // of calling `next` once per element.
-        let inline = self.inline_arguments();
         let iter_impl_tokens = {
             let item = &matching_item;
             quote! {
                 #[automatically_derived]
                 impl #iter_impl_generics Iterator for #iter_name #iter_ty_generics #iter_where_clause {
                     type Item = #item;
+                    #[inline]
                     fn next(&mut self) -> Option<Self::Item> {
                         self.inner.next()
                     }
-                    #inline
+                    #[inline]
                     fn nth(&mut self, n: usize) -> Option<Self::Item> {
                         self.inner.nth(n)
                     }
@@ -259,19 +257,19 @@ impl FieldIterTemplateSet {
 
         // `nth` is forwarded so it skips through the inner iterators instead
         // of calling `next` once per element.
-        let inline = self.inline_arguments();
         let iter_impl_tokens = {
             let item = &matching_item;
             quote! {
                 #[automatically_derived]
                 impl #iter_impl_generics Iterator for #iter_name #iter_ty_generics #iter_where_clause {
                     type Item = #item;
+                    #[inline]
                     fn next(&mut self) -> Option<Self::Item> {
                         match self {
                             #(Self::#variant_idents(inner) => inner.next(),)*
                         }
                     }
-                    #inline
+                    #[inline]
                     fn nth(&mut self, n: usize) -> Option<Self::Item> {
                         match self {
                             #(Self::#variant_idents(inner) => inner.nth(n),)*

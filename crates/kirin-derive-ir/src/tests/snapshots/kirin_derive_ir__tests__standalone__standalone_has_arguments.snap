@@ -21,6 +21,7 @@ pub struct BinaryOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }

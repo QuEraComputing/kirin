@@ -149,7 +149,7 @@ where
             } => {
                 let target = interp.resolve_callee(lookup_stage, &callee)?;
                 let body = interp.discover_body(&target)?;
-                let index = interp.alloc_env();
+                let index = interp.alloc_env()?;
                 // The closed `Body` enum is the framework's supported body
                 // vocabulary, so this match is intentionally exhaustive;
                 // only the `UnGraph` arm delegates to a language traversal.

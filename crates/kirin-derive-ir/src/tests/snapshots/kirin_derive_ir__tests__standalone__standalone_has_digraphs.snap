@@ -5,6 +5,7 @@ expression: rustfmt(tokens.to_string())
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for QuantumEval {
     type Iter = QuantumEvalDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self { body } = self;
         QuantumEvalDigraphsIter {
@@ -20,9 +21,11 @@ pub struct QuantumEvalDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for QuantumEvalDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

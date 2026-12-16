@@ -2,7 +2,6 @@ use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 use smallvec::SmallVec;
 
-use crate::arena::Id;
 use crate::derived::SlotMap;
 use crate::derived::error::{DanglingParent, Finding};
 use crate::{
@@ -50,13 +49,8 @@ pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
     let mut wires: SlotMap<UnGraph, Wires> = SlotMap::sized_like(&stage.nodes.ungraphs);
 
     // Boundary wires: the first `edge_count` ports of each graph.
-    for (raw, item) in stage.nodes.ungraphs.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
-        let graph_wires = wires
-            .get_mut(UnGraph::from(Id::new(raw)))
-            .expect("sized like the ungraph arena");
+    for (graph, item) in stage.nodes.ungraphs.enumerate() {
+        let graph_wires = wires.get_mut(graph).expect("sized like the ungraph arena");
         for &port in item.edge_ports() {
             graph_wires.insert(port.into(), SmallVec::new());
         }
@@ -132,17 +126,13 @@ fn members_of<'s, L: Dialect, G: Copy>(
     is_live: fn(&StageInfo<L>, G) -> bool,
 ) -> Vec<(Statement, &'s StatementInfo<L>, G)> {
     let mut members = Vec::new();
-    for (raw, item) in stage.nodes.statements.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
+    for (stmt, item) in stage.nodes.statements.enumerate() {
         let Some(parent) = item.parent else {
             continue;
         };
         let Some(graph) = graph_of(parent) else {
             continue;
         };
-        let stmt = Statement::from(Id::new(raw));
         if is_live(stage, graph) {
             members.push((stmt, &**item, graph));
         } else {

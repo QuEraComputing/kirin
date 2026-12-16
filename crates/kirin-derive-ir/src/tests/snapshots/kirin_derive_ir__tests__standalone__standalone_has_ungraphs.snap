@@ -5,6 +5,7 @@ expression: rustfmt(tokens.to_string())
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ZxEval {
     type Iter = ZxEvalUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self { body } = self;
         ZxEvalUngraphsIter {
@@ -20,9 +21,11 @@ pub struct ZxEvalUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxEvalUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

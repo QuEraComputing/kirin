@@ -21,6 +21,7 @@ pub struct ZxWireArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -48,6 +49,7 @@ pub struct ZxWireArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -59,6 +61,7 @@ impl<'a> Iterator for ZxWireArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ZxWire {
     type Iter = ZxWireResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireResultsIter {
@@ -74,9 +77,11 @@ pub struct ZxWireResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -84,6 +89,7 @@ impl<'a> Iterator for ZxWireResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for ZxWire {
     type IterMut = ZxWireResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireResultsMutIter {
@@ -99,9 +105,11 @@ pub struct ZxWireResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -109,6 +117,7 @@ impl<'a> Iterator for ZxWireResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ZxWire {
     type Iter = ZxWireBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireBlocksIter {
@@ -124,9 +133,11 @@ pub struct ZxWireBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -134,6 +145,7 @@ impl<'a> Iterator for ZxWireBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for ZxWire {
     type IterMut = ZxWireBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireBlocksMutIter {
@@ -149,9 +161,11 @@ pub struct ZxWireBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -159,6 +173,7 @@ impl<'a> Iterator for ZxWireBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ZxWire {
     type Iter = ZxWireSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireSuccessorsIter {
@@ -174,9 +189,11 @@ pub struct ZxWireSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -184,6 +201,7 @@ impl<'a> Iterator for ZxWireSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ZxWire {
     type IterMut = ZxWireSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireSuccessorsMutIter {
@@ -199,9 +217,11 @@ pub struct ZxWireSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -209,6 +229,7 @@ impl<'a> Iterator for ZxWireSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ZxWire {
     type Iter = ZxWireCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireCFGIter {
@@ -224,9 +245,11 @@ pub struct ZxWireCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -234,6 +257,7 @@ impl<'a> Iterator for ZxWireCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for ZxWire {
     type IterMut = ZxWireCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireCFGMutIter {
@@ -249,9 +273,11 @@ pub struct ZxWireCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -259,6 +285,7 @@ impl<'a> Iterator for ZxWireCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ZxWire {
     type Iter = ZxWireDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireDigraphsIter {
@@ -274,9 +301,11 @@ pub struct ZxWireDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -284,6 +313,7 @@ impl<'a> Iterator for ZxWireDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ZxWire {
     type IterMut = ZxWireDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireDigraphsMutIter {
@@ -299,9 +329,11 @@ pub struct ZxWireDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -309,6 +341,7 @@ impl<'a> Iterator for ZxWireDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ZxWire {
     type Iter = ZxWireUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireUngraphsIter {
@@ -324,9 +357,11 @@ pub struct ZxWireUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -334,6 +369,7 @@ impl<'a> Iterator for ZxWireUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ZxWire {
     type IterMut = ZxWireUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireUngraphsMutIter {
@@ -349,9 +385,11 @@ pub struct ZxWireUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -359,6 +397,7 @@ impl<'a> Iterator for ZxWireUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ZxWire {
     type Iter = ZxWireSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireSymbolsIter {
@@ -374,9 +413,11 @@ pub struct ZxWireSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -384,6 +425,7 @@ impl<'a> Iterator for ZxWireSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ZxWire {
     type IterMut = ZxWireSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         let Self { res } = self;
         ZxWireSymbolsMutIter {
@@ -399,9 +441,11 @@ pub struct ZxWireSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

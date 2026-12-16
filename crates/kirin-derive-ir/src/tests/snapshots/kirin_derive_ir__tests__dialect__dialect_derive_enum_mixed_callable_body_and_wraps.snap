@@ -30,6 +30,7 @@ pub enum CallableLanguageArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -76,6 +77,7 @@ pub enum CallableLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -95,6 +97,7 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CallableLanguage {
     type Iter = CallableLanguageResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageResultsIter::Function(std::iter::empty::<
@@ -119,6 +122,7 @@ pub enum CallableLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -126,6 +130,7 @@ impl<'a> Iterator for CallableLanguageResultsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -137,6 +142,7 @@ impl<'a> Iterator for CallableLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -163,6 +169,7 @@ pub enum CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -170,6 +177,7 @@ impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -181,6 +189,7 @@ impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for CallableLanguage {
     type Iter = CallableLanguageBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -205,6 +214,7 @@ pub enum CallableLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -212,6 +222,7 @@ impl<'a> Iterator for CallableLanguageBlocksIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -223,6 +234,7 @@ impl<'a> Iterator for CallableLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => CallableLanguageBlocksMutIter::Function(std::iter::empty::<
@@ -247,6 +259,7 @@ pub enum CallableLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -254,6 +267,7 @@ impl<'a> Iterator for CallableLanguageBlocksMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -265,6 +279,7 @@ impl<'a> Iterator for CallableLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for CallableLanguage {
     type Iter = CallableLanguageSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -291,6 +306,7 @@ pub enum CallableLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -298,6 +314,7 @@ impl<'a> Iterator for CallableLanguageSuccessorsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -309,6 +326,7 @@ impl<'a> Iterator for CallableLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -335,6 +353,7 @@ pub enum CallableLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -342,6 +361,7 @@ impl<'a> Iterator for CallableLanguageSuccessorsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -353,6 +373,7 @@ impl<'a> Iterator for CallableLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for CallableLanguage {
     type Iter = CallableLanguageCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageCFGIter::Function(std::iter::once(body)),
@@ -375,6 +396,7 @@ pub enum CallableLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -382,6 +404,7 @@ impl<'a> Iterator for CallableLanguageCFGIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -393,6 +416,7 @@ impl<'a> Iterator for CallableLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => CallableLanguageCFGMutIter::Function(std::iter::once(body)),
@@ -415,6 +439,7 @@ pub enum CallableLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -422,6 +447,7 @@ impl<'a> Iterator for CallableLanguageCFGMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -433,6 +459,7 @@ impl<'a> Iterator for CallableLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for CallableLanguage {
     type Iter = CallableLanguageDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageDigraphsIter::Function(std::iter::empty::<
@@ -457,6 +484,7 @@ pub enum CallableLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -464,6 +492,7 @@ impl<'a> Iterator for CallableLanguageDigraphsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -475,6 +504,7 @@ impl<'a> Iterator for CallableLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -501,6 +531,7 @@ pub enum CallableLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -508,6 +539,7 @@ impl<'a> Iterator for CallableLanguageDigraphsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -519,6 +551,7 @@ impl<'a> Iterator for CallableLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for CallableLanguage {
     type Iter = CallableLanguageUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => CallableLanguageUngraphsIter::Function(std::iter::empty::<
@@ -543,6 +576,7 @@ pub enum CallableLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -550,6 +584,7 @@ impl<'a> Iterator for CallableLanguageUngraphsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -561,6 +596,7 @@ impl<'a> Iterator for CallableLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -587,6 +623,7 @@ pub enum CallableLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -594,6 +631,7 @@ impl<'a> Iterator for CallableLanguageUngraphsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -605,6 +643,7 @@ impl<'a> Iterator for CallableLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for CallableLanguage {
     type Iter = CallableLanguageSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -629,6 +668,7 @@ pub enum CallableLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -636,6 +676,7 @@ impl<'a> Iterator for CallableLanguageSymbolsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -647,6 +688,7 @@ impl<'a> Iterator for CallableLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CallableLanguage {
     type IterMut = CallableLanguageSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Function { body } => {
@@ -673,6 +715,7 @@ pub enum CallableLanguageSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -680,6 +723,7 @@ impl<'a> Iterator for CallableLanguageSymbolsMutIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),

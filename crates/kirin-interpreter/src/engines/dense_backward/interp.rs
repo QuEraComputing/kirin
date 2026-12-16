@@ -779,7 +779,7 @@ where
         let blocks = self.direct_body_blocks(target.stage, body)?;
 
         let mut transfer = DenseBackwardTransfer::new(program);
-        let env = transfer.env.get_or_allocate(target);
+        let env = transfer.env.get_or_allocate(target)?;
         transfer.root = Some((target, env));
         self.driver = StandardFixpointInterpreter::new(transfer, DenseReaders::new());
 

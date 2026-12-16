@@ -170,7 +170,7 @@ impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
                     // BuilderSSAInfo. The arena slot is already marked deleted,
                     // so this value is never accessed through normal APIs.
                     BuilderSSAInfo::new(
-                        SSAValue::from(crate::arena::Id(0)),
+                        SSAValue::from(crate::arena::Id::new(0)),
                         None,
                         None,
                         BuilderSSAKind::Test,
@@ -271,7 +271,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                     .kind
                     .as_resolved()
                     .unwrap_or(crate::node::ssa::SSAKind::Result(
-                        crate::node::stmt::Statement(crate::arena::Id(0)),
+                        crate::node::stmt::Statement(crate::arena::Id::new(0)),
                         0,
                     ));
                 let uses = info.uses;

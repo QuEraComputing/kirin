@@ -2,8 +2,7 @@ use std::collections::HashSet;
 
 use smallvec::SmallVec;
 
-use crate::arena::Id;
-use crate::{Block, Dialect, StageInfo, Statement, StatementParent};
+use crate::{Block, Dialect, StageInfo, StatementParent};
 
 use crate::derived::SlotMap;
 use crate::derived::compare::multiset_eq;
@@ -26,14 +25,10 @@ pub(in crate::derived) fn derive<L: Dialect>(
     let mut table = PredecessorMap::sized_like(&stage.nodes.blocks);
     let mut seen: HashSet<(Block, Block)> = HashSet::new();
 
-    for (raw, item) in stage.nodes.statements.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
+    for (stmt, item) in stage.nodes.statements.enumerate() {
         let Some(StatementParent::Block(source)) = item.parent else {
             continue;
         };
-        let stmt = Statement::from(Id::new(raw));
 
         // Only a terminator transfers control; successors anywhere else are
         // reported and contribute no edges.
@@ -78,11 +73,7 @@ impl PredecessorMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.blocks.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let block = Block::from(Id::new(raw));
+        for (block, item) in stage.nodes.blocks.enumerate() {
             let derived: &[Block] = self.get(block).map_or(&[], |blocks| blocks.as_slice());
             if !multiset_eq(&item.predecessors, derived) {
                 out.push(Mismatch::Predecessors {

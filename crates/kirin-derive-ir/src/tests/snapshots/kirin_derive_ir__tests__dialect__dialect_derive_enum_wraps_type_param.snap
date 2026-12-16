@@ -26,6 +26,7 @@ pub enum PatternOpsArgumentsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsArgumentsIter<'a, L> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
@@ -64,6 +65,7 @@ pub enum PatternOpsArgumentsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
@@ -81,6 +83,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasResults<'a> for PatternOps<L> {
     type Iter = PatternOpsResultsIter<'a, L>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -101,12 +104,14 @@ pub enum PatternOpsResultsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsResultsIter<'a, L> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -117,6 +122,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsResultsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasResultsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsResultsMutIter<'a, L>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsResultsMutIter::Op(
@@ -137,12 +143,14 @@ pub enum PatternOpsResultsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsResultsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -153,6 +161,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsResultsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasBlocks<'a> for PatternOps<L> {
     type Iter = PatternOpsBlocksIter<'a, L>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -173,12 +182,14 @@ pub enum PatternOpsBlocksIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsBlocksIter<'a, L> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -189,6 +200,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsBlocksIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasBlocksMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsBlocksMutIter<'a, L>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => {
@@ -209,12 +221,14 @@ pub enum PatternOpsBlocksMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsBlocksMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -225,6 +239,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsBlocksMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasSuccessors<'a> for PatternOps<L> {
     type Iter = PatternOpsSuccessorsIter<'a, L>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -245,12 +260,14 @@ pub enum PatternOpsSuccessorsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsSuccessorsIter<'a, L> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -261,6 +278,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsSuccessorsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasSuccessorsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsSuccessorsMutIter<'a, L>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsSuccessorsMutIter::Op(
@@ -281,12 +299,14 @@ pub enum PatternOpsSuccessorsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsSuccessorsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -297,6 +317,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsSuccessorsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasCFG<'a> for PatternOps<L> {
     type Iter = PatternOpsCFGIter<'a, L>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => PatternOpsCFGIter::Op(<L as ::kirin::ir::HasCFG>::cfgs(field_0)),
@@ -315,12 +336,14 @@ pub enum PatternOpsCFGIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsCFGIter<'a, L> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -331,6 +354,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsCFGIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasCFGMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsCFGMutIter<'a, L>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => {
@@ -351,12 +375,14 @@ pub enum PatternOpsCFGMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsCFGMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -367,6 +393,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsCFGMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasDigraphs<'a> for PatternOps<L> {
     type Iter = PatternOpsDigraphsIter<'a, L>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -387,12 +414,14 @@ pub enum PatternOpsDigraphsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsDigraphsIter<'a, L> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -403,6 +432,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsDigraphsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasDigraphsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsDigraphsMutIter<'a, L>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsDigraphsMutIter::Op(
@@ -423,12 +453,14 @@ pub enum PatternOpsDigraphsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsDigraphsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -439,6 +471,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsDigraphsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasUngraphs<'a> for PatternOps<L> {
     type Iter = PatternOpsUngraphsIter<'a, L>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -459,12 +492,14 @@ pub enum PatternOpsUngraphsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsUngraphsIter<'a, L> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -475,6 +510,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsUngraphsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasUngraphsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsUngraphsMutIter<'a, L>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsUngraphsMutIter::Op(
@@ -495,12 +531,14 @@ pub enum PatternOpsUngraphsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsUngraphsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -511,6 +549,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsUngraphsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasSymbols<'a> for PatternOps<L> {
     type Iter = PatternOpsSymbolsIter<'a, L>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => {
@@ -531,12 +570,14 @@ pub enum PatternOpsSymbolsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsSymbolsIter<'a, L> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -547,6 +588,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsSymbolsIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasSymbolsMut<'a> for PatternOps<L> {
     type IterMut = PatternOpsSymbolsMutIter<'a, L>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Op(field_0) => PatternOpsSymbolsMutIter::Op(
@@ -567,12 +609,14 @@ pub enum PatternOpsSymbolsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsSymbolsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),

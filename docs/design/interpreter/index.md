@@ -1176,7 +1176,11 @@ registers one; `read`/`write`/`free`/`environment` are the remaining operations.
 Each environment remembers the key it was registered under, so `free` drops the
 context association in constant time — a later `get_or_allocate` of the same key
 therefore allocates a fresh environment rather than resurrecting a dead one.
-Freed indices are never reused.
+Freed indices are never reused, so a store can hand out at most
+`Id::MAX_SLOTS` (2^32 - 1) environments over its lifetime, freed ones included.
+Allocation is therefore fallible: `alloc`, `get_or_allocate`, and
+`CallServices::alloc_env` return `InterpreterError::EnvironmentsExhausted`
+instead of panicking once the indices run out.
 
 The container is deliberately ignorant of what it stores. It knows nothing about
 constprop, bottom values, widening, dependencies, or scheduling; `write` assigns

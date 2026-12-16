@@ -1,35 +1,62 @@
 use crate::Dialect;
 use std::hash::Hash;
+use std::num::NonZeroU32;
 
-/// A zero-based arena slot. Allocating a slot above `u32::MAX` panics
-/// before insertion. Raw indices and serialized IDs retain their usize format.
+/// A zero-based arena slot, stored as `index + 1` in a [`NonZeroU32`] so that
+/// `Option<Id>` (and every `Option` of an identifier wrapping it) stays four
+/// bytes. Slots `0..u32::MAX` are representable; allocating slot `u32::MAX`
+/// panics before insertion. Raw indices and serialized IDs keep their
+/// zero-based usize format.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] pub(crate) u32);
+pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] pub(crate) NonZeroU32);
 
-// Preserve the numeric representation of the original usize newtype even
-// for binary serializers that distinguish integer widths.
+// Preserve the zero-based numeric representation of the original usize
+// newtype even for binary serializers that distinguish integer widths.
 #[cfg(feature = "serde")]
 mod wire {
+    use super::{Id, NonZeroU32};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<S: Serializer>(index: &u32, serializer: S) -> Result<S::Ok, S::Error> {
-        (*index as usize).serialize(serializer)
+    pub fn serialize<S: Serializer>(slot: &NonZeroU32, serializer: S) -> Result<S::Ok, S::Error> {
+        Id(*slot).raw().serialize(serializer)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
-        u32::try_from(usize::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<NonZeroU32, D::Error> {
+        Id::try_new(usize::deserialize(deserializer)?)
+            .map(|id| id.0)
+            .ok_or_else(|| serde::de::Error::custom("arena slot exceeds u32::MAX - 1"))
     }
 }
 
 impl Id {
+    /// The largest number of slots an arena can hold.
+    pub const MAX_SLOTS: usize = u32::MAX as usize;
+
+    /// The slot `index`, or `None` if it is not below [`Self::MAX_SLOTS`].
+    pub(crate) fn try_new(index: usize) -> Option<Self> {
+        let index = u32::try_from(index).ok()?;
+        index.checked_add(1).and_then(NonZeroU32::new).map(Self)
+    }
+
+    /// # Panics
+    /// Panics if `index` is not below [`Self::MAX_SLOTS`].
     pub(crate) fn new(index: usize) -> Self {
-        Self(u32::try_from(index).expect("arena slot exceeds u32::MAX"))
+        Self::try_new(index).expect("arena slot exceeds u32::MAX - 1")
+    }
+
+    /// The slot at `index` of a slot vector whose every slot was allocated
+    /// through [`Self::new`], so the bound was already checked. Skips the
+    /// release-mode check; an out-of-range index saturates instead of wrapping.
+    pub(crate) fn from_allocated(index: usize) -> Self {
+        debug_assert!(index < Self::MAX_SLOTS, "arena slot exceeds u32::MAX - 1");
+        Self(NonZeroU32::MIN.saturating_add(index as u32))
     }
 
     /// Return the zero-based index for slice access.
+    #[inline]
     pub fn raw(self) -> usize {
-        self.0 as usize
+        (self.0.get() - 1) as usize
     }
 }
 
@@ -106,15 +133,27 @@ mod tests {
     #[test]
     fn full_slot_range_round_trips() {
         assert_eq!(size_of::<Id>(), 4);
-        for i in [0, 1, u32::MAX as usize] {
+        assert_eq!(size_of::<Option<Id>>(), 4);
+        for i in [0, 1, Id::MAX_SLOTS - 1] {
             assert_eq!(Id::new(i).raw(), i);
+            assert_eq!(Id::from_allocated(i), Id::new(i));
         }
+        assert!(Id::new(0) < Id::new(1));
     }
 
-    #[cfg(target_pointer_width = "64")]
     #[test]
-    #[should_panic(expected = "arena slot exceeds u32::MAX")]
+    #[should_panic(expected = "arena slot exceeds u32::MAX - 1")]
     fn never_truncate_an_id() {
-        let _ = Id::new(u32::MAX as usize + 1);
+        let _ = Id::new(Id::MAX_SLOTS);
+    }
+
+    #[test]
+    fn try_new_rejects_the_first_unrepresentable_slot() {
+        assert_eq!(
+            Id::try_new(Id::MAX_SLOTS - 1),
+            Some(Id::new(Id::MAX_SLOTS - 1))
+        );
+        assert_eq!(Id::try_new(Id::MAX_SLOTS), None);
+        assert_eq!(Id::try_new(usize::MAX), None);
     }
 }

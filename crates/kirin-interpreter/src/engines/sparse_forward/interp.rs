@@ -318,8 +318,8 @@ where
     A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
-    fn alloc_env(&mut self) -> EnvIndex {
-        self.env.alloc()
+    fn alloc_env(&mut self) -> Result<EnvIndex, E> {
+        self.env.alloc().map_err(E::from)
     }
 
     fn free_env(&mut self, index: EnvIndex) -> Result<(), E> {
@@ -443,7 +443,7 @@ where
     A: SparseForwardAnalysis<V>,
     Sem: SparseForwardSemantic,
 {
-    fn alloc_env(&mut self) -> EnvIndex {
+    fn alloc_env(&mut self) -> Result<EnvIndex, E> {
         self.inner_mut().alloc_env()
     }
 
@@ -638,7 +638,7 @@ where
         let target = self.inner().resolve_callee(lookup_stage, callee)?;
         let body = target.body(self.inner().program()).map_err(E::from)?;
         let key = self.inner_mut().analysis.summary_key(target, &args);
-        let env = self.inner_mut().env.get_or_allocate(key);
+        let env = self.inner_mut().env.get_or_allocate(key)?;
         if !self.inner().contexts.contains_key(&env) {
             // The one place a function becomes runnable work: a CFG's entry
             // block or a block body walk as a block; a graph is its own unit;

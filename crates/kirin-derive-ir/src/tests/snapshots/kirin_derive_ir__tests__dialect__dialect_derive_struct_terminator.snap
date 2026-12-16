@@ -21,6 +21,7 @@ pub struct ReturnArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -48,6 +49,7 @@ pub struct ReturnArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -59,6 +61,7 @@ impl<'a> Iterator for ReturnArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for Return {
     type Iter = ReturnResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnResultsIter {
@@ -74,9 +77,11 @@ pub struct ReturnResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -84,6 +89,7 @@ impl<'a> Iterator for ReturnResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for Return {
     type IterMut = ReturnResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnResultsMutIter {
@@ -99,9 +105,11 @@ pub struct ReturnResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -109,6 +117,7 @@ impl<'a> Iterator for ReturnResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for Return {
     type Iter = ReturnBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnBlocksIter {
@@ -124,9 +133,11 @@ pub struct ReturnBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -134,6 +145,7 @@ impl<'a> Iterator for ReturnBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for Return {
     type IterMut = ReturnBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnBlocksMutIter {
@@ -149,9 +161,11 @@ pub struct ReturnBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -159,6 +173,7 @@ impl<'a> Iterator for ReturnBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for Return {
     type Iter = ReturnSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnSuccessorsIter {
@@ -174,9 +189,11 @@ pub struct ReturnSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -184,6 +201,7 @@ impl<'a> Iterator for ReturnSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for Return {
     type IterMut = ReturnSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnSuccessorsMutIter {
@@ -199,9 +217,11 @@ pub struct ReturnSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -209,6 +229,7 @@ impl<'a> Iterator for ReturnSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for Return {
     type Iter = ReturnCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnCFGIter {
@@ -224,9 +245,11 @@ pub struct ReturnCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -234,6 +257,7 @@ impl<'a> Iterator for ReturnCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for Return {
     type IterMut = ReturnCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnCFGMutIter {
@@ -249,9 +273,11 @@ pub struct ReturnCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -259,6 +285,7 @@ impl<'a> Iterator for ReturnCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for Return {
     type Iter = ReturnDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnDigraphsIter {
@@ -274,9 +301,11 @@ pub struct ReturnDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -284,6 +313,7 @@ impl<'a> Iterator for ReturnDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for Return {
     type IterMut = ReturnDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnDigraphsMutIter {
@@ -299,9 +329,11 @@ pub struct ReturnDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -309,6 +341,7 @@ impl<'a> Iterator for ReturnDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for Return {
     type Iter = ReturnUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnUngraphsIter {
@@ -324,9 +357,11 @@ pub struct ReturnUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -334,6 +369,7 @@ impl<'a> Iterator for ReturnUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for Return {
     type IterMut = ReturnUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnUngraphsMutIter {
@@ -349,9 +385,11 @@ pub struct ReturnUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -359,6 +397,7 @@ impl<'a> Iterator for ReturnUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for Return {
     type Iter = ReturnSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         let Self { value } = self;
         ReturnSymbolsIter {
@@ -374,9 +413,11 @@ pub struct ReturnSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -384,6 +425,7 @@ impl<'a> Iterator for ReturnSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for Return {
     type IterMut = ReturnSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         let Self { value } = self;
         ReturnSymbolsMutIter {
@@ -399,9 +441,11 @@ pub struct ReturnSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ReturnSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

@@ -191,7 +191,7 @@ mod tests {
 
     fn empty_digraph() -> DiGraphInfo<LangA> {
         GraphInfo::new(
-            Id(0),
+            Id::new(0),
             None,
             None,
             Vec::new(),
@@ -293,7 +293,14 @@ mod tests {
     }
 
     fn empty_ungraph() -> UnGraphInfo<LangA> {
-        GraphInfo::new(Id(0), None, None, Vec::new(), 0, UnGraphExtra::default())
+        GraphInfo::new(
+            Id::new(0),
+            None,
+            None,
+            Vec::new(),
+            0,
+            UnGraphExtra::default(),
+        )
     }
 
     #[test]

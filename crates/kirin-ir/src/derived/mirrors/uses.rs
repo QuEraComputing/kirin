@@ -1,8 +1,7 @@
 use smallvec::SmallVec;
 
-use crate::arena::Id;
 use crate::node::ssa::Use;
-use crate::{DiGraph, Dialect, SSAValue, StageInfo, Statement};
+use crate::{Dialect, SSAValue, StageInfo};
 
 use crate::derived::SlotMap;
 use crate::derived::compare::multiset_eq;
@@ -20,12 +19,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     let mut table = UseMap::sized_like(&stage.ssas);
 
     // Collect the statement arguments as uses
-    for (raw, item) in stage.nodes.statements.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
-
-        let stmt = Statement::from(Id::new(raw));
+    for (stmt, item) in stage.nodes.statements.enumerate() {
         for (arg_index, &value) in item.definition.arguments().enumerate() {
             match live_entry(stage, &mut table, value) {
                 Some(uses) => uses.push(Use::StatementOperand {
@@ -42,12 +36,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     }
 
     // Collect the digraph yields as uses
-    for (raw, item) in stage.nodes.digraphs.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
-
-        let digraph = DiGraph::from(Id::new(raw));
+    for (digraph, item) in stage.nodes.digraphs.enumerate() {
         for (yield_index, &value) in item.yields().iter().enumerate() {
             match live_entry(stage, &mut table, value) {
                 Some(uses) => uses.push(Use::DiGraphYield {
@@ -84,16 +73,12 @@ impl UseMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.ssas.items.iter().enumerate() {
+        for (value, item) in stage.ssas.enumerate() {
             // A tombstoned slot keeps whatever use list it had when it was
             // deleted; that payload is unreachable, so it is not compared.
-            if item.deleted() {
-                continue;
-            }
             let Some(info) = item.data.as_ref() else {
                 continue;
             };
-            let value = SSAValue::from(Id::new(raw));
             let derived: &[Use] = self.get(value).map_or(&[], |uses| uses.as_slice());
             if !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {

@@ -26,6 +26,7 @@ pub enum ArithLanguageArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
@@ -64,6 +65,7 @@ pub enum ArithLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
@@ -81,6 +83,7 @@ impl<'a> Iterator for ArithLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ArithLanguage {
     type Iter = ArithLanguageResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -101,12 +104,14 @@ pub enum ArithLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -117,6 +122,7 @@ impl<'a> Iterator for ArithLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageResultsMutIter::Add(
@@ -137,12 +143,14 @@ pub enum ArithLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -153,6 +161,7 @@ impl<'a> Iterator for ArithLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ArithLanguage {
     type Iter = ArithLanguageBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -173,12 +182,14 @@ pub enum ArithLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -189,6 +200,7 @@ impl<'a> Iterator for ArithLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageBlocksMutIter::Add(
@@ -209,12 +221,14 @@ pub enum ArithLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -225,6 +239,7 @@ impl<'a> Iterator for ArithLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ArithLanguage {
     type Iter = ArithLanguageSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageSuccessorsIter::Add(
@@ -245,12 +260,14 @@ pub enum ArithLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -261,6 +278,7 @@ impl<'a> Iterator for ArithLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageSuccessorsMutIter::Add(
@@ -281,12 +299,14 @@ pub enum ArithLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -297,6 +317,7 @@ impl<'a> Iterator for ArithLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ArithLanguage {
     type Iter = ArithLanguageCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -317,12 +338,14 @@ pub enum ArithLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -333,6 +356,7 @@ impl<'a> Iterator for ArithLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => {
@@ -353,12 +377,14 @@ pub enum ArithLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -369,6 +395,7 @@ impl<'a> Iterator for ArithLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ArithLanguage {
     type Iter = ArithLanguageDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageDigraphsIter::Add(
@@ -389,12 +416,14 @@ pub enum ArithLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -405,6 +434,7 @@ impl<'a> Iterator for ArithLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageDigraphsMutIter::Add(
@@ -425,12 +455,14 @@ pub enum ArithLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -441,6 +473,7 @@ impl<'a> Iterator for ArithLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ArithLanguage {
     type Iter = ArithLanguageUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageUngraphsIter::Add(
@@ -461,12 +494,14 @@ pub enum ArithLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -477,6 +512,7 @@ impl<'a> Iterator for ArithLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageUngraphsMutIter::Add(
@@ -497,12 +533,14 @@ pub enum ArithLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -513,6 +551,7 @@ impl<'a> Iterator for ArithLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ArithLanguage {
     type Iter = ArithLanguageSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -533,12 +572,14 @@ pub enum ArithLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -549,6 +590,7 @@ impl<'a> Iterator for ArithLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageSymbolsMutIter::Add(
@@ -569,12 +611,14 @@ pub enum ArithLanguageSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),

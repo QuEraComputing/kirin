@@ -163,8 +163,8 @@ where
     E: From<InterpreterError>,
     Lk: Linker<S>,
 {
-    fn alloc_env(&mut self) -> EnvIndex {
-        self.env.alloc()
+    fn alloc_env(&mut self) -> Result<EnvIndex, E> {
+        self.env.alloc().map_err(E::from)
     }
 
     fn free_env(&mut self, index: EnvIndex) -> Result<(), E> {

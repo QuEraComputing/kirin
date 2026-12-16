@@ -1,4 +1,3 @@
-use crate::arena::Id;
 use crate::derived::chain::{ChainScan, derive_chains};
 use crate::{
     Block, BlockParent, CFG, ChainDefect, ChainFinding, DanglingParent, Dialect, Finding,
@@ -17,16 +16,11 @@ pub(in crate::derived) fn derive<L: Dialect>(
 
     let mut chain_scan: ChainScan<Block, CFG> =
         ChainScan::new(stage.nodes.blocks.len(), stage.nodes.cfgs.len());
-    for (raw, item) in stage.nodes.blocks.items.iter().enumerate() {
-        if item.deleted() {
-            continue;
-        }
-
+    for (block, item) in stage.nodes.blocks.enumerate() {
         // Blocks not inside CFGs do not interest us
         let Some(BlockParent::CFG(parent)) = item.parent else {
             continue;
         };
-        let block = Block::from(Id::new(raw));
 
         // A block whose CFG is gone would otherwise be filed under a container
         // that no longer exists.
@@ -81,12 +75,7 @@ impl CFGBlocksMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.cfgs.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let cfg = CFG::from(Id::new(raw));
-
+        for (cfg, item) in stage.nodes.cfgs.enumerate() {
             // A cfg whose body could not be derived has nothing to compare
             // against; the defect was already reported as a `Finding`.
             let Some(derived) = self.get(cfg).and_then(Option::as_ref) else {

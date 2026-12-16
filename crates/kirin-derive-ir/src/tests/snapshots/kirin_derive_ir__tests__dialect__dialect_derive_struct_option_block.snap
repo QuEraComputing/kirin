@@ -25,6 +25,7 @@ pub struct ConditionalOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -56,6 +57,7 @@ pub struct ConditionalOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -67,6 +69,7 @@ impl<'a> Iterator for ConditionalOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ConditionalOp {
     type Iter = ConditionalOpResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -86,9 +89,11 @@ pub struct ConditionalOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -96,6 +101,7 @@ impl<'a> Iterator for ConditionalOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -115,9 +121,11 @@ pub struct ConditionalOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -125,6 +133,7 @@ impl<'a> Iterator for ConditionalOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ConditionalOp {
     type Iter = ConditionalOpBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -147,9 +156,11 @@ pub struct ConditionalOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -157,6 +168,7 @@ impl<'a> Iterator for ConditionalOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -179,9 +191,11 @@ pub struct ConditionalOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -189,6 +203,7 @@ impl<'a> Iterator for ConditionalOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ConditionalOp {
     type Iter = ConditionalOpSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -208,9 +223,11 @@ pub struct ConditionalOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -218,6 +235,7 @@ impl<'a> Iterator for ConditionalOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -237,9 +255,11 @@ pub struct ConditionalOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -247,6 +267,7 @@ impl<'a> Iterator for ConditionalOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ConditionalOp {
     type Iter = ConditionalOpCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -266,9 +287,11 @@ pub struct ConditionalOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -276,6 +299,7 @@ impl<'a> Iterator for ConditionalOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -295,9 +319,11 @@ pub struct ConditionalOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -305,6 +331,7 @@ impl<'a> Iterator for ConditionalOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ConditionalOp {
     type Iter = ConditionalOpDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -324,9 +351,11 @@ pub struct ConditionalOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -334,6 +363,7 @@ impl<'a> Iterator for ConditionalOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -353,9 +383,11 @@ pub struct ConditionalOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -363,6 +395,7 @@ impl<'a> Iterator for ConditionalOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ConditionalOp {
     type Iter = ConditionalOpUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -382,9 +415,11 @@ pub struct ConditionalOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -392,6 +427,7 @@ impl<'a> Iterator for ConditionalOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -411,9 +447,11 @@ pub struct ConditionalOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -421,6 +459,7 @@ impl<'a> Iterator for ConditionalOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ConditionalOp {
     type Iter = ConditionalOpSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -440,9 +479,11 @@ pub struct ConditionalOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -450,6 +491,7 @@ impl<'a> Iterator for ConditionalOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ConditionalOp {
     type IterMut = ConditionalOpSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         let Self {
             cond,
@@ -469,9 +511,11 @@ pub struct ConditionalOpSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

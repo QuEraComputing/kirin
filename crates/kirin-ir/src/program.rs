@@ -655,7 +655,7 @@ mod tests {
 
         let mut program: Program<String> = Program::new();
         program.add_stage_raw("stage0".to_string());
-        let invalid = CompileStage::new(Id(999));
+        let invalid = CompileStage::new(Id::new(999));
         assert_eq!(program.stage(invalid), None);
     }
 
@@ -666,7 +666,7 @@ mod tests {
 
         let mut program: Program<String> = Program::new();
         program.add_stage_raw("stage0".to_string());
-        let invalid = CompileStage::new(Id(999));
+        let invalid = CompileStage::new(Id::new(999));
         assert_eq!(program.stage_mut(invalid), None);
     }
 
@@ -688,8 +688,8 @@ mod tests {
         let mut program: Program<()> = Program::new();
         let stage = program.add_stage_raw(());
         // Create a Function ID that doesn't exist in the program
-        let invalid_func = Function::from(Id(999));
-        let sf = StagedFunction::from(Id(0));
+        let invalid_func = Function::from(Id::new(999));
+        let sf = StagedFunction::from(Id::new(0));
         let result = program.link(invalid_func, stage, sf);
         assert!(
             matches!(result, Err(ProgramError::UnknownFunction(_))),
@@ -703,7 +703,7 @@ mod tests {
         use crate::node::function::Function;
 
         let program: Program<()> = Program::new();
-        let invalid_func = Function::from(Id(999));
+        let invalid_func = Function::from(Id::new(999));
         assert!(program.function_info(invalid_func).is_none());
     }
 
@@ -802,7 +802,7 @@ mod tests {
         let mut program: Program<()> = Program::new();
         let stage = program.add_stage_raw(());
         let func = program.function().name("main").new().unwrap();
-        let sf = StagedFunction::from(Id(42));
+        let sf = StagedFunction::from(Id::new(42));
         program.link(func, stage, sf).unwrap();
 
         assert_eq!(program.resolve_staged_function("main", stage), Some(sf));
@@ -822,7 +822,7 @@ mod tests {
 
         let mut program: Program<()> = Program::new();
         let _ = program.function().name("main").new().unwrap();
-        let unlinked_stage = CompileStage::new(Id(99));
+        let unlinked_stage = CompileStage::new(Id::new(99));
         assert_eq!(
             program.resolve_staged_function("main", unlinked_stage),
             None
@@ -838,7 +838,7 @@ mod tests {
         // Link to stage_a only
         use crate::arena::Id;
         use crate::node::function::StagedFunction;
-        let sf = StagedFunction::from(Id(0));
+        let sf = StagedFunction::from(Id::new(0));
         program.link(func, stage_a, sf).unwrap();
 
         // Should find at stage_a but not stage_b

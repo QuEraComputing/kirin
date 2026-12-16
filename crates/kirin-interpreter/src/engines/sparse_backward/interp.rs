@@ -439,7 +439,7 @@ where
     ) -> Result<(LinkTarget, A::SummaryKey, EnvIndex), E> {
         let target = self.linker.resolve(self.program, lookup_stage, callee)?;
         let key = self.analysis.summary_key(target, &outputs);
-        let env = self.env.get_or_allocate(key.clone());
+        let env = self.env.get_or_allocate(key.clone())?;
         self.activations.push((env, target, outputs));
         Ok((target, key, env))
     }

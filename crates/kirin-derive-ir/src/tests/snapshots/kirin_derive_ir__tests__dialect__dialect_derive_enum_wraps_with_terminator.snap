@@ -26,6 +26,7 @@ pub enum CfOpsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
@@ -64,6 +65,7 @@ pub enum CfOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
@@ -81,6 +83,7 @@ impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CfOps {
     type Iter = CfOpsResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -101,12 +104,14 @@ pub enum CfOpsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -117,6 +122,7 @@ impl<'a> Iterator for CfOpsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for CfOps {
     type IterMut = CfOpsResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsResultsMutIter::Branch(
@@ -137,12 +143,14 @@ pub enum CfOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -153,6 +161,7 @@ impl<'a> Iterator for CfOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for CfOps {
     type Iter = CfOpsBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -173,12 +182,14 @@ pub enum CfOpsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -189,6 +200,7 @@ impl<'a> Iterator for CfOpsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for CfOps {
     type IterMut = CfOpsBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsBlocksMutIter::Branch(
@@ -209,12 +221,14 @@ pub enum CfOpsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -225,6 +239,7 @@ impl<'a> Iterator for CfOpsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for CfOps {
     type Iter = CfOpsSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsIter::Branch(
@@ -245,12 +260,14 @@ pub enum CfOpsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -261,6 +278,7 @@ impl<'a> Iterator for CfOpsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for CfOps {
     type IterMut = CfOpsSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSuccessorsMutIter::Branch(
@@ -281,12 +299,14 @@ pub enum CfOpsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -297,6 +317,7 @@ impl<'a> Iterator for CfOpsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for CfOps {
     type Iter = CfOpsCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -317,12 +338,14 @@ pub enum CfOpsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -333,6 +356,7 @@ impl<'a> Iterator for CfOpsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
     type IterMut = CfOpsCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => {
@@ -353,12 +377,14 @@ pub enum CfOpsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -369,6 +395,7 @@ impl<'a> Iterator for CfOpsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for CfOps {
     type Iter = CfOpsDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -389,12 +416,14 @@ pub enum CfOpsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -405,6 +434,7 @@ impl<'a> Iterator for CfOpsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for CfOps {
     type IterMut = CfOpsDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsDigraphsMutIter::Branch(
@@ -425,12 +455,14 @@ pub enum CfOpsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -441,6 +473,7 @@ impl<'a> Iterator for CfOpsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for CfOps {
     type Iter = CfOpsUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -461,12 +494,14 @@ pub enum CfOpsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -477,6 +512,7 @@ impl<'a> Iterator for CfOpsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for CfOps {
     type IterMut = CfOpsUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsUngraphsMutIter::Branch(
@@ -497,12 +533,14 @@ pub enum CfOpsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -513,6 +551,7 @@ impl<'a> Iterator for CfOpsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for CfOps {
     type Iter = CfOpsSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => {
@@ -533,12 +572,14 @@ pub enum CfOpsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -549,6 +590,7 @@ impl<'a> Iterator for CfOpsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for CfOps {
     type IterMut = CfOpsSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Branch(field_0) => CfOpsSymbolsMutIter::Branch(
@@ -569,12 +611,14 @@ pub enum CfOpsSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
