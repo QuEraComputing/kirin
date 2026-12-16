@@ -30,6 +30,21 @@ impl<C, S, F> ConstPropValue<C, S, F> {
         }
     }
 
+    fn checked_with_divisor(self, rhs: Self, op: impl Fn(C, C) -> Option<C>) -> Option<Self>
+    where
+        C: Clone,
+    {
+        // For the built-in checked div/rem, using the divisor as both operands
+        // fails only for integer zero, which traps for every dividend.
+        if !matches!(self, Self::Const(_) | Self::Bottom)
+            && let Self::Const(divisor) = &rhs
+            && op(divisor.clone(), divisor.clone()).is_none()
+        {
+            return None;
+        }
+        self.checked_const(rhs, op)
+    }
+
     fn compare_const<B>(
         &self,
         rhs: &Self,
@@ -144,15 +159,15 @@ impl<C: BitXor<Output = C>, S, F> BitXor for ConstPropValue<C, S, F> {
     }
 }
 
-impl<C: CheckedDiv, S, F> CheckedDiv for ConstPropValue<C, S, F> {
+impl<C: CheckedDiv + Clone, S, F> CheckedDiv for ConstPropValue<C, S, F> {
     fn checked_div(self, rhs: Self) -> Option<Self> {
-        self.checked_const(rhs, C::checked_div)
+        self.checked_with_divisor(rhs, C::checked_div)
     }
 }
 
-impl<C: CheckedRem, S, F> CheckedRem for ConstPropValue<C, S, F> {
+impl<C: CheckedRem + Clone, S, F> CheckedRem for ConstPropValue<C, S, F> {
     fn checked_rem(self, rhs: Self) -> Option<Self> {
-        self.checked_const(rhs, C::checked_rem)
+        self.checked_with_divisor(rhs, C::checked_rem)
     }
 }
 

@@ -107,6 +107,37 @@ fn scalar_ops_preserve_constants_and_lift_unknowns() {
 }
 
 #[test]
+fn checked_integer_div_rem_with_known_divisors() {
+    for (dividend, divisor, expected) in [
+        (Value::Top, 0, None),
+        (Value::Top, -1, Some(Value::Top)),
+        (Value::Bottom, 0, Some(Value::Bottom)),
+    ] {
+        assert_eq!(
+            dividend.clone().checked_div(Value::Const(divisor)),
+            expected
+        );
+        assert_eq!(dividend.checked_rem(Value::Const(divisor)), expected);
+    }
+}
+
+#[test]
+fn checked_float_div_rem_with_zero_divisors() {
+    type Float = ConstPropValue<f64>;
+
+    for divisor in [0.0, -0.0] {
+        assert_eq!(
+            Float::Top.checked_div(Float::Const(divisor)),
+            Some(Float::Top)
+        );
+        assert_eq!(
+            Float::Top.checked_rem(Float::Const(divisor)),
+            Some(Float::Top)
+        );
+    }
+}
+
+#[test]
 fn scalar_arithmetic_overflow_becomes_unknown() {
     assert_eq!(Value::Const(i64::MAX) + Value::Const(1), Value::Top);
     assert_eq!(Value::Const(i64::MIN) - Value::Const(1), Value::Top);

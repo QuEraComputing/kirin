@@ -683,6 +683,40 @@ specialize @source fn @branch(i64) -> i64 cfg {
 }
 
 #[test]
+fn constprop_known_zero_divisor_traps_with_unknown_dividend() {
+    let program = build_program(
+        r#"
+stage @lowered fn @branch(i64, i64) -> i64;
+specialize @lowered fn @branch(i64, i64) -> i64 cfg {
+  ^entry(%cond: i64, %dividend: i64) {
+    cond_br %cond then=^then() else=^else();
+  }
+  ^then() {
+    %zero = constant 0 -> i64;
+    %unused = div %dividend, %zero -> i64;
+    %one = constant 1 -> i64;
+    ret %one;
+  }
+  ^else() {
+    %two = constant 2 -> i64;
+    ret %two;
+  }
+}
+"#,
+    );
+    assert_eq!(
+        analyze_constprop(
+            &program,
+            "lowered",
+            "branch",
+            &[ConstProp::Top, ConstProp::Top]
+        )
+        .unwrap(),
+        ConstProp::Const(2)
+    );
+}
+
+#[test]
 fn scf_if_trap_and_early_return_leave_no_fallthrough() {
     let program = build_program(
         r#"
