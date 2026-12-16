@@ -91,7 +91,7 @@ where
             ungraphs: self.ungraphs.clone(),
             modules: self.modules.clone(),
             symbols: self.symbols.clone(),
-            frames: self.frames.clone(),
+            frames: self.clone_frames(),
         }
     }
 }

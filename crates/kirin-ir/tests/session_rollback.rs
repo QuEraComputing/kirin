@@ -355,6 +355,45 @@ fn a_session_given_a_foreign_savepoint_is_still_undone() {
 // swap_nested,swap_outside}.rs` in the workspace); the end-of-session check
 // that backs it up is tested inside the crate.
 
+/// A builder made from a clone of another's arenas is another builder: a
+/// savepoint taken on the original is not open on it.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_savepoint_is_rejected_by_a_builder_cloned_from_its_arenas() {
+    let (stage, x, _) = stage_with_x();
+    let mut builder = BuilderStageInfo::from(stage);
+    let savepoint = builder.savepoint();
+    builder.statement().definition(BuilderDialect::Use(x)).new();
+    let mut copy = StageInfo::default();
+    *copy = (*builder).clone();
+    let mut clone = BuilderStageInfo::from(copy);
+    clone.rollback_to(savepoint);
+}
+
+/// A dialect's code runs after the closure returns, while the session's
+/// metadata is derived. A panic there undoes the session and resumes, as a
+/// panic in the closure does, instead of losing the stage.
+#[test]
+fn a_panic_while_ending_a_session_undoes_it() {
+    let (mut stage, _, _) = stage_with_x();
+    let before = snapshot(&stage);
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = stage.with_builder(|b| {
+            // Not placed in a block: building one would read its operands
+            // inside the closure.
+            b.statement()
+                .definition(BuilderDialect::PanicsOnArguments)
+                .new();
+        });
+    }));
+    let payload = caught.expect_err("the panic must not be swallowed");
+    assert_eq!(
+        payload.downcast_ref::<&'static str>(),
+        Some(&"PanicsOnArguments has no operands"),
+    );
+    assert_unchanged(&mut stage, &before);
+}
+
 #[test]
 fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
     let (mut stage, x, _) = stage_with_x();

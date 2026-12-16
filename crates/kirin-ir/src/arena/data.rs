@@ -143,6 +143,27 @@ impl<I: Identifier, T> Arena<I, T> {
         Some(&mut self.items[raw])
     }
 
+    /// [`get_mut_unmirrored`](Self::get_mut_unmirrored) for a caller that
+    /// learns only later whether its write reaches a mirror. Also returns
+    /// the arena's write mark if the slot is sealed: the caller sets it to
+    /// `true` before a write that a mirror reads.
+    pub(crate) fn get_mut_with_mark(
+        &mut self,
+        id: impl Into<I>,
+    ) -> Option<(&mut Item<T>, Option<&mut bool>)> {
+        let raw = id.into().into().raw();
+        if self
+            .items
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
+        self.record(raw);
+        let mark = (raw < self.sealed).then_some(&mut self.written);
+        Some((&mut self.items[raw], mark))
+    }
+
     #[must_use]
     pub fn delete(&mut self, id: impl Into<I>) -> bool {
         let Some(arena_item) = self.get_mut(id) else {

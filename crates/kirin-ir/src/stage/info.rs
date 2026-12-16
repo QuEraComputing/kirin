@@ -245,6 +245,12 @@ impl<L: Dialect> StageInfo<L> {
     /// session again costs only what it builds. To undo part of a session
     /// and go on, use a [`Savepoint`](crate::Savepoint).
     ///
+    /// `with_builder` does not look at what `f` returns: a session is undone
+    /// only if `f` panics or the end-of-session check fails. If `f` returns
+    /// a `Result`, its `Err` keeps whatever `f` built before failing. For a
+    /// fallible session, use [`try_with_builder`](Self::try_with_builder),
+    /// which undoes the session when `f` fails.
+    ///
     /// # Errors
     ///
     /// The first SSA value the session created that is unresolved, a test
@@ -252,7 +258,8 @@ impl<L: Dialect> StageInfo<L> {
     /// naming it. Otherwise, if what was derived holds a reference to
     /// something that is not live in this stage (an operand or yield naming
     /// a value that was never allocated or was deleted; a successor or
-    /// parent naming such a block or container), every such
+    /// parent naming such a block or container; a value whose kind names
+    /// such a statement, block or graph as its owner), every such
     /// [`Finding`](crate::Finding) as
     /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
     /// Like the derivation, the check covers only what the session added
@@ -262,10 +269,20 @@ impl<L: Dialect> StageInfo<L> {
     /// only when its index names nothing live here. If it does, it is
     /// indistinguishable from that local item and silently refers to it.
     ///
+    /// # Hazards
+    ///
+    /// Undoing a session frees the ids it handed out, and the next session
+    /// hands them out again, as [`rollback_to`](crate::BuilderStageInfo::rollback_to)
+    /// does. An id obtained inside a session that is undone (one smuggled
+    /// out of `f` through a captured variable, say) must not be used
+    /// afterwards: it names nothing, or whatever is created next in its
+    /// place, and nothing reports the mix-up.
+    ///
     /// # Panics
     ///
     /// A panic inside `f` undoes the session, as an error does, and then
-    /// resumes.
+    /// resumes. So does a panic while the session is checked, in a dialect's
+    /// [`HasArguments`](crate::HasArguments) say, after `f` has returned.
     ///
     /// The frames that undo the session live inside the builder, so it must
     /// not be replaced: its IR would leave with the old value. The
@@ -288,6 +305,11 @@ impl<L: Dialect> StageInfo<L> {
     /// fails, the session is undone and its error returned; otherwise the
     /// end-of-session check is, converted into `E`, and a failed check also
     /// undoes the session.
+    ///
+    /// # Hazards
+    ///
+    /// As [`with_builder`](Self::with_builder): an id obtained inside a
+    /// session that is undone must not be used afterwards.
     ///
     /// # Panics
     ///
@@ -345,8 +367,8 @@ impl<L: Dialect> StageInfo<L> {
             }
         }
         let keep = result.as_ref().is_ok_and(keep);
-        let (stage, checked) = builder.finish_session(keep);
-        *self = stage;
+        // Puts the stage back even if deriving panics.
+        let checked = builder.finish_session(keep, self);
 
         match result {
             Ok(value) => (value, checked),

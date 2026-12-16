@@ -6,20 +6,44 @@
 //! length and the prior value of every older item the first time it is
 //! written, so rolling it back costs what was done inside it.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::stage::arenas::Arenas;
+use crate::stage::arenas::{Arenas, StageScalars};
 use crate::{BuilderStageInfo, Dialect, StageInfo};
 
-/// The number of frames ever opened in this process, so each frame has a
-/// serial no other frame of any stage shares, a clone's included. A
+/// The serials handed out to threads so far, a block at a time. Each frame
+/// gets a serial no other frame of any stage shares; cloning a stage gives
+/// the clone's frames new serials too. A
 /// [`Savepoint`] carries its frame's serial, so one taken on another builder
 /// never matches a frame of this one.
-static FRAMES_OPENED: AtomicU64 = AtomicU64::new(0);
+static SERIALS_RESERVED: AtomicU64 = AtomicU64::new(0);
+
+/// How many serials a thread reserves at once, so that opening a frame (one
+/// per emitted statement when parsing) rarely touches the shared counter.
+const SERIAL_BLOCK: u64 = 1 << 16;
+
+thread_local! {
+    /// The next serial this thread hands out and the end of its block.
+    static SERIALS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+/// A serial no other frame in the process has had.
+fn next_serial() -> u64 {
+    SERIALS.with(|serials| {
+        let (mut next, mut end) = serials.get();
+        if next == end {
+            next = SERIALS_RESERVED.fetch_add(SERIAL_BLOCK, Ordering::Relaxed) + 1;
+            end = next + SERIAL_BLOCK;
+        }
+        serials.set((next + 1, end));
+        next
+    })
+}
 
 impl<L: Dialect> Arenas<L> {
     pub(crate) fn begin_frame(&mut self) {
-        let serial = FRAMES_OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+        let serial = next_serial();
         self.frames
             .push((serial, (self.name, self.stage_id, self.staged_name_policy)));
         self.staged_functions.begin_frame();
@@ -30,6 +54,16 @@ impl<L: Dialect> Arenas<L> {
         self.ungraphs.begin_frame();
         self.modules.begin_frame();
         self.symbols.begin_frame();
+    }
+
+    /// The open frames for a clone of these arenas, each under a new serial:
+    /// the clone is another builder, so a savepoint taken before cloning is
+    /// not open on it, and a clone put in place of a lent builder is caught.
+    pub(crate) fn clone_frames(&self) -> Vec<(u64, StageScalars)> {
+        self.frames
+            .iter()
+            .map(|&(_, scalars)| (next_serial(), scalars))
+            .collect()
     }
 
     pub(crate) fn rollback_frame(&mut self) {
@@ -134,6 +168,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// gone, so the next ids are as they were, and every older item written
     /// since is restored. Savepoints taken after it are undone with it.
     /// Costs what was done since.
+    ///
+    /// # Hazards
+    ///
+    /// IR ids carry no generation, and the ids freed here are handed out
+    /// again. An id obtained since `savepoint` must not be used afterwards:
+    /// it names nothing, or whatever is created next in its place, and
+    /// nothing reports the mix-up. Drop every id, name map or cache filled
+    /// since the savepoint along with it.
     ///
     /// # Panics
     ///

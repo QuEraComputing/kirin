@@ -62,6 +62,8 @@ impl Placeholder for TestType {
 /// - `Define(sig)`: a function definition that declares `sig`; the only
 ///   variant usable as a specialization's definition
 /// - `OwnDiGraph(dg)` / `OwnUnGraph(ug)`: structurally owns one graph of a kind
+/// - `PanicsOnArguments`: panics when asked for its operands, as a faulty
+///   dialect might while a session's metadata is derived
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum BuilderDialect {
@@ -87,6 +89,7 @@ pub enum BuilderDialect {
     OwnDiGraph(DiGraph),
     OwnUnGraph(UnGraph),
     Define(Signature<TestType>),
+    PanicsOnArguments,
 }
 
 impl<'a> HasArguments<'a> for BuilderDialect {
@@ -99,6 +102,7 @@ impl<'a> HasArguments<'a> for BuilderDialect {
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
             BuilderDialect::Jump(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::PanicsOnArguments => panic!("PanicsOnArguments has no operands"),
             _ => vec![].into_iter(),
         }
     }

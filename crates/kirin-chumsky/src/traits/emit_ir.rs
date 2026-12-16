@@ -101,6 +101,11 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     /// attempt is undone: the builder is as it was before, so a statement
     /// reading a forward reference that was never defined is not left behind,
     /// even on a builder that is not in a session.
+    ///
+    /// Undoing it reuses the ids of the values and blocks it created, so the
+    /// names bound to them are forgotten too. A forward reference that the
+    /// failed statement resolved is not pending again: a context should not
+    /// go on emitting after an error.
     pub(crate) fn parse_and_emit(
         &mut self,
         input: &str,
@@ -108,11 +113,19 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     where
         L: ParseEmit<L>,
     {
+        let first_ssa = self.stage.next_ssa_id();
+        let first_block = self.stage.block_arena().next_id();
         let savepoint = self.stage.savepoint();
         let emitted = L::parse_and_emit(input, self);
         match emitted {
             Ok(_) => self.stage.release(savepoint),
-            Err(_) => self.stage.rollback_to(savepoint),
+            Err(_) => {
+                self.stage.rollback_to(savepoint);
+                self.ssa_scopes.forget_from(first_ssa);
+                for names in &mut self.block_scopes {
+                    names.retain(|_, block| *block < first_block);
+                }
+            }
         }
         emitted
     }

@@ -1170,6 +1170,21 @@ mod session_check {
         let _ = stage.with_builder(|b| std::mem::swap(b.inner, &mut outside));
     }
 
+    /// A clone of the builder's arenas carries copies of its open frames.
+    /// Put in place of the builder, it must not pass for the builder the
+    /// session lent, or the session would commit without the original SSA
+    /// arena.
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_clone_of_the_builders_arenas_put_in_its_place_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            let mut copy = StageInfo::default();
+            *copy = b.inner.nodes.clone();
+            *b.inner = crate::BuilderStageInfo::from(copy);
+        });
+    }
+
     #[test]
     fn only_a_new_value_can_hold_a_placeholder() {
         let (mut stage, x) = stage_with_a_value();
