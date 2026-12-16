@@ -410,6 +410,21 @@ fn swapping_in_a_builder_made_outside_the_session_panics() {
     let _ = stage.with_builder(|b| std::mem::swap(b, &mut outside));
 }
 
+/// A builder made from a clone of another's arenas is another builder: a
+/// savepoint taken on the original is not open on it.
+#[test]
+#[should_panic(expected = "is not open")]
+fn a_savepoint_is_rejected_by_a_builder_cloned_from_its_arenas() {
+    let (stage, x, _) = stage_with_x();
+    let mut builder = BuilderStageInfo::from(stage);
+    let savepoint = builder.savepoint();
+    builder.statement().definition(BuilderDialect::Use(x)).new();
+    let mut copy = StageInfo::default();
+    *copy = (*builder).clone();
+    let mut clone = BuilderStageInfo::from(copy);
+    clone.rollback_to(savepoint);
+}
+
 /// A clone of the builder's arenas carries copies of its open frames. Put in
 /// place of the builder, it must not pass for the builder the session lent,
 /// or the session would commit without the original SSA arena.
