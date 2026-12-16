@@ -47,7 +47,7 @@ fn resolve_returns_the_let_binding_of_a_bound_name() {
 
 #[test]
 fn resolve_rejects_the_name_of_an_op() {
-    let mut parser = parser_matching(&[parse_quote!(let s @ r = op![Arith::neg(x)];)]);
+    let mut parser = parser_matching(&[parse_quote!(let s @ r = match_stmt![Arith::neg(x)];)]);
     assert_eq!(
         error(parser.resolve_value(&parse_quote!(s))),
         "`s` names an op, not a value: use one of its results"
@@ -74,7 +74,8 @@ fn resolve_does_not_check_whether_a_value_is_still_usable() {
 
 #[test]
 fn resolve_op_takes_the_name_of_an_op_or_of_one_of_its_results() {
-    let parser = parser_matching(&[parse_quote!(let dm @ (q, rem) = op![Arith::divmod(x, y)];)]);
+    let parser =
+        parser_matching(&[parse_quote!(let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];)]);
     let op = *parser.model().body().last().unwrap();
     for target in [parse_quote!(dm), parse_quote!(q), parse_quote!(rem)] {
         assert_eq!(parser.resolve_op(&target, "misuse").unwrap(), op);
@@ -83,7 +84,7 @@ fn resolve_op_takes_the_name_of_an_op_or_of_one_of_its_results() {
 
 #[test]
 fn resolve_op_names_an_op_without_results() {
-    let parser = parser_matching(&[parse_quote!(let k @ () = op![Sink::sink(x)];)]);
+    let parser = parser_matching(&[parse_quote!(let k @ () = match_stmt![Sink::sink(x)];)]);
     let op = *parser.model().body().last().unwrap();
     assert!(parser.model().statement(op).results.is_empty());
     assert_eq!(parser.resolve_op(&parse_quote!(k), "misuse").unwrap(), op);
@@ -92,7 +93,7 @@ fn resolve_op_names_an_op_without_results() {
 #[test]
 fn resolve_op_rejects_anything_but_a_matched_op() {
     let parser = parser_matching(&[
-        parse_quote!(let r = op![Arith::neg(x)];),
+        parse_quote!(let r = match_stmt![Arith::neg(x)];),
         parse_quote!(let k = f(x);),
     ]);
     // A hole, a native result, an unbound name, and something not a name.

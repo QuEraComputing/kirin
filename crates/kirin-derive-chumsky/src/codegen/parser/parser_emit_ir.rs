@@ -9,16 +9,15 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::ChumskyLayout;
-use crate::codegen::{ImplBounds, init_where_clause};
+use crate::codegen::init_where_clause;
 
-use super::GenerateHasDialectParser;
+use crate::codegen::Syntax;
 
-impl GenerateHasDialectParser {
+impl Syntax<'_> {
     /// Generates both `HasParserEmitIR` and `ParseEmit` impls.
     pub(super) fn generate_parse_emit_impl(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
         crate_path: &syn::Path,
     ) -> TokenStream {
         if let kirin_derive_toolkit::ir::Data::Struct(data) = &ir_input.data
@@ -27,17 +26,16 @@ impl GenerateHasDialectParser {
             return self.generate_wrapper_struct_parse_emit_impls(ir_input, wrapper, crate_path);
         }
 
-        self.generate_regular_parse_emit_impls(ir_input, ast_name, crate_path)
+        self.generate_regular_parse_emit_impls(ir_input, crate_path)
     }
 
     fn generate_regular_parse_emit_impls(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
         crate_path: &syn::Path,
     ) -> TokenStream {
         let original_name = &ir_input.name;
-        let ir_path = &self.config.ir_path;
+        let ir_path = &self.ir_path;
         let ir_type = &ir_input.attrs.ir_type;
 
         // --- HasParserEmitIR<'t> impl (same as old generate_has_parser_emit_ir_impl) ---
@@ -45,43 +43,40 @@ impl GenerateHasDialectParser {
         let (impl_generics_tok, _, impl_where_clause) = impl_generics.split_for_impl();
         let (_, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 
-        let ast_self_name = syn::Ident::new(&format!("{}Self", ast_name), ast_name.span());
-        let ast_self_type = self.build_ast_self_type_reference(ir_input, &ast_self_name, ir_type);
         let language = quote! { #original_name #ty_generics };
 
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
-        let bounds = ImplBounds::from_input(ir_input, &self.config);
+        let bounds = &self.bounds;
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> });
-        wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
-        wc.predicates.push(bounds.ir_type_emit_ir(&lt_t, &language));
-        wc.predicates
-            .extend(bounds.value_types_all(&lt_t, &language));
-        wc.predicates
-            .extend(bounds.wrappers_emit_ir(&lt_t, &language, &ast_self_type));
-        if bounds.needs_placeholder_with_wrappers() {
-            wc.predicates
-                .extend(bounds.placeholder_predicates(&language));
-        }
+            .push(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> + 't });
+        wc.predicates.extend(bounds.emission(&lt_t, &language));
 
         let has_parser_emit_ir_impl = quote! {
             #[automatically_derived]
             impl #impl_generics_tok #crate_path::HasParserEmitIR<'t> for #original_name #ty_generics
             #wc
             {
-                fn emit_parsed(
+                fn open_body(
+                    output: &<Self as #crate_path::HasParser<'t>>::Output,
+                    index: usize,
+                    ctx: &mut #crate_path::EmitContext<'_, Self>,
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<Self>>,
+                    #crate_path::EmitError,
+                > {
+                    <Self as #crate_path::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+                }
+
+                fn emit_statement(
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
+                    bodies: &mut #crate_path::Bodies,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    let dialect_variant = output.0.emit_with(
-                        ctx,
-                        &|stmt, ctx| {
-                            <#original_name #ty_generics as #crate_path::HasParserEmitIR<'t>>::emit_parsed(stmt, ctx)
-                        },
-                    )?;
-                    Ok(ctx.stage.statement().definition(dialect_variant).new())
+                    let definition =
+                        <Self as #crate_path::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+                    Ok(ctx.stage.statement().definition(definition).new())
                 }
             }
         };
@@ -103,7 +98,7 @@ impl GenerateHasDialectParser {
     ) -> TokenStream {
         let original_name = &ir_input.name;
         let wrapped_ty = &wrapper.ty;
-        let ir_path = &self.config.ir_path;
+        let ir_path = &self.ir_path;
         let ir_type = &ir_input.attrs.ir_type;
 
         // --- HasParserEmitIR<'t> impl for wrapper struct ---
@@ -115,24 +110,33 @@ impl GenerateHasDialectParser {
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> });
+            .push(syn::parse_quote! { #language: #ir_path::Dialect<Type = #ir_type> + 't });
         wc.predicates
-            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasParser<'t> });
-        wc.predicates.push(syn::parse_quote! {
-            <#wrapped_ty as #crate_path::HasParser<'t>>::Output:
-                #crate_path::EmitIR<#language, Output = #ir_path::Statement>
-        });
-
+            .push(syn::parse_quote!(#wrapped_ty:#crate_path::HasDialectEmitIR<'t,#language> + 't));
         let has_parser_emit_ir_impl = quote! {
             #[automatically_derived]
             impl #impl_generics_tok #crate_path::HasParserEmitIR<'t> for #original_name #ty_generics
             #wc
             {
-                fn emit_parsed(
+                fn open_body(
+                    output: &<Self as #crate_path::HasParser<'t>>::Output,
+                    index: usize,
+                    ctx: &mut #crate_path::EmitContext<'_, Self>,
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<Self>>,
+                    #crate_path::EmitError,
+                > {
+                    <Self as #crate_path::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+                }
+
+                fn emit_statement(
                     output: &<Self as #crate_path::HasParser<'t>>::Output,
                     ctx: &mut #crate_path::EmitContext<'_, Self>,
+                    bodies: &mut #crate_path::Bodies,
                 ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError> {
-                    <#wrapped_ty as #crate_path::HasParser<'t>>::Output::emit(output, ctx)
+                    let definition =
+                        <Self as #crate_path::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+                    Ok(ctx.stage.statement().definition(definition).new())
                 }
             }
         };
@@ -155,7 +159,7 @@ impl GenerateHasDialectParser {
         crate_path: &syn::Path,
     ) -> TokenStream {
         let original_name = &ir_input.name;
-        let ir_path = &self.config.ir_path;
+        let ir_path = &self.ir_path;
 
         let (impl_generics, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 

@@ -1,11 +1,15 @@
 use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
-use kirin_ir::{Block, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement};
+use kirin_ir::{
+    Block, BlockParent, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement,
+};
 use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
-use crate::rule::{NativeRule, Rule};
+use crate::rule::{NativeRule, Recipe, Rule};
+use kirin_database::AnalysisCache;
+
 use crate::{BlockRule, CheckedRule, RuleSet, StatementRule};
 
 /// What a driver run did.
@@ -41,14 +45,16 @@ impl std::ops::AddAssign for RewriteSummary {
 /// [`MutationEvent`](kirin_ir::MutationEvent)s add to the worklist the
 /// statements they may have given a new match: for each statement changed,
 /// replaced, created or newly placed under the root, the statement itself and
-/// the users of its results.
-/// If the rule set has a [`StatementRule`] or [`BlockRule`], which may read
-/// anything around a statement, also its owner, unless that is the root, and
-/// the producers of its operands; a pattern rule cannot gain a match there.
-/// Only statements under the root are added, and a statement an edit moved
-/// out of the root's tree before its turn is not visited, so a run never
-/// leaves that tree. A statement still in the queue keeps its place, so it
-/// is visited once, after the edit; one already visited goes to the back.
+/// the users of its results. If the rule set has a [`StatementRule`] or
+/// [`BlockRule`], which may read anything around a statement, also its owner,
+/// unless that is the root, and the producers of its operands; a pattern rule
+/// cannot gain a match there.
+/// A run never hands a rule a statement outside the root's tree. If an edit
+/// moves a queued statement out of that tree, the
+/// statement is not visited. If a rule moves the statement it is visiting
+/// out of the tree, the rules after it are not tried there. A statement
+/// still in the queue keeps its place, so it is visited once, after the
+/// edit; one already visited goes to the back.
 /// Other edits, such as erasing a statement or changing a `CFG`, add
 /// nothing: the next sweep, which starts from every statement again, sees
 /// them.
@@ -90,11 +96,14 @@ impl std::ops::AddAssign for RewriteSummary {
 /// Graph bodies are not handed to it. The blocks are listed when its turn
 /// comes, so it sees the edits of the rules before it at that statement. A
 /// statement visited again, such as the owner of a block whose statements an
-/// edit changed, hands its blocks to the rule again. A listed block an earlier copy erased
-/// or merged away is skipped. For every block, the driver builds a fresh
-/// copy of the rule with the recipe given to [`RuleSet::add_block_rule`],
-/// and each block whose run edits the IR counts as one application. An
-/// `interrupt` ends the sweep at once, leaving the remaining blocks unrun.
+/// edit changed, hands its blocks to the rule again. A listed block an
+/// earlier copy erased or moved out of the statement is skipped, and a copy
+/// erasing the statement or moving it out of the root's tree leaves the
+/// remaining blocks unrun. For every block, the driver
+/// builds a fresh copy of the rule with the recipe given to
+/// [`RuleSet::add_block_rule`], and each block whose run edits the IR counts
+/// as one application. An `interrupt` ends the sweep at once, leaving the
+/// remaining blocks unrun.
 ///
 /// Rules that keep undoing each other never reach a fixpoint. As safety
 /// nets, a run still changing after [`max_sweeps`](Self::max_sweeps) sweeps
@@ -106,14 +115,26 @@ impl std::ops::AddAssign for RewriteSummary {
 /// hanging. The limits are meant to be far above what a terminating rule
 /// set needs, never a way to stop a run early.
 ///
+/// Native rules' recipes build them from the analysis results given with
+/// [`with_cache`](Self::with_cache), or from an empty cache if none was
+/// given. Before its first sweep, a run checks that the cache holds every
+/// result a rule [declared](crate::NativeRule::requires), and fails with
+/// [`DriverError::MissingAnalysis`] otherwise.
+///
 /// The driver edits through the [`Rewriter`] a pass is given, so it runs
-/// inside [`Program::run_pass`](kirin_ir::Program::run_pass):
+/// inside [`Program::run_pass`](kirin_ir::Program::run_pass), or inside
+/// [`Database::run_pass`](kirin_database::Database::run_pass), which also hands the
+/// pass the analysis results its rules require:
 ///
 /// ```ignore
 /// program.run_pass(stage, |rewriter| driver.run(rewriter))?;
+/// db.run_pass(stage, rules.required(), |rewriter, cache| {
+///     RewriteDriver::new(&rules).with_cache(cache).run(rewriter)
+/// })?;
 /// ```
 pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
+    cache: &'r AnalysisCache,
     max_sweeps: usize,
     max_rewrites_per_sweep: usize,
     order: PhantomData<O>,
@@ -124,6 +145,7 @@ impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
             rules,
+            cache: AnalysisCache::empty(),
             max_sweeps: Self::DEFAULT_MAX_SWEEPS,
             max_rewrites_per_sweep: Self::DEFAULT_MAX_REWRITES_PER_SWEEP,
             order: PhantomData,
@@ -142,10 +164,18 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     pub fn walk_order<P: WalkOrder>(self) -> RewriteDriver<'r, L, P> {
         RewriteDriver {
             rules: self.rules,
+            cache: self.cache,
             max_sweeps: self.max_sweeps,
             max_rewrites_per_sweep: self.max_rewrites_per_sweep,
             order: PhantomData,
         }
+    }
+
+    /// Build native rules from the analysis results in `cache`, such as the
+    /// cache [`Database::run_pass`](kirin_database::Database::run_pass) hands a pass.
+    pub fn with_cache(mut self, cache: &'r AnalysisCache) -> Self {
+        self.cache = cache;
+        self
     }
 
     /// Fail a run on a root still changing after `max_sweeps` sweeps.
@@ -172,10 +202,11 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             .filter(|specialization| !specialization.is_invalidated())
             .map(|specialization| *specialization.definition())
             .collect();
+        let cache = self.checked_cache()?;
         let mut summary = RewriteSummary::default();
         let mut worklist = Worklist::default();
         for root in roots {
-            summary += self.run_with(rewriter, root, &mut worklist)?;
+            summary += self.run_with(rewriter, root, &mut worklist, cache)?;
         }
         Ok(summary)
     }
@@ -186,20 +217,41 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         rewriter: &mut Rewriter<'_, L>,
         root: Statement,
     ) -> Result<RewriteSummary, DriverError> {
-        self.run_with(rewriter, root, &mut Worklist::default())
+        let cache = self.checked_cache()?;
+        self.run_with(rewriter, root, &mut Worklist::default(), cache)
+    }
+
+    /// The cache native rules are built from, once every rule's declared
+    /// results are checked to be in it.
+    fn checked_cache(&self) -> Result<&'r AnalysisCache, DriverError> {
+        let cache = self.cache;
+        for rule in self.rules.rules() {
+            if let Some(missing) = rule
+                .requirements()
+                .iter()
+                .find(|requirement| !requirement.is_cached_in(cache))
+            {
+                return Err(DriverError::MissingAnalysis {
+                    rule: rule.name().to_string(),
+                    analysis: missing.name(),
+                });
+            }
+        }
+        Ok(cache)
     }
 
     /// [`run_at`](Self::run_at), sweeping from `worklist`, which may come
-    /// from an earlier run.
+    /// from an earlier run, and building native rules from `cache`.
     fn run_with(
         &self,
         rewriter: &mut Rewriter<'_, L>,
         root: Statement,
         worklist: &mut Worklist,
+        cache: &AnalysisCache,
     ) -> Result<RewriteSummary, DriverError> {
         let mut summary = RewriteSummary::default();
         while summary.sweeps < self.max_sweeps {
-            let applied = self.sweep(rewriter, root, worklist)?;
+            let applied = self.sweep(rewriter, root, worklist, cache)?;
             let erased = Self::clean_up_dead_code(rewriter, root)?;
             summary += RewriteSummary {
                 sweeps: 1,
@@ -227,6 +279,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         rewriter: &mut Rewriter<'_, L>,
         root: Statement,
         worklist: &mut Worklist,
+        cache: &AnalysisCache,
     ) -> Result<usize, DriverError> {
         let mut applied = 0;
         worklist.seed::<O, L>(rewriter.stage(), root, self.rules.has_native_rules());
@@ -235,7 +288,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             .rules
             .rules()
             .iter()
-            .map(|rule| SweepRule::new(patterns, rule))
+            .map(|rule| SweepRule::new(patterns, rule, cache))
             .collect();
         while let Some(stmt) = worklist.pop() {
             // An earlier visit erased it, or moved it out of the root's tree.
@@ -246,7 +299,14 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
                 continue;
             }
             let num_prior_events = rewriter.events().len();
-            let walk_result = self.visit(&mut sweep_rules, rewriter, stmt, &mut applied)?;
+            let walk_result = self.visit(
+                &mut sweep_rules,
+                cache,
+                rewriter,
+                worklist,
+                stmt,
+                &mut applied,
+            )?;
             if applied > self.max_rewrites_per_sweep {
                 return Err(DriverError::RewritesExhausted {
                     root,
@@ -267,12 +327,15 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// A pattern rule whose root is an op of another kind than `stmt`'s is
     /// skipped, as it cannot match. After a `skip`, the remaining rules
     /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
-    /// trying rules at once. A rule erasing `stmt` ends the visit, since no
-    /// later rule can see it.
+    /// trying rules at once. A rule erasing `stmt`, or moving it or an
+    /// ancestor out of the root's tree, ends the visit, since the later rules
+    /// must not see it.
     fn visit(
         &self,
         sweep_rules: &mut [SweepRule<'r, L>],
+        cache: &AnalysisCache,
         rewriter: &mut Rewriter<'_, L>,
+        worklist: &Worklist,
         stmt: Statement,
         applied: &mut usize,
     ) -> Result<WalkResult, DriverError> {
@@ -281,18 +344,26 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         let mut kind = kind_of(rewriter);
         let mut walk_result = WalkResult::Advance;
         for rule in sweep_rules {
-            if let SweepRule::Pattern { kind: root, .. } = rule
-                && *root != kind
+            if let SweepRule::Pattern {
+                kind: root_kind, ..
+            } = rule
+                && *root_kind != kind
             {
                 continue;
             }
             let num_prior_events = rewriter.events().len();
-            match rule.apply(self.rules, rewriter, stmt, applied)? {
+            match rule.apply(self.rules, cache, rewriter, worklist, stmt, applied)? {
                 WalkResult::Advance => {}
                 WalkResult::Skip => walk_result = WalkResult::Skip,
                 WalkResult::Interrupt => return Ok(WalkResult::Interrupt),
             }
-            if stmt.get_info(rewriter.stage()).is_none() {
+            // Stop if the rule erased `stmt`, or moved `stmt` or one of its
+            // ancestors out of the root's tree.
+            if worklist.left_root(
+                rewriter.stage(),
+                stmt,
+                &rewriter.events()[num_prior_events..],
+            ) {
                 break;
             }
             // A rule may have replaced `stmt`'s op with another.
@@ -319,11 +390,15 @@ enum SweepRule<'r, L: OpEquivalence> {
         name: &'r str,
         rule: Box<dyn StatementRule<L>>,
     },
-    Block(&'r NativeRule<dyn BlockRule<L>>),
+    Block(&'r NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
 impl<'r, L: OpEquivalence> SweepRule<'r, L> {
-    fn new(patterns: &StageInfo<PatternLanguage<L>>, rule: &'r Rule<L>) -> Self {
+    fn new(
+        patterns: &StageInfo<PatternLanguage<L>>,
+        rule: &'r Rule<L>,
+        cache: &AnalysisCache,
+    ) -> Self {
         match rule {
             Rule::Pattern(rule) => {
                 let PatternLanguage::Op(root) = rule.root().expect_info(patterns).definition()
@@ -337,7 +412,7 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
             }
             Rule::Statement(native) => SweepRule::Statement {
                 name: native.name(),
-                rule: native.build(),
+                rule: native.build(cache),
             },
             Rule::Block(native) => SweepRule::Block(native),
         }
@@ -347,13 +422,16 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
     /// edited the IR, and return how the walk goes on.
     ///
     /// A block rule runs on each block `stmt` owns, listed when its turn
-    /// comes, so after the rules before it ran. A `skip` from one block
-    /// still runs it on `stmt`'s remaining sibling blocks; an `interrupt`
-    /// stops at once.
+    /// comes, i.e. after the previous rules ran, and skips a block an earlier
+    /// copy erased or moved out of `stmt`. A `skip` from one block still runs
+    /// it on `stmt`'s remaining sibling blocks; an `interrupt` stops at once,
+    /// and so does a copy erasing `stmt` or moving it out of the root's tree.
     fn apply(
         &mut self,
         rules: &RuleSet<L>,
+        cache: &AnalysisCache,
         rewriter: &mut Rewriter<'_, L>,
+        worklist: &Worklist,
         stmt: Statement,
         applied: &mut usize,
     ) -> Result<WalkResult, DriverError> {
@@ -376,13 +454,23 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
             SweepRule::Block(native) => {
                 let mut walk_result = WalkResult::Advance;
                 for block in owned_blocks(rewriter.stage(), stmt) {
-                    // An earlier copy erased or merged away this block.
-                    if block.get_info(rewriter.stage()).is_none() {
+                    // Skip a block an earlier copy erased or moved out of
+                    // `stmt`. `stmt` owns a block directly, or through one of
+                    // its `CFG`s.
+                    let stage = rewriter.stage();
+                    let owned_by_stmt = match block.get_info(stage).and_then(|info| info.parent()) {
+                        Some(BlockParent::Statement(owner)) => owner == stmt,
+                        Some(BlockParent::CFG(cfg)) => {
+                            cfg.get_info(stage).and_then(|info| info.parent()) == Some(stmt)
+                        }
+                        None => false,
+                    };
+                    if !owned_by_stmt {
                         continue;
                     }
                     let before = rewriter.events().len();
                     let result = native
-                        .build()
+                        .build(cache)
                         .apply(rewriter, block)
                         .map_err(|error| failed(native.name(), error))?;
                     if rewriter.events().len() > before {
@@ -392,6 +480,11 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
                         WalkResult::Advance => {}
                         WalkResult::Skip => walk_result = WalkResult::Skip,
                         WalkResult::Interrupt => return Ok(WalkResult::Interrupt),
+                    }
+                    // The copy erased `stmt` or moved it out of the root's
+                    // tree, so the later blocks are out of reach too.
+                    if worklist.left_root(rewriter.stage(), stmt, &rewriter.events()[before..]) {
+                        break;
                     }
                 }
                 return Ok(walk_result);

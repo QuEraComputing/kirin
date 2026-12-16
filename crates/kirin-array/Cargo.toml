@@ -11,8 +11,11 @@ serde = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [dev-dependencies]
+kirin-demand.workspace = true
+kirin-function.workspace = true
+kirin-liveness.workspace = true
 kirin-test-languages = { workspace = true, features = ["array-language"] }
-kirin-test-types = { workspace = true, features = ["array-language"] }
+kirin-test-types = { workspace = true, features = ["array", "array-language"] }
 
 [features]
 serde = ["dep:serde", "kirin/serde"]

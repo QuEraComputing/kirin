@@ -1,25 +1,29 @@
 use std::fmt;
 
 use kirin::parsers::chumsky::prelude::*;
-use kirin::parsers::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
-use kirin::prelude::Token;
+use kirin::parsers::{BoxedParser, DirectlyParsable, HasParser, ParserError, TokenInput};
+use kirin::prelude::{PrettyPrintViaDisplay, Token};
 
 use crate::{ArrayError, DenseArray};
 
 /// A ranked array type with an element type chosen by the language.
 /// `None` represents an extent that is only known at runtime.
 /// For example, `array<?x4xi64>` has two dimensions, and `array<i64>` has rank zero.
+///
+/// The element is boxed, so a language type can contain arrays of itself:
+/// `enum Ty { I64, Array(ArrayType<Ty>) }`. Such a type parses its arrays with
+/// [`ArrayType::ranked_parser`] inside its own recursive parser.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ArrayType<T> {
-    element: T,
+    element: Box<T>,
     shape: Box<[Option<usize>]>,
 }
 
 impl<T> ArrayType<T> {
     pub fn new(element: T, shape: impl Into<Box<[Option<usize>]>>) -> Self {
         Self {
-            element,
+            element: Box::new(element),
             shape: shape.into(),
         }
     }
@@ -53,16 +57,42 @@ impl<T> ArrayType<T> {
             actual: dynamic_extents.len(),
         })
     }
-}
 
-impl<T: fmt::Display> fmt::Display for ArrayType<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.fmt_ranked(f, "array")
+    /// Parse `name<dims x element>`, such as `tensor<4x?xf32>` for
+    /// `name = "tensor"`, reading the element with `element`. Other shaped
+    /// types reuse this parser by mapping its result into their own type, and a
+    /// recursive language type passes its own recursive parser as `element`.
+    pub fn ranked_parser<'t, I, P>(name: &'static str, element: P) -> BoxedParser<'t, I, Self>
+    where
+        I: TokenInput<'t>,
+        P: Parser<'t, I, T, ParserError<'t>> + Clone + 't,
+        T: 't,
+    {
+        let extent = just(Token::QuestionMark).to(None).or(select! {
+            Token::Int(text) => text,
+        }
+        .try_map(|text: &str, span| {
+            text.parse::<usize>()
+                .map(Some)
+                .map_err(|_| Rich::custom(span, "expected a non-negative extent"))
+        }));
+        just(Token::Identifier(name))
+            .ignore_then(
+                extent
+                    .then_ignore(just(Token::Identifier("x")))
+                    .repeated()
+                    .collect::<Vec<_>>()
+                    .then(element)
+                    .delimited_by(just(Token::LAngle), just(Token::RAngle)),
+            )
+            .map(|(shape, element)| Self::new(element, shape))
+            .boxed()
     }
-}
 
-impl<T: fmt::Display> ArrayType<T> {
-    fn fmt_ranked(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result {
+    fn fmt_ranked(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result
+    where
+        T: fmt::Display,
+    {
         write!(f, "{name}<")?;
         for extent in &self.shape {
             match extent {
@@ -72,7 +102,9 @@ impl<T: fmt::Display> ArrayType<T> {
         }
         write!(f, "{}>", self.element)
     }
+}
 
+impl<T: fmt::Display> ArrayType<T> {
     pub(crate) fn array_from_elements<V>(
         &self,
         elements: Vec<V>,
@@ -147,37 +179,23 @@ impl<T: fmt::Display> ArrayType<T> {
     }
 }
 
-impl<T: Clone> DirectlyParsable for ArrayType<T> {}
-
-impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> HasParser<'t> for ArrayType<T> {
-    type Output = Self;
-
-    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
-        Self::ranked_parser("array")
+impl<T: fmt::Display> fmt::Display for ArrayType<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.fmt_ranked(f, "array")
     }
 }
 
-impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> ArrayType<T> {
-    fn ranked_parser<I: TokenInput<'t>>(name: &'static str) -> BoxedParser<'t, I, Self> {
-        let extent = just(Token::QuestionMark).to(None).or(select! {
-            Token::Int(text) => text,
-        }
-        .try_map(|text: &str, span| {
-            text.parse::<usize>()
-                .map(Some)
-                .map_err(|_| Rich::custom(span, "expected a non-negative array extent"))
-        }));
-        just(Token::Identifier(name))
-            .ignore_then(
-                extent
-                    .then_ignore(just(Token::Identifier("x")))
-                    .repeated()
-                    .collect::<Vec<_>>()
-                    .then(T::parser())
-                    .delimited_by(just(Token::LAngle), just(Token::RAngle)),
-            )
-            .map(|(shape, element)| Self::new(element, shape))
-            .boxed()
+impl<T: fmt::Display> PrettyPrintViaDisplay for ArrayType<T> {}
+
+impl<T: Clone> DirectlyParsable for ArrayType<T> {}
+
+impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> HasParser<'t>
+    for ArrayType<T>
+{
+    type Output = Self;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+        Self::ranked_parser("array", T::parser())
     }
 }
 
@@ -204,6 +222,18 @@ impl<T> ArrayRefType<T> {
     pub fn contents(&self) -> &ArrayType<T> {
         &self.0
     }
+
+    /// Parse `array_ref<dims x element>`, reading the element with `element`.
+    pub fn ranked_parser<'t, I, P>(element: P) -> BoxedParser<'t, I, Self>
+    where
+        I: TokenInput<'t>,
+        P: Parser<'t, I, T, ParserError<'t>> + Clone + 't,
+        T: 't,
+    {
+        ArrayType::ranked_parser("array_ref", element)
+            .map(Self::new)
+            .boxed()
+    }
 }
 
 impl<T: fmt::Display> fmt::Display for ArrayRefType<T> {
@@ -212,12 +242,16 @@ impl<T: fmt::Display> fmt::Display for ArrayRefType<T> {
     }
 }
 
+impl<T: fmt::Display> PrettyPrintViaDisplay for ArrayRefType<T> {}
+
 impl<T: Clone> DirectlyParsable for ArrayRefType<T> {}
 
-impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> HasParser<'t> for ArrayRefType<T> {
+impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> HasParser<'t>
+    for ArrayRefType<T>
+{
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
-        ArrayType::ranked_parser("array_ref").map(Self::new).boxed()
+        Self::ranked_parser(T::parser())
     }
 }

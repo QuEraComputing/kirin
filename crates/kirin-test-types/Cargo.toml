@@ -13,8 +13,9 @@ kirin-lexer = { workspace = true, optional = true }
 kirin-prettyless = { workspace = true, optional = true }
 
 [features]
-array-language = ["dep:kirin-array", "parser", "pretty"]
+array-language = ["array"]
 default = []
 parser = ["kirin-chumsky", "kirin-lexer"]
 pretty = ["kirin-prettyless"]
-serde = ["dep:serde", "kirin-ir/serde"]
+array = ["parser", "pretty", "dep:kirin-array"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-array?/serde"]

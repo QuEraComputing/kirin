@@ -1,15 +1,13 @@
 //! Field category extensions and code generation helpers for chumsky derive.
 
-use std::collections::HashSet;
-
 use kirin_derive_toolkit::ir::Layout;
 use kirin_derive_toolkit::ir::fields::{FieldCategory, FieldInfo};
-use kirin_derive_toolkit::misc::{is_type, is_type_in_generic};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use crate::ChumskyLayout;
-use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
+use crate::attribute::Attribute;
+use crate::attrs::ChumskyFieldAttrs;
+use crate::format::{BodyProjection, FormatOption};
 
 /// Extension trait for [`FieldCategory`] with chumsky-specific AST generation helpers.
 pub trait FieldCategoryExt {
@@ -45,12 +43,10 @@ impl FieldCategoryExt for FieldCategory {
 }
 
 /// Generates the AST type for a field.
-pub fn ast_type<L: Layout>(
+pub fn ast_type<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     crate_path: &syn::Path,
-    _ast_name: &syn::Ident,
     ir_type: &syn::Path,
-    _type_params: &[TokenStream],
 ) -> TokenStream {
     let type_output = quote! { <#ir_type as #crate_path::HasParser<'t>>::Output };
     match field.category() {
@@ -61,29 +57,25 @@ pub fn ast_type<L: Layout>(
             quote! { #crate_path::ResultValue<'t, #type_output> }
         }
         FieldCategory::Block => {
-            quote! { #crate_path::Spanned<#crate_path::Block<'t, #type_output, LanguageOutput>> }
+            quote! { #crate_path::Spanned<#crate_path::Block<'t, #type_output>> }
         }
         FieldCategory::Successor => {
             quote! { #crate_path::BlockLabel<'t> }
         }
         FieldCategory::CFG => {
-            quote! { #crate_path::CFG<'t, #type_output, LanguageOutput> }
+            quote! { #crate_path::CFG<'t, #type_output> }
         }
         FieldCategory::Symbol => {
             quote! { #crate_path::SymbolName<'t> }
         }
-        FieldCategory::Value => {
-            let ty = field
-                .value_type()
-                .cloned()
-                .unwrap_or_else(|| syn::parse_quote!(()));
-            quote! { <#ty as #crate_path::HasParser<'t>>::Output }
-        }
+        FieldCategory::Value => Attribute::of(field)
+            .expect("attribute field")
+            .parsed(crate_path, &syn::parse_quote!('t)),
         FieldCategory::DiGraph => {
-            quote! { #crate_path::DiGraph<'t, #type_output, LanguageOutput> }
+            quote! { #crate_path::DiGraph<'t, #type_output> }
         }
         FieldCategory::UnGraph => {
-            quote! { #crate_path::UnGraph<'t, #type_output, LanguageOutput> }
+            quote! { #crate_path::UnGraph<'t, #type_output> }
         }
         FieldCategory::Signature => {
             // Signature<T> directly. The where clause ensures T: HasParser<'t, Output = T>.
@@ -99,25 +91,23 @@ pub fn ast_type<L: Layout>(
 /// requires its discriminator keyword), while `FormatOption::Body(_)`
 /// projections select **raw** component parsers that inject no keyword and no
 /// delimiters, so a dialect author can spell their own syntax around them.
-pub fn parser_expr<L: Layout>(
+pub fn parser_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     crate_path: &syn::Path,
     opt: &FormatOption,
-    _ast_name: &syn::Ident,
     ir_type: &syn::Path,
-    _type_params: &[TokenStream],
+    in_optional: bool,
 ) -> TokenStream {
     if matches!(opt, FormatOption::Callable) {
         let legacy = parser_expr(
             field,
             crate_path,
             &FormatOption::Default,
-            _ast_name,
             ir_type,
-            _type_params,
+            in_optional,
         );
         let canonical = if field.category() == FieldCategory::CFG {
-            quote! { #crate_path::callable_cfg::<_, #ir_type, _>(language.clone()) }
+            quote! { #crate_path::callable_cfg::<_, #ir_type>() }
         } else {
             quote! {
                 #legacy.delimited_by(
@@ -156,13 +146,13 @@ pub fn parser_expr<L: Layout>(
         },
         FieldCategory::Block => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::block::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::block::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Args) => {
                 quote! { #crate_path::block_argument_list_bare::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::block_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::Block) }
             }
             _ => unreachable!("validation prevents other projections on Block fields"),
         },
@@ -171,10 +161,10 @@ pub fn parser_expr<L: Layout>(
         }
         FieldCategory::CFG => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::cfg::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::cfg::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::cfg_body::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::callable_cfg::<_, #ir_type>() }
             }
             _ => unreachable!("validation prevents other projections on CFG fields"),
         },
@@ -182,15 +172,24 @@ pub fn parser_expr<L: Layout>(
             quote! { #crate_path::symbol() }
         }
         FieldCategory::Value => {
-            let ty = field
-                .value_type()
-                .cloned()
-                .unwrap_or_else(|| syn::parse_quote!(()));
-            quote! { <#ty as #crate_path::HasParser<'t>>::parser() }
+            let attribute = Attribute::of(field).expect("attribute field");
+            let ty = attribute.ty;
+            let adapter = attribute.adapter();
+            if in_optional || attribute.with.is_some() {
+                quote! { <#adapter as #crate_path::ParseField<'t, #ty>>::parse_field() }
+            } else {
+                quote! { <#adapter as #crate_path::RequiredField<'t, #ty>>::parse_required_field() }
+            }
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::digraph::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::digraph::<_, #ir_type>() }
+            }
+            FormatOption::Body(BodyProjection::Statements) => {
+                unreachable!("the parser chain captures an ordered body whole")
+            }
+            FormatOption::Body(BodyProjection::Yields) => {
+                unreachable!("the parser chain captures an ordered body whole")
             }
             FormatOption::Body(BodyProjection::Ports) => {
                 quote! { #crate_path::port_list::<_, #ir_type>() }
@@ -199,13 +198,13 @@ pub fn parser_expr<L: Layout>(
                 quote! { #crate_path::capture_list::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::digraph_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::DiGraph) }
             }
             _ => unreachable!("validation prevents other projections on DiGraph fields"),
         },
         FieldCategory::UnGraph => match opt {
             FormatOption::Default => {
-                quote! { #crate_path::ungraph::<_, #ir_type, _>(language.clone()) }
+                quote! { #crate_path::ungraph::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Ports) => {
                 quote! { #crate_path::port_list::<_, #ir_type>() }
@@ -214,7 +213,7 @@ pub fn parser_expr<L: Layout>(
                 quote! { #crate_path::capture_list::<_, #ir_type>() }
             }
             FormatOption::Body(BodyProjection::Body) => {
-                quote! { #crate_path::ungraph_body_statements(language.clone()) }
+                quote! { #crate_path::braced_region(#crate_path::RegionKind::UnGraph) }
             }
             _ => unreachable!("validation prevents other projections on UnGraph fields"),
         },
@@ -230,9 +229,8 @@ pub fn parser_expr<L: Layout>(
                             #crate_path::chumsky::prelude::just(#crate_path::Token::LParen),
                             #crate_path::chumsky::prelude::just(#crate_path::Token::RParen),
                         )
-                        .then_ignore(#crate_path::chumsky::prelude::just(#crate_path::Token::Arrow))
-                        .then(<#ir_type as #crate_path::HasParser<'t>>::parser())
-                        .map(|(params, ret)| #crate_path::ir::Signature::new(params, ret, ()))
+                        .then(#crate_path::return_clause(<#ir_type as #crate_path::HasParser<'t>>::parser()))
+                        .map(|(params, rets)| #crate_path::ir::Signature::new().takes(params).returns_each(rets))
                 }
             }
             FormatOption::Signature(crate::format::SignatureProjection::Inputs) => {
@@ -244,8 +242,8 @@ pub fn parser_expr<L: Layout>(
                 }
             }
             FormatOption::Signature(crate::format::SignatureProjection::Return) => {
-                // Single type: T::parser()
-                quote! { <#ir_type as #crate_path::HasParser<'t>>::parser() }
+                // Return types
+                quote! { #crate_path::return_type_list(<#ir_type as #crate_path::HasParser<'t>>::parser()) }
             }
             _ => unreachable!("validation prevents other options on Signature fields"),
         },
@@ -258,7 +256,7 @@ pub fn parser_expr<L: Layout>(
 /// **canonical tagged** printer (`print_cfg`/`print_block`/`print_digraph`/
 /// `print_ungraph`), while `FormatOption::Body(_)` projections emit the **raw**
 /// `*_only` helpers, which print no discriminator and no delimiters.
-pub fn print_expr<L: Layout>(
+pub fn print_expr<L: Layout<ExtraFieldAttrs = ChumskyFieldAttrs>>(
     field: &FieldInfo<L>,
     prettyless_path: &syn::Path,
     field_ref: &TokenStream,
@@ -338,9 +336,10 @@ pub fn print_expr<L: Layout>(
             #prettyless_path::PrettyPrint::pretty_print(#field_ref, doc)
         },
         FieldCategory::Value => {
-            quote! {
-                #prettyless_path::PrettyPrint::pretty_print(#field_ref, doc)
-            }
+            let attribute = Attribute::of(field).expect("attribute field");
+            let ty = attribute.ty;
+            let adapter = attribute.adapter();
+            quote! { <#adapter as #prettyless_path::PrintField<#ty>>::print(#field_ref, doc) }
         }
         FieldCategory::DiGraph => match opt {
             FormatOption::Default => quote! { doc.print_digraph(#field_ref) },
@@ -349,6 +348,8 @@ pub fn print_expr<L: Layout>(
                 // when DiGraph fields use body projections.
                 let ir = ir_path.unwrap();
                 match proj {
+                    BodyProjection::Statements => quote! {doc.print_ordered_statements(#field_ref)},
+                    BodyProjection::Yields => quote! {doc.print_yield_names(#field_ref)},
                     BodyProjection::Ports => quote! {
                         {
                             use #ir::GetInfo as _;
@@ -402,8 +403,8 @@ pub fn print_expr<L: Layout>(
                     BodyProjection::Body => quote! {
                         doc.print_ungraph_body_only(#field_ref)
                     },
-                    BodyProjection::Args => {
-                        unreachable!("BodyProjection::Args is not valid on UnGraph fields")
+                    BodyProjection::Statements | BodyProjection::Yields | BodyProjection::Args => {
+                        unreachable!("invalid UnGraph projection")
                     }
                 }
             }
@@ -429,8 +430,8 @@ pub fn print_expr<L: Layout>(
                 }
             }
             FormatOption::Signature(crate::format::SignatureProjection::Return) => {
-                // Single return type
-                quote! { doc.text(::std::format!("{}", #field_ref.ret())) }
+                // Return types
+                quote! { doc.text(#field_ref.rets_to_string()) }
             }
             _ => unreachable!("validation prevents other options on Signature fields"),
         },
@@ -488,83 +489,4 @@ pub fn construct_from_name_and_type(
             #extra_fields
         }
     })
-}
-
-/// Collects Value field types that contain type parameters.
-pub fn collect_value_types_needing_bounds(
-    input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    generics: &syn::Generics,
-) -> Vec<syn::Type> {
-    let type_param_names: Vec<String> = generics
-        .params
-        .iter()
-        .filter_map(|p| {
-            if let syn::GenericParam::Type(tp) = p {
-                Some(tp.ident.to_string())
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    if type_param_names.is_empty() {
-        return Vec::new();
-    }
-
-    let mut types = Vec::new();
-    let mut seen = HashSet::new();
-
-    let statements: Vec<&kirin_derive_toolkit::ir::Statement<ChumskyLayout>> = match &input.data {
-        kirin_derive_toolkit::ir::Data::Struct(data) => vec![&data.0],
-        kirin_derive_toolkit::ir::Data::Enum(data) => data.variants.iter().collect(),
-    };
-
-    for stmt in statements {
-        let fields = stmt.collect_fields();
-        for field in &fields {
-            if field.category() != FieldCategory::Value {
-                continue;
-            }
-            if let Some(ty) = field.value_type() {
-                if field.has_default() {
-                    continue;
-                }
-                for param_name in &type_param_names {
-                    if is_type(ty, param_name) || is_type_in_generic(ty, param_name) {
-                        let key = quote!(#ty).to_string();
-                        if seen.insert(key) {
-                            types.push(ty.clone());
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    types
-}
-
-/// Returns the set of field indices that are mentioned in the format string.
-pub fn fields_in_format<L: Layout>(
-    format: &Format<'_>,
-    stmt: &kirin_derive_toolkit::ir::Statement<L>,
-) -> HashSet<usize> {
-    let map_by_ident = stmt.field_name_to_index();
-    let mut indices = HashSet::new();
-
-    for elem in format.elements() {
-        if let FormatElement::Field(name, _) = elem {
-            // Try to parse as index first, then look up by name
-            let index = name
-                .parse::<usize>()
-                .ok()
-                .or_else(|| map_by_ident.get(*name).copied());
-            if let Some(idx) = index {
-                indices.insert(idx);
-            }
-        }
-    }
-
-    indices
 }

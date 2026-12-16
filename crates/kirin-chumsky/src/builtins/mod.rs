@@ -10,11 +10,16 @@
 //! Note: `PrettyPrint` implementations for these types are in `kirin-prettyless`
 //! due to the orphan rule.
 
+mod collections;
 mod float;
 mod function_handles;
 mod integer;
 mod primitive;
 mod signature;
+#[cfg(feature = "pretty")]
+mod string_literal;
 
 #[cfg(test)]
 mod tests;
+
+mod module_symbol_ref;

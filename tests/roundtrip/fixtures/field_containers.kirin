@@ -1,0 +1,26 @@
+stage @source fn @main(i64) -> i64;
+
+specialize @source fn @main(i64) -> i64 cfg {
+  ^entry(%value: i64) {
+    literal [1.0, 2.0];
+    literal [];
+    retry 3;
+    retry 3, limit 10;
+    retry_window 3;
+    retry_window 3, limit 10, timeout 30;
+    samples [1, 2];
+    nested [ [1] ], [ [2], [3] ];
+    nested [ [1] ], [ [2], [3] ], [4];
+    mixed;
+    mixed [], limit 7;
+    sorted ["a": 2, "z": 1];
+    config ["a": 2, "z": 1];
+    bindings @f<1, 2>[3, 4];
+    bindings @f<>[];
+    inline 9;
+    inline 9 [1, 2, 3];
+    ordered ["z": 1, "a": 2];
+    bounded [1, 2];
+    ret %value;
+  }
+}

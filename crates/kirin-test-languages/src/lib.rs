@@ -9,6 +9,10 @@ mod bitwise_function_language;
 mod callable_language;
 #[cfg(feature = "effect-language")]
 mod effect_language;
+#[cfg(feature = "field-container-language")]
+mod field_container_language;
+#[cfg(feature = "field-container-language")]
+pub use field_container_language::{FieldContainerLanguage, SizedSamples};
 #[cfg(feature = "graph-function-language")]
 mod graph_function_language;
 #[cfg(feature = "namespaced-language")]
@@ -53,6 +57,10 @@ pub use ungraph_language::{
     UngraphCompound, UngraphEdge, UngraphLanguage, UngraphNodeA, UngraphNodeB,
 };
 
+#[cfg(feature = "module-symbol-language")]
+mod module_symbol_language;
+#[cfg(feature = "module-symbol-language")]
+pub use module_symbol_language::ModuleSymbolLanguage;
 #[cfg(feature = "array-language")]
 mod array_language;
 #[cfg(feature = "array-language")]

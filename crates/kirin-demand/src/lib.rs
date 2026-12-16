@@ -21,20 +21,19 @@
 //! assert_eq!(analyzed.fact(analyzed.root(), some_value), Some(&Demand::Live));
 //! ```
 
-mod context;
+mod summary;
 mod value;
 
-pub use context::{DemandCallCtx, OutputDemandContext};
+pub use summary::{DemandSummaryKey, OutputDemandAnalysis};
 pub use value::Demand;
 
 use kirin_interpreter::{InterpreterError, SameStageLinker, SparseBackwardInterpreter};
 
-/// The sparse backward demand engine instantiated at the [`Demand`] lattice:
-/// strong liveness.
-pub type DemandAnalysis<
-    'ir,
-    S,
-    E = InterpreterError,
-    Lk = SameStageLinker,
-    P = OutputDemandContext,
-> = SparseBackwardInterpreter<'ir, S, Demand, E, Lk, P>;
+/// Strong liveness over the [`Demand`] lattice.
+///
+/// Each resolved callee gets a summary per distinct output request, up to 64
+/// requests by default. New requests beyond that budget merge into a shared
+/// summary. To set the limit, pass [`OutputDemandAnalysis::with_budget`] to
+/// [`Self::new_with_analysis`].
+pub type DemandAnalysis<'ir, S, E = InterpreterError, Lk = SameStageLinker> =
+    SparseBackwardInterpreter<'ir, S, Demand, E, OutputDemandAnalysis, Lk>;

@@ -1,18 +1,18 @@
 use rustc_hash::FxHashMap;
 
-use crate::arena::{Arena, Id, Item};
-use crate::builder::error::{ProgramError, ProgramStagedError};
+use crate::arena::{Arena, GetInfo, Id, Item};
+use crate::builder::error::{ProgramError, ProgramStagedError, SpecializeError};
 use crate::intern::InternTable;
 use crate::language::Dialect;
 use crate::node::Module;
 use crate::node::function::{
-    CompileStage, Function, FunctionInfo, SpecializedFunction, SpecializedFunctionInfo,
-    StagedFunction,
+    CompileStage, Function, FunctionInfo, SpecializedFunction, StagedFunction,
+    UniqueLiveSpecializationError,
 };
 use crate::node::stmt::Statement;
 use crate::node::symbol::{GlobalSymbol, Symbol};
 use crate::rewrite::Quarantined;
-use crate::signature::Signature;
+use crate::signature::{HasSignature, Signature};
 use crate::stage::{HasStageInfo, StageDispatchMiss, StageInfo, StageMeta, StageSlot, StageStatus};
 
 /// The root IR database: every stage of a program, its cross-stage functions,
@@ -299,6 +299,40 @@ impl<S> Program<S> {
         info.staged_function(stage)
     }
 
+    /// Resolve a function at a given stage to its unique live
+    /// [`SpecializedFunction`].
+    ///
+    /// Combines [`function_info`](Self::function_info) → staged function
+    /// lookup → [`StagedFunctionInfo::unique_live_specialization`] into a
+    /// single call.
+    ///
+    /// [`StagedFunctionInfo::unique_live_specialization`]: crate::StagedFunctionInfo::unique_live_specialization
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UniqueLiveSpecializationError::NoSpecialization`] if `func`
+    /// is unknown, has no staged function at `stage`, the stage is missing or
+    /// holds a different dialect, or no specialization is live, and
+    /// [`UniqueLiveSpecializationError::Ambiguous`] if several are.
+    pub fn unique_live_specialization<L: Dialect>(
+        &self,
+        func: Function,
+        stage: CompileStage,
+    ) -> Result<SpecializedFunction, UniqueLiveSpecializationError>
+    where
+        S: HasStageInfo<L>,
+    {
+        self.function_info(func)
+            .and_then(|info| info.staged_function(stage))
+            .zip(
+                self.stage(stage)
+                    .and_then(|stage| HasStageInfo::<L>::try_stage_info(stage)),
+            )
+            .and_then(|(staged, info)| staged.get_info(info))
+            .ok_or(UniqueLiveSpecializationError::NoSpecialization)?
+            .unique_live_specialization()
+    }
+
     /// Resolve a module name at a given stage to its [`Module`].
     ///
     /// Module names are stage-local: the name is looked up in that stage's
@@ -431,13 +465,11 @@ impl<S> Program<S> {
         &mut self,
         func: Function,
         stage: CompileStage,
-        signature: Option<Signature<L::Type>>,
-        specializations: Option<Vec<SpecializedFunctionInfo<L>>>,
+        signature: Signature<L::Type>,
         backedges: Option<Vec<StagedFunction>>,
     ) -> Result<StagedFunction, ProgramStagedError<L>>
     where
         S: HasStageInfo<L>,
-        L::Type: crate::Placeholder,
     {
         // Read name from FunctionInfo (GlobalSymbol is Copy, borrow ends immediately).
         let name = self
@@ -458,8 +490,7 @@ impl<S> Program<S> {
         let sf = stage_info.with_builder(|b| {
             b.staged_function()
                 .maybe_name(name)
-                .maybe_signature(signature)
-                .maybe_specializations(specializations)
+                .signature(signature)
                 .maybe_backedges(backedges)
                 .new()
         })?;
@@ -492,29 +523,44 @@ impl<S> Program<S> {
     ///     .stage(stage_id)
     ///     .definition(definition)
     ///     .name("my_func")
-    ///     .signature(sig)
     ///     .new()
     ///     .unwrap();
     /// ```
     #[builder(finish_fn = new)]
-    pub fn define_function<L: Dialect>(
+    pub fn define_function<L>(
         &mut self,
         #[builder(into)] name: Option<String>,
         stage: CompileStage,
-        signature: Option<Signature<L::Type>>,
         #[builder(into)] definition: Statement,
     ) -> Result<(Function, StagedFunction, SpecializedFunction), ProgramStagedError<L>>
     where
         S: HasStageInfo<L>,
-        L::Type: crate::Placeholder,
+        L: Dialect + HasSignature<L>,
     {
+        // The definition statement owns the signature. With a single
+        // specialization, the interface the function exposes at this stage
+        // starts out as that signature.
+        let definition_info = self
+            .stages
+            .get(Id::from(stage).raw())
+            .and_then(StageSlot::stage)
+            .and_then(|s| HasStageInfo::<L>::try_stage_info(s))
+            .and_then(|info| crate::arena::GetInfo::get_info(&definition, info))
+            .ok_or(SpecializeError::UnknownDefinition(definition))?;
+
+        let signature = definition_info
+            .definition()
+            .signature()
+            .cloned()
+            .ok_or(SpecializeError::MissingSignature(definition))?;
+
         let func = self.function().maybe_name(name).new()?;
 
         let sf = self
             .staged_function::<L>()
             .func(func)
             .stage(stage)
-            .maybe_signature(signature)
+            .signature(signature)
             .new()?;
 
         let stage_info = self
@@ -524,10 +570,8 @@ impl<S> Program<S> {
             .and_then(|s| HasStageInfo::<L>::try_stage_info_mut(s))
             .ok_or(ProgramError::UnknownFunction(func))?;
 
-        // Omit signature — specialize defaults to the staged function's signature.
         let spec = stage_info
-            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())
-            .expect("specialization conflict on newly created staged function");
+            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())?;
 
         Ok((func, sf, spec))
     }

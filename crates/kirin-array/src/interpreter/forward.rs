@@ -28,11 +28,9 @@ where
             let value = index(operand)?;
             usize::try_from(value).map_err(|_| I::Error::from(ArrayError::InvalidExtent(value)))
         };
-        let bound = |operands: &[SSAValue]| match operands {
-            [] => Ok(None),
-            [value] => index(*value).map(Some),
-            _ => Err(ArrayError::SliceBound.into()),
-        };
+        let bound = |operand: &Option<SSAValue>| operand.map(index).transpose();
+        // A static axis beyond `i64::MAX` exceeds every rank, so it stays out of bounds.
+        let static_axis = |axis: usize| i64::try_from(axis).unwrap_or(i64::MAX);
         let size_value = |value| {
             i64::try_from(value)
                 .map(I::Value::from_index)
@@ -155,7 +153,7 @@ where
                 ..
             } => {
                 let value = interp.read(*source)?.as_array()?.slice(
-                    index(*axis)?,
+                    static_axis(*axis),
                     bound(start)?,
                     bound(stop)?,
                     index(*step)?,
@@ -171,7 +169,7 @@ where
                 ..
             } => {
                 let value = interp.read(*source)?.as_array()?.window(
-                    index(*axis)?,
+                    static_axis(*axis),
                     index(*start)?,
                     extent(*size)?,
                 )?;
@@ -195,7 +193,7 @@ where
                 let value = interp
                     .read(*source)?
                     .as_array()?
-                    .take(index(*axis)?, &indices)?;
+                    .take(static_axis(*axis), &indices)?;
                 (result, I::Value::from_array(value))
             }
             Self::Splice {

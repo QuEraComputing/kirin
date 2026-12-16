@@ -5,6 +5,7 @@
 use petgraph::EdgeType;
 use petgraph::graph::NodeIndex;
 use petgraph::visit::EdgeRef;
+use rustc_hash::FxHashSet;
 
 use super::graph::{GraphInfo, GraphMember, MemberRole};
 use crate::{DiGraphInfo, Dialect, SSAValue, Statement, UnGraphInfo};
@@ -58,6 +59,22 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         // A `StableGraph` leaves the other nodes where they are.
         self.graph.remove_node(node);
         true
+    }
+
+    /// Remove the nodes in `stmts` together with their incident edges, in
+    /// one pass over the members: O(members) plus their degrees. The other
+    /// members keep their order. Statements in `stmts` that are not nodes
+    /// are left alone.
+    pub(crate) fn remove_nodes(&mut self, stmts: &FxHashSet<Statement>) {
+        let graph = &mut self.graph;
+        self.members.retain(|stmt, member| match *member {
+            GraphMember::Node(node) if stmts.contains(stmt) => {
+                // A `StableGraph` leaves the other nodes where they are.
+                graph.remove_node(node);
+                false
+            }
+            _ => true,
+        });
     }
 
     /// Add an edge between members `a` and `b` (from `a` to `b` if directed).
@@ -155,6 +172,7 @@ impl<L: Dialect> UnGraphInfo<L> {
 #[cfg(test)]
 mod tests {
     use petgraph::visit::IntoEdgeReferences;
+    use rustc_hash::FxHashSet;
 
     use crate::arena::Id;
     use crate::stage::tests::LangA;
@@ -227,6 +245,25 @@ mod tests {
 
         assert!(info.remove_node(stmt(1)));
         assert_eq!(info.graph().edge_count(), 0);
+        assert_map_in_sync(&info);
+    }
+
+    #[test]
+    fn remove_nodes_keeps_the_others_in_order() {
+        let mut info = empty_digraph();
+        for raw in 0..5 {
+            info.add_node(stmt(raw));
+        }
+        info.add_edge(stmt(0), stmt(1), value(10));
+        info.add_edge(stmt(1), stmt(2), value(11));
+        info.add_edge(stmt(2), stmt(4), value(12));
+        let last = info.node_idx_of(stmt(4));
+
+        info.remove_nodes(&FxHashSet::from_iter([stmt(0), stmt(3)]));
+        let members: Vec<Statement> = info.members().map(|(stmt, _)| stmt).collect();
+        assert_eq!(members, [stmt(1), stmt(2), stmt(4)]);
+        assert_eq!(info.node_idx_of(stmt(4)), last);
+        assert_eq!(info.graph().edge_count(), 2);
         assert_map_in_sync(&info);
     }
 

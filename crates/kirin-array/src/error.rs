@@ -40,8 +40,6 @@ pub enum ArrayError {
     Size,
     #[error("slice step must be nonzero")]
     ZeroStep,
-    #[error("expected zero or one operand for a slice bound")]
-    SliceBound,
     #[error("window of size {size} at {start} is out of bounds for extent {extent}")]
     Window {
         start: i64,
@@ -72,7 +70,6 @@ impl From<ArrayError> for kirin_interpreter::InterpreterError {
             ArrayError::ElementCount { .. } => "array element count does not match its shape",
             ArrayError::Size => "array size does not fit in memory",
             ArrayError::ZeroStep => "slice step must be nonzero",
-            ArrayError::SliceBound => "expected zero or one operand for a slice bound",
             ArrayError::Window { .. } => "array window out of bounds",
         })
     }

@@ -134,7 +134,9 @@ fn constructors_record_the_declared_result_type_in_ssa() {
 #[test]
 fn compact_array_types_roundtrip_with_nested_element_types() {
     let source = "array<?x4xi64>";
-    let ty = parse_ast::<ArrayType<SimpleType>>(source).unwrap();
+    let ty = parse_ast::<ArrayType<SimpleType>>(source)
+        .unwrap()
+        .into_root();
     assert_eq!(ty.shape(), &[None, Some(4)]);
     assert_eq!(ty.element(), &SimpleType::I64);
     assert_eq!(ty.to_string(), source);
@@ -142,17 +144,22 @@ fn compact_array_types_roundtrip_with_nested_element_types() {
     let nested = parse_ast::<ArrayType<ArrayType<SimpleType>>>(
         "array < 2 x array< ? /* rows */ x 4 x i64 >>",
     )
-    .unwrap();
+    .unwrap()
+    .into_root();
     assert_eq!(nested.shape(), &[Some(2)]);
     assert_eq!(nested.element(), &ty);
     assert_eq!(nested.to_string(), "array<2xarray<?x4xi64>>");
     assert_eq!(
-        parse_ast::<ArrayType<ArrayType<SimpleType>>>(&nested.to_string()).unwrap(),
+        parse_ast::<ArrayType<ArrayType<SimpleType>>>(&nested.to_string())
+            .unwrap()
+            .into_root(),
         nested
     );
 
     let ref_type = "array_ref<?x4xi64>";
-    let reference = parse_ast::<ArrayRefType<SimpleType>>(ref_type).unwrap();
+    let reference = parse_ast::<ArrayRefType<SimpleType>>(ref_type)
+        .unwrap()
+        .into_root();
     assert_eq!(reference.contents(), &ty);
     assert_eq!(reference.to_string(), ref_type);
 }
