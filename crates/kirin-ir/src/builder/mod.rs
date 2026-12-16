@@ -28,6 +28,7 @@ pub mod error;
 mod graph_common;
 mod module;
 mod redefine;
+mod specialization;
 mod stage_info;
 mod staged;
 pub mod ungraph;
