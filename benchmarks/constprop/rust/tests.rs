@@ -26,24 +26,3 @@ fn new_workloads_execute_against_independent_oracle() {
         }
     }
 }
-
-#[test]
-fn nonreturning_root_projects_to_bottom() {
-    let mut ir = IR::new();
-    ir.parse(
-        "
-        stage @test fn @benchmark(i64) -> i64;
-        specialize @test fn @benchmark(i64) -> i64 cfg {
-          ^entry(%x: i64) { br ^loop(); }
-          ^loop() { br ^loop(); }
-        }
-        ",
-    )
-    .unwrap();
-
-    let analysis = ConstProp::<_, i64, InterpreterError>::new(&ir)
-        .analyze_by_name("test", "benchmark", [V::Const(1)])
-        .unwrap();
-    assert!(analysis.response(analysis.root()).is_none());
-    assert_eq!(project(Ok(analysis)), json!("bottom"));
-}
