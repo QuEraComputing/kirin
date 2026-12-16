@@ -236,7 +236,8 @@ class Inline(RewriteRule):
             parent_region.blocks.insert(parent_block_idx + idx, block)
             block = inline_region.blocks.popfirst()
 
-        parent_region.blocks.append(after_block)
+        # Keep moved definitions before their uses in the original later blocks.
+        parent_region.blocks.insert(parent_block_idx + idx + 1, after_block)
 
         # NOTE: we expect always to have an entry block
         # but we still check for it cuz we are not gonna
