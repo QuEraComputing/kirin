@@ -26,12 +26,14 @@ mod config;
 mod document;
 mod error;
 mod impls;
+mod print_field;
 mod program;
 mod traits;
 
 // Re-export main types
 pub use config::Config;
 pub use document::Document;
+pub use print_field::{OptionalPrintField, PrintField};
 pub use program::{
     FunctionRenderBuilder, PrintExt, ProgramDocument, ProgramPrintExt, ProgramRenderBuilder,
     RenderDispatch,
@@ -49,9 +51,9 @@ pub type ArenaDoc<'a> = prettyless::DocBuilder<'a, Arena<'a>>;
 /// Prelude module for common imports.
 pub mod prelude {
     pub use crate::{
-        ArenaDoc, Config, DocAllocator, Document, FunctionRenderBuilder, PrettyPrint,
-        PrettyPrintExt, PrettyPrintViaDisplay, PrintExt, ProgramDocument, ProgramPrintExt,
-        ProgramRenderBuilder, RenderDispatch, RenderError,
+        ArenaDoc, Config, DocAllocator, Document, FunctionRenderBuilder, OptionalPrintField,
+        PrettyPrint, PrettyPrintExt, PrettyPrintViaDisplay, PrintExt, PrintField, ProgramDocument,
+        ProgramPrintExt, ProgramRenderBuilder, RenderDispatch, RenderError,
     };
     pub use prettyless;
 }

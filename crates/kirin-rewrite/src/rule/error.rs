@@ -40,9 +40,20 @@ pub enum RuleErrorKind {
     /// The `erase` at this position of the rewrite body does not name a
     /// matched op.
     EraseNotMatched { position: usize },
-    /// A rewrite-body statement the driver cannot run yet, such as building
-    /// a new op.
-    UnsupportedAction { position: usize },
+    /// The op built at this position of the rewrite body owns blocks, CFGs,
+    /// graphs, or successors, which the driver cannot build yet.
+    BuiltOpWithBodies { position: usize },
+    /// The op built at this position of the rewrite body is a terminator.
+    /// The driver inserts a built op before the root or into the root's
+    /// graph, and neither can hold a terminator.
+    BuiltTerminator { position: usize },
+    /// An operand of the op built at this position of the rewrite body is
+    /// neither a hole a matched op reads, a result of a matched op, nor a
+    /// result of an earlier op or `native_call` of the rewrite body. A hole
+    /// no matched op reads is never bound.
+    UnboundOperand { position: usize },
+    /// A rewrite-body statement that cannot appear there.
+    UnexpectedAction { position: usize },
     /// A `native_call` in the pattern body named this has no check function
     /// attached.
     UnknownCheck(String),
@@ -120,9 +131,21 @@ impl fmt::Display for RuleError {
                 f,
                 "the `erase` at position {position} of the rewrite body does not name a matched op"
             ),
-            RuleErrorKind::UnsupportedAction { position } => write!(
+            RuleErrorKind::BuiltOpWithBodies { position } => write!(
                 f,
-                "the statement at position {position} of the rewrite body is not supported yet"
+                "the op built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
+            ),
+            RuleErrorKind::BuiltTerminator { position } => write!(
+                f,
+                "the op built at position {position} of the rewrite body is a terminator, which the driver cannot insert"
+            ),
+            RuleErrorKind::UnboundOperand { position } => write!(
+                f,
+                "an operand of the op built at position {position} of the rewrite body is not bound by the match or an earlier statement"
+            ),
+            RuleErrorKind::UnexpectedAction { position } => write!(
+                f,
+                "the statement at position {position} of the rewrite body cannot appear there"
             ),
             RuleErrorKind::UnknownCheck(name) => {
                 write!(f, "a call of `{name}` has no check function attached")

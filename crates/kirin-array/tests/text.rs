@@ -67,7 +67,9 @@ const MATRIX: &str = include_str!("programs/matrix.kirin");
 #[test]
 fn dense_constant_records_its_shape_in_ssa() {
     let mut stage = BuilderStageInfo::<ArrayLanguage>::default();
-    let value = parse_ast::<DenseArray<i64>>("dense<[2, 1], [7, 8]>").unwrap();
+    let value = parse_ast::<DenseArray<i64>>("dense<[2, 1], [7, 8]>")
+        .unwrap()
+        .into_root();
     let constant = Constant::<DenseArray<i64>, ArrayTestType>::new(&mut stage, value);
     let ty = ArrayTestType::Array(ArrayType::new(SimpleType::I64, [Some(2), Some(1)]));
     assert_eq!(
@@ -348,7 +350,12 @@ fn dense_payload_roundtrips_elements_that_need_quoting() {
     let value = DenseArray::new([1], vec!["two words".to_string()]).unwrap();
     let printed = value.sprint(&stage);
     assert_eq!(printed.trim_end(), r#"dense<[1], ["two words"]>"#);
-    assert_eq!(parse_ast::<DenseArray<String>>(&printed).unwrap(), value);
+    assert_eq!(
+        parse_ast::<DenseArray<String>>(&printed)
+            .unwrap()
+            .into_root(),
+        value
+    );
 }
 
 #[test]
@@ -436,7 +443,9 @@ fn constructors_record_the_declared_result_type_in_ssa() {
 #[test]
 fn compact_array_types_roundtrip_with_nested_element_types() {
     let source = "array<?x4xi64>";
-    let ty = parse_ast::<ArrayType<SimpleType>>(source).unwrap();
+    let ty = parse_ast::<ArrayType<SimpleType>>(source)
+        .unwrap()
+        .into_root();
     assert_eq!(ty.shape(), &[None, Some(4)]);
     assert_eq!(ty.element(), &SimpleType::I64);
     assert_eq!(ty.to_string(), source);
@@ -444,17 +453,22 @@ fn compact_array_types_roundtrip_with_nested_element_types() {
     let nested = parse_ast::<ArrayType<ArrayType<SimpleType>>>(
         "array < 2 x array< ? /* rows */ x 4 x i64 >>",
     )
-    .unwrap();
+    .unwrap()
+    .into_root();
     assert_eq!(nested.shape(), &[Some(2)]);
     assert_eq!(nested.element(), &ty);
     assert_eq!(nested.to_string(), "array<2xarray<?x4xi64>>");
     assert_eq!(
-        parse_ast::<ArrayType<ArrayType<SimpleType>>>(&nested.to_string()).unwrap(),
+        parse_ast::<ArrayType<ArrayType<SimpleType>>>(&nested.to_string())
+            .unwrap()
+            .into_root(),
         nested
     );
 
     let ref_type = "array_ref<?x4xi64>";
-    let reference = parse_ast::<ArrayRefType<SimpleType>>(ref_type).unwrap();
+    let reference = parse_ast::<ArrayRefType<SimpleType>>(ref_type)
+        .unwrap()
+        .into_root();
     assert_eq!(reference.contents(), &ty);
     assert_eq!(reference.to_string(), ref_type);
 }
@@ -673,4 +687,60 @@ specialize @test fn @update() -> array<2xi64> {
         Some(Value::Integer(7)),
         "the source is unchanged"
     );
+}
+
+#[test]
+fn snapshots_check_elements_with_the_language_relation() {
+    let source = r#"
+stage @test fn @widen() -> array<?xany>;
+stage @test fn @narrow() -> array<?xi64>;
+specialize @test fn @widen() -> array<?xany> {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %seed = array.from_elements [%one] -> array<1xi64>;
+    %list = array.new_ref %seed -> array_ref<?xi64>;
+    %result = array.snapshot %list -> array<?xany>;
+    ret %result;
+  }
+}
+specialize @test fn @narrow() -> array<?xi64> {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %inner = array.from_elements [] -> array<0xi64>;
+    %empty = array.new_ref %inner -> array_ref<?xi64>;
+    %seed = array.from_elements [%one, %empty] -> array<2xany>;
+    %list = array.new_ref %seed -> array_ref<?xany>;
+    %result = array.snapshot %list -> array<?xi64>;
+    ret %result;
+  }
+}
+"#;
+    assert_eq!(run(source, "widen").unwrap().as_slice(), [array([1], &[1])]);
+    assert!(matches!(
+        run(source, "narrow"),
+        Err(TestError::Array(ArrayError::ElementType { index: 1, ref expected })) if expected == "i64"
+    ));
+}
+
+#[test]
+fn array_errors_keep_distinct_interpreter_messages() {
+    let messages = [
+        ArrayError::ZeroStep,
+        ArrayError::Index {
+            index: 3,
+            extent: 2,
+        },
+        ArrayError::Rank {
+            expected: 1,
+            actual: 2,
+        },
+    ]
+    .map(|error| InterpreterError::from(error).to_string());
+    assert!(
+        messages
+            .iter()
+            .all(|message| message != "invalid array operation")
+    );
+    assert_ne!(messages[0], messages[1]);
+    assert_ne!(messages[1], messages[2]);
 }

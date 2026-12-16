@@ -224,9 +224,12 @@ empty_impls!(TestLang);
 
 impl Dialect for TestLang {
     type Type = TestType;
+    type Signatures = crate::ShapeSemantics;
 }
 
 /// An empty builder stage over [`TestLang`].
 pub(crate) fn new_stage() -> BuilderStageInfo<TestLang> {
     BuilderStageInfo::default()
 }
+
+impl crate::HasModuleSymbols for TestLang {}

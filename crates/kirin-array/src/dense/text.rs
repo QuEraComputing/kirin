@@ -46,7 +46,9 @@ impl<V: PrettyPrint> PrettyPrint for DenseArray<V> {
 
 impl<V: Clone> DirectlyParsable for DenseArray<V> {}
 
-impl<'t, V: HasParser<'t, Output = V> + Clone + PartialEq + 't> HasParser<'t> for DenseArray<V> {
+impl<'t, V: HasParser<'t, Output = V> + Clone + PartialEq + std::fmt::Debug + 't> HasParser<'t>
+    for DenseArray<V>
+{
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {

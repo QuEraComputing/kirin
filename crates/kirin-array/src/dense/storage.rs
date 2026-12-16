@@ -135,6 +135,9 @@ impl<V> DenseArray<V> {
 }
 
 impl<V: Clone> DenseArray<V> {
+    /// Update one element, in place only when no other handle shares the
+    /// buffer. An interpreter operand is always shared with its environment,
+    /// so `array.set` copies the buffer and costs O(n).
     pub fn set(self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
         let offset = Self::offset_in(self.shape(), indices)?;
         self.set_flat(offset, value)

@@ -1,11 +1,9 @@
 use std::borrow::Cow;
 
-use kirin::ir::CompileTimeValue;
-
 use super::ArrayFactory;
-use crate::{ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray};
+use crate::{ArrayError, ArrayRef, DenseArray};
 
-/// Embed arrays and indices into a language's value domain.
+/// Embed arrays and `i64` indices into a language's value domain.
 pub trait ArrayValue: Clone {
     /// Borrow the elements as interpreter values. Specialized storage may
     /// return a temporary copy instead.
@@ -37,21 +35,18 @@ pub trait ArrayValue: Clone {
     fn from_index(index: i64) -> Self;
 }
 
-/// Embed shared references in a language's value domain and connect them to
-/// its type system. Element checks follow the language's compatibility rules.
-pub trait ArrayRefValue<T>: ArrayValue {
-    type Element: CompileTimeValue;
-
-    fn as_array_ref(&self) -> Result<&ArrayRef<Self, Self::Element>, ArrayError>;
-    fn from_array_ref(reference: ArrayRef<Self, Self::Element>) -> Self;
-    fn array_type(ty: &T) -> Option<&ArrayType<Self::Element>>;
-    fn array_ref_type(ty: &T) -> Option<&ArrayRefType<Self::Element>>;
-    fn matches_element_type(&self, ty: &Self::Element) -> bool;
+/// Embed shared references whose element type is `E` in a language's value
+/// domain. Every element check, in both directions between references and
+/// arrays, uses [`matches_element_type`](Self::matches_element_type).
+pub trait ArrayRefValue<E>: ArrayValue {
+    fn as_array_ref(&self) -> Result<&ArrayRef<Self, E>, ArrayError>;
+    fn from_array_ref(reference: ArrayRef<Self, E>) -> Self;
+    fn matches_element_type(&self, ty: &E) -> bool;
 
     /// Select specialized CPU storage for `array.from_elements` with this
     /// element type. The evaluator checks the elements with
     /// `matches_element_type` first. `None` stores `DenseArray<Self>`.
-    fn array_factory(element: &Self::Element) -> Option<ArrayFactory<Self, Self::Element>> {
+    fn array_factory(element: &E) -> Option<ArrayFactory<Self, E>> {
         let _ = element;
         None
     }

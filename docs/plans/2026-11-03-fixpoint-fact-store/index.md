@@ -456,4 +456,3 @@ constprop (`Owner<K>`, `value_readers`), then delete `Owner` and `Scoped`.
 - **Unchanged:** fact visibility, discovery, subscription, notification,
   and worklist order. The per-engine buffers (`risen_log`, `demands`, dense
   recording) and the phantom `E` are as before.
-

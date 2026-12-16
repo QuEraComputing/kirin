@@ -77,10 +77,13 @@ pub(crate) enum StmtKind {
     /// the name's first use and placed in the body before the statement
     /// using it.
     Hole,
-    /// `let r = op![Arith::mul(x, c)];`: the matching of a statement named as
-    /// `Dialect::op`, applied to `args`. `let s @ (q, rem) = ..`
-    /// also names the statement itself `s`; that name only lives in the
-    /// parser's name table and is mainly used to bind zero-result statements.
+    /// `let r = match_stmt![Arith::mul(x, c)];`: the matching of a statement
+    /// named as `Dialect::op`, applied to `args`. `let s @ (q, rem) = ..` also
+    /// names the statement itself `s`; that name only lives in the parser's
+    /// name table and is mainly used to bind zero-result statements.
+    ///
+    /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
+    /// op instead.
     Op { op: syn::Path, args: Vec<Use> },
     /// `let log_val = log2(val);`: a native function computing values.
     /// `fallible` if the call ends in `?`: the function returns an `Option`

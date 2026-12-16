@@ -41,7 +41,7 @@ impl RuleModel {
                 unmatched_args.extend(args.iter().map(|arg| arg.value));
                 report(syn::Error::new(
                     stmt.span,
-                    "this `op![..]` does not feed the root of the rewrite, so it is never matched",
+                    "this `match_stmt![..]` does not feed the root of the rewrite, so it is never matched",
                 ));
             }
         }
@@ -59,7 +59,7 @@ impl RuleModel {
                 report(syn::Error::new(
                     value.span,
                     format!(
-                        "the hole `{name}` is not an argument of any `op![..]`, so matching will never bind it"
+                        "the hole `{name}` is not an argument of any `match_stmt![..]`, so matching will never bind it"
                     ),
                 ));
             }
@@ -86,7 +86,7 @@ impl RuleModel {
             if matches!(self.defining(arg.value), StmtKind::NativeCompute { .. }) {
                 return Err(syn::Error::new(
                     stmt.span,
-                    "a matched `op![..]` cannot take a native function's result as an operand",
+                    "a matched `match_stmt![..]` cannot take a native function's result as an operand",
                 ));
             }
             self.visit_producers(self.value(arg.value).stmt, matched)?;

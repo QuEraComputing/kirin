@@ -1,35 +1,24 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/ast/mod.rs
+assertion_line: 84
 expression: generate_ast_code(input)
 ---
 #[derive(Clone, Debug, PartialEq)]
-#[doc(hidden)]
-pub struct AddAST<'t, TypeOutput, LanguageOutput>
-where
-    TypeOutput: Clone + PartialEq + 't,
-    LanguageOutput: Clone + PartialEq + 't,
-{
+pub struct AddAST<'t> {
     pub result:
         kirin_chumsky::ResultValue<'t, <SimpleType as kirin_chumsky::HasParser<'t>>::Output>,
-    pub lhs: <Value as kirin_chumsky::HasParser<'t>>::Output,
-    pub rhs: <Value as kirin_chumsky::HasParser<'t>>::Output,
-    #[doc(hidden)]
-    _marker: ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput, LanguageOutput)>,
+    pub lhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+    pub rhs: <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
 }
-#[derive(Clone, Debug, PartialEq)]
-#[doc(hidden)]
-pub struct AddASTSelf<'t, TypeOutput>(
-    pub AddAST<'t, TypeOutput, AddASTSelf<'t, TypeOutput>>,
-    ::core::marker::PhantomData<fn() -> (&'t (), TypeOutput)>,
-)
-where
-    TypeOutput: Clone + PartialEq;
-impl<'t, TypeOutput> AddASTSelf<'t, TypeOutput>
-where
-    TypeOutput: Clone + PartialEq,
-{
-    #[doc = r" Creates a new ASTSelf wrapper."]
-    pub fn new(inner: AddAST<'t, TypeOutput, AddASTSelf<'t, TypeOutput>>) -> Self {
-        Self(inner, ::core::marker::PhantomData)
+#[automatically_derived]
+impl<'t> kirin_chumsky::HasRegions for AddAST<'t> {
+    #[allow(unused_variables)]
+    fn regions(&self, regions: &mut ::std::vec::Vec<kirin_chumsky::Region>) {
+        let Self {
+            result: f0,
+            lhs: f1,
+            rhs: f2,
+            ..
+        } = self;
     }
 }

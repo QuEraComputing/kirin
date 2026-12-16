@@ -101,8 +101,8 @@ fn case_c() {
         .terminator(ret)
         .new();
     let body = b.cfg().add_block(entry).new();
-    let sig = Signature::new(vec![I64, I64], I64, ());
-    let def = Function::new(&mut b, body, sig.clone());
+    let sig = Signature::new().takes([I64, I64]).returns(I64);
+    let def = Function::new(&mut b, body, sig);
     let stage = program
         .add_stage()
         .stage(b.finalize().unwrap())
@@ -112,7 +112,6 @@ fn case_c() {
         .define_function::<WithScf>()
         .stage(stage)
         .name("main")
-        .signature(sig)
         .definition(def)
         .new()
         .unwrap();

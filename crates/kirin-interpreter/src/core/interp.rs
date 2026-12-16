@@ -1,4 +1,4 @@
-use kirin_ir::{CompileStage, Product, SSAValue, Statement};
+use kirin_ir::{CompileStage, Dialect, HasBottom, HasTop, Product, SSAValue, Statement};
 
 use crate::{
     Env, EnvIndex, InterpreterError, SemanticKey, SparseForwardEffect, SparseForwardSemantic,
@@ -118,6 +118,58 @@ pub trait SparseForwardInterp:
             self.write(*value, data)?;
         }
         Ok(())
+    }
+
+    /// Conservative rule for a statement whose semantics this engine does not
+    /// model: each result is ⊥ if any operand is ⊥, and ⊤ otherwise.
+    ///
+    /// ⊤ is always sound. ⊥ is sound only when the value domain's ⊥ denotes no
+    /// concrete value (unreached): every operand is computed before the
+    /// statement runs, so a ⊥ operand then means no run reaches the statement.
+    /// [`HasBottom`] promises only a least element, so a domain whose ⊥ is a
+    /// reachable value (for example `Untainted` in a two-point taint lattice)
+    /// must not use this. Operand values are never inspected, so a rule that
+    /// can say more than ⊤ should not use this either.
+    ///
+    /// Only abstract engines can call it: a concrete engine has no unknown
+    /// value to write. It continues to the next statement and walks no body,
+    /// so it rejects terminators and statements with successors or bodies with
+    /// [`InterpreterError::UnsupportedFallback`]. A call passes these checks,
+    /// because its callee is a symbol, not an owned body: the fallback would
+    /// make its results ⊤ without analyzing the callee, whose facts would then
+    /// read as never called. A statement that transfers control to another
+    /// callable needs its own rule.
+    fn conservative_fallback<T: Dialect>(&mut self, stmt: &T) -> Result<Self::Effect, Self::Error>
+    where
+        Self: AbstractInterpreter,
+        Self::Value: HasTop + HasBottom + PartialEq,
+    {
+        if stmt.is_terminator()
+            || stmt.successors().next().is_some()
+            || stmt.blocks().next().is_some()
+            || stmt.cfgs().next().is_some()
+            || stmt.digraphs().next().is_some()
+            || stmt.ungraphs().next().is_some()
+        {
+            return Err(Self::Error::from(InterpreterError::UnsupportedFallback(
+                self.statement(),
+            )));
+        }
+        let mut results = stmt.results().peekable();
+        if results.peek().is_none() {
+            return Ok(SparseForwardEffect::Next);
+        }
+        let mut fact = Self::Value::top();
+        for argument in stmt.arguments() {
+            if self.read(*argument)? == Self::Value::bottom() {
+                fact = Self::Value::bottom();
+                break;
+            }
+        }
+        for result in results {
+            self.write(*result, fact.clone())?;
+        }
+        Ok(SparseForwardEffect::Next)
     }
 }
 

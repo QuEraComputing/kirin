@@ -1,7 +1,7 @@
 use std::{borrow::Cow, fmt};
 
 use kirin_array::{
-    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
+    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray, HasArrayType,
     interpreter::{ArrayFactory, ArrayRefValue, ArrayStorage, ArrayValue},
 };
 use kirin_chumsky::chumsky::prelude::*;
@@ -184,9 +184,25 @@ impl ArrayValue for ArrayTestValue {
     }
 }
 
-impl ArrayRefValue<ArrayTestType> for ArrayTestValue {
+impl HasArrayType for ArrayTestType {
     type Element = SimpleType;
 
+    fn as_array_type(&self) -> Option<&ArrayType<SimpleType>> {
+        match self {
+            Self::Array(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn as_array_ref_type(&self) -> Option<&ArrayRefType<SimpleType>> {
+        match self {
+            Self::ArrayRef(ty) => Some(ty),
+            _ => None,
+        }
+    }
+}
+
+impl ArrayRefValue<SimpleType> for ArrayTestValue {
     fn as_array_ref(&self) -> Result<&ArrayRef<Self, SimpleType>, ArrayError> {
         match self {
             Self::ArrayRef(reference) => Ok(reference),
@@ -196,20 +212,6 @@ impl ArrayRefValue<ArrayTestType> for ArrayTestValue {
 
     fn from_array_ref(reference: ArrayRef<Self, SimpleType>) -> Self {
         Self::ArrayRef(reference)
-    }
-
-    fn array_type(ty: &ArrayTestType) -> Option<&ArrayType<SimpleType>> {
-        match ty {
-            ArrayTestType::Array(ty) => Some(ty),
-            _ => None,
-        }
-    }
-
-    fn array_ref_type(ty: &ArrayTestType) -> Option<&ArrayRefType<SimpleType>> {
-        match ty {
-            ArrayTestType::ArrayRef(ty) => Some(ty),
-            _ => None,
-        }
     }
 
     fn matches_element_type(&self, ty: &SimpleType) -> bool {

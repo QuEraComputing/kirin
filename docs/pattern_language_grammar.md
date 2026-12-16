@@ -1,16 +1,17 @@
 # Pattern Language
 
-Formal definition of the pattern matching language used in defining Kirin's rewrite rules. 
-Currently, operation types and attributes (e.g. constant's value) are not considered. 
-This is a planned extension.
+Formal definition of the pattern matching language used in defining Kirin's rewrite rules.
+Currently, matching considers neither operation types nor attributes (e.g. constant's value).
+This is a planned extension. A built op's results get the placeholder type, as the dialect's
+builder gives a result without `#[kirin(type = ..)]`.
 
 ## 1. Grammar
 
-Metavariables: 
-* $x, y$ value names; 
-* $s$ op names (same namespace as values); 
-* $O$ ops (referenced as `Dialect::op`, e.g. `Arith::add`); 
-* $f$ native functions; 
+Metavariables:
+* $x, y$ value names;
+* $s$ op names (same namespace as values);
+* $O$ ops (referenced as `Dialect::op`, e.g. `Arith::add`);
+* $f$ native functions;
 * $n$ pattern names.
 
 $$
@@ -30,11 +31,11 @@ a ::=\ & \textsf{let}\ (y_1, \ldots, y_n) = O(x_1, \ldots, x_m) && \text{build} 
 \end{align*}
 $$
 
-The grammar is split into two sets of statements: 
+The grammar is split into two sets of statements:
 
 1. $e$: the matching statements that define the ops being matched and any constraints upon them.
    Also includes the $\textsf{rewrite}\ s\ \{\ r\ \}$ statement which declares the body of rewrite actions.
-2. $r, a$: the rewrite body and actions. These define the actions that modify the IR: 
+2. $r, a$: the rewrite body and actions. These define the actions that modify the IR:
    creating, replacing, and erasing ops. Note that native computations in a rewrite body may also
    perform these actions.
 3. $w$: the walk result ending the rewrite body, telling the rewrite driver how to go on walking
@@ -58,11 +59,11 @@ but the kirin-wildcard rewrite rule macro does.
 An op signature is defined as an argument count and a result count, $O : m \to n$; its arguments are its
 [`kirin_ir::SSAValue`](../crates/kirin-ir/src/node/ssa.rs#L10-L17) fields and its results are its
 [`kirin_ir::ResultValue`](../crates/kirin-ir/src/node/ssa.rs#L19-L22) fields, each in declaration
-order. 
+order.
 
 A native function signature is defined by its argument count and result types:
-$f : m \to (\tau_1, \ldots, \tau_n)$, $\tau_i \in \{\textsf{ir}, \textsf{host}\}$. 
-The result types currently just describe whether it is an IR value the function builds or a host value it computes. 
+$f : m \to (\tau_1, \ldots, \tau_n)$, $\tau_i \in \{\textsf{ir}, \textsf{host}\}$.
+The result types currently just describe whether it is an IR value the function builds or a host value it computes.
 
 $\textsf{let}$ statements bind their signatures: $m$ arguments, $n$ bound names (`_` counts as a name).
 
@@ -70,7 +71,7 @@ $\textsf{let}$ statements bind their signatures: $m$ arguments, $n$ bound names 
 
 $$\tau ::= \textsf{ir} \mid \textsf{host} \qquad \sigma ::= \tau \mid \dagger \qquad \Gamma ::= \cdot \mid \Gamma, x{:}\sigma \qquad \Sigma ::= \cdot \mid \Sigma, s \mapsto (y_1, \ldots, y_n)$$
 
-- $\textsf{ir}$: an IR SSA value. 
+- $\textsf{ir}$: an IR SSA value.
 - $\textsf{host}$: a value a native function computes; never IR.
 - $\dagger$: a replaced op result; its uses have been redirected and it must therefore not be referenced again.
 - $\sigma$ is the set of sorts $\tau$ plus $\dagger$ needed to tombstone replaced results.
@@ -83,8 +84,8 @@ $$\tau ::= \textsf{ir} \mid \textsf{host} \qquad \sigma ::= \tau \mid \dagger \q
     produced them, so $\text{R\footnotesize EPLACE}$ needs $\Sigma(s)$ to check that $y$ is a result of a
     matched op, and $\text{E\footnotesize RASE}$ needs it to know which names leave scope with $s$.
 
-Given the current absence of a proper type system, we define only well-formedness judgments over the grammar. 
-These are split for the match statements and rewrite statements: 
+Given the current absence of a proper type system, we define only well-formedness judgments over the grammar.
+These are split for the match statements and rewrite statements:
 - $\Gamma;\Sigma \vdash_{\textsf{m}} e\ \textsf{ok}$: match statements (§4);
 - $\Gamma;\Sigma \vdash_{\textsf{rw}} r\ \textsf{ok}$: rewrite actions (§5);
 - $\vdash p\ \textsf{ok}$: patterns (§6).
@@ -93,7 +94,8 @@ The split carries meaning the syntax does not. A native computation has the same
 $r$, so it must be the judgment checking it that decides whether it may produce $\textsf{ir}$ (only
 under $\vdash_{\textsf{rw}}$). Likewise, the judgment decides whether an op is matched
 ($\text{M\footnotesize ATCH}$, added to $\Sigma$) or built ($\text{B\footnotesize UILD}$): the two
-differ only in that a matched op is named with $s\ @$, and the surface syntax writes both as `op![..]`.
+differ only in that a matched op is named with $s\ @$. The surface syntax writes a matched op as
+`match_stmt![..]` and a built one as `create![..]`.
 
 ## 4. Match rules
 
@@ -103,7 +105,7 @@ $$\frac{O : m \to n \qquad \Gamma(x_j) = \textsf{ir} \qquad \Gamma, y_1{:}\texts
 
 $$\frac{f : m \to (\textsf{host}, \ldots, \textsf{host}) \qquad \Gamma(x_j) \in \{\textsf{ir}, \textsf{host}\} \qquad \Gamma, y_1{:}\textsf{host}, \ldots, y_n{:}\textsf{host};\ \Sigma \vdash_{\textsf{m}} e\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{m}} \textsf{let}\ (y_1, \ldots, y_n) = f(x_1, \ldots, x_m);\ e\ \textsf{ok}}\ \text{N\footnotesize ATIVE}$$
 
-$$\frac{\Gamma(x) = \textsf{host} \qquad \Gamma;\ \Sigma \vdash_{\textsf{m}} e\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{m}} \textsf{constraint}\ x;\ e\ \textsf{ok}}\ \text{C\footnotesize ONSTRAINT} 
+$$\frac{\Gamma(x) = \textsf{host} \qquad \Gamma;\ \Sigma \vdash_{\textsf{m}} e\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{m}} \textsf{constraint}\ x;\ e\ \textsf{ok}}\ \text{C\footnotesize ONSTRAINT}
 \qquad \frac{s \in \mathrm{dom}(\Sigma) \qquad \Gamma;\ \Sigma \vdash_{\textsf{rw}} r\ \textsf{ok}}{\Gamma;\ \Sigma \vdash_{\textsf{m}} \textsf{rewrite}\ s\ \{\ r\ \}\ \textsf{ok}}\ \text{R\footnotesize EWRITE}$$
 
 ## 5. Rewrite rules
@@ -149,7 +151,7 @@ Additionally, a pattern must also satisfy the following conditions.
 
 ## 7. Surface syntax (`#[rewrite_rule]`)
 
-The recommended way of constructing a Rewrite Pattern in kirin is via the [`#[rewrite_rule]`](../crates/kirin-derive-wildcard/src/lib.rs#L10-L20) macro. 
+The recommended way of constructing a Rewrite Pattern in kirin is via the [`#[rewrite_rule]`](../crates/kirin-derive-wildcard/src/lib.rs#L10-L20) macro.
 It wraps around a Rust function but only allows statements in the pattern language grammar in its body.
 The table below describes the conversion from the the grammar syntax above to the surface Rust syntax:
 
@@ -157,8 +159,9 @@ The table below describes the conversion from the the grammar syntax above to th
 | Core | Rust |
 |---|---|
 | $\textsf{let}\ x = \square$ | Any name used as a value before any `let` binds it (declared at first use). Also anonymous `_` as an op argument |
-| $\textsf{let}\ s\ @\ (\vec y) = O(\vec x)$ | `let s @ (y1, .., yn) = op![Dialect::op(x1, .., xm)];`. Binding for 1-result: `s @ y`, and 0-results: `s @ ()` |
-| "" | Without binding the op to `s`: `let (y1, .., yn) = op![..];` or `let y = op![..];` |
+| $\textsf{let}\ s\ @\ (\vec y) = O(\vec x)$ | `let s @ (y1, .., yn) = match_stmt![Dialect::op(x1, .., xm)];`. Binding for 1-result: `s @ y`, and 0-results: `s @ ()` |
+| "" | Without binding the op to `s`: `let (y1, .., yn) = match_stmt![..];` or `let y = match_stmt![..];` |
+| $\textsf{let}\ (\vec y) = O(\vec x)$ | `let (y1, .., yn) = create![Dialect::op(x1, .., xm)];` in a `rewrite!` body. 1-result: `let y = create![..];`, 0-results: `let () = create![..];` |
 | $\textsf{let}\ (\vec y) = f(\vec x)$ | `let (y1, .., yn) = f(x1, ..);` or `let y = f(..);` |
 | $\textsf{let}\ y = f(\vec x);\ \textsf{constraint}\ y$ | `f(x1, ..);`, with `f` returning `bool`|
 | $\textsf{rewrite}\ s\ \{\ r\ \}$ | `rewrite!(s, { .. })` or `rewrite!(y, { .. })` with $y \in \Sigma(s)$
@@ -174,7 +177,7 @@ A `_` result cannot be replaced; an op with one can still be erased if the rule 
 
 The macro defines a `language` parameter describing the kirin Dialect that the rule aims to match.
 The function may be generic, with `language = L` naming one of its generic parameters.
-This allows the rule to apply to any language that implement the `where` bounds the rule 
+This allows the rule to apply to any language that implement the `where` bounds the rule
 describes. Normally, these are the dialects the rule should apply to  e.g. `L: From<Arith<L::Type>>`.
 See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 
@@ -183,9 +186,12 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | Condition | Checked by |
 |---|---|
 | fresh names, no use before `let` | macro |
+| `match_stmt!` only before `rewrite!`, `create!` only in its body | macro |
 | built ops in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
 | op arguments are all $\textsf{ir}$ (no match-time native results) | macro |
-| root, `replace` and `erase` targets are matched in `op!` statements| macro |
+| a built op owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltOpWithBodies`, `BuiltTerminator`) |
+| a built op's operands are bound: a hole a matched op reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
+| root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro
 | erasing an op whose results are still used | not checked statically: kirin-ir's [`Rewriter::erase_statement`](../crates/kirin-ir/src/rewrite/rewriter.rs#L451-L458) rejects it ([`StatementResultsInUse`](../crates/kirin-ir/src/rewrite/rewriter.rs#L109-L111)) and the pass quarantines the stage |
 | $\textsf{rooted}$, $\textsf{acts}$ | macro ($\textsf{rooted}$ in its verification pass) |
@@ -194,7 +200,7 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | $O : m \to n$ (argument and result counts), $O$ in the language | rustc, through the generated constructor call `new_<op_name>`; for a generic rule, through the bounds its author writes |
 | native call arity $m$ and result count $n$ | rustc, through the call of the function generated for each native call |
 | native call result sorts $\tau_i$ | not checked statically: a `replace` with a $\textsf{host}$ value fails the run ([`NotAnSsaValue`](../crates/kirin-rewrite/src/driver/error.rs)) |
-| distinct `op!` statements match distinct statements | the matcher |
+| distinct `match_stmt!` statements match distinct statements | the matcher |
 
 ## 9. Future Work
 
