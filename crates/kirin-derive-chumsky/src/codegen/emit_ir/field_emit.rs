@@ -5,21 +5,33 @@ use quote::quote;
 use crate::ChumskyLayout;
 use crate::attribute::Attribute;
 
-use super::GenerateEmitIR;
+use crate::codegen::Syntax;
 
-impl GenerateEmitIR {
+impl Syntax<'_> {
     pub(super) fn generate_field_emit_calls(
         &self,
         ast_fields: &[&FieldInfo<ChumskyLayout>],
         field_vars: &[syn::Ident],
         generics: &syn::Generics,
-        _is_tuple: bool,
     ) -> TokenStream {
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
 
-        let emit_stmts: Vec<_> = ast_fields
-            .iter()
-            .zip(field_vars.iter())
+        // Keep field-to-variable pairs intact. A statement cannot see its
+        // own results. Bodies arrive in the order `open_body` opened them.
+        // Named fields use a stable tie-breaker independent of declaration order.
+        let mut ordered: Vec<_> = ast_fields.iter().zip(field_vars).collect();
+        ordered.sort_by_key(|(field, _)| {
+            let phase = match field.category() {
+                FieldCategory::Result => 2,
+                FieldCategory::Block
+                | FieldCategory::CFG
+                | FieldCategory::DiGraph
+                | FieldCategory::UnGraph => 1,
+                _ => 0,
+            };
+            (phase, field.ident.as_ref().map(ToString::to_string))
+        });
+        let emit_stmts: Vec<_> = ordered.into_iter()
             .map(|(field, var)| {
                 let emitted_var =
                     syn::Ident::new(&format!("{}_ir", var), proc_macro2::Span::call_site());
@@ -38,18 +50,10 @@ impl GenerateEmitIR {
                             }
                         }
                     }
-                    FieldCategory::Block => quote! {
-                        let #emitted_var = #var.value.emit_with(ctx, emit_language_output)?;
-                    },
-                    FieldCategory::CFG => quote! {
-                        let #emitted_var = #var.emit_with(ctx, emit_language_output)?;
-                    },
-                    FieldCategory::DiGraph => quote! {
-                        let #emitted_var = #var.emit_with(ctx, emit_language_output)?;
-                    },
-                    FieldCategory::UnGraph => quote! {
-                        let #emitted_var = #var.emit_with(ctx, emit_language_output)?;
-                    },
+                    FieldCategory::Block => quote! { let #emitted_var = bodies.block()?; },
+                    FieldCategory::CFG => quote! { let #emitted_var = bodies.cfg()?; },
+                    FieldCategory::DiGraph => quote! { let #emitted_var = bodies.digraph()?; },
+                    FieldCategory::UnGraph => quote! { let #emitted_var = bodies.ungraph()?; },
                     FieldCategory::Signature => {
                         // Signature<T> is a compile-time value, not an IR node.
                         // Clone it directly — the Output = T constraint on HasParser

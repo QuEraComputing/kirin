@@ -30,6 +30,7 @@ mod graph_common;
 mod module;
 mod redefine;
 mod results;
+mod specialization;
 mod stage_info;
 mod staged;
 pub mod ungraph;

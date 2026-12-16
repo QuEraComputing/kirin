@@ -4,33 +4,36 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "fn",
                 ),
             ],
-        ),
+            attached: false,
+        },
         Context(
             Name,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-        ),
+            attached: true,
+        },
         Field(
             "sig",
             Signature(
                 Inputs,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
                 Arrow,
             ],
-        ),
+            attached: true,
+        },
         Field(
             "sig",
             Signature(

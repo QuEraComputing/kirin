@@ -129,7 +129,7 @@ fn diagnoses_a_duplicate_map_key_in_a_kirin_program() {
 #[test]
 fn defaulted_generic_array_roundtrips() {
     let ast = parse_ast::<SizedSamples>("sized [1, 2]").expect("AST should parse");
-    assert!(format!("{:?}", ast.0).contains("[1, 2]"));
+    assert!(format!("{ast:?}").contains("[1, 2]"));
     assert!(parse_ast::<SizedSamples<u32, 3>>("sized [1, 2]").is_err());
     assert!(parse_ast::<SizedSamples<u16, 0>>("sized []").is_ok());
     let (stage, statement) = roundtrip::emit_statement::<SizedSamples>("sized [1, 2]", &[]);
@@ -160,4 +160,13 @@ fn parse(input: &str) -> Result<Statement, kirin::parsers::ChumskyError> {
 fn assert_error(input: &str, expected: &str) {
     let error = parse(input).expect_err("expected parse to fail");
     assert!(error.to_string().contains(expected), "{input}: {error:?}");
+}
+
+#[test]
+fn string_attributes_decode_then_validate_and_print_escaped_text() {
+    assert_rendered(
+        r#"labels [bare, "space \u{22}quote\u{22}\\path\n"]"#,
+        r#"labels ["bare", "space \"quote\"\\path\n"]"#,
+    );
+    assert_error(r#"labels ["valid", ""]"#, "empty label");
 }

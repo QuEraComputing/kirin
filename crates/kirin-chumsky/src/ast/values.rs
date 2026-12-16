@@ -101,13 +101,11 @@ where
         // Convert the parsed type to Dialect::Type via EmitIR, or None if no type annotation
         let ty: Option<IR::Type> = self.ty.as_ref().map(|t| t.emit(ctx)).transpose()?;
 
-        // Claim a pending forward reference to this name, if there is one.
-        // Any other existing value (an earlier result of this statement, or
-        // an outer definition) is not reused: registering the name below
-        // reports a duplicate in the same scope.
-        if let Some(existing) = ctx.lookup_ssa(self.name.value)
-            && ctx.claim_forward_ref(existing)
-        {
+        // A forward reference recorded in this scope is defined here. Any
+        // other existing value (an earlier result of this statement, or an
+        // outer definition) is not reused: registering the name below reports
+        // a duplicate in the same scope.
+        if let Some(existing) = ctx.take_forward_reference(self.name.value) {
             if let Some(ty) = ty
                 && let Some(info) = ctx.stage.ssa_arena_mut().get_mut(existing)
             {

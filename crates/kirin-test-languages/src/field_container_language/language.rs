@@ -4,6 +4,7 @@ use indexmap::IndexMap;
 use kirin_arith::ArithType;
 use kirin_function::{Function, Return};
 use kirin_ir::Dialect;
+use kirin_test_types::Label;
 use smallvec::SmallVec;
 
 use super::adapters::{BoundedFormat, Bracketed, InlineFormat, OrderedFormat};
@@ -26,6 +27,8 @@ pub enum FieldContainerLanguage {
     Return(Return<ArithType>),
     #[chumsky(format = "$literal [[{values}]]")]
     Literal { values: Vec<f64> },
+    #[chumsky(format = "$labels [[{labels}]]")]
+    Labels { labels: Vec<Label> },
     #[chumsky(format = "$retry {count}[, limit {limit}]")]
     Retry { count: u32, limit: Option<u32> },
     #[chumsky(format = "$retry_window {count}[, limit {limit}, timeout {timeout}]")]

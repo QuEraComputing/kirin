@@ -3,7 +3,7 @@ use kirin_ir::{
     BuilderStageInfo, CompileStage, Dialect, Module, Program, StageInfo, Statement, Symbol,
 };
 
-use crate::{ChumskyError, EmitContext, ParseEmit, ParseError, parse_ast};
+use crate::{ChumskyError, EmitContext, ParseEmit, ParseError};
 
 use super::syntax::ModuleText;
 
@@ -74,7 +74,16 @@ impl PendingModule {
     where
         L: Dialect + ParseEmit<L>,
     {
-        let ast = parse_ast::<ModuleText<'_>>(input)?;
+        // The module's braces hold its members, not a body, so they are
+        // parsed as written.
+        let source = crate::traits::SourceTokens::new(input);
+        let ast = crate::traits::parse_regions::<ModuleText<'_>>(
+            &source,
+            input.len(),
+            false,
+            &mut Default::default(),
+        )?
+        .into_root();
         let name = ast
             .name
             .as_ref()
