@@ -4,14 +4,16 @@ use kirin_interpreter::dialect::{
 };
 
 use super::{ArrayRefValue, ArrayValue};
-use crate::{Array, ArrayError, ArrayRef};
+use crate::{Array, ArrayError, ArrayRef, HasArrayType};
 
+/// Concrete execution only; see the [module docs](super).
 impl<I, T> Interpretable<I, ForwardEval> for Array<T>
 where
     I: SparseForwardInterp,
-    I::Value: ArrayRefValue<T>,
+    I::Value: ArrayRefValue<T::Element>,
     I::Error: From<ArrayError>,
-    T: CompileTimeValue + PrettyPrint,
+    T: CompileTimeValue + PrettyPrint + HasArrayType,
+    T::Element: CompileTimeValue,
 {
     fn interpret(&self, interp: &mut I) -> Result<I::Effect, I::Error> {
         let index = |value| Ok::<_, I::Error>(interp.read(value)?.as_index()?);
@@ -42,7 +44,9 @@ where
                 ty,
                 result,
             } => {
-                let ty = I::Value::array_ref_type(ty).ok_or(ArrayError::ExpectedArrayRefType)?;
+                let ty = ty
+                    .as_array_ref_type()
+                    .ok_or(ArrayError::ExpectedArrayRefType)?;
                 let initial = interp.read(*initial)?.into_array()?;
                 let reference = ArrayRef::new(ty.clone(), initial, I::Value::matches_element_type)?;
                 (result, I::Value::from_array_ref(reference))
@@ -52,19 +56,17 @@ where
                 ty,
                 result,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = ty.as_array_type().ok_or(ArrayError::ExpectedArrayType)?;
                 let reference = interp.read(*reference)?;
                 let reference = reference.as_array_ref()?;
-                let expected = reference.ty().contents().element();
-                if ty.element() != expected {
-                    return Err(ArrayError::SnapshotElementType {
-                        expected: expected.to_string(),
-                        actual: ty.element().to_string(),
-                    }
-                    .into());
-                }
                 let value = reference.snapshot()?;
-                ty.validate_shape(value.shape())?;
+                // The contents already satisfy the reference's element type,
+                // so only a different target element type needs an element scan.
+                if ty.element() == reference.ty().contents().element() {
+                    ty.validate_shape(value.shape())?;
+                } else {
+                    ty.validate(&value, I::Value::matches_element_type)?;
+                }
                 (result, I::Value::from_array(value))
             }
             Self::Replace {
@@ -80,7 +82,7 @@ where
                 result,
                 ty,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = ty.as_array_type().ok_or(ArrayError::ExpectedArrayType)?;
                 let elements = interp.read_many(elements)?.into_iter().collect();
                 let value = ty.array_from_elements(elements, I::Value::matches_element_type)?;
                 (result, I::Value::from_array(value))
@@ -91,7 +93,7 @@ where
                 result,
                 ty,
             } => {
-                let ty = I::Value::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = ty.as_array_type().ok_or(ArrayError::ExpectedArrayType)?;
                 let source = interp.read(*source)?.into_array()?;
                 let extents = dynamic_extents
                     .iter()

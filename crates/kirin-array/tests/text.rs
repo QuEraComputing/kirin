@@ -332,3 +332,59 @@ fn python_extended_slice_assignment_and_deletion() {
 fn python_shallow_copy_preserves_identity_of_nested_elements() {
     assert_eq!(run(LIST, "shallow_copy").unwrap().as_slice(), [9.into()]);
 }
+
+#[test]
+fn snapshots_check_elements_with_the_language_relation() {
+    let source = r#"
+stage @test fn @widen() -> array<?xany>;
+stage @test fn @narrow() -> array<?xi64>;
+specialize @test fn @widen() -> array<?xany> {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %seed = array.from_elements [%one] -> array<1xi64>;
+    %list = array.new_ref %seed -> array_ref<?xi64>;
+    %result = array.snapshot %list -> array<?xany>;
+    ret %result;
+  }
+}
+specialize @test fn @narrow() -> array<?xi64> {
+  ^entry() {
+    %one = constant 1 -> i64;
+    %inner = array.from_elements [] -> array<0xi64>;
+    %empty = array.new_ref %inner -> array_ref<?xi64>;
+    %seed = array.from_elements [%one, %empty] -> array<2xany>;
+    %list = array.new_ref %seed -> array_ref<?xany>;
+    %result = array.snapshot %list -> array<?xi64>;
+    ret %result;
+  }
+}
+"#;
+    assert_eq!(run(source, "widen").unwrap().as_slice(), [array([1], &[1])]);
+    assert!(matches!(
+        run(source, "narrow"),
+        Err(TestError::Array(ArrayError::ElementType { index: 1, ref expected })) if expected == "i64"
+    ));
+}
+
+#[test]
+fn array_errors_keep_distinct_interpreter_messages() {
+    let messages = [
+        ArrayError::ZeroStep,
+        ArrayError::Index {
+            index: 3,
+            extent: 2,
+        },
+        ArrayError::Rank {
+            expected: 1,
+            actual: 2,
+        },
+    ]
+    .map(|error| InterpreterError::from(error).to_string());
+    assert!(
+        messages
+            .iter()
+            .all(|message| message != "invalid array operation")
+    );
+    assert_ne!(messages[0], messages[1]);
+    assert_ne!(messages[1], messages[2]);
+}

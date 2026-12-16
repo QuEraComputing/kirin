@@ -181,6 +181,15 @@ impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + 't> ArrayType<T> {
     }
 }
 
+/// Project a language's IR type onto the array types it embeds. This is a
+/// property of the type system, so value domains and type-level passes share it.
+pub trait HasArrayType {
+    type Element;
+
+    fn as_array_type(&self) -> Option<&ArrayType<Self::Element>>;
+    fn as_array_ref_type(&self) -> Option<&ArrayRefType<Self::Element>>;
+}
+
 /// The shape and element contract for a mutable array reference.
 /// Dynamic extents may change with each replacement.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

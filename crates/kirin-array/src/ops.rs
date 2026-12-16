@@ -2,6 +2,12 @@ use kirin::prelude::*;
 
 /// Structural array operations. Invalid runtime indices and shapes are
 /// observable, so checked operations cannot be discarded as pure.
+///
+/// Only the operations that carry a `ty` operand (`new_ref`, `snapshot`,
+/// `from_elements`, `reshape`) check their result against it at runtime. The
+/// `-> {result:type}` annotation of every other operation is recorded in SSA
+/// but not checked by the interpreter, so a pass must not trust its static
+/// extents without verifying them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(builders, type = T)]

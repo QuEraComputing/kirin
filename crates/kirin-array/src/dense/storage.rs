@@ -123,6 +123,9 @@ impl<V> DenseArray<V> {
 }
 
 impl<V: Clone> DenseArray<V> {
+    /// Update one element, in place only when no other handle shares the
+    /// buffer. An interpreter operand is always shared with its environment,
+    /// so `array.set` copies the buffer and costs O(n).
     pub fn set(mut self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
         let offset = self.offset(indices)?;
         Arc::make_mut(&mut self.elements)[offset] = value;
