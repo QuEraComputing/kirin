@@ -1,0 +1,166 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
+expression: generate_parser_code(input)
+---
+#[automatically_derived]
+impl<'t> kirin_chumsky::HasDialectParser<'t> for Many
+where
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + ::kirin::ir::Placeholder + 't,
+{
+    type Output = ManyAST<'t>;
+    #[inline]
+    fn namespaced_parser<I>(
+        namespace: &[&'static str],
+    ) -> kirin_chumsky::BoxedParser<'t, I, Self::Output>
+    where
+        I: kirin_chumsky::TokenInput<'t>,
+    {
+        use kirin_chumsky::chumsky::prelude::*;
+        {
+            use kirin_chumsky::Token;
+            kirin_chumsky::result_name_list()
+                .or_not()
+                .map(::core::option::Option::unwrap_or_default)
+                .then(
+                    kirin_chumsky::namespaced_keyword(namespace, "many").ignore_then(
+                        (kirin_chumsky::chumsky::prelude::just(Token::Arrow).ignore_then(
+                            kirin_chumsky::typeof_ssa::<_, SimpleType>()
+                                .separated_by(kirin_chumsky::chumsky::prelude::just(
+                                    kirin_chumsky::Token::Comma,
+                                ))
+                                .allow_trailing()
+                                .collect::<::std::vec::Vec<_>>(),
+                        ))
+                        .or_not(),
+                    ),
+                )
+                .try_map(|(__result_names, results_type), span| {
+                    let __inferred_type: ::core::option::Option<SimpleType> =
+                        if results_type.is_none() && __result_names.len() > 0usize {
+                            if !<SimpleType as kirin_chumsky::HasParser<'t>>::INFER_RESULT_TYPES {
+                                return Err(kirin_chumsky::chumsky::error::Rich::custom(
+                                    span,
+                                    "result types are required: the IR type does not set \
+                                     `HasParser::INFER_RESULT_TYPES`",
+                                ));
+                            }
+                            Some(<SimpleType as ::kirin::ir::Placeholder>::placeholder())
+                        } else {
+                            None
+                        };
+                    let results_type = results_type.unwrap_or_default();
+                    if __inferred_type.is_none()
+                        && __result_names.len() != 0usize + results_type.len()
+                    {
+                        return Err(kirin_chumsky::chumsky::error::Rich::custom(
+                            span,
+                            "result names and result types have different lengths",
+                        ));
+                    }
+                    Ok(ManyAST {
+                        results: __result_names
+                            .iter()
+                            .enumerate()
+                            .skip(0usize)
+                            .map(|(result_index, name)| kirin_chumsky::ResultValue {
+                                name: name.clone(),
+                                ty: results_type
+                                    .get(result_index - 0usize)
+                                    .map(|t| t.ty.clone())
+                                    .or_else(|| __inferred_type.clone()),
+                                result_index,
+                            })
+                            .collect::<::std::vec::Vec<_>>(),
+                    })
+                })
+        }
+        .boxed()
+    }
+}
+#[automatically_derived]
+impl<'t> kirin_chumsky::HasParser<'t> for Many
+where
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + ::kirin::ir::Placeholder + 't,
+    Self: 't,
+{
+    type Output = ManyAST<'t>;
+    fn parser<I>() -> kirin_chumsky::BoxedParser<'t, I, Self::Output>
+    where
+        I: kirin_chumsky::TokenInput<'t>,
+    {
+        <Self as kirin_chumsky::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+    }
+    fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<kirin_chumsky::Region>) {
+        kirin_chumsky::HasRegions::regions(output, regions)
+    }
+}
+#[automatically_derived]
+impl<'t> kirin_chumsky::HasParserEmitIR<'t> for Many
+where
+    Many: ::kirin::ir::Dialect<Type = SimpleType> + 't,
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + ::kirin::ir::Placeholder + 't,
+    <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
+        kirin_chumsky::EmitIR<Many, Output = <Many as ::kirin::ir::Dialect>::Type>,
+{
+    fn open_body(
+        output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
+        index: usize,
+        ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<kirin_chumsky::OpenBody<Self>>,
+        kirin_chumsky::EmitError,
+    > {
+        <Self as kirin_chumsky::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+    }
+    fn emit_statement(
+        output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
+        ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
+        bodies: &mut kirin_chumsky::Bodies,
+    ) -> ::core::result::Result<::kirin::ir::Statement, kirin_chumsky::EmitError> {
+        let definition =
+            <Self as kirin_chumsky::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+        Ok(ctx.stage.statement().definition(definition).new())
+    }
+}
+#[automatically_derived]
+impl kirin_chumsky::ParseEmit for Many
+where
+    for<'t> Self: kirin_chumsky::HasParserEmitIR<'t>,
+{
+    fn parse_and_emit(
+        input: &str,
+        ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
+    ) -> ::core::result::Result<::kirin::ir::Statement, kirin_chumsky::ChumskyError> {
+        let ast = kirin_chumsky::parse_ast::<Self>(input)?;
+        kirin_chumsky::HasParserEmitIR::emit_parsed(&ast, ctx)
+            .map_err(kirin_chumsky::ChumskyError::Emit)
+    }
+}
+#[automatically_derived]
+impl<'t, __Language> kirin_chumsky::HasDialectEmitIR<'t, __Language> for Many
+where
+    __Language: ::kirin::ir::Dialect<Type = SimpleType>,
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + ::kirin::ir::Placeholder + 't,
+    <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
+        kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
+{
+    #[inline]
+    fn open_body(
+        output: &<Self as kirin_chumsky::HasDialectParser<'t>>::Output,
+        index: usize,
+        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<kirin_chumsky::OpenBody<__Language>>,
+        kirin_chumsky::EmitError,
+    > {
+        output.open_body(index, ctx)
+    }
+    #[inline]
+    fn emit_output(
+        output: &<Self as kirin_chumsky::HasDialectParser<'t>>::Output,
+        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
+        bodies: &mut kirin_chumsky::Bodies,
+    ) -> ::core::result::Result<Self, kirin_chumsky::EmitError> {
+        output.emit_with(ctx, bodies)
+    }
+}
