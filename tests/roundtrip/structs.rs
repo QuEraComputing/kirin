@@ -1,5 +1,8 @@
 use kirin::prelude::*;
 use kirin_demand::{Demand, DemandAnalysis};
+use kirin_interpreter::engine::{
+    JoinThenWiden, LinkTarget, SparseForwardAnalysis, WideningStrategy,
+};
 use kirin_interpreter::{Callee, ConcreteInterpreter, InterpreterError, SparseForwardInterpreter};
 use kirin_struct::{Struct, StructType};
 use kirin_test_languages::{
@@ -7,6 +10,30 @@ use kirin_test_languages::{
 };
 
 type TestProgram = Program<StageInfo<StructLanguage>>;
+
+/// One summary per callable, so every call site of a callee shares its
+/// joined arguments.
+#[derive(Default)]
+struct ContextInsensitive(JoinThenWiden);
+
+impl SparseForwardAnalysis<Abstract> for ContextInsensitive {
+    type SummaryKey = LinkTarget;
+
+    fn summary_key(&mut self, target: LinkTarget, _args: &Product<Abstract>) -> LinkTarget {
+        target
+    }
+}
+
+impl WideningStrategy<Abstract> for ContextInsensitive {
+    fn merge(
+        &self,
+        current: &Product<Abstract>,
+        incoming: &Product<Abstract>,
+        visits: usize,
+    ) -> Result<Product<Abstract>, InterpreterError> {
+        self.0.merge(current, incoming, visits)
+    }
+}
 
 const POINT: &str = r#"
 stage @test fn @point(i64, i64) -> i64;
@@ -57,7 +84,7 @@ fn run(program: &TestProgram) -> Result<Product<Value>, InterpreterError> {
 }
 
 fn analyze(program: &TestProgram, function: &str, args: Vec<Abstract>) -> Vec<Abstract> {
-    let engine: SparseForwardInterpreter<'_, _, Abstract, InterpreterError> =
+    let engine: SparseForwardInterpreter<'_, _, Abstract, InterpreterError, ContextInsensitive> =
         SparseForwardInterpreter::new(program);
     let analyzed = engine
         .analyze_by_name("test", function, args)

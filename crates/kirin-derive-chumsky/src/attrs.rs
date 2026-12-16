@@ -11,6 +11,10 @@ pub struct ChumskyGlobalAttrs {
     #[darling(rename = "crate")]
     pub crate_path: Option<syn::Path>,
 
+    /// Isolate all directed graph fields from the surrounding SSA scope.
+    #[darling(default)]
+    pub isolated: bool,
+
     /// Default format string for all variants/statements.
     pub format: Option<String>,
 }
@@ -33,7 +37,8 @@ pub struct ChumskyStatementAttrs {
 #[derive(Debug, Clone, Default, FromField)]
 #[darling(attributes(chumsky))]
 pub struct ChumskyFieldAttrs {
-    // Currently no field-level chumsky attributes
+    /// A type implementing the field parser and printer.
+    pub with: Option<syn::Path>,
 }
 
 /// Global attributes for the `PrettyPrint` derive macro.

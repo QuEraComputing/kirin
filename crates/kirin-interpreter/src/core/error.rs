@@ -65,6 +65,10 @@ pub enum InterpreterError {
     UnexpectedYield(Statement),
     #[error("statement {0:?} is not callable")]
     NotCallable(Statement),
+    #[error(
+        "statement {0:?} has control flow or a body, which the conservative fallback cannot interpret"
+    )]
+    UnsupportedFallback(Statement),
     #[error("block argument arity mismatch at {block:?}: expected {expected}, got {actual}")]
     BlockArityMismatch {
         block: Block,

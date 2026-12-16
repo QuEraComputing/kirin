@@ -1,7 +1,8 @@
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
-use kirin_ir::{Dialect, GetInfo, GlobalSymbol, Id, InternTable, SSAInfo, StageInfo};
+use kirin_ir::{Dialect, GetInfo, GlobalSymbol, Id, InternTable, SSAInfo, StageInfo, Statement};
 use prettyless::{Arena, DocAllocator};
 
 use crate::{ArenaDoc, Config, PrettyPrint};
@@ -33,6 +34,9 @@ pub struct Document<'a, L: Dialect> {
     /// Whether body printers collapse each nested body to a placeholder,
     /// set while [`Document::print_statement_abbreviated`] runs.
     pub(super) abbreviate_bodies: Cell<bool>,
+    /// Each statement's document, printed innermost first so that printing
+    /// a body only looks up its statements and never recurses.
+    pub(super) printed: RefCell<HashMap<Statement, ArenaDoc<'a>>>,
 }
 
 impl<'a, L: Dialect> Document<'a, L> {
@@ -50,6 +54,7 @@ impl<'a, L: Dialect> Document<'a, L> {
             global_symbols: None,
             function_name: Cell::new(None),
             abbreviate_bodies: Cell::new(false),
+            printed: RefCell::default(),
         }
     }
 
@@ -70,6 +75,7 @@ impl<'a, L: Dialect> Document<'a, L> {
             global_symbols: Some(global_symbols),
             function_name: Cell::new(None),
             abbreviate_bodies: Cell::new(false),
+            printed: RefCell::default(),
         }
     }
 

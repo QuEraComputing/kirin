@@ -135,11 +135,24 @@ impl<V> DenseArray<V> {
 }
 
 impl<V: Clone> DenseArray<V> {
-    pub fn set(mut self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
+    /// Update one element, in place only when no other handle shares the
+    /// buffer. An interpreter operand is always shared with its environment,
+    /// so `array.set` copies the buffer and costs O(n).
+    pub fn set(self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
         let offset = Self::offset_in(self.shape(), indices)?;
-        self.data
+        self.set_flat(offset, value)
+    }
+
+    /// Replace the element at a row-major offset. The elements are copied first
+    /// when another handle shares the buffer.
+    pub fn set_flat(mut self, index: usize, value: V) -> Result<Self, ArrayError> {
+        let slot = self
+            .data
             .as_slice_mut()
-            .expect("dense arrays are row-major")[offset] = value;
+            .expect("dense arrays are row-major")
+            .get_mut(index)
+            .ok_or(ArrayError::MissingBufferElement { index })?;
+        *slot = value;
         Ok(self)
     }
 }

@@ -124,13 +124,12 @@ fn test_standalone_constant_statement_roundtrip() {
 }
 
 #[test]
-fn test_standalone_constant_rejects_incompatible_type() {
-    let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
-    let error =
-        ParseStatementTextExt::parse_statement(&mut stage, "%x = constant 42 -> f64").unwrap_err();
-    assert!(
-        matches!(error, ChumskyError::Emit(EmitError::Custom(message))
-        if message.contains("constant %x has type i64, incompatible with annotation f64"))
+fn test_standalone_constant_keeps_an_unchecked_annotation() {
+    // `ArithValue` keeps the default `Typeof::is_type_compatible`, which accepts
+    // every annotation, so the annotation is the result type.
+    roundtrip::assert_statement_roundtrip::<Constant<ArithValue, ArithType>>(
+        "%x = constant 42 -> f64",
+        &[],
     );
 }
 

@@ -2,6 +2,7 @@ use syn::parse_quote;
 
 use crate::model::{StmtKind, Unpack};
 use crate::parse::RuleParser;
+use crate::parse::statements::OpMacro;
 
 use super::helpers::{
     error, ids, kind_name, local, matched_parser, name, names, parser, pat_ident, tail,
@@ -95,7 +96,10 @@ fn parse_statement_rejects_other_statements() {
 fn parse_local_binds_a_native_computation() {
     let mut parser = parser();
     let stmt = parser
-        .parse_local(&local(parse_quote!(let (q, r) = divmod(x, y);)))
+        .parse_local(
+            &local(parse_quote!(let (q, r) = divmod(x, y);)),
+            OpMacro::Op,
+        )
         .unwrap();
     let model = parser.model;
     let StmtKind::NativeCompute {
@@ -119,7 +123,10 @@ fn parse_local_binds_a_native_computation() {
 fn parse_local_marks_a_call_with_try_as_fallible() {
     let mut parser = parser();
     let stmt = parser
-        .parse_local(&local(parse_quote!(let v = constant_value(x)?;)))
+        .parse_local(
+            &local(parse_quote!(let v = constant_value(x)?;)),
+            OpMacro::Op,
+        )
         .unwrap();
     let model = parser.model;
     let StmtKind::NativeCompute { func, fallible, .. } = &model.statement(stmt).kind else {
@@ -153,7 +160,7 @@ fn parse_local_records_how_a_native_call_pattern_unpacks_its_value() {
     ];
     for (local, expected) in cases {
         let mut parser = parser();
-        let stmt = parser.parse_local(&local).unwrap();
+        let stmt = parser.parse_local(&local, OpMacro::Op).unwrap();
         let StmtKind::NativeCompute { unpack, .. } = &parser.model.statement(stmt).kind else {
             panic!("expected a native computation");
         };
@@ -164,7 +171,7 @@ fn parse_local_records_how_a_native_call_pattern_unpacks_its_value() {
 #[test]
 fn parse_local_rejects_try_after_anything_but_a_call() {
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let v = x?;)))),
+        error(parser().parse_local(&local(parse_quote!(let v = x?;)), OpMacro::Op)),
         "`?` can only follow a native function call in `#[rewrite_rule]` functions"
     );
 }
@@ -193,7 +200,10 @@ fn parse_statement_marks_a_constraint_with_try_as_fallible() {
 fn parse_local_binds_an_op() {
     let mut parser = parser();
     let stmt = parser
-        .parse_local(&local(parse_quote!(let r = op![Arith::mul(x, c)];)))
+        .parse_local(
+            &local(parse_quote!(let r = match_stmt![Arith::mul(x, c)];)),
+            OpMacro::Op,
+        )
         .unwrap();
     let model = parser.model;
     assert_eq!(kind_name(&model, stmt), "op");
@@ -204,14 +214,20 @@ fn parse_local_binds_an_op() {
 fn parse_local_names_an_op_with_at() {
     for (stmt, results) in [
         (
-            parse_quote!(let dm @ (q, rem) = op![Arith::divmod(x, y)];),
+            parse_quote!(let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];),
             &["q", "rem"][..],
         ),
-        (parse_quote!(let s @ r = op![Arith::neg(x)];), &["r"][..]),
-        (parse_quote!(let k @ () = op![Sink::sink(x)];), &[][..]),
+        (
+            parse_quote!(let s @ r = match_stmt![Arith::neg(x)];),
+            &["r"][..],
+        ),
+        (
+            parse_quote!(let k @ () = match_stmt![Sink::sink(x)];),
+            &[][..],
+        ),
     ] {
         let mut parser = parser();
-        let op = parser.parse_local(&local(stmt)).unwrap();
+        let op = parser.parse_local(&local(stmt), OpMacro::Op).unwrap();
         parser.push_body(op);
         let model = parser.model();
         assert_eq!(kind_name(model, op), "op");
@@ -222,12 +238,18 @@ fn parse_local_names_an_op_with_at() {
 #[test]
 fn parse_local_resolves_the_initializer_before_binding() {
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let x = op![Arith::neg(x)];)))),
+        error(parser().parse_local(
+            &local(parse_quote!(let x = match_stmt![Arith::neg(x)];)),
+            OpMacro::Op
+        )),
         "`x` is used before the `let` that binds it"
     );
     // The same holds for the op's own name.
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let k @ () = op![Sink::sink(k)];)))),
+        error(parser().parse_local(
+            &local(parse_quote!(let k @ () = match_stmt![Sink::sink(k)];)),
+            OpMacro::Op
+        )),
         "`k` is used before the `let` that binds it"
     );
 }
@@ -249,7 +271,7 @@ fn parse_local_rejects_malformed_bindings() {
         ),
     ];
     for (local, message) in cases {
-        assert_eq!(error(parser().parse_local(&local)), message);
+        assert_eq!(error(parser().parse_local(&local, OpMacro::Op)), message);
     }
 }
 
@@ -289,19 +311,18 @@ fn parse_pat_rejects_other_patterns() {
     );
 }
 
-/// Only the whole pattern of an `op![..]` can name something with `@`: a
+/// Only the whole pattern of a `match_stmt![..]` can name something with `@`: a
 /// native call's results, or a result inside a tuple, cannot.
 #[test]
 fn parse_pat_rejects_at_outside_an_op() {
-    let message =
-        "`@` can only name the statement of an `op![..]`, e.g. `let s @ (q, r) = op![..]`";
+    let message = "`@` can only name the statement of a `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`";
     assert_eq!(error(RuleParser::parse_pat(&parse_quote!(x @ _))), message);
     assert_eq!(
         error(RuleParser::parse_op_pat(&parse_quote!(s @ (q @ _, r)))),
         message
     );
     assert_eq!(
-        error(parser().parse_local(&local(parse_quote!(let s @ q = f(x);)))),
+        error(parser().parse_local(&local(parse_quote!(let s @ q = f(x);)), OpMacro::Op)),
         message
     );
 }
@@ -355,7 +376,7 @@ fn parse_native_call_returns_the_function_and_its_arguments() {
 
 #[test]
 fn parse_use_rejects_an_underscore_outside_an_op() {
-    let message = "`_` can only be an argument of `op![..]` in `#[rewrite_rule]` functions";
+    let message = "`_` can only be an argument of `match_stmt![..]` in `#[rewrite_rule]` functions";
     assert_eq!(
         error(parser().parse_native_call(&parse_quote!(is_power_of_two(_)))),
         message

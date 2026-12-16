@@ -2,15 +2,19 @@ use std::collections::{HashSet, VecDeque};
 
 use kirin_ir::walk::WalkOrder;
 use kirin_ir::{
-    Dialect, GetInfo, MutationEvent, SSAKind, SSAValue, StageInfo, Statement, StatementParent, Use,
+    Dialect, GetInfo, MutationEvent, SSAValue, StageInfo, Statement, StatementParent, Use,
 };
+
+use crate::rule::producer;
 
 /// The statements a driver sweep still has to visit, in order.
 ///
-/// Only statements under the sweep's root are ever added: those of the walk
-/// it starts from, and those inserted under one of them. A statement is in
-/// the queue at most once: pushing one already in it does nothing, so it
-/// keeps its place. Once popped, it can be pushed again.
+/// Only statements counted as under the sweep's root are ever added: those
+/// of the walk it starts from, and those created or placed under one of
+/// them. One moved out of the root since can still be added; the sweep
+/// skips it when it comes up. A statement is in the queue at most once:
+/// pushing one already in it does nothing, so it keeps its place. Once
+/// popped, it can be pushed again.
 ///
 /// One worklist serves every sweep of a run, and every root of
 /// [`RewriteDriver::run`](super::RewriteDriver::run): each statement's
@@ -26,8 +30,8 @@ pub(super) struct Worklist {
     /// The statements added since the sweep began, after the rest of
     /// `snapshot`.
     queue: VecDeque<Statement>,
-    /// The statements inserted under the root during the sweep.
-    inserted: Vec<Statement>,
+    /// The statements created or placed under the root during the sweep.
+    adopted: Vec<Statement>,
     /// Each statement's status.
     status: Statuses,
     /// The sweep's root.
@@ -43,14 +47,17 @@ pub(super) struct Worklist {
 /// Where a statement stands in the worklist.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Status {
-    /// Not under the root.
+    /// Not counted as under the root: not in the walk the sweep started
+    /// from, and not adopted since. A statement a `CFG` splice moves under
+    /// the root keeps this status.
     #[default]
     OutsideRoot,
     /// In the queue, to be visited.
     InQueue,
-    /// Under the root but not in the queue: visited already, or inserted
-    /// and not added yet.
-    VisitedOrInserted,
+    /// Counted as under the root but not in the queue: visited already, or
+    /// adopted and not added yet. A statement moved out of the root since
+    /// keeps this status.
+    VisitedOrAdopted,
 }
 
 /// Each statement's [`Status`], at its arena index. A statement past the
@@ -86,13 +93,13 @@ impl Worklist {
         root: Statement,
         native_rules_present: bool,
     ) {
-        for &stmt in self.snapshot.iter().chain(&self.inserted) {
+        for &stmt in self.snapshot.iter().chain(&self.adopted) {
             self.status.set(stmt, Status::OutsideRoot);
         }
         self.snapshot = O::schedule(stage, root);
         self.next = 0;
         self.queue.clear();
-        self.inserted.clear();
+        self.adopted.clear();
         for &stmt in &self.snapshot {
             self.status.set(stmt, Status::InQueue);
         }
@@ -107,6 +114,44 @@ impl Worklist {
         self.move_occurred
     }
 
+    /// Whether `stmt` was erased, or is no longer under the root, after an
+    /// edit that recorded `events`.
+    pub(super) fn left_root<L: Dialect>(
+        &self,
+        stage: &StageInfo<L>,
+        stmt: Statement,
+        events: &[MutationEvent],
+    ) -> bool {
+        if stmt.get_info(stage).is_none() {
+            return true;
+        }
+        // Existing code moves only by placing statements or splicing a `CFG`;
+        // a replacement adopts only bodies its `Rewriter` created.
+        let may_have_left = events.iter().any(|event| match *event {
+            // Of the statements placed, only `stmt` itself or one with a
+            // body, which may hold `stmt`, can take `stmt` with it.
+            MutationEvent::PlacedStatement { stmt: placed } => {
+                placed == stmt || Self::has_body(stage, placed)
+            }
+            MutationEvent::SplicedCfg { .. } => true,
+            _ => false,
+        });
+        // Walk up from `stmt` only after an edit that may have moved it.
+        may_have_left && self.root.is_some_and(|root| !stmt.is_within(stage, root))
+    }
+
+    /// Whether `stmt` is live and owns a body, so other statements may be
+    /// nested in it.
+    fn has_body<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> bool {
+        stmt.get_info(stage).is_some_and(|info| {
+            let definition = info.definition();
+            definition.blocks().next().is_some()
+                || definition.cfgs().next().is_some()
+                || definition.digraphs().next().is_some()
+                || definition.ungraphs().next().is_some()
+        })
+    }
+
     /// The next statement to visit, or `None` once the worklist is empty.
     pub(super) fn pop(&mut self) -> Option<Statement> {
         let stmt = match self.snapshot.get(self.next) {
@@ -116,14 +161,14 @@ impl Worklist {
             }
             None => self.queue.pop_front()?,
         };
-        self.status.set(stmt, Status::VisitedOrInserted);
+        self.status.set(stmt, Status::VisitedOrAdopted);
         Some(stmt)
     }
 
-    /// Add `stmt` at the back of the queue, unless it is already in it or is
-    /// not under the root.
+    /// Add `stmt` at the back of the queue, unless it is already in it or was
+    /// not counted as under the root.
     pub(super) fn push(&mut self, stmt: Statement) {
-        if self.status.get(stmt) == Status::VisitedOrInserted {
+        if self.status.get(stmt) == Status::VisitedOrAdopted {
             self.status.set(stmt, Status::InQueue);
             self.queue.push_back(stmt);
         }
@@ -133,16 +178,21 @@ impl Worklist {
     /// statement an event names as changed, replaced, created or newly
     /// placed, the statement itself and the users of its results, and with
     /// native rules also its owner and the producers of its operands, those
-    /// of them under the root. A [`MutationEvent::PlacedStatement`] for a
-    /// statement not under the root yet (a detached statement `insert`
-    /// placed, or one moved in from outside the root) counts as newly placed,
-    /// as a created one does; for one already under the root it is a move. A
-    /// move or splice adds nothing. It is recorded (see
-    /// [`move_occurred`](Self::move_occurred)) only if it took statements out
-    /// of the root's tree, checked once per destination: a splice, split or
+    /// of them counted as under the root. A
+    /// [`MutationEvent::PlacedStatement`] for a statement whose status is
+    /// [`Status::OutsideRoot`] (a detached statement `insert` placed, one
+    /// moved in from outside the root, or one a `CFG` splice brought under
+    /// it) counts as newly placed, as a created one does; for any other it
+    /// is a move. A move or splice adds nothing.
+    /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
+    /// took statements out of the root's tree, and so is the placement of a
+    /// newly placed statement with a body that lands outside the root: a
+    /// `CFG` splice leaves the statements it brings under the root with
+    /// status `OutsideRoot`, and one of them may since hold queued
+    /// statements. Each destination is checked once: a splice, split or
     /// merge costs one walk up from the block it moved statements into, not
-    /// one per statement.
-    /// Other events add nothing; the next sweep visits what they changed.
+    /// one per statement. Other events add nothing; the next sweep visits
+    /// what they changed.
     pub(super) fn push_affected<L: Dialect>(
         &mut self,
         stage: &StageInfo<L>,
@@ -159,15 +209,21 @@ impl Worklist {
                     self.adopt(stage, stmt);
                     self.push_neighbors(stage, stmt);
                 }
-                MutationEvent::PlacedStatement { stmt }
-                    if self.status.get(stmt) == Status::OutsideRoot =>
-                {
-                    self.adopt(stage, stmt);
-                    self.push_neighbors(stage, stmt);
-                }
                 MutationEvent::ChangedOperands { stmt }
                 | MutationEvent::ReplacedStatement { stmt } => self.push_neighbors(stage, stmt),
                 MutationEvent::PlacedStatement { stmt } => {
+                    let newly_placed = self.status.get(stmt) == Status::OutsideRoot;
+                    if newly_placed {
+                        self.adopt(stage, stmt);
+                        self.push_neighbors(stage, stmt);
+                    }
+                    // A newly placed statement without a body holds nothing
+                    // queued. One with a body may: a `CFG` splice brings
+                    // statements under the root without adopting them, and a
+                    // queued statement may have been moved into one since.
+                    if newly_placed && !Self::has_body(stage, stmt) {
+                        continue;
+                    }
                     // Already set: the sweep checks each statement it takes off the
                     // worklist against the root.
                     if self.move_occurred {
@@ -211,14 +267,14 @@ impl Worklist {
         }
     }
 
-    /// Count the inserted `stmt` under the root if its owner is.
+    /// Count the created or placed `stmt` under the root if its owner is.
     fn adopt<L: Dialect>(&mut self, stage: &StageInfo<L>, stmt: Statement) {
         if let Some(owner) = stmt.owner(stage)
             && self.status.get(owner) != Status::OutsideRoot
             && self.status.get(stmt) == Status::OutsideRoot
         {
-            self.status.set(stmt, Status::VisitedOrInserted);
-            self.inserted.push(stmt);
+            self.status.set(stmt, Status::VisitedOrAdopted);
+            self.adopted.push(stmt);
         }
     }
 
@@ -244,9 +300,7 @@ impl Worklist {
                 self.push(owner);
             }
             for &operand in definition.arguments() {
-                if let Some(SSAKind::Result(producer, _)) =
-                    operand.get_info(stage).map(|v| *v.kind())
-                {
+                if let Some(producer) = producer(stage, operand) {
                     self.push(producer);
                 }
             }

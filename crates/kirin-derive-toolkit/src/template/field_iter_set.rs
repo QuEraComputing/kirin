@@ -155,6 +155,8 @@ impl FieldIterTemplateSet {
             }],
         };
 
+        // `nth` is forwarded so it skips through the inner iterator instead
+        // of calling `next` once per element.
         let iter_impl_tokens = {
             let item = &matching_item;
             quote! {
@@ -163,6 +165,9 @@ impl FieldIterTemplateSet {
                     type Item = #item;
                     fn next(&mut self) -> Option<Self::Item> {
                         self.inner.next()
+                    }
+                    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+                        self.inner.nth(n)
                     }
                 }
             }
@@ -277,11 +282,8 @@ impl FieldIterTemplateSet {
             variants: variant_defs,
         };
 
-        let next_body = quote! {
-            match self {
-                #(Self::#variant_idents(inner) => inner.next(),)*
-            }
-        };
+        // `nth` is forwarded so it skips through the inner iterators instead
+        // of calling `next` once per element.
         let iter_impl_tokens = {
             let item = &matching_item;
             quote! {
@@ -289,7 +291,14 @@ impl FieldIterTemplateSet {
                 impl #iter_impl_generics Iterator for #iter_name #iter_ty_generics #iter_where_clause {
                     type Item = #item;
                     fn next(&mut self) -> Option<Self::Item> {
-                        #next_body
+                        match self {
+                            #(Self::#variant_idents(inner) => inner.next(),)*
+                        }
+                    }
+                    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+                        match self {
+                            #(Self::#variant_idents(inner) => inner.nth(n),)*
+                        }
                     }
                 }
             }

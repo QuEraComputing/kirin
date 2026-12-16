@@ -130,7 +130,7 @@ impl<E: Clone> DirectlyParsable for StructType<E> {}
 
 impl<'t, E> HasParser<'t> for StructType<E>
 where
-    E: HasParser<'t, Output = E> + Clone + PartialEq + 't,
+    E: HasParser<'t, Output = E> + Clone + PartialEq + std::fmt::Debug + 't,
 {
     type Output = Self;
 

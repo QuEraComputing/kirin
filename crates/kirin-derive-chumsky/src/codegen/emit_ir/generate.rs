@@ -1,31 +1,13 @@
-use kirin_derive_toolkit::ir::{
-    VariantRef,
-    fields::{FieldCategory, FieldInfo},
-};
 use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::ChumskyLayout;
 
-use crate::codegen::{
-    GeneratorConfig, ImplBounds, WhereClauseExt, filter_ast_fields, get_fields_in_format,
-};
+use crate::codegen::Syntax;
 
-/// Generator for the `EmitIR` trait implementation.
-pub struct GenerateEmitIR {
-    pub(in crate::codegen) config: GeneratorConfig,
-}
-
-impl GenerateEmitIR {
-    /// Creates a new generator.
-    pub fn new(ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>) -> Self {
-        Self {
-            config: GeneratorConfig::new(ir_input),
-        }
-    }
-
+impl Syntax<'_> {
     /// Generates the `EmitIR` implementation.
-    pub fn generate(
+    pub fn generate_emit(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> TokenStream {
@@ -36,273 +18,132 @@ impl GenerateEmitIR {
         }
 
         let ast_name = syn::Ident::new(&format!("{}AST", ir_input.name), ir_input.name.span());
-        let ast_self_name =
-            syn::Ident::new(&format!("{}ASTSelf", ir_input.name), ir_input.name.span());
-        let ast_generics = crate::codegen::build_ast_generics(&ir_input.generics, true);
-        let crate_path = &self.config.crate_path;
-
-        let emit_impl = self.generate_emit_impl(ir_input, &ast_name, &ast_generics, crate_path);
-        let ast_self_emit_impl =
-            self.generate_ast_self_emit_impl(ir_input, &ast_name, &ast_self_name, crate_path);
-
-        quote! {
-            #emit_impl
-            #ast_self_emit_impl
-        }
-    }
-
-    pub(in crate::codegen) fn build_ast_ty_generics(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    ) -> TokenStream {
-        let type_params: Vec<TokenStream> = ir_input
-            .generics
-            .type_params()
-            .map(|p| {
-                let ident = &p.ident;
-                quote! { #ident }
-            })
-            .collect();
-
-        if type_params.is_empty() {
-            quote! { <'t, TypeOutput, LanguageOutput> }
-        } else {
-            quote! { <'t, #(#type_params,)* TypeOutput, LanguageOutput> }
-        }
-    }
-
-    pub(in crate::codegen) fn ast_needs_language_output_emit_bound(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-    ) -> bool {
-        match &ir_input.data {
-            kirin_derive_toolkit::ir::Data::Struct(data) => {
-                self.statement_needs_language_output_emit_bound(ir_input, &data.0)
-            }
-            kirin_derive_toolkit::ir::Data::Enum(data) => {
-                data.iter_variants().any(|variant| match variant {
-                    VariantRef::Wrapper { .. } => false,
-                    VariantRef::Regular { stmt, .. } => {
-                        self.statement_needs_language_output_emit_bound(ir_input, stmt)
-                    }
-                })
-            }
-        }
-    }
-
-    pub(in crate::codegen) fn statement_needs_language_output_emit_bound(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        stmt: &kirin_derive_toolkit::ir::Statement<ChumskyLayout>,
-    ) -> bool {
-        if stmt.wraps.is_some() {
-            return false;
-        }
-
-        if !self.statement_contains_statement_recursion_fields(stmt) {
-            return false;
-        }
-
-        let collected = stmt.collect_fields();
-        let fields_in_fmt = get_fields_in_format(ir_input, stmt);
-        let ast_fields = filter_ast_fields(&collected, &fields_in_fmt);
-        self.ast_fields_contain_statement_recursion_fields(&ast_fields)
-    }
-
-    pub(in crate::codegen) fn statement_contains_statement_recursion_fields(
-        &self,
-        stmt: &kirin_derive_toolkit::ir::Statement<ChumskyLayout>,
-    ) -> bool {
-        stmt.iter_all_fields().any(|field| {
-            matches!(
-                field.category(),
-                FieldCategory::Block
-                    | FieldCategory::CFG
-                    | FieldCategory::DiGraph
-                    | FieldCategory::UnGraph
-            )
-        })
-    }
-
-    pub(in crate::codegen) fn ast_fields_contain_statement_recursion_fields(
-        &self,
-        ast_fields: &[&FieldInfo<ChumskyLayout>],
-    ) -> bool {
-        ast_fields.iter().any(|field| {
-            matches!(
-                field.category(),
-                FieldCategory::Block
-                    | FieldCategory::CFG
-                    | FieldCategory::DiGraph
-                    | FieldCategory::UnGraph
-            )
-        })
+        self.generate_emit_impl(ir_input, &ast_name, &self.crate_path)
     }
 
     pub(in crate::codegen) fn generate_emit_impl(
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
         ast_name: &syn::Ident,
-        ast_generics: &syn::Generics,
         crate_path: &syn::Path,
     ) -> TokenStream {
         let original_name = &ir_input.name;
-        let helper_ast_generics = crate::codegen::build_ast_generics(&ir_input.generics, false);
-        let (helper_impl_generics, _, _) = helper_ast_generics.split_for_impl();
-        let (emit_ir_impl_generics, _, _) = ast_generics.split_for_impl();
-
-        let ty_generics = self.build_ast_ty_generics(ir_input);
+        let shape = &self.shape;
+        let ast_generics = shape.generics(&ir_input.generics);
+        let (impl_generics, ty_generics, _) = ast_generics.split_for_impl();
+        let method_lt = (!shape.tokens).then(|| quote!('t,));
         let (_, original_ty_generics, _) = ir_input.generics.split_for_impl();
 
-        let emit_body = match &ir_input.data {
-            kirin_derive_toolkit::ir::Data::Struct(s) => self.generate_struct_emit(
-                ir_input,
-                &s.0,
-                original_name,
-                &original_ty_generics,
-                None,
+        let (open_body, emit_body) = match &ir_input.data {
+            kirin_derive_toolkit::ir::Data::Struct(s) => (
+                self.generate_struct_open_body(&s.0),
+                self.generate_struct_emit(
+                    ir_input,
+                    &s.0,
+                    original_name,
+                    &original_ty_generics,
+                    None,
+                ),
             ),
-            kirin_derive_toolkit::ir::Data::Enum(e) => {
-                self.generate_enum_emit(ir_input, e, original_name, &original_ty_generics, ast_name)
-            }
+            kirin_derive_toolkit::ir::Data::Enum(e) => (
+                self.generate_enum_open_body(e, ast_name),
+                self.generate_enum_emit(
+                    ir_input,
+                    e,
+                    original_name,
+                    &original_ty_generics,
+                    ast_name,
+                ),
+            ),
         };
 
-        let ir_path = &self.config.ir_path;
-        let bounds = ImplBounds::from_input(ir_input, &self.config);
+        let ir_path = &self.ir_path;
+        let bounds = &self.bounds;
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
-        let lang_emit_ir = quote! { __Language };
-        let lang_trait_impl = quote! { Language };
-        let lang_output = quote! { LanguageOutput };
+        let language = quote! { __Language };
 
-        let needs_language_output_emit =
-            self.ast_needs_language_output_emit_bound(ir_input) || bounds.has_wrappers();
-
-        // --- helper_impl: struct-level `impl FooAST { fn emit_with(...) }` ---
-        let mut helper_impl_wc = syn::WhereClause {
+        // The AST's own field types need only parser bounds.
+        let mut impl_wc = syn::WhereClause {
             where_token: syn::token::Where::default(),
             predicates: syn::punctuated::Punctuated::new(),
         };
-        helper_impl_wc
-            .predicates
-            .push(syn::parse_quote! { TypeOutput: Clone + PartialEq + 't });
-        helper_impl_wc
-            .predicates
-            .push(syn::parse_quote! { LanguageOutput: Clone + PartialEq + 't });
-        helper_impl_wc
-            .predicates
-            .push(bounds.ir_type_has_parser(&lt_t));
-        helper_impl_wc
-            .predicates
-            .extend(bounds.value_types_has_parser(&lt_t));
-        helper_impl_wc
-            .predicates
-            .extend(bounds.wrappers_has_dialect_parser(&lt_t));
-
-        // --- helper: method-level where clause on `emit_with` ---
-        let mut helper_wc = syn::WhereClause {
-            where_token: syn::token::Where::default(),
-            predicates: syn::punctuated::Punctuated::new(),
-        };
-        helper_wc
-            .predicates
-            .push(syn::parse_quote! { __Language: #ir_path::Dialect });
-        helper_wc.push_opt(bounds.dialect_type_bound(&lang_emit_ir));
-        if bounds.needs_placeholder() {
-            helper_wc
+        if shape.tokens {
+            if !shape.erases_ir_type {
+                impl_wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
+            }
+            impl_wc
                 .predicates
-                .extend(bounds.placeholder_predicates(&lang_emit_ir));
-        }
-        helper_wc
-            .predicates
-            .push(syn::parse_quote! { TypeOutput: Clone + PartialEq });
-        helper_wc
-            .predicates
-            .push(syn::parse_quote! { LanguageOutput: Clone + PartialEq + 't });
-        helper_wc.predicates.push(syn::parse_quote! {
-            __EmitLanguageOutput: for<'ctx> Fn(
-                &LanguageOutput,
-                &mut #crate_path::EmitContext<'ctx, __Language>,
-            ) -> ::core::result::Result<#ir_path::Statement, #crate_path::EmitError>
-        });
-        helper_wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
-        helper_wc
-            .predicates
-            .push(bounds.ir_type_emit_ir(&lt_t, &lang_emit_ir));
-        helper_wc
-            .predicates
-            .extend(bounds.value_types_all(&lt_t, &lang_emit_ir));
-        helper_wc
-            .predicates
-            .extend(bounds.wrappers_emit_ir(&lt_t, &lang_emit_ir, &lang_output));
-
-        // --- emit_ir: `impl EmitIR<Language> for FooAST` ---
-        let mut emit_ir_wc = syn::WhereClause {
-            where_token: syn::token::Where::default(),
-            predicates: syn::punctuated::Punctuated::new(),
-        };
-        emit_ir_wc.predicates.push(syn::parse_quote! {
-            Language: #ir_path::Dialect + From<#original_name #original_ty_generics>
-        });
-        emit_ir_wc.push_opt(bounds.dialect_type_bound(&lang_trait_impl));
-        if bounds.needs_placeholder() {
-            emit_ir_wc
+                .extend(bounds.value_types_has_parser(&lt_t));
+            impl_wc
                 .predicates
-                .extend(bounds.placeholder_predicates(&lang_trait_impl));
+                .extend(bounds.wrappers_has_dialect_parser(&lt_t));
         }
-        emit_ir_wc
-            .predicates
-            .push(syn::parse_quote! { TypeOutput: Clone + PartialEq });
-        emit_ir_wc
-            .predicates
-            .push(syn::parse_quote! { LanguageOutput: Clone + PartialEq + 't });
-        if needs_language_output_emit {
-            emit_ir_wc.predicates.push(syn::parse_quote! {
-                LanguageOutput: #crate_path::EmitIR<Language, Output = #ir_path::Statement>
-            });
+        // Emission names the IR type, which needs every original bound,
+        // including those the AST drops for erased parameters.
+        let mut method_wc =
+            crate::codegen::init_where_clause(ir_input.generics.where_clause.as_ref(), None);
+        for param in ir_input.generics.type_params() {
+            let (ident, param_bounds) = (&param.ident, &param.bounds);
+            if !param_bounds.is_empty() {
+                method_wc
+                    .predicates
+                    .push(syn::parse_quote!(#ident: #param_bounds));
+            }
         }
-        emit_ir_wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
-        emit_ir_wc
+        method_wc
             .predicates
-            .push(bounds.ir_type_emit_ir(&lt_t, &lang_trait_impl));
-        emit_ir_wc
+            .push(syn::parse_quote! { #language: #ir_path::Dialect });
+        method_wc
             .predicates
-            .extend(bounds.value_types_all(&lt_t, &lang_trait_impl));
-        emit_ir_wc.predicates.extend(bounds.wrappers_emit_ir(
-            &lt_t,
-            &lang_trait_impl,
-            &lang_output,
-        ));
-
-        let emit_language_output = if needs_language_output_emit {
-            quote! { &|stmt, ctx| #crate_path::EmitIR::emit(stmt, ctx) }
-        } else {
-            quote! { &|_, _| unreachable!() }
+            .extend(bounds.dialect_type_bound(&language));
+        method_wc
+            .predicates
+            .extend(bounds.emission(&lt_t, &language));
+        let erased = &shape.erased;
+        // A body header never stores an erased parameter, or the AST would
+        // keep it, so opening bodies needs none of their bounds.
+        let erased_generics: syn::Generics = {
+            let idents = erased.iter().map(|param| &param.ident);
+            syn::parse_quote!(<#(#idents),*>)
         };
+        let mut open_wc = method_wc.clone();
+        open_wc.predicates = open_wc
+            .predicates
+            .into_iter()
+            .filter(|predicate| {
+                !crate::attribute::uses_generics(quote!(#predicate), &erased_generics)
+            })
+            .collect();
 
         quote! {
-            impl #helper_impl_generics #ast_name #ty_generics
-            #helper_impl_wc
+            impl #impl_generics #ast_name #ty_generics
+            #impl_wc
             {
-                fn emit_with<__Language, __EmitLanguageOutput>(
+                /// Emit the header of the `index`-th body, if there is one.
+                #[allow(unused_variables)]
+                fn open_body<#method_lt #language>(
                     &self,
-                    ctx: &mut #crate_path::EmitContext<'_, __Language>,
-                    emit_language_output: &__EmitLanguageOutput,
+                    index: usize,
+                    ctx: &mut #crate_path::EmitContext<'_, #language>,
+                ) -> ::core::result::Result<
+                    ::core::option::Option<#crate_path::OpenBody<#language>>,
+                    #crate_path::EmitError,
+                >
+                #open_wc
+                {
+                    #open_body
+                }
+
+                /// Build the statement from its operands and finished bodies.
+                #[allow(unused_variables)]
+                fn emit_with<#method_lt #(#erased,)* #language>(
+                    &self,
+                    ctx: &mut #crate_path::EmitContext<'_, #language>,
+                    bodies: &mut #crate_path::Bodies,
                 ) -> ::core::result::Result<#original_name #original_ty_generics, #crate_path::EmitError>
-                #helper_wc
+                #method_wc
                 {
                     #emit_body
-                }
-            }
-
-            #[automatically_derived]
-            impl #emit_ir_impl_generics #crate_path::EmitIR<Language> for #ast_name #ty_generics
-            #emit_ir_wc
-            {
-                type Output = #ir_path::Statement;
-
-                fn emit(&self, ctx: &mut #crate_path::EmitContext<'_, Language>) -> ::core::result::Result<Self::Output, #crate_path::EmitError> {
-                    let dialect_variant = self.emit_with(ctx, #emit_language_output)?;
-                    Ok(ctx.stage.statement().definition(dialect_variant).new())
                 }
             }
         }
@@ -317,9 +158,38 @@ mod tests {
 
     fn generate_emit_ir_code(input: syn::DeriveInput) -> String {
         let ir_input = parse_derive_input(&input).expect("Failed to parse derive input");
-        let generator = GenerateEmitIR::new(&ir_input);
-        let tokens = generator.generate(&ir_input);
+        let generator = Syntax::new(&ir_input).unwrap();
+        let tokens = generator.generate_emit(&ir_input);
         rustfmt(tokens.to_string())
+    }
+
+    #[test]
+    fn named_field_emission_is_stable_across_declaration_orders() {
+        let result_first = generate_emit_ir_code(syn::parse_quote! {
+            #[kirin(type=SimpleType)]
+            #[chumsky(isolated)]
+            struct Test { output:ResultValue,right:DiGraph,input:SSAValue,left:DiGraph,limit:u32 }
+        });
+        let result_last = generate_emit_ir_code(syn::parse_quote! {
+            #[kirin(type=SimpleType)]
+            #[chumsky(isolated)]
+            struct Test { limit:u32,left:DiGraph,right:DiGraph,input:SSAValue,output:ResultValue }
+        });
+        let calls = |code: &str| {
+            code.lines()
+                .filter_map(|line| {
+                    line.trim()
+                        .strip_prefix("let f_")?
+                        .split_once("_ir =")
+                        .map(|(name, _)| name.to_owned())
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            calls(&result_first),
+            ["input", "limit", "left", "right", "output"]
+        );
+        assert_eq!(calls(&result_first), calls(&result_last));
     }
 
     #[test]

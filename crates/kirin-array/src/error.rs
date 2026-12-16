@@ -24,8 +24,6 @@ pub enum ArrayError {
     },
     #[error("array element at flat index {index} does not match type {expected}")]
     ElementType { index: usize, expected: String },
-    #[error("snapshot element type {actual} does not match reference element type {expected}")]
-    SnapshotElementType { expected: String, actual: String },
     #[error("expected an integer index")]
     ExpectedIndex,
     #[error("expected a non-negative extent, got {0}")]
@@ -44,8 +42,6 @@ pub enum ArrayError {
     Size,
     #[error("slice step must be nonzero")]
     ZeroStep,
-    #[error("expected zero or one operand for a slice bound")]
-    SliceBound,
     #[error("window of size {size} at {start} is out of bounds for extent {extent}")]
     Window {
         start: i64,
@@ -55,7 +51,29 @@ pub enum ArrayError {
 }
 
 impl From<ArrayError> for kirin_interpreter::InterpreterError {
-    fn from(_: ArrayError) -> Self {
-        Self::Custom("invalid array operation")
+    fn from(error: ArrayError) -> Self {
+        Self::Custom(match error {
+            ArrayError::ExpectedArray => "expected an array value",
+            ArrayError::ExpectedArrayRef => "expected an array reference",
+            ArrayError::ExpectedArrayType => "expected an array result type",
+            ArrayError::ExpectedStaticShape => {
+                "array.from_elements requires a statically shaped result type"
+            }
+            ArrayError::DynamicExtentCount { .. } => "wrong number of dynamic array extents",
+            ArrayError::ExpectedArrayRefType => "expected an array reference result type",
+            ArrayError::RefPoisoned => "array reference storage is poisoned",
+            ArrayError::StaticExtent { .. } => "array extent does not match its static type",
+            ArrayError::ElementType { .. } => "array element does not match its element type",
+            ArrayError::ExpectedIndex => "expected an integer index",
+            ArrayError::InvalidExtent(_) => "expected a non-negative array extent",
+            ArrayError::Axis { .. } => "array axis out of bounds",
+            ArrayError::Rank { .. } => "array rank mismatch",
+            ArrayError::Index { .. } => "array index out of bounds",
+            ArrayError::ElementCount { .. } => "array element count does not match its shape",
+            ArrayError::MissingBufferElement { .. } => "array buffer is missing an element",
+            ArrayError::Size => "array size does not fit in memory",
+            ArrayError::ZeroStep => "slice step must be nonzero",
+            ArrayError::Window { .. } => "array window out of bounds",
+        })
     }
 }
