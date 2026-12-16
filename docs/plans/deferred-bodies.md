@@ -37,8 +37,13 @@ allocated stack, so depth costs memory, not stack.
   - ungraph: `(edge? stmt;)*`
   - ordered: `stmt* <literal tail> names`, where the literal tail comes from
     the format, as in `{{ {body:statements} return {body:yields} }}`.
-- Ordered-body tails are literal tokens only. A dialect with several exits
-  uses one statement per exit keyword.
+- Ordered-body tails are one or more literal tokens, with no SSA name and
+  not a lone `,`. The tail is the only separator between the statements and
+  the yields. The driver splits the exit, `tail yields`, off the end of the
+  region before parsing statements: the yields are SSA names up to the end
+  and the tail holds none, so the split is exact and no statement can take
+  the exit. A dialect with several exits uses one statement per exit
+  keyword.
 
 Composition is unchanged. `HasDialectParser` parses one statement of one
 dialect and loses its recursive parameter; a host's parser is still a choice
@@ -86,9 +91,34 @@ printer only looks up its statements.
 - `HasDialectEmitIR` loses its recursive callback.
 - Handwritten parsers capture bodies with the region combinators instead of
   threading a recursive handle.
-- Worst-case parse time is quadratic in nesting depth, because each region
-  rescans the regions inside it to find its end: 1,000 levels take 64 ms and
-  5,000 take 1.5 s in a release build. Stack use is constant. A token tree
-  that folds each brace group once would make it linear; a CFG's braces,
-  which hold block headers rather than statements, are what stands in the
-  way.
+- Parse time is linear in the text, however deeply it nests. Lexing
+  records each `{`'s matching `}`, and each parse sees its own tokens with
+  the bodies nested in them folded to their two braces, at their original
+  positions. A region capture then spans the same text but finds its end in
+  one step, so every token is read a constant number of times: 8,000 levels
+  parse in 15 ms in a release build, where rescanning took 3.9 s.
+- Two kinds of group are parsed in place by their statement, so they are
+  not folded; the bodies inside them are. A CFG's blocks open with a block
+  label, and a callable's tagged body opens with `block`, `digraph` or
+  `ungraph`; both end with a body's `}`. A body never ends with `}`, as its
+  statements end with `;` and an ordered body with its yields, so no body
+  is kept, every group inside a kept one is folded, and keeping costs one
+  scan of the group. Keeping is always exact. A CFG written with `;` after
+  its last block, which the printer never emits, is folded and takes the
+  exact parse.
+- Folding assumes braces delimit bodies, and a derived format may write
+  `{{`/`}}` only right around a body projection. Each parse checks that
+  every group it folded was captured as a body or lies inside one; if one
+  was not, or the parse errors, the whole source is parsed again without
+  folding, which is exact, so errors are reported exactly as before. A
+  parser that reads braces in place, such as a type `record {i32}`, still
+  parses, at the old quadratic cost when it nests.
+- The check cannot see a handwritten parser that reads into a group and
+  still succeeds on its folded form: one that looks ahead into a body it
+  captures, or one that reads braces in place, is tried before a body
+  capture of the same group, and rejects the folded `{ }`. Such a parser
+  sees the folded group. Derived parsers never read into a group they do
+  not capture.
+- Module text pairs its members' brackets with a stack on the heap rather
+  than a recursive token tree, so a deeply nested member costs no stack
+  either.

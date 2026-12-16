@@ -97,6 +97,8 @@ impl Syntax<'_> {
             }
         }
 
+        let variant_parsers = self.keyword_groups(data, variant_parsers);
+
         // A left fold of `.or()` nests one type per variant, eventually
         // overflowing rustc's layout query depth. Chumsky tries a choice
         // in order. Keep small groups static, and erase each larger enum's
@@ -108,11 +110,26 @@ impl Syntax<'_> {
             [one] => one.clone(),
             _ => quote! { #choice((#(#parsers,)*)) },
         };
-        if variant_parsers.len() <= GROUP_SIZE {
-            group(&variant_parsers)
+        let alternatives = |parsers: &[TokenStream]| {
+            if parsers.len() <= GROUP_SIZE {
+                group(parsers)
+            } else {
+                let groups = parsers.chunks(GROUP_SIZE).map(group);
+                quote! { #choice([#(#groups.boxed(),)*]) }
+            }
+        };
+        if let [first, rest @ ..] = variant_parsers.as_slice()
+            && !rest.is_empty()
+            && data.variants[0].wraps.is_some()
+        {
+            // A leading wrapper can handle an entire input on its own.
+            // Keep it direct and defer the other dialects as a single choice.
+            let tail = alternatives(rest);
+            quote! {
+                #choice((#first, #crate_path::deferred_choice(namespace, |namespace| #tail)))
+            }
         } else {
-            let groups = variant_parsers.chunks(GROUP_SIZE).map(group);
-            quote! { #choice([#(#groups.boxed(),)*]) }
+            alternatives(&variant_parsers)
         }
     }
 
@@ -174,10 +191,16 @@ impl Syntax<'_> {
                 // Check presence before an omitted section becomes an empty Vec.
                 let optional = types.in_optional;
                 let types = &types.var_name;
+                let ir_path = &self.ir_path;
                 let infer = if optional {
                     quote! {
                         if #types.is_none() && __result_names.len() > #fixed {
-                            <#ir_type as #crate_path::HasParser<'t>>::inferred_result_type()
+                            if !<#ir_type as #crate_path::HasParser<'t>>::INFER_RESULT_TYPES {
+                                return Err(#crate_path::chumsky::error::Rich::custom(extra.span(),
+                                    "result types are required: the IR type does not set \
+                                     `HasParser::INFER_RESULT_TYPES`"));
+                            }
+                            Some(<#ir_type as #ir_path::Placeholder>::placeholder())
                         } else {
                             None
                         }
@@ -196,7 +219,7 @@ impl Syntax<'_> {
                     const __ARITY: &str = "result names and result types have different lengths";
                     #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
                         #optional_bindings
-                        let __inferred_type = #infer;
+                        let __inferred_type: ::core::option::Option<#ir_type> = #infer;
                         #optional_fields
                         if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
                             return Err(#crate_path::chumsky::error::Rich::custom(extra.span(), __ARITY));
@@ -342,6 +365,34 @@ mod tests {
                     lhs: Value,
                     rhs: Value,
                 },
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// An optional variadic result clause may be omitted when the IR type
+    /// opts in, so the parser fills the types with its placeholder.
+    #[test]
+    fn test_optional_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$many[ -> {results:type}]")]
+            struct Many {
+                results: Vec<ResultValue>,
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// A required variadic clause after a fixed result never infers types.
+    #[test]
+    fn test_required_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$tail -> {tail:type}")]
+            struct Tail {
+                first: ResultValue,
+                tail: Vec<ResultValue>,
             }
         };
         insta::assert_snapshot!(generate_parser_code(input));

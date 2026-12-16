@@ -107,8 +107,9 @@
 //!
 //! # Escaping
 //!
-//! To include a literal `{` character in the format string, use `{{`:
-//! - `"{{"` produces a literal `{` token
+//! `{{` and `}}` produce literal `{` and `}` tokens, and may only delimit a
+//! body: `{{` right before `{x:body}` or `{x:statements}`, `}}` right after
+//! `{x:body}` or `{x:yields}`. The parser treats every brace group as a body.
 //!
 //! To include a literal `[` or `]` character in the format string, use `[[` or `]]`:
 //! - `"[["` produces a literal `[` token
@@ -131,9 +132,6 @@
 //!
 //! // Block field with args/body projections:
 //! "$for ({body:args}) {{ {body:body} }}"
-//!
-//! // Literal braces via escaping:
-//! "dict {{ {key} }} = {value}"
 //! ```
 
 use chumsky::input::Stream;
@@ -197,7 +195,7 @@ pub enum BodyProjection {
 pub enum SignatureProjection {
     /// `{sig:inputs}` — comma-separated input type list (`Type, Type`).
     Inputs,
-    /// `{sig:return}` — single return type (`Type`).
+    /// `{sig:return}` — comma-separated return type list (`Type, Type`; empty for no returns).
     Return,
 }
 

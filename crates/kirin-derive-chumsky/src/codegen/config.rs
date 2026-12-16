@@ -18,6 +18,9 @@ pub(crate) struct StatementSyntax<'a> {
     pub isolated: HashSet<usize>,
     pub fixed_results: usize,
     pub variadic: bool,
+    /// An optional section holds the variadic result types, so they may be
+    /// omitted and filled with the IR type's placeholder.
+    pub infers_results: bool,
     mentioned: HashSet<usize>,
 }
 
@@ -81,14 +84,19 @@ impl<'a> Syntax<'a> {
         let fields = stmt.collect_fields();
         let mut mentioned = HashSet::new();
         let mut isolated = HashSet::new();
+        let mut infers_results = false;
         if input.extra_attrs.isolated {
             isolated.extend(stmt.digraphs().map(|f| f.index));
         }
         if let Some(format) = &format {
             let names = crate::visitor::build_field_map(stmt, &fields);
-            for (name, option, _) in format.fields() {
+            for (name, option, optional) in format.fields() {
                 if let Some(field) = names.get(name) {
                     mentioned.insert(field.index);
+                    infers_results |= optional
+                        && matches!(option, FormatOption::Type)
+                        && field.category() == FieldCategory::Result
+                        && field.collection == Collection::Vec;
                     if matches!(option, FormatOption::Body(BodyProjection::Statements)) {
                         isolated.insert(field.index);
                     }
@@ -114,6 +122,7 @@ impl<'a> Syntax<'a> {
             isolated,
             fixed_results,
             variadic,
+            infers_results,
         })
     }
 }

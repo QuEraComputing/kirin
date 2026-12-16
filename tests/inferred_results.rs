@@ -2,33 +2,37 @@ use kirin::ir::{GetInfo, HasResults, Placeholder, SSAKind};
 use kirin::parsers::{BoxedParser, DirectlyParsable, TokenInput, parse_ast};
 use kirin::prelude::*;
 use kirin_arith::ArithType;
-use kirin_function::Call;
+use kirin_function::{Call, CallNamed};
 use kirin_test_utils::roundtrip;
 
+/// An arithmetic type, or `None` until inference fills it in. The placeholder
+/// is distinct from every real type, so a printed one cannot pass for a
+/// declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct Ty(ArithType);
+struct Ty(Option<ArithType>);
 
 impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        match self.0 {
+            Some(ty) => ty.fmt(f),
+            None => f.write_str("unknown"),
+        }
     }
 }
 
 impl DirectlyParsable for Ty {}
 impl Placeholder for Ty {
     fn placeholder() -> Self {
-        Ty(ArithType::I64)
+        Ty(None)
     }
 }
 
 impl<'t> HasParser<'t> for Ty {
     type Output = Self;
-    fn inferred_result_type() -> Option<Self> {
-        Some(Self::placeholder())
-    }
+    const INFER_RESULT_TYPES: bool = true;
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
         use kirin::parsers::chumsky::Parser;
-        ArithType::parser().map(Self).boxed()
+        ArithType::parser().map(|ty| Self(Some(ty))).boxed()
     }
 }
 
@@ -67,7 +71,15 @@ fn names_determine_arity_when_the_clause_is_absent() {
 fn wrapped_calls_use_the_ir_type_policy() {
     let source = "%a, %b = call.named @pair(%x)";
     assert!(parse_ast::<Call<ArithType>>(source).is_err());
-    let operands = [("x", Ty(ArithType::F64))];
+    // Without the opt-in, the error names it.
+    let errors = parse_ast::<CallNamed<ArithType>>("%a, %b = named @pair(%x)").unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.message.contains("INFER_RESULT_TYPES")),
+        "{errors:?}"
+    );
+    let operands = [("x", Ty(Some(ArithType::F64)))];
     let (stage, call) = roundtrip::emit_statement::<Compact>(source, &operands);
     let results = call.definition(&stage).results().collect::<Vec<_>>();
     assert_eq!(results.len(), 2);

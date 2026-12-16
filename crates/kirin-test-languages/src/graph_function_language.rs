@@ -63,6 +63,13 @@ pub enum GraphFunctionLanguage {
         body: UnGraph,
         sig: Signature<ArithType>,
     },
+    /// A signature with no callable body: a valid specialization definition
+    /// that body discovery rejects as not callable.
+    #[cfg_attr(
+        any(feature = "parser", feature = "pretty"),
+        chumsky(format = "$declare {sig}")
+    )]
+    Declaration { sig: Signature<ArithType> },
     /// Inline graph evaluation: enters its owned digraph via a pushed frame.
     #[cfg_attr(
         any(feature = "parser", feature = "pretty"),
@@ -120,7 +127,8 @@ mod interpreter {
                 GraphFunctionLanguage::Function { .. }
                 | GraphFunctionLanguage::GraphFunction { .. }
                 | GraphFunctionLanguage::LinearFunction { .. }
-                | GraphFunctionLanguage::UnGraphFunction { .. } => Ok(SparseForwardEffect::Next),
+                | GraphFunctionLanguage::UnGraphFunction { .. }
+                | GraphFunctionLanguage::Declaration { .. } => Ok(SparseForwardEffect::Next),
                 GraphFunctionLanguage::GraphEval {
                     lhs,
                     rhs,
@@ -158,7 +166,8 @@ mod interpreter {
                 GraphFunctionLanguage::Function { .. }
                 | GraphFunctionLanguage::GraphFunction { .. }
                 | GraphFunctionLanguage::LinearFunction { .. }
-                | GraphFunctionLanguage::UnGraphFunction { .. } => Ok(SparseBackwardEffect::Next),
+                | GraphFunctionLanguage::UnGraphFunction { .. }
+                | GraphFunctionLanguage::Declaration { .. } => Ok(SparseBackwardEffect::Next),
                 GraphFunctionLanguage::GraphEval { .. } => interp.demand_uses_if_observable(self),
                 GraphFunctionLanguage::Arith(op) => op.interpret(interp),
                 GraphFunctionLanguage::Cf(op) => op.interpret(interp),
@@ -178,7 +187,8 @@ mod interpreter {
                 GraphFunctionLanguage::Function { .. }
                 | GraphFunctionLanguage::GraphFunction { .. }
                 | GraphFunctionLanguage::LinearFunction { .. }
-                | GraphFunctionLanguage::UnGraphFunction { .. } => Ok(DenseBackwardEffect::Next),
+                | GraphFunctionLanguage::UnGraphFunction { .. }
+                | GraphFunctionLanguage::Declaration { .. } => Ok(DenseBackwardEffect::Next),
                 GraphFunctionLanguage::GraphEval { .. } => interp.gen_uses_kill_defs(self),
                 GraphFunctionLanguage::Arith(op) => op.interpret(interp),
                 GraphFunctionLanguage::Cf(op) => op.interpret(interp),
