@@ -486,6 +486,30 @@ fn erase_body_rejects_a_graph_with_an_edge_into_a_nested_block() {
 }
 
 #[test]
+fn erase_digraph_members_rejects_a_member_with_an_edge_into_a_nested_block() {
+    let mut f = fixture();
+    let mut rewriter = Rewriter::new(&mut f.stage);
+    let (nested, a, source) = nested_cfg_with_outside_edge(&mut rewriter, f.x);
+
+    let dg = rewriter.new_digraph([], []);
+    let member = rewriter
+        .create(InsertionPoint::DiGraph(dg), BuilderDialect::OwnCFG(nested))
+        .unwrap();
+    let events_before = rewriter.events().len();
+
+    assert_eq!(
+        rewriter.erase_digraph_members(dg, &[member]),
+        Err(RewriteError::BlockHasPredecessors {
+            block: a,
+            pred: source
+        })
+    );
+    assert_eq!(rewriter.events().len(), events_before);
+    assert!(member.get_info(rewriter.stage()).is_some());
+    assert!(a.get_info(rewriter.stage()).is_some());
+}
+
+#[test]
 fn erase_statement_rejects_a_graph_member_with_an_edge_into_a_nested_block() {
     let mut f = fixture();
     let mut rewriter = Rewriter::new(&mut f.stage);

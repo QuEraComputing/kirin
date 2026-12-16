@@ -11,61 +11,61 @@ Format {
             "iv",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "in",
                 ),
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "start",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 DotDot,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "end",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedLBracket,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
-        Token(
-            [
+        },
+        Token {
+            tokens: [
                 Identifier(
                     "step",
                 ),
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "step",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedRBracket,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
     ],
 }

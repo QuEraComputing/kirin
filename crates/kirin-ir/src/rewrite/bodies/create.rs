@@ -12,11 +12,10 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// Create an empty block with arguments of `arg_types`, owned by nothing.
     ///
     /// The block is meant to become a statement's body, such as a branch of
-    /// an `scf.if`. Add statements to it like any block, starting with its
-    /// terminator ([`InsertionPoint::Terminator`](crate::InsertionPoint::Terminator)).
-    /// Then name the block in the definition of a new statement
-    /// ([`Rewriter::create`]) or of a replacement
-    /// ([`Rewriter::replace_statement`]); that statement becomes its parent.
+    /// an `scf.if`. Add statements to it like any block. Then name the block
+    /// in the definition of a new statement ([`Rewriter::create`]) or of a
+    /// replacement ([`Rewriter::replace_statement`]); that statement becomes
+    /// its parent.
     ///
     /// Its statements count as uses of the values they read as soon as they
     /// are added, even while the block is owned by nothing: such a value

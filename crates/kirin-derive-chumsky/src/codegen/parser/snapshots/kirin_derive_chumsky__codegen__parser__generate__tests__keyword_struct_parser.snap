@@ -1,5 +1,6 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
+assertion_line: 288
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -7,60 +8,22 @@ impl<'t> kirin_chumsky::HasDialectParser<'t> for Return
 where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
 {
-    type Output<__TypeOutput, __LanguageOutput>
-        = ReturnAST<'t, __TypeOutput, __LanguageOutput>
-    where
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't;
+    type Output = ReturnAST<'t>;
     #[inline]
-    fn namespaced_parser<I, __TypeOutput, __LanguageOutput>(
-        language: kirin_chumsky::RecursiveParser<'t, I, __LanguageOutput>,
+    fn namespaced_parser<I>(
         namespace: &[&'static str],
-    ) -> kirin_chumsky::BoxedParser<'t, I, Self::Output<__TypeOutput, __LanguageOutput>>
+    ) -> kirin_chumsky::BoxedParser<'t, I, Self::Output>
     where
         I: kirin_chumsky::TokenInput<'t>,
-        __TypeOutput: Clone + PartialEq + 't,
-        __LanguageOutput: Clone + PartialEq + 't,
     {
         use kirin_chumsky::chumsky::prelude::*;
         {
             use kirin_chumsky::Token;
-            {
-                let __keyword_parser: kirin_chumsky::BoxedParser<'t, I, _> = if namespace.is_empty()
-                {
-                    kirin_chumsky::chumsky::prelude::just(kirin_chumsky::Token::Identifier("ret"))
-                        .boxed()
-                } else {
-                    let mut __parts: ::std::vec::Vec<&'static str> = namespace.to_vec();
-                    __parts.push("ret");
-                    let mut __p: kirin_chumsky::BoxedParser<'t, I, _> =
-                        kirin_chumsky::chumsky::prelude::just(kirin_chumsky::Token::Identifier(
-                            __parts[0],
-                        ))
-                        .boxed();
-                    for &__part in &__parts[1..] {
-                        __p = __p
-                            .then_ignore(kirin_chumsky::chumsky::prelude::just(
-                                kirin_chumsky::Token::Dot,
-                            ))
-                            .then_ignore(kirin_chumsky::chumsky::prelude::just(
-                                kirin_chumsky::Token::Identifier(__part),
-                            ))
-                            .boxed();
-                    }
-                    __p
-                };
-                __keyword_parser
-            }
-            .ignore_then(<Value as kirin_chumsky::HasParser<'t>>::parser())
-            .map(|value| -> ReturnAST<'t, __TypeOutput, __LanguageOutput> {
-                ReturnAST {
-                    value: value,
-                    _marker: ::core::marker::PhantomData::<
-                        fn() -> (&'t (), __TypeOutput, __LanguageOutput),
-                    >,
-                }
-            })
+            kirin_chumsky::namespaced_keyword(namespace, "ret")
+                .ignore_then(
+                    <Value as kirin_chumsky::RequiredField<'t, Value>>::parse_required_field(),
+                )
+                .map(|value| -> ReturnAST<'t> { ReturnAST { value } })
         }
         .boxed()
     }
@@ -69,40 +32,50 @@ where
 impl<'t> kirin_chumsky::HasParser<'t> for Return
 where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
+    Self: 't,
 {
-    type Output = ReturnASTSelf<'t, <SimpleType as kirin_chumsky::HasParser<'t>>::Output>;
+    type Output = ReturnAST<'t>;
     fn parser<I>() -> kirin_chumsky::BoxedParser<'t, I, Self::Output>
     where
         I: kirin_chumsky::TokenInput<'t>,
     {
-        use kirin_chumsky::chumsky::prelude::*;
-        kirin_chumsky::chumsky::recursive::recursive(|language| {
-            <Return as kirin_chumsky::HasDialectParser<'t>>::recursive_parser::<
-                I,
-                <SimpleType as kirin_chumsky::HasParser<'t>>::Output,
-                Self::Output,
-            >(language)
-            .map(|inner| ReturnASTSelf::new(inner))
-        })
-        .boxed()
+        <Self as kirin_chumsky::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+    }
+    fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<kirin_chumsky::Region>) {
+        kirin_chumsky::HasRegions::regions(output, regions)
     }
 }
 #[automatically_derived]
 impl<'t> kirin_chumsky::HasParserEmitIR<'t> for Return
 where
-    Return: ::kirin::ir::Dialect<Type = SimpleType>,
+    Return: ::kirin::ir::Dialect<Type = SimpleType> + 't,
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
     <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
         kirin_chumsky::EmitIR<Return, Output = <Return as ::kirin::ir::Dialect>::Type>,
+    Value: kirin_chumsky::EmitDefaultField<
+        't,
+        <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+        Return,
+    >,
 {
-    fn emit_parsed(
+    fn open_body(
+        output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
+        index: usize,
+        ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<kirin_chumsky::OpenBody<Self>>,
+        kirin_chumsky::EmitError,
+    > {
+        <Self as kirin_chumsky::HasDialectEmitIR<'t, Self>>::open_body(output, index, ctx)
+    }
+    fn emit_statement(
         output: &<Self as kirin_chumsky::HasParser<'t>>::Output,
         ctx: &mut kirin_chumsky::EmitContext<'_, Self>,
+        bodies: &mut kirin_chumsky::Bodies,
     ) -> ::core::result::Result<::kirin::ir::Statement, kirin_chumsky::EmitError> {
-        let dialect_variant = output.0.emit_with(ctx, &|stmt, ctx| {
-            <Return as kirin_chumsky::HasParserEmitIR<'t>>::emit_parsed(stmt, ctx)
-        })?;
-        Ok(ctx.stage.statement().definition(dialect_variant).new())
+        let definition =
+            <Self as kirin_chumsky::HasDialectEmitIR<'t, Self>>::emit_output(output, ctx, bodies)?;
+        Ok(ctx.stage.statement().definition(definition).new())
     }
 }
 #[automatically_derived]
@@ -120,34 +93,35 @@ where
     }
 }
 #[automatically_derived]
-impl<'tokens, Language, LanguageOutput>
-    kirin_chumsky::HasDialectEmitIR<'tokens, Language, LanguageOutput> for Return
+impl<'t, __Language> kirin_chumsky::HasDialectEmitIR<'t, __Language> for Return
 where
-    Language: ::kirin::ir::Dialect<Type = SimpleType>,
-    LanguageOutput: Clone + PartialEq + 'tokens,
-    SimpleType: kirin_chumsky::HasParser<'tokens, Output = SimpleType> + 'tokens,
-    <SimpleType as kirin_chumsky::HasParser<'tokens>>::Output:
-        kirin_chumsky::EmitIR<Language, Output = <Language as ::kirin::ir::Dialect>::Type>,
+    __Language: ::kirin::ir::Dialect<Type = SimpleType>,
+    SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
+    <SimpleType as kirin_chumsky::HasParser<'t>>::Output:
+        kirin_chumsky::EmitIR<__Language, Output = <__Language as ::kirin::ir::Dialect>::Type>,
+    Value: kirin_chumsky::EmitDefaultField<
+        't,
+        <Value as kirin_chumsky::ParseField<'t, Value>>::Parsed,
+        __Language,
+    >,
 {
     #[inline]
-    fn emit_output<__TypeOutput, __EmitLanguageOutput>(
-        output: &<Self as kirin_chumsky::HasDialectParser<'tokens>>::Output<
-            __TypeOutput,
-            LanguageOutput,
-        >,
-        ctx: &mut kirin_chumsky::EmitContext<'_, Language>,
-        emit_language_output: &__EmitLanguageOutput,
-    ) -> ::core::result::Result<Self, kirin_chumsky::EmitError>
-    where
-        __TypeOutput: Clone + PartialEq + 'tokens,
-        __EmitLanguageOutput: for<'ctx> Fn(
-            &LanguageOutput,
-            &mut kirin_chumsky::EmitContext<'ctx, Language>,
-        ) -> ::core::result::Result<
-            ::kirin::ir::Statement,
-            kirin_chumsky::EmitError,
-        >,
-    {
-        output.emit_with(ctx, emit_language_output)
+    fn open_body(
+        output: &<Self as kirin_chumsky::HasDialectParser<'t>>::Output,
+        index: usize,
+        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
+    ) -> ::core::result::Result<
+        ::core::option::Option<kirin_chumsky::OpenBody<__Language>>,
+        kirin_chumsky::EmitError,
+    > {
+        output.open_body(index, ctx)
+    }
+    #[inline]
+    fn emit_output(
+        output: &<Self as kirin_chumsky::HasDialectParser<'t>>::Output,
+        ctx: &mut kirin_chumsky::EmitContext<'_, __Language>,
+        bodies: &mut kirin_chumsky::Bodies,
+    ) -> ::core::result::Result<Self, kirin_chumsky::EmitError> {
+        output.emit_with(ctx, bodies)
     }
 }

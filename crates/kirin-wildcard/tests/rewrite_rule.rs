@@ -26,8 +26,8 @@ mod native {
 
 #[rewrite_rule(language = L)]
 fn double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     is_power_of_two(x);
     rewrite!(r, {
         replace!(r, x);
@@ -45,7 +45,7 @@ fn has_no_uses(_stage: &StageInfo<L>, _x: SSAValue) -> bool {
 /// replacing it.
 #[rewrite_rule(language = L)]
 fn dead_neg() {
-    let r = op![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(x)];
     has_no_uses(r);
     erase!(r)
 }
@@ -53,8 +53,8 @@ fn dead_neg() {
 /// `double_neg`, leaving the root's nested statements unwalked.
 #[rewrite_rule(language = L)]
 fn double_neg_then_skip() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         skip!()
@@ -69,8 +69,8 @@ fn decide(_rewriter: &mut Rewriter<'_, L>, _x: SSAValue) -> kirin_wildcard::Walk
 /// `double_neg`, going on as `decide` says.
 #[rewrite_rule(language = L)]
 fn double_neg_then_decide() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
     rewrite!(r, {
         replace!(r, x);
         decide(x)
@@ -80,8 +80,8 @@ fn double_neg_then_decide() {
 /// An op without results, named with `@ ()`, as the root and erased.
 #[rewrite_rule(language = EffectLanguage)]
 fn drop_effect_of_neg() {
-    let n = op![Arith::neg(x)];
-    let k @ () = op![EffectLanguage::effect(n)];
+    let n = match_stmt![Arith::neg(x)];
+    let k @ () = match_stmt![EffectLanguage::effect(n)];
     erase!(k)
 }
 
@@ -89,9 +89,9 @@ fn drop_effect_of_neg() {
 /// exits with the value itself.
 #[rewrite_rule(language = EffectLanguage)]
 fn exit_double_neg() {
-    let a = op![Arith::neg(x)];
-    let r = op![Arith::neg(a)];
-    let k @ () = op![EffectLanguage::exit(r)];
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
+    let k @ () = match_stmt![EffectLanguage::exit(r)];
     rewrite!(k, {
         replace!(r, x);
     })
@@ -105,7 +105,7 @@ mod rules {
     /// function building the replacement.
     #[rewrite_rule(language = L, crate = wildcard)]
     pub fn add_any() {
-        let r = op![Arith::add(x, _)];
+        let r = match_stmt![Arith::add(x, _)];
         rewrite!(r, {
             let n = native::build_neg(x);
             replace!(r, n);

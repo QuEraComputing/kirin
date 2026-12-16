@@ -4,27 +4,27 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedLBrace,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "body",
             Body(
                 Body,
             ),
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedRBrace,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
     ],
 }

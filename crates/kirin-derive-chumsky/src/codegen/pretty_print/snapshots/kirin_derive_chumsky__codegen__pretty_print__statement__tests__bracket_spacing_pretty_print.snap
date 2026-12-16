@@ -19,18 +19,12 @@ impl ::kirin::pretty::PrettyPrint for ArrayOps {
                 result: f_result,
                 ty: f_ty,
             } => {
-                (if namespace.is_empty() {
-                    doc.text("from_elements")
-                } else {
-                    let mut __s = namespace.join(".");
-                    __s.push('.');
-                    __s.push_str("from_elements");
-                    doc.text(__s)
-                }) + doc.text(" [")
+                doc.print_keyword(namespace, "from_elements")
+                    + doc.text(" [")
                     + ::kirin::pretty::PrettyPrint::pretty_print(f_elements, doc)
                     + doc.text("]")
                     + doc.text(" -> ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_ty, doc)
+                    + <SimpleType as ::kirin::pretty::PrintField<SimpleType>>::print(f_ty, doc)
             }
             ArrayOps::Set {
                 source: f_source,
@@ -38,14 +32,8 @@ impl ::kirin::pretty::PrettyPrint for ArrayOps {
                 value: f_value,
                 result: f_result,
             } => {
-                (if namespace.is_empty() {
-                    doc.text("set")
-                } else {
-                    let mut __s = namespace.join(".");
-                    __s.push('.');
-                    __s.push_str("set");
-                    doc.text(__s)
-                }) + doc.text(" ")
+                doc.print_keyword(namespace, "set")
+                    + doc.text(" ")
                     + ::kirin::pretty::PrettyPrint::pretty_print(f_source, doc)
                     + doc.text("[")
                     + ::kirin::pretty::PrettyPrint::pretty_print(f_indices, doc)
@@ -61,14 +49,8 @@ impl ::kirin::pretty::PrettyPrint for ArrayOps {
                 result: f_result,
                 ty: f_ty,
             } => {
-                (if namespace.is_empty() {
-                    doc.text("reshape")
-                } else {
-                    let mut __s = namespace.join(".");
-                    __s.push('.');
-                    __s.push_str("reshape");
-                    doc.text(__s)
-                }) + doc.text(" ")
+                doc.print_keyword(namespace, "reshape")
+                    + doc.text(" ")
                     + ::kirin::pretty::PrettyPrint::pretty_print(f_source, doc)
                     + (if !f_extents.is_empty() {
                         doc.text(" shape(")
@@ -78,7 +60,7 @@ impl ::kirin::pretty::PrettyPrint for ArrayOps {
                         doc.nil()
                     })
                     + doc.text(" -> ")
-                    + ::kirin::pretty::PrettyPrint::pretty_print(f_ty, doc)
+                    + <SimpleType as ::kirin::pretty::PrintField<SimpleType>>::print(f_ty, doc)
             }
         }
     }

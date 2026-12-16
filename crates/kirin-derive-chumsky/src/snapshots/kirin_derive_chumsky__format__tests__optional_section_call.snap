@@ -11,36 +11,36 @@ Format {
             "target",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "args",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Optional(
             [
-                Token(
-                    [
+                Token {
+                    tokens: [
                         Arrow,
                     ],
-                    [
+                    attached: [
                         false,
                     ],
-                ),
+                },
                 Field(
                     "results",
                     Type,

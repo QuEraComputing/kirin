@@ -1,7 +1,7 @@
 use kirin_ir::{Dialect, IsEdge, SSAValue};
 
-use super::Spanned;
-use crate::traits::{EmitContext, EmitError, EmitIR};
+use super::{Region, Spanned};
+use crate::traits::{EmitContext, EmitError, EmitIR, OpenBody};
 
 /// A graph header containing the name, ports, and optional captures.
 ///
@@ -16,7 +16,16 @@ pub struct GraphHeader<'src, TypeOutput> {
     pub captures: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
 }
 
-/// A directed graph body.
+/// Name visibility and SSA dominance for a directed graph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphScope {
+    /// Inherit the parent context and allow forward references.
+    Shared,
+    /// Start with just the ports and resolve locals in statement order.
+    Isolated,
+}
+
+/// A directed graph body: a header and its statements as a [`Region`].
 ///
 /// Represents syntax like:
 /// ```text
@@ -27,20 +36,37 @@ pub struct GraphHeader<'src, TypeOutput> {
 /// }
 /// ```
 ///
-/// Fields are flat to support both full parsing (with graph header) and
-/// projection-based parsing (where pieces come from different format positions).
+/// Fields are flat so a format can project the pieces to different places.
 #[derive(Debug, Clone, PartialEq)]
-pub struct DiGraph<'src, TypeOutput, StmtOutput> {
+pub struct DiGraph<'src, TypeOutput> {
     /// The graph label name (without `^` prefix). `None` in projection mode.
     pub name: Option<Spanned<&'src str>>,
     /// Edge port arguments.
     pub ports: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
     /// Capture arguments.
     pub captures: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
-    /// The statements (nodes) in the graph.
-    pub statements: Vec<Spanned<StmtOutput>>,
-    /// The yield values (output edges).
-    pub yields: Vec<Spanned<&'src str>>,
+    /// The statements and yields, parsed after the statement that owns them.
+    pub body: Region,
+}
+
+impl<'src, TypeOutput: kirin_ir::Placeholder> DiGraph<'src, TypeOutput> {
+    /// An unnamed ordered body for a handwritten parser, with untyped ports.
+    /// Each port gets a placeholder type, which emission keeps.
+    pub fn ordered(ports: impl IntoIterator<Item = Spanned<&'src str>>, body: Region) -> Self {
+        let ports = ports
+            .into_iter()
+            .map(|name| {
+                let ty = Spanned::new(TypeOutput::placeholder(), name.span);
+                Spanned::new(super::BlockArgument { name, ty }, name.span)
+            })
+            .collect();
+        Self {
+            name: None,
+            ports,
+            captures: Vec::new(),
+            body,
+        }
+    }
 }
 
 /// An undirected graph body.
@@ -54,55 +80,24 @@ pub struct DiGraph<'src, TypeOutput, StmtOutput> {
 /// }
 /// ```
 ///
-/// Edge statements are prefixed with `edge` keyword.
-/// The parser interleaves edge and node statements — the `is_edge` flag
-/// distinguishes them.
-///
-/// Fields are flat to support both full parsing and projection-based parsing.
+/// Edge statements are prefixed with the `edge` keyword, which the region's
+/// statements record.
 #[derive(Debug, Clone, PartialEq)]
-pub struct UnGraph<'src, TypeOutput, StmtOutput> {
+pub struct UnGraph<'src, TypeOutput> {
     /// The graph label name (without `^` prefix). `None` in projection mode.
     pub name: Option<Spanned<&'src str>>,
     /// Edge port arguments.
     pub ports: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
     /// Capture arguments.
     pub captures: Vec<Spanned<super::BlockArgument<'src, TypeOutput>>>,
-    /// All statements in the graph body.
-    /// Each is tagged with whether it was prefixed with `edge`.
-    pub statements: Vec<UnGraphStatement<'src, StmtOutput>>,
-}
-
-/// A statement inside an ungraph body, tagged as edge or node.
-#[derive(Debug, Clone, PartialEq)]
-pub struct UnGraphStatement<'src, StmtOutput> {
-    /// Whether this statement was prefixed with the `edge` keyword.
-    pub is_edge: bool,
-    /// The parsed statement.
-    pub stmt: Spanned<StmtOutput>,
-    /// Span of the `edge` keyword, if present (for error reporting).
-    pub edge_span: Option<chumsky::span::SimpleSpan>,
-    _phantom: std::marker::PhantomData<&'src ()>,
-}
-
-impl<'src, StmtOutput> UnGraphStatement<'src, StmtOutput> {
-    pub fn new(
-        is_edge: bool,
-        stmt: Spanned<StmtOutput>,
-        edge_span: Option<chumsky::span::SimpleSpan>,
-    ) -> Self {
-        Self {
-            is_edge,
-            stmt,
-            edge_span,
-            _phantom: std::marker::PhantomData,
-        }
-    }
+    /// The statements, parsed after the statement that owns them.
+    pub body: Region,
 }
 
 // --- Shared helpers for graph emit ---
 
 /// Collect port/capture names and types eagerly from parsed block arguments.
-fn collect_port_info<'src, TypeOutput, IR>(
+pub(crate) fn collect_port_info<'src, TypeOutput, IR>(
     args: &[Spanned<super::BlockArgument<'src, TypeOutput>>],
     ctx: &mut EmitContext<'_, IR>,
 ) -> Result<(Vec<String>, Vec<IR::Type>), EmitError>
@@ -125,7 +120,7 @@ where
 /// with successors, and — for an ungraph, where `is_edge` says whether it was
 /// written with `edge` — a role that disagrees with the definition or an edge
 /// statement with operands.
-fn check_graph_member<IR: Dialect>(
+pub(crate) fn check_graph_member<IR: Dialect>(
     ctx: &EmitContext<'_, IR>,
     stmt: kirin_ir::Statement,
     graph: &str,
@@ -158,223 +153,128 @@ fn check_graph_member<IR: Dialect>(
     }
 }
 
-// --- EmitIR implementations ---
+// --- Opening bodies for emission ---
 
-impl<'src, TypeOutput, StmtOutput> DiGraph<'src, TypeOutput, StmtOutput> {
-    pub fn emit_with<IR>(
-        &self,
-        ctx: &mut EmitContext<'_, IR>,
-        emit_statement: &impl for<'ctx> Fn(
-            &StmtOutput,
-            &mut EmitContext<'ctx, IR>,
-        ) -> Result<kirin_ir::Statement, EmitError>,
-    ) -> Result<kirin_ir::DiGraph, EmitError>
+/// Create a graph's ports and captures and bind their names in the current
+/// scope. Returns the port values in order.
+fn bind_ports<IR: Dialect>(
+    ctx: &mut EmitContext<'_, IR>,
+    ports: &[SSAValue],
+    names: impl IntoIterator<Item = String>,
+) -> Result<(), EmitError> {
+    for (value, name) in ports.iter().zip(names) {
+        ctx.register_ssa(name, *value)?;
+    }
+    Ok(())
+}
+
+impl<'src, TypeOutput> DiGraph<'src, TypeOutput> {
+    /// Emit the header with a default label, as for a standalone graph.
+    pub fn open<IR>(&self, ctx: &mut EmitContext<'_, IR>) -> Result<OpenBody<IR>, EmitError>
     where
         IR: Dialect + IsEdge,
-        IR::Type: Clone,
         TypeOutput: EmitIR<IR, Output = IR::Type>,
     {
-        let graph_name = self
+        self.open_field(ctx, "projected", GraphScope::Shared)
+    }
+
+    /// Emit the header. The Rust field label names the graph unless it
+    /// declares a name. A shared graph sees the enclosing names and allows
+    /// forward references; an isolated one sees only its ports and the
+    /// statements before each use.
+    pub fn open_field<IR>(
+        &self,
+        ctx: &mut EmitContext<'_, IR>,
+        field_label: &str,
+        scope: GraphScope,
+    ) -> Result<OpenBody<IR>, EmitError>
+    where
+        IR: Dialect + IsEdge,
+        TypeOutput: EmitIR<IR, Output = IR::Type>,
+    {
+        let name = self
             .name
             .map(|n| n.value.to_string())
-            .unwrap_or_else(|| "projected".to_string());
-
-        // Collect all port/capture types eagerly (before borrowing ctx.stage via builder)
+            .unwrap_or_else(|| field_label.to_owned());
         let (port_names, port_types) = collect_port_info(&self.ports, ctx)?;
         let (cap_names, cap_types) = collect_port_info(&self.captures, ctx)?;
-
-        // Use RAII scope guard so the scope is always popped, even on error.
-        let mut guard = ctx.scoped();
-
-        // Phase 1: Create the digraph with ports/captures only (no nodes/yields).
-        // This produces real port SSAs immediately.
-        let mut builder = guard.stage.digraph().name(graph_name);
-
-        for (name, ty) in port_names.iter().zip(port_types.iter()) {
-            builder = builder.port(ty.clone()).port_name(name.clone());
+        let mut builder = ctx.stage.digraph().name(name);
+        for (name, ty) in port_names.iter().zip(port_types) {
+            builder = builder.port(ty).port_name(name.clone());
         }
-
-        for (name, ty) in cap_names.iter().zip(cap_types.iter()) {
-            builder = builder.capture(ty.clone()).capture_name(name.clone());
+        for (name, ty) in cap_names.iter().zip(cap_types) {
+            builder = builder.capture(ty).capture_name(name.clone());
         }
-
-        let dg = builder.new();
-
-        // Phase 2: Read back real port/capture SSAs and register them in emit context.
-        // Collect SSA values first to avoid borrow conflict with guard.
-        let dg_info = guard
+        let graph = builder.new();
+        let info = ctx
             .stage
             .digraph_arena()
-            .get(dg)
+            .get(graph)
             .expect("digraph should exist");
-        let port_ssas: Vec<SSAValue> = dg_info
+        let ports: Vec<SSAValue> = info
             .edge_ports()
             .iter()
             .map(|p| SSAValue::from(*p))
             .collect();
-        let cap_ssas: Vec<SSAValue> = dg_info
+        let captures: Vec<SSAValue> = info
             .capture_ports()
             .iter()
             .map(|p| SSAValue::from(*p))
             .collect();
-        for (ssa, name) in port_ssas.into_iter().zip(port_names.iter()) {
-            guard.register_ssa(name.clone(), ssa)?;
+        match scope {
+            GraphScope::Shared => ctx.push_scope(),
+            GraphScope::Isolated => ctx.push_isolated_scope(),
         }
-        for (ssa, name) in cap_ssas.into_iter().zip(cap_names.iter()) {
-            guard.register_ssa(name.clone(), ssa)?;
-        }
-
-        // Phase 3: Emit all statements with relaxed dominance.
-        // Graph bodies allow forward SSA references — a statement may reference
-        // SSAs defined by later statements (e.g. cycles in signal processing graphs).
-        // Use RAII guard so relaxed dominance is always restored, even on error.
-        let node_stmts = {
-            let mut rd_guard = guard.relaxed_dominance_scope();
-            let mut stmts = Vec::new();
-            for stmt_ast in &self.statements {
-                let stmt = emit_statement(&stmt_ast.value, &mut rd_guard)?;
-                check_graph_member(&rd_guard, stmt, "digraph", None)?;
-                stmts.push(stmt);
-            }
-            stmts
-        };
-
-        // Phase 4: Resolve yield references
-        let mut yield_ssas = Vec::new();
-        for y in &self.yields {
-            let ssa = guard
-                .lookup_ssa(y.value)
-                .ok_or_else(|| EmitError::UndefinedSSA(y.value.to_string()))?;
-            yield_ssas.push(ssa);
-        }
-
-        // Drop scope guard — inner names are discarded.
-        drop(guard);
-
-        // Phase 5: Attach nodes and yields to the already-created digraph.
-        ctx.stage
-            .attach_nodes_to_digraph(dg, &node_stmts, &yield_ssas);
-
-        Ok(dg)
+        bind_ports(ctx, &ports, port_names)?;
+        bind_ports(ctx, &captures, cap_names)?;
+        let relaxed = scope == GraphScope::Shared;
+        Ok(OpenBody::digraph(
+            graph,
+            self.body,
+            relaxed.then(|| ctx.scope_depth() - 1),
+        ))
     }
 }
 
-impl<'src, TypeOutput, StmtOutput, IR> EmitIR<IR> for DiGraph<'src, TypeOutput, StmtOutput>
-where
-    IR: Dialect + IsEdge,
-    IR::Type: Clone,
-    TypeOutput: EmitIR<IR, Output = IR::Type>,
-    StmtOutput: EmitIR<IR, Output = kirin_ir::Statement>,
-{
-    type Output = kirin_ir::DiGraph;
-
-    fn emit(&self, ctx: &mut EmitContext<'_, IR>) -> Result<Self::Output, EmitError> {
-        self.emit_with(ctx, &|stmt, ctx| stmt.emit(ctx))
-    }
-}
-
-impl<'src, TypeOutput, StmtOutput> UnGraph<'src, TypeOutput, StmtOutput> {
-    pub fn emit_with<IR>(
-        &self,
-        ctx: &mut EmitContext<'_, IR>,
-        emit_statement: &impl for<'ctx> Fn(
-            &StmtOutput,
-            &mut EmitContext<'ctx, IR>,
-        ) -> Result<kirin_ir::Statement, EmitError>,
-    ) -> Result<kirin_ir::UnGraph, EmitError>
+impl<'src, TypeOutput> UnGraph<'src, TypeOutput> {
+    /// Emit the header. An undirected graph allows forward references.
+    pub fn open<IR>(&self, ctx: &mut EmitContext<'_, IR>) -> Result<OpenBody<IR>, EmitError>
     where
         IR: Dialect + IsEdge,
-        IR::Type: Clone,
         TypeOutput: EmitIR<IR, Output = IR::Type>,
     {
-        let graph_name = self
+        let name = self
             .name
             .map(|n| n.value.to_string())
             .unwrap_or_else(|| "projected".to_string());
-
-        // Collect all port/capture types eagerly
         let (port_names, port_types) = collect_port_info(&self.ports, ctx)?;
         let (cap_names, cap_types) = collect_port_info(&self.captures, ctx)?;
-
-        // Use RAII scope guard so the scope is always popped, even on error.
-        let mut guard = ctx.scoped();
-
-        // Phase 1: Create the ungraph with ports/captures only (no edges/nodes).
-        let mut builder = guard.stage.ungraph().name(graph_name);
-
-        for (name, ty) in port_names.iter().zip(port_types.iter()) {
-            builder = builder.port(ty.clone()).port_name(name.clone());
+        let mut builder = ctx.stage.ungraph().name(name);
+        for (name, ty) in port_names.iter().zip(port_types) {
+            builder = builder.port(ty).port_name(name.clone());
         }
-
-        for (name, ty) in cap_names.iter().zip(cap_types.iter()) {
-            builder = builder.capture(ty.clone()).capture_name(name.clone());
+        for (name, ty) in cap_names.iter().zip(cap_types) {
+            builder = builder.capture(ty).capture_name(name.clone());
         }
-
-        let ug = builder.new();
-
-        // Phase 2: Read back real port/capture SSAs and register them in emit context.
-        // Collect SSA values first to avoid borrow conflict with guard.
-        let ug_info = guard
+        let graph = builder.new();
+        let info = ctx
             .stage
             .ungraph_arena()
-            .get(ug)
+            .get(graph)
             .expect("ungraph should exist");
-        let port_ssas: Vec<SSAValue> = ug_info
+        let ports: Vec<SSAValue> = info
             .edge_ports()
             .iter()
             .map(|p| SSAValue::from(*p))
             .collect();
-        let cap_ssas: Vec<SSAValue> = ug_info
+        let captures: Vec<SSAValue> = info
             .capture_ports()
             .iter()
             .map(|p| SSAValue::from(*p))
             .collect();
-        for (ssa, name) in port_ssas.into_iter().zip(port_names.iter()) {
-            guard.register_ssa(name.clone(), ssa)?;
-        }
-        for (ssa, name) in cap_ssas.into_iter().zip(cap_names.iter()) {
-            guard.register_ssa(name.clone(), ssa)?;
-        }
-
-        // Phase 3: Emit all statements with relaxed dominance, tracking edge vs node.
-        // Use RAII guard so relaxed dominance is always restored, even on error.
-        let (edge_stmts, node_stmts) = {
-            let mut rd_guard = guard.relaxed_dominance_scope();
-            let mut edges = Vec::new();
-            let mut nodes = Vec::new();
-            for ug_stmt in &self.statements {
-                let stmt = emit_statement(&ug_stmt.stmt.value, &mut rd_guard)?;
-                check_graph_member(&rd_guard, stmt, "ungraph", Some(ug_stmt.is_edge))?;
-                if ug_stmt.is_edge {
-                    edges.push(stmt);
-                } else {
-                    nodes.push(stmt);
-                }
-            }
-            (edges, nodes)
-        };
-
-        // Drop scope guard — inner names are discarded.
-        drop(guard);
-
-        // Phase 4: Attach edges and nodes to the already-created ungraph.
-        ctx.stage
-            .attach_nodes_to_ungraph(ug, &edge_stmts, &node_stmts);
-
-        Ok(ug)
-    }
-}
-
-impl<'src, TypeOutput, StmtOutput, IR> EmitIR<IR> for UnGraph<'src, TypeOutput, StmtOutput>
-where
-    IR: Dialect + IsEdge,
-    IR::Type: Clone,
-    TypeOutput: EmitIR<IR, Output = IR::Type>,
-    StmtOutput: EmitIR<IR, Output = kirin_ir::Statement>,
-{
-    type Output = kirin_ir::UnGraph;
-
-    fn emit(&self, ctx: &mut EmitContext<'_, IR>) -> Result<Self::Output, EmitError> {
-        self.emit_with(ctx, &|stmt, ctx| stmt.emit(ctx))
+        ctx.push_scope();
+        bind_ports(ctx, &ports, port_names)?;
+        bind_ports(ctx, &captures, cap_names)?;
+        Ok(OpenBody::ungraph(graph, self.body, ctx.scope_depth() - 1))
     }
 }

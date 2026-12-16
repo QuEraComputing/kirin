@@ -11,38 +11,38 @@ Format {
             "ctrl",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Comma,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "tgt",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Arrow,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "ctrl_out",
             Type,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Comma,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "tgt_out",
             Type,

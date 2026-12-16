@@ -168,7 +168,7 @@ where
             compile_stage: self.compile_stage,
             target,
             args: Vec::new(),
-            result_count: 0,
+            results: Vec::new(),
             marker: std::marker::PhantomData,
         }
     }
@@ -183,33 +183,64 @@ where
     compile_stage: Option<CompileStage>,
     target: CallTarget,
     args: Vec<SSAValue>,
-    result_count: usize,
+    results: Vec<(Option<String>, Lang::Type)>,
     marker: std::marker::PhantomData<T>,
 }
 
 impl<Lang, T> CallTargetBuilder<'_, Lang, T>
 where
     Lang: Dialect + From<Call<T>>,
-    Lang::Type: From<T>,
-    T: CompileTimeValue + Placeholder,
+    T: CompileTimeValue,
 {
     pub fn args(mut self, args: impl Into<Vec<SSAValue>>) -> Self {
         self.args = args.into();
         self
     }
 
-    pub fn results(mut self, count: usize) -> Self {
-        self.result_count = count;
+    /// Set anonymous placeholder-typed results, replacing any previous specification.
+    pub fn results(mut self, count: usize) -> Self
+    where
+        T: Placeholder,
+        Lang::Type: From<T>,
+    {
+        self.results = (0..count)
+            .map(|_| (None, T::placeholder().into()))
+            .collect();
+        self
+    }
+
+    /// Set one placeholder-typed result per name, replacing any previous specification.
+    /// Names are interned in the caller's stage on insertion.
+    pub fn named_results(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self
+    where
+        T: Placeholder,
+        Lang::Type: From<T>,
+    {
+        self.results = names
+            .into_iter()
+            .map(|name| (Some(name.into()), T::placeholder().into()))
+            .collect();
+        self
+    }
+
+    /// Replace any previous specification with anonymous results typed as `types`.
+    /// Pass the callee's `Signature::rets()` (not checked here).
+    pub fn returns(mut self, types: impl IntoIterator<Item = Lang::Type>) -> Self {
+        self.results = types.into_iter().map(|ty| (None, ty)).collect();
         self
     }
 
     pub fn insert(self) -> call_build_result::Call {
         let statement = self.stage.statement_arena().next_id();
-        let results: Vec<ResultValue> = (0..self.result_count)
-            .map(|index| {
+        let results: Vec<ResultValue> = self
+            .results
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, ty))| {
                 self.stage
                     .ssa()
-                    .ty(T::placeholder().into())
+                    .maybe_name(name)
+                    .ty(ty)
                     .kind(BuilderSSAKind::Result(statement, index))
                     .new()
                     .into()

@@ -123,6 +123,18 @@ impl Statement {
         }
     }
 
+    /// The module containing this statement, directly or through its owners.
+    /// Returns `None` for a dead statement or one outside any module.
+    pub fn enclosing_module<L: Dialect>(&self, stage: &crate::StageInfo<L>) -> Option<Module> {
+        let mut statement = *self;
+        loop {
+            if let StatementParent::Module(module) = statement.get_info(stage)?.parent? {
+                return Some(module);
+            }
+            statement = statement.owner(stage)?;
+        }
+    }
+
     /// Whether this statement is `ancestor` or nested in one of its bodies,
     /// at any depth.
     pub fn is_within<L: Dialect>(&self, stage: &crate::StageInfo<L>, ancestor: Statement) -> bool {

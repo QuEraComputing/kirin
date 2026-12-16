@@ -7,26 +7,26 @@ Format {
         Keyword(
             "z_spider",
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 LParen,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "angle",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 RParen,
             ],
-            [
+            attached: [
                 true,
             ],
-        ),
+        },
         Field(
             "legs",
             Default,

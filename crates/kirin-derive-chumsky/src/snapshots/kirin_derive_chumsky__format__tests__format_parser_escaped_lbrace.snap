@@ -4,44 +4,44 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "dict",
                 ),
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
-        Token(
-            [
+        },
+        Token {
+            tokens: [
                 EscapedLBrace,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "key",
             Default,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 EscapedRBrace,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
-        Token(
-            [
+        },
+        Token {
+            tokens: [
                 Equal,
             ],
-            [
+            attached: [
                 false,
             ],
-        ),
+        },
         Field(
             "value",
             Default,
