@@ -146,7 +146,9 @@ impl std::fmt::Display for Token<'_> {
 ///
 /// Right after `name<`, for any identifier `name`, leading `<extent>x` and `?x`
 /// pairs are lexed as a ranked shape, so `tensor<4x?xf32>` yields `4`, `x`, `?`,
-/// `x`, `f32`. The rule does not depend on the type's name.
+/// `x`, `f32`. The rule does not depend on the type's name, so this `<Nx` form
+/// is reserved in every language: `bits<0x10>` lexes as `0`, `x`, `10`, not as
+/// a hex literal. Write such a literal elsewhere than right after `name<`.
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
     let mut lexer = Token::lexer(input);
     let mut after_identifier = false;

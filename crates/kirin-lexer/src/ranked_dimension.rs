@@ -94,4 +94,25 @@ mod tests {
             ],
         );
     }
+
+    #[test]
+    fn hex_literal_right_after_name_angle_lexes_as_a_dimension() {
+        let tokens: Vec<_> = lex_source("bits<0x10> <0x10>")
+            .map(|(token, _)| token)
+            .collect();
+        assert_eq!(
+            tokens,
+            [
+                Token::Identifier("bits"),
+                Token::LAngle,
+                Token::Int("0"),
+                Token::Identifier("x"),
+                Token::Int("10"),
+                Token::RAngle,
+                Token::LAngle,
+                Token::Unsigned("10"),
+                Token::RAngle,
+            ],
+        );
+    }
 }

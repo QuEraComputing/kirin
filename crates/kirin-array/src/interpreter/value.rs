@@ -26,14 +26,19 @@ pub trait ArrayValue: Clone {
     fn from_index(index: i64) -> Self;
 }
 
-/// Embed shared references in a language's value domain and connect them to
-/// its type system. Element checks follow the language's compatibility rules.
-pub trait ArrayRefValue<T>: ArrayValue {
+/// Connect a language's value domain to its array types. Element checks
+/// follow the language's compatibility rules. This is all that array value
+/// operations need; references are a separate opt-in ([`ArrayRefValue`]).
+pub trait ArrayTypedValue<T>: ArrayValue {
     type Element: ArrayElementType<Self>;
 
+    fn array_type(ty: &T) -> Option<&ArrayType<Self::Element>>;
+    fn matches_element_type(&self, ty: &Self::Element) -> bool;
+}
+
+/// Embed shared references in a language's value domain.
+pub trait ArrayRefValue<T>: ArrayTypedValue<T> {
     fn as_array_ref(&self) -> Result<&ArrayRef<Self, Self::Element>, ArrayError>;
     fn from_array_ref(reference: ArrayRef<Self, Self::Element>) -> Self;
-    fn array_type(ty: &T) -> Option<&ArrayType<Self::Element>>;
     fn array_ref_type(ty: &T) -> Option<&ArrayRefType<Self::Element>>;
-    fn matches_element_type(&self, ty: &Self::Element) -> bool;
 }

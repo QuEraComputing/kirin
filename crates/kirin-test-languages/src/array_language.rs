@@ -33,3 +33,29 @@ pub enum ArrayLanguage {
     #[chumsky(format = "array")]
     ArrayRef(ArrayRefOps<ArrayTestType>),
 }
+
+/// Array value operations without references, for value domains that do not
+/// embed `ArrayRef`.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    kirin_chumsky::HasParser,
+    kirin_derive_chumsky::PrettyPrint,
+    Interpretable,
+)]
+#[kirin(builders, type = ArrayTestType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+#[pretty(crate = kirin_prettyless)]
+pub enum ArrayValueLanguage {
+    #[wraps]
+    Function(Lexical<ArrayTestType>),
+    #[wraps]
+    Constant(Constant<i64, ArrayTestType>),
+    #[wraps]
+    #[chumsky(format = "array")]
+    Array(Array<ArrayTestType>),
+}

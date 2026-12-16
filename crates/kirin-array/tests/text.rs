@@ -9,12 +9,12 @@ use std::{
 use kirin::prelude::*;
 use kirin_array::{
     Array, ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
-    interpreter::{ArrayBuffer, ArrayRefValue, ArrayStorage, ArrayValue},
+    interpreter::{ArrayBuffer, ArrayRefValue, ArrayStorage, ArrayTypedValue, ArrayValue},
 };
 use kirin_constant::Constant;
 use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
-use kirin_test_languages::ArrayLanguage;
-use kirin_test_types::{ArrayTestType, ArrayTestValue as Value, SimpleType};
+use kirin_test_languages::{ArrayLanguage, ArrayValueLanguage};
+use kirin_test_types::{ArrayPureValue, ArrayTestType, ArrayTestValue as Value, SimpleType};
 
 type ArrayProgram = Program<StageInfo<ArrayLanguage>>;
 
@@ -59,6 +59,43 @@ fn array(shape: impl Into<Box<[usize]>>, elements: &[i64]) -> Value {
         )
         .unwrap(),
     )
+}
+
+#[test]
+fn value_domain_without_references_runs_array_value_ops() {
+    let source = r#"
+stage @test fn @pure() -> i64;
+specialize @test fn @pure() -> i64 {
+  ^entry() {
+    %zero = constant 0 -> i64;
+    %one = constant 1 -> i64;
+    %two = constant 2 -> i64;
+    %pair = array.from_elements [%one, %two] -> array<2xi64>;
+    %updated = array.set %pair[%zero], %two -> array<2xi64>;
+    %len = array.len %updated -> i64;
+    %first = array.extract %updated[%zero] -> i64;
+    ret %len, %first, %updated;
+  }
+}
+"#;
+    let mut program = Program::<StageInfo<ArrayValueLanguage>>::new();
+    ParseProgramText::parse(&mut program, source).expect("array program parses");
+    let mut interpreter = ConcreteInterpreter::new(&program);
+    let result: Product<ArrayPureValue> = interpreter
+        .call_by_name("test", "pure", [])
+        .map_err(|error: TestError| error)
+        .unwrap();
+    let updated = DenseArray::new([2], vec![ArrayPureValue::Integer(2); 2]).unwrap();
+    assert_eq!(
+        result,
+        [
+            ArrayPureValue::Integer(2),
+            ArrayPureValue::Integer(2),
+            ArrayPureValue::Array(updated),
+        ]
+        .into_iter()
+        .collect::<Product<_>>()
+    );
 }
 
 const LIST: &str = include_str!("programs/list.kirin");

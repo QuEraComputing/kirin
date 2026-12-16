@@ -1,13 +1,13 @@
 use kirin::prelude::{CompileTimeValue, PrettyPrint, SSAValue};
 use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
-use crate::interpreter::{ArrayElementType, ArrayEval, ArrayRefValue, ArrayValue};
+use crate::interpreter::{ArrayElementType, ArrayEval, ArrayTypedValue, ArrayValue};
 use crate::{Array, ArrayError, DenseArray};
 
 impl<I, T, V> ArrayEval<I, T> for V
 where
     I: SparseForwardInterp<Value = V>,
-    V: ArrayRefValue<T>,
+    V: ArrayTypedValue<T>,
     I::Error: From<ArrayError>,
     T: CompileTimeValue + PrettyPrint,
 {

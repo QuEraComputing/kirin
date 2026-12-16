@@ -29,13 +29,24 @@ fn value_ops_are_pure_and_only_rank_is_speculatable() {
 }
 
 #[test]
-fn typed_storage_equality_compares_element_types() {
+fn storage_equality_is_by_shape_and_values_and_transitive() {
     let typed = |element| {
         ArrayStorage::<Value, SimpleType>::typed(
             element,
             DenseArray::new([2], vec![1i64, 2]).unwrap(),
         )
     };
-    assert_eq!(typed(SimpleType::I64), typed(SimpleType::I64));
-    assert_ne!(typed(SimpleType::I64), typed(SimpleType::Any));
+    let values = ArrayStorage::<Value, SimpleType>::values(
+        DenseArray::new([2], vec![Value::Integer(1), Value::Integer(2)]).unwrap(),
+    );
+    let (i64_typed, any_typed) = (typed(SimpleType::I64), typed(SimpleType::Any));
+    assert_eq!(i64_typed, values);
+    assert_eq!(values, any_typed);
+    assert_eq!(i64_typed, any_typed);
+
+    let reshaped = ArrayStorage::<Value, SimpleType>::typed(
+        SimpleType::I64,
+        DenseArray::new([1, 2], vec![1i64, 2]).unwrap(),
+    );
+    assert_ne!(i64_typed, reshaped);
 }

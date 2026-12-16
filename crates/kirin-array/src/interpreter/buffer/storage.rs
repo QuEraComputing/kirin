@@ -119,40 +119,29 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
     }
 }
 
-/// Two typed buffers are equal only when they declare the same element type.
-/// A typed buffer and a `DenseArray<V>` compare by shape and element values.
-impl<V: PartialEq, E: PartialEq> PartialEq for ArrayStorage<'_, V, E> {
+/// Storage compares by shape and element values only, whatever the form.
+/// The declared element type of a typed buffer is not compared: a value buffer
+/// carries none, and structural operations turn typed storage into value
+/// storage, so comparing it would make equality non-transitive and depend on
+/// which form a value happens to have.
+impl<V: PartialEq, E> PartialEq for ArrayStorage<'_, V, E> {
     fn eq(&self, other: &Self) -> bool {
         if self.shape() != other.shape() {
             return false;
         }
         match (&self.0, &other.0) {
             (Buffer::Values(lhs), Buffer::Values(rhs)) => lhs == rhs,
-            (
-                Buffer::Typed {
-                    element_type: lhs_type,
-                    buffer: lhs,
-                },
-                Buffer::Typed {
-                    element_type: rhs_type,
-                    buffer: rhs,
-                },
-            ) => {
-                lhs_type == rhs_type
-                    && (0..lhs.len()).all(|index| {
+            (Buffer::Typed { buffer: lhs, .. }, Buffer::Typed { buffer: rhs, .. }) => {
+                (0..lhs.len()).all(|index| {
                     matches!((lhs.get_flat(index), rhs.get_flat(index)), (Some(lhs), Some(rhs)) if lhs == rhs)
                 })
             }
-            (Buffer::Typed { buffer: lhs, .. }, Buffer::Values(rhs)) => rhs
+            (Buffer::Typed { buffer: lhs, .. }, Buffer::Values(rhs))
+            | (Buffer::Values(rhs), Buffer::Typed { buffer: lhs, .. }) => rhs
                 .elements()
                 .iter()
                 .enumerate()
                 .all(|(index, rhs)| lhs.get_flat(index).as_ref() == Some(rhs)),
-            (Buffer::Values(lhs), Buffer::Typed { buffer: rhs, .. }) => lhs
-                .elements()
-                .iter()
-                .enumerate()
-                .all(|(index, lhs)| Some(lhs) == rhs.get_flat(index).as_ref()),
         }
     }
 }

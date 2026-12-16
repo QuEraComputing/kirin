@@ -17,4 +17,4 @@ pub use eval::{ArrayEval, ArrayRefEval};
 #[cfg(feature = "derive")]
 pub use kirin_derive_array::ArrayElementType;
 #[cfg(feature = "cpu")]
-pub use value::{ArrayElementType, ArrayRefValue, ArrayValue};
+pub use value::{ArrayElementType, ArrayRefValue, ArrayTypedValue, ArrayValue};

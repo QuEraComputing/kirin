@@ -56,4 +56,4 @@ pub use ungraph_language::{
 #[cfg(feature = "array-language")]
 mod array_language;
 #[cfg(feature = "array-language")]
-pub use array_language::ArrayLanguage;
+pub use array_language::{ArrayLanguage, ArrayValueLanguage};

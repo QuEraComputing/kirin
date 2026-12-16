@@ -9,4 +9,4 @@ pub use value::Value;
 #[cfg(feature = "array-language")]
 mod array;
 #[cfg(feature = "array-language")]
-pub use array::{ArrayTestType, ArrayTestValue};
+pub use array::{ArrayPureValue, ArrayTestType, ArrayTestValue};
