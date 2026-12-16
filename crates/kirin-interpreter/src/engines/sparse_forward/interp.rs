@@ -475,7 +475,14 @@ where
         statement: Statement,
         index: EnvIndex,
     ) -> Result<Self::Effect, E> {
-        self.inner_mut().run_statement(stage, statement, index)
+        let effect = self.inner_mut().run_statement(stage, statement, index)?;
+        if matches!(effect, SparseForwardEffect::Return(_))
+            && let Some(&(_, work_body)) = self.current_work()
+        {
+            query::check_return_boundary(self.inner().program(), stage, statement, work_body)
+                .map_err(E::from)?;
+        }
+        Ok(effect)
     }
 }
 
@@ -558,16 +565,11 @@ where
     }
 
     fn contribute_return(&mut self, values: Product<V>) -> Result<(), E> {
-        let (env, body) = *self.current_work().ok_or_else(|| {
+        let (env, _) = *self.current_work().ok_or_else(|| {
             E::from(InterpreterError::Custom(
                 "a return was reached outside propagation work",
             ))
         })?;
-        if matches!(body, Body::DiGraph(_)) {
-            return Err(E::from(InterpreterError::Custom(
-                "return bubbled into a digraph body",
-            )));
-        }
         self.raise_return(env, values)
     }
 

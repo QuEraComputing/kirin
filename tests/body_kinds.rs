@@ -38,7 +38,7 @@ use kirin_function::Lexical;
 use kirin_interpreter::{
     AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame, BlockFrame,
     Body, CFGFrame, CallFrame, CallRequest, Callee, Completion, ConcreteInterpreter,
-    ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame, ForwardEval, Frame,
+    ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame, EnvIndex, ForwardEval, Frame,
     FrameEffect, FrameEngine, Interpretable, InterpreterError, SameStageLinker,
     SparseForwardEffect, SparseForwardInterp, SparseForwardInterpreter, expect_single,
 };
@@ -283,6 +283,8 @@ enum ScfLanguage {
     #[wraps]
     Graph(ScfGraphDefinition),
     #[wraps]
+    GraphEval(ScfGraphEval),
+    #[wraps]
     Structured(StructuredControlFlow<ArithType>),
     #[wraps]
     Constant(Constant<ArithValue, ArithType>),
@@ -304,6 +306,28 @@ struct ScfGraphDefinition {
 impl<I: SparseForwardInterp> Interpretable<I, ForwardEval> for ScfGraphDefinition {
     fn interpret(&self, _interp: &mut I) -> Result<I::Effect, I::Error> {
         Ok(SparseForwardEffect::Next)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+#[chumsky(format = "$graph_eval {input} {graph} -> {result:type}")]
+struct ScfGraphEval {
+    input: SSAValue,
+    graph: DiGraph,
+    result: ResultValue,
+}
+
+impl<I: SparseForwardInterp> Interpretable<I, ForwardEval> for ScfGraphEval
+where
+    I::Frame: ScfGraphFrame<I::Value>,
+{
+    fn interpret(&self, interp: &mut I) -> Result<I::Effect, I::Error> {
+        let args = std::iter::once(interp.read(self.input)?).collect();
+        Ok(SparseForwardEffect::Push {
+            frame: I::Frame::graph(interp.stage(), interp.index(), self.graph, args),
+            results: std::iter::once(self.result.into()).collect(),
+        })
     }
 }
 
@@ -719,11 +743,34 @@ enum ScfAbstractFrame<V, E> {
     ScfFor(AbstractScfForFrame<V, E>),
 }
 
+trait ScfGraphFrame<V> {
+    fn graph(stage: CompileStage, index: EnvIndex, graph: DiGraph, args: Product<V>) -> Self;
+}
+
+impl ScfGraphFrame<i64> for FrameStackItem<i64, TestError> {
+    fn graph(stage: CompileStage, index: EnvIndex, graph: DiGraph, args: Product<i64>) -> Self {
+        DiGraphFrame::new(stage, index, graph, args).into()
+    }
+}
+
+impl ScfGraphFrame<TestValue> for ScfAbstractFrame<TestValue, TestError> {
+    fn graph(
+        stage: CompileStage,
+        index: EnvIndex,
+        graph: DiGraph,
+        args: Product<TestValue>,
+    ) -> Self {
+        AbstractDiGraphFrame::new(stage, index, graph, args).into()
+    }
+}
+
 #[test]
 fn digraph_rejects_nested_return_in_both_engines() {
     let program = parse_scf(
         r#"
 stage @test fn @branch(i64) -> i64;
+stage @test fn @inline(i64) -> i64;
+stage @test fn @cfg(i64) -> i64;
 specialize @test fn @branch(i64) -> i64 digraph ^graph(%cond: i64) {
   %value = if %cond then block ^then() {
     %seven = constant 7 -> i64;
@@ -734,9 +781,36 @@ specialize @test fn @branch(i64) -> i64 digraph ^graph(%cond: i64) {
   } -> i64;
   yield %value;
 }
+specialize @test fn @inline(i64) -> i64 cfg {
+  ^entry(%input: i64) {
+    %result = graph_eval %input digraph ^graph(%cond: i64) {
+      %value = if %cond then block ^then() {
+        %seven = constant 7 -> i64;
+        ret %seven;
+      } else block ^else() {
+        %eleven = constant 11 -> i64;
+        yield %eleven;
+      } -> i64;
+      yield %value;
+    } -> i64;
+    ret %result;
+  }
+}
+specialize @test fn @cfg(i64) -> i64 cfg {
+  ^entry(%cond: i64) {
+    %value = if %cond then block ^then() {
+      %seven = constant 7 -> i64;
+      ret %seven;
+    } else block ^else() {
+      %eleven = constant 11 -> i64;
+      yield %eleven;
+    } -> i64;
+    ret %value;
+  }
+}
 "#,
     );
-    let analyze = |cond| {
+    let analyze = |name, cond| {
         let engine: SparseForwardInterpreter<
             '_,
             ScfL,
@@ -746,25 +820,30 @@ specialize @test fn @branch(i64) -> i64 digraph ^graph(%cond: i64) {
             SameStageLinker,
             ScfAbstractFrame<TestValue, TestError>,
         > = SparseForwardInterpreter::new(&program);
-        engine
-            .analyze_by_name("test", "branch", [ConstPropValue::Const(cond)])
-            .map(|result| result.response(result.root()).unwrap())
+        let result = engine.analyze_by_name("test", name, [ConstPropValue::Const(cond)])?;
+        expect_single(result.response(result.root()).unwrap())
     };
 
-    assert_eq!(run_scf(&program, "branch", &[0]).unwrap(), 11);
-    assert_eq!(analyze(0).unwrap().as_slice(), &[ConstPropValue::Const(11)]);
-    assert!(matches!(
-        run_scf(&program, "branch", &[1]),
-        Err(TestError::Core(InterpreterError::Custom(
-            "return bubbled into a digraph body"
-        )))
-    ));
-    assert!(matches!(
-        analyze(1),
-        Err(TestError::Core(InterpreterError::Custom(
-            "return bubbled into a digraph body"
-        )))
-    ));
+    for name in ["branch", "inline", "cfg"] {
+        assert_eq!(run_scf(&program, name, &[0]).unwrap(), 11);
+        assert_eq!(analyze(name, 0).unwrap(), ConstPropValue::Const(11));
+    }
+    for name in ["branch", "inline"] {
+        assert!(matches!(
+            run_scf(&program, name, &[1]),
+            Err(TestError::Core(InterpreterError::Custom(
+                "return bubbled into a digraph body"
+            )))
+        ));
+        assert!(matches!(
+            analyze(name, 1),
+            Err(TestError::Core(InterpreterError::Custom(
+                "return bubbled into a digraph body"
+            )))
+        ));
+    }
+    assert_eq!(run_scf(&program, "cfg", &[1]).unwrap(), 7);
+    assert_eq!(analyze("cfg", 1).unwrap(), ConstPropValue::Const(7));
 }
 
 /// Run constant propagation from `function` and return its inferred return
