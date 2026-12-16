@@ -63,6 +63,7 @@ pub(super) fn close_region<O, L: Dialect>(
     target: Target,
     region: Region,
     emitted: Vec<(Statement, Option<SimpleSpan>)>,
+    outer: Option<usize>,
 ) -> Result<Body, EmitError> {
     match target {
         Target::Block { block, scoped } => {
@@ -104,6 +105,7 @@ pub(super) fn close_region<O, L: Dialect>(
                         .ok_or_else(|| EmitError::UndefinedSSA(name.value.to_string()))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            ctx.close_forward_references(outer)?;
             ctx.pop_scope();
             ctx.stage.attach_nodes_to_digraph(graph, &nodes, &yields);
             Ok(Body::DiGraph(graph))
@@ -118,6 +120,7 @@ pub(super) fn close_region<O, L: Dialect>(
                     nodes.push(statement);
                 }
             }
+            ctx.close_forward_references(outer)?;
             ctx.pop_scope();
             ctx.stage.attach_nodes_to_ungraph(graph, &edges, &nodes);
             Ok(Body::UnGraph(graph))

@@ -21,7 +21,7 @@ impl<'a, L: Dialect> Document<'a, L> {
     /// kept. Rewrites append new nodes, so member order alone can place a
     /// replacement producer after its consumers. Nodes on a cycle, which
     /// only a graph with forward references can have, keep member order.
-    fn dependency_order(&self, body: &DiGraph) -> Vec<Statement> {
+    pub(super) fn dependency_order(&self, body: &DiGraph) -> Vec<Statement> {
         let stage = self.stage();
         let nodes: Vec<Statement> = body.expect_info(stage).nodes().collect();
         let position: HashMap<Statement, usize> =
@@ -34,11 +34,15 @@ impl<'a, L: Dialect> Document<'a, L> {
                     continue;
                 };
                 for &value_use in info.uses() {
-                    let Use::StatementOperand { stmt, .. } = value_use else {
-                        continue;
+                    // A nested graph's yield reads the value for the
+                    // statement that owns the graph.
+                    let mut reader = match value_use {
+                        Use::StatementOperand { stmt, .. } => Some(stmt),
+                        Use::DiGraphYield { graph, .. } => {
+                            graph.get_info(stage).and_then(|info| info.parent())
+                        }
                     };
                     // Climb from a nested reader to its node in this body.
-                    let mut reader = Some(stmt);
                     while let Some(current) = reader {
                         if let Some(&consumer) = position.get(&current) {
                             if consumer != producer {
@@ -95,6 +99,10 @@ where
     /// Emit one statement per line before a dialect-defined exit, each
     /// after the statements it reads, so the text reparses in order.
     pub fn print_ordered_statements(&'a self, body: &DiGraph) -> ArenaDoc<'a> {
+        // An abbreviated body prints nothing nested, at any depth.
+        if self.abbreviate_bodies.get() {
+            return self.nil();
+        }
         let mut lines = self.nil();
         for node in self.dependency_order(body) {
             lines += self.print_statement(&node) + self.hardline();

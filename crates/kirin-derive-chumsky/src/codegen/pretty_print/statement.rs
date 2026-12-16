@@ -445,7 +445,16 @@ impl GeneratePrettyPrint {
                         if prev_is_field_like
                             && !matches!(opt, FormatOption::Body(BodyProjection::Yields))
                         {
-                            parts.push(quote! { doc.text(" ") });
+                            // An empty list prints nothing, so it leaves no
+                            // trailing space either.
+                            let list = field.collection
+                                == kirin_derive_toolkit::ir::fields::Collection::Vec
+                                && matches!(opt, FormatOption::Default);
+                            parts.push(if list {
+                                quote! { (if #var_ref.is_empty() { doc.nil() } else { doc.text(" ") }) }
+                            } else {
+                                quote! { doc.text(" ") }
+                            });
                         }
 
                         parts.push(print_expr);

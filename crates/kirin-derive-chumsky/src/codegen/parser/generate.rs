@@ -97,6 +97,8 @@ impl Syntax<'_> {
             }
         }
 
+        let variant_parsers = self.keyword_groups(data, variant_parsers);
+
         // A left fold of `.or()` nests one type per variant, eventually
         // overflowing rustc's layout query depth. Chumsky tries a choice
         // in order. Keep small groups static, and erase each larger enum's
@@ -108,11 +110,26 @@ impl Syntax<'_> {
             [one] => one.clone(),
             _ => quote! { #choice((#(#parsers,)*)) },
         };
-        if variant_parsers.len() <= GROUP_SIZE {
-            group(&variant_parsers)
+        let alternatives = |parsers: &[TokenStream]| {
+            if parsers.len() <= GROUP_SIZE {
+                group(parsers)
+            } else {
+                let groups = parsers.chunks(GROUP_SIZE).map(group);
+                quote! { #choice([#(#groups.boxed(),)*]) }
+            }
+        };
+        if let [first, rest @ ..] = variant_parsers.as_slice()
+            && !rest.is_empty()
+            && data.variants[0].wraps.is_some()
+        {
+            // A leading wrapper can handle an entire input on its own.
+            // Keep it direct and defer the other dialects as a single choice.
+            let tail = alternatives(rest);
+            quote! {
+                #choice((#first, #crate_path::deferred_choice(namespace, |namespace| #tail)))
+            }
         } else {
-            let groups = variant_parsers.chunks(GROUP_SIZE).map(group);
-            quote! { #choice([#(#groups.boxed(),)*]) }
+            alternatives(&variant_parsers)
         }
     }
 

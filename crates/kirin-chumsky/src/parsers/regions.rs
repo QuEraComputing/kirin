@@ -1,10 +1,10 @@
 //! Regions: a body's statements, captured while parsing the statement that
 //! owns the body and parsed afterwards by [`parse_ast`](crate::parse_ast).
 use super::graphs::{not_yield, yield_clause};
-use super::ssa_name;
 use crate::ast::{Region, RegionContent, RegionKind, RegionStatement, Spanned};
 use crate::traits::*;
 use chumsky::prelude::*;
+use chumsky::span::SimpleSpan;
 use kirin_lexer::Token;
 
 /// Capture a braced body without parsing its statements. Counting braces
@@ -36,9 +36,21 @@ pub fn braced_region<'t, I: TokenInput<'t>>(kind: RegionKind) -> BoxedParser<'t,
 
 /// Capture an ordered body, `{ statements <tail> yields }`, whose statements
 /// end at the literal `tail`.
+///
+/// # Panics
+///
+/// If `tail` is empty, holds an SSA name or is a lone `,`. The tail is the
+/// only separator between the statements and the yields, and the exit is
+/// split off the end past the yields' names and commas.
 pub fn ordered_region<'t, I: TokenInput<'t>>(
     tail: &'static [Token<'static>],
 ) -> BoxedParser<'t, I, Region> {
+    assert!(
+        !tail.is_empty()
+            && !tail.iter().any(|t| matches!(t, Token::SSAValue(_)))
+            && tail != [Token::Comma],
+        "an ordered body needs a literal tail without SSA names that is not a lone `,`"
+    );
     braced_region(RegionKind::Ordered(tail))
 }
 
@@ -52,7 +64,20 @@ where
     L: HasParser<'t>,
     L::Output: 't,
 {
-    let statement = L::parser().map_with(|statement, e| RegionStatement {
+    statement_content(L::parser(), kind)
+}
+
+/// Parse a region's content with a statement parser that was built once, so
+/// one parser serves every body of a parse.
+pub(crate) fn statement_content<'t, I, O>(
+    statement: BoxedParser<'t, I, O>,
+    kind: RegionKind,
+) -> BoxedParser<'t, I, RegionContent<'t, O>>
+where
+    I: TokenInput<'t>,
+    O: 't,
+{
+    let statement = statement.map_with(|statement, e| RegionStatement {
         statement: Spanned::new(statement, e.span()),
         edge: None,
     });
@@ -85,17 +110,39 @@ where
             .map(move |statements| content(statements, Vec::new()))
             .labelled("ungraph body statements")
             .boxed(),
-        RegionKind::Ordered(tail) => {
-            let tail = tail.iter().fold(empty().boxed(), |parser, token| {
-                parser.then_ignore(just(token.clone())).boxed()
-            });
-            statement
-                .repeated()
-                .collect()
-                .then_ignore(tail)
-                .then(ssa_name().separated_by(just(Token::Comma)).collect())
-                .map(move |(statements, yields)| content(statements, yields))
-                .boxed()
+        // The exit is split off first; see `split_ordered_exit`.
+        RegionKind::Ordered(_) => statement
+            .repeated()
+            .collect()
+            .map(move |statements| content(statements, Vec::new()))
+            .boxed(),
+    }
+}
+
+/// Split an ordered body's exit, `tail yields`, off the end of its tokens.
+/// Returns where the statements end and the yields. The yields are SSA names
+/// separated by commas up to the end, and the literal tail, which holds no
+/// SSA name, comes right before them, so the split is exact: no statement
+/// can take the exit, however it ends.
+pub(crate) fn split_ordered_exit<'t>(
+    tokens: &[(Token<'t>, SimpleSpan)],
+    tail: &[Token<'static>],
+) -> Option<(usize, Vec<Spanned<&'t str>>)> {
+    let mut end = tokens.len();
+    let mut yields = Vec::new();
+    if let Some((Token::SSAValue(name), span)) = tokens.last() {
+        yields.push(Spanned::new(*name, *span));
+        end -= 1;
+        while let [.., (Token::SSAValue(name), span), (Token::Comma, _)] = &tokens[..end] {
+            yields.push(Spanned::new(*name, *span));
+            end -= 2;
         }
     }
+    yields.reverse();
+    let start = end.checked_sub(tail.len())?;
+    let matches = tokens[start..end]
+        .iter()
+        .zip(tail)
+        .all(|((token, _), expected)| token == expected);
+    matches.then_some((start, yields))
 }
