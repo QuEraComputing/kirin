@@ -15,7 +15,7 @@ mod visitor;
 
 use attrs::{ChumskyFieldAttrs, ChumskyGlobalAttrs, ChumskyStatementAttrs, PrettyGlobalAttrs};
 use codegen::type_enum::{GenerateTypeEnum, is_type_enum};
-use codegen::{GeneratePrettyPrint, Syntax};
+use codegen::{GeneratePrettyPrint, Syntax, derive_value};
 use input::{parse_derive_input, parse_pretty_derive_input};
 
 use kirin_derive_toolkit::ir::Layout;
@@ -77,7 +77,17 @@ impl Layout for PrettyPrintLayout {
 /// annotated struct. On an enum, put `#[chumsky(value)]` on the enum and
 /// a format on each variant. Values implement `HasParser<Output = Self>`
 /// and can be nested in other formats. Fields must parse to their declared
-/// types. Use the input lifetime `'t` for fields borrowing source text.
+/// types; the derive adds those parser bounds to the impl, so a generic
+/// value needs none on its definition. A value holds parsed values only:
+/// IR fields, `#[kirin(...)]`, `#[wraps]` and `isolated` are rejected.
+///
+/// Fields borrowing source text use the type's lifetime. With several
+/// lifetimes, the one borrowing the source must be named `'t`.
+///
+/// The parser is built eagerly from the field types' parsers, so a value
+/// cannot contain itself, even through a `Box`: there is no recursive value
+/// grammar.
+///
 /// A value format's `{{`/`}}` must pair up, each optional section on its
 /// own, since the value can be a field of a statement inside a body. The
 /// parse driver takes paired braces for a body, so a parse that reads them
@@ -111,6 +121,13 @@ pub fn derive_has_ast(input: TokenStream) -> TokenStream {
 fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
 
+    // A value is no statement, so it may lack what a statement's input needs.
+    if derive_parser && ChumskyGlobalAttrs::from_derive_input(&ast).is_ok_and(|attrs| attrs.value) {
+        return derive_value(ast)
+            .unwrap_or_else(syn::Error::into_compile_error)
+            .into();
+    }
+
     let ir_input = match parse_derive_input(&ast) {
         Ok(ir) => ir,
         Err(err) => return err.write_errors().into(),
@@ -125,7 +142,7 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
         .to_compile_error()
         .into();
     }
-    if derive_parser && !ir_input.extra_attrs.value && is_type_enum(&ir_input) {
+    if derive_parser && is_type_enum(&ir_input) {
         return GenerateTypeEnum::generate(&ir_input).into();
     }
 
@@ -133,13 +150,6 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
         Ok(syntax) => syntax,
         Err(err) => return err.into_compile_error().into(),
     };
-    if ir_input.extra_attrs.value {
-        return syntax
-            .generate_value_parser(&ir_input)
-            .unwrap_or_else(syn::Error::into_compile_error)
-            .into();
-    }
-
     let ast_tokens = syntax.generate_ast(&ir_input);
     let parser_tokens = if derive_parser {
         syntax.generate_parser(&ir_input)

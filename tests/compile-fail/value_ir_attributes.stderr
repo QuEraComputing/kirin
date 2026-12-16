@@ -1,0 +1,11 @@
+error: `#[wraps]` delegates to a dialect; a `#[chumsky(value)]` type parses its own format
+ --> tests/compile-fail/value_ir_attributes.rs:6:5
+  |
+6 |     #[wraps]
+  |     ^^^^^^^^
+
+error: `#[kirin(...)]` configures IR statements; a `#[chumsky(value)]` type is a plain value and takes no IR options
+  --> tests/compile-fail/value_ir_attributes.rs:11:9
+   |
+11 |         #[kirin(default)]
+   |         ^^^^^^^^^^^^^^^^^

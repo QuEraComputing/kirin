@@ -124,6 +124,13 @@ impl AttributeBound {
         bounds
     }
 
+    /// Whether this is a required field of type `ty` with the default parser.
+    pub fn is_default_required(&self, ty: &syn::Path) -> bool {
+        !self.optional
+            && self.with.is_none()
+            && self.ty.to_token_stream().to_string() == ty.to_token_stream().to_string()
+    }
+
     fn attribute(&self) -> Attribute<'_> {
         Attribute {
             ty: &self.ty,
@@ -146,6 +153,27 @@ impl AttributeBound {
         } else {
             syn::parse_quote! { #adapter: #path::RequiredField<#lt, #ty, Parsed: ::core::fmt::Debug> + #lt }
         })
+    }
+
+    /// Like [`Self::parse`], with the parsed type fixed to the field type.
+    pub fn parse_into_itself(
+        &self,
+        path: &syn::Path,
+        lt: &syn::Lifetime,
+    ) -> Option<syn::WherePredicate> {
+        if !self.uses_generics {
+            return None;
+        }
+        let adapter = self.attribute().adapter();
+        let ty = &self.ty;
+        let kind = if self.optional {
+            quote!(OptionalField)
+        } else if self.with.is_some() {
+            quote!(ParseField)
+        } else {
+            quote!(RequiredField)
+        };
+        Some(syn::parse_quote! { #adapter: #path::#kind<#lt, #ty, Parsed = #ty> + #lt })
     }
 
     pub fn emit(
