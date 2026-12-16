@@ -464,7 +464,8 @@ fn a_failed_parse_restores_arena_lengths_and_ids() {
     ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
     let mut clone = stage.clone();
     let before = lengths(&stage);
-    ParseStatementTextExt::parse_statement(&mut stage, broken).expect_err("`%zz` is never defined");
+    let _ = ParseStatementTextExt::parse_statement(&mut stage, broken)
+        .expect_err("`%zz` is never defined");
     assert_eq!(lengths(&stage), before);
     let next = ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
     let expected = ParseStatementTextExt::parse_statement(&mut clone, valid).expect("valid text");
@@ -481,7 +482,7 @@ fn a_failed_parse_restores_arena_lengths_and_ids() {
     let mut builder = BuilderStageInfo::<Ordered>::default();
     ParseStatementTextExt::parse_statement(&mut builder, valid).expect("valid text");
     let before = (builder.next_ssa_id(), builder.statement_arena().next_id());
-    ParseStatementTextExt::parse_statement(&mut builder, broken)
+    let _ = ParseStatementTextExt::parse_statement(&mut builder, broken)
         .expect_err("`%zz` is never defined");
     assert_eq!(
         (builder.next_ssa_id(), builder.statement_arena().next_id()),
