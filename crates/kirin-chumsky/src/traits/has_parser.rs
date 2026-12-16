@@ -6,7 +6,7 @@ use kirin_lexer::Token;
 
 use super::BoxedParser;
 use super::source::SourceTokens;
-use crate::ast::{Parsed, Region};
+use crate::ast::{Parsed, Region, RegionContent, RegionKind};
 
 /// An alias for token input types used in Kirin Chumsky parsers.
 pub trait TokenInput<'t>:
@@ -93,8 +93,50 @@ where
     L::Output: 't,
 {
     let source = SourceTokens::new(input);
-    parse_regions::<L>(&source, input.len(), true)
-        .or_else(|_| parse_regions::<L>(&source, input.len(), false))
+    let mut parsers = Parsers::default();
+    parse_regions::<L>(&source, input.len(), true, &mut parsers)
+        .or_else(|_| parse_regions::<L>(&source, input.len(), false, &mut parsers))
+}
+
+/// The parsers of one parse. Each is built on first use, then shared by the
+/// root, every body, and both the folded and the exact pass.
+pub(crate) struct Parsers<'t, O> {
+    statement: Option<BoxedParser<'t, SliceInput<'t>, O>>,
+    contents: Vec<(
+        RegionKind,
+        BoxedParser<'t, SliceInput<'t>, RegionContent<'t, O>>,
+    )>,
+}
+
+impl<O> Default for Parsers<'_, O> {
+    fn default() -> Self {
+        Self {
+            statement: None,
+            contents: Vec::new(),
+        }
+    }
+}
+
+impl<'t, O: 't> Parsers<'t, O> {
+    fn statement<L: HasParser<'t, Output = O>>(&mut self) -> &BoxedParser<'t, SliceInput<'t>, O> {
+        self.statement.get_or_insert_with(L::parser)
+    }
+
+    fn content<L: HasParser<'t, Output = O>>(
+        &mut self,
+        kind: RegionKind,
+    ) -> &BoxedParser<'t, SliceInput<'t>, RegionContent<'t, O>> {
+        let index = match self.contents.iter().position(|(k, _)| *k == kind) {
+            Some(index) => index,
+            None => {
+                let statement = self.statement::<L>().clone();
+                let content = crate::parsers::statement_content(statement, kind);
+                self.contents.push((kind, content));
+                self.contents.len() - 1
+            }
+        };
+        &self.contents[index].1
+    }
 }
 
 /// Parse the source, folding nested bodies if `fold` holds. A folded group
@@ -103,6 +145,7 @@ pub(crate) fn parse_regions<'t, L>(
     source: &SourceTokens<'t>,
     len: usize,
     fold: bool,
+    parsers: &mut Parsers<'t, L::Output>,
 ) -> Result<Parsed<'t, L::Output>, Vec<ParseError>>
 where
     L: HasParser<'t>,
@@ -126,7 +169,7 @@ where
         }
     };
     let tokens = source.region(source.indices(0..len), fold);
-    let root = parse_tokens(L::parser(), tokens.tokens, 0..len)?;
+    let root = parse_tokens(parsers.statement::<L>(), tokens.tokens, 0..len)?;
     let mut pending = Vec::new();
     L::regions(&root, &mut pending);
     check(&tokens.folded, &pending)?;
@@ -157,11 +200,7 @@ where
             tokens.tokens.truncate(exit);
             yields = names;
         }
-        let mut content = parse_tokens(
-            crate::parsers::region_content::<_, L>(region.kind),
-            tokens.tokens,
-            range,
-        )?;
+        let mut content = parse_tokens(parsers.content::<L>(region.kind), tokens.tokens, range)?;
         content.yields.extend(yields);
         let first = pending.len();
         for statement in &content.statements {
@@ -184,7 +223,7 @@ type SliceInput<'t> = chumsky::input::MappedInput<
 
 /// Run `parser` over `tokens`, which end at `end`.
 fn parse_tokens<'t, O>(
-    parser: BoxedParser<'t, SliceInput<'t>, O>,
+    parser: &BoxedParser<'t, SliceInput<'t>, O>,
     tokens: Vec<(Token<'t>, SimpleSpan)>,
     range: std::ops::Range<usize>,
 ) -> Result<O, Vec<ParseError>> {
@@ -225,7 +264,7 @@ impl<L> FunctionDefinition<L> {
             .map(|symbol| symbol.name)
             .then_ignore(any().repeated())
             .boxed();
-        let name = parse_tokens(name, tokens, 0..input.len())?;
+        let name = parse_tokens(&name, tokens, 0..input.len())?;
         Ok((name, parse_ast::<L>(input)?))
     }
 }

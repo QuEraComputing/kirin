@@ -600,10 +600,14 @@ When a fact rises, the driver reruns the statements that translate it:
 |---|---|
 | result | the defining statement's rule |
 | block argument | the owning structured statement, or each CFG predecessor's terminator |
-| port | the graph's owning statement |
+| nested graph port | the graph's owning statement |
+| callable graph port | the registered callers of this parameter |
 
 A requested output is not a location: demand on output `i` merges directly
 into operand `i` of every return site of the context.
+A callable `DiGraph` binds parameters in port order and declares its yields
+as one implicit return during discovery. Repeated yields join demand on the
+same SSA value. No execution schedule is needed for this analysis.
 
 The call protocol, for a call in context `C` with a demanded result:
 
@@ -650,7 +654,7 @@ a call result is demanded. Discovery is deferred to the end of the work that
 activated the callee, so rule dispatch never re-enters itself and no nested
 fixpoint runs.
 
-Arity errors, resolution errors, and unsupported (graph) callee bodies are
+Arity errors, resolution errors, and unsupported `UnGraph` callee bodies are
 errors, never opaque fallbacks. There is no opaque-call policy. Indirect calls
 and closures are unsupported: like their forward rules, the `Lambda`/`Bind`
 demand rules return errors.

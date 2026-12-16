@@ -185,15 +185,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     /// Returns an error if the name already exists in the current scope,
     /// enforcing the SSA single-assignment invariant within each scope level.
     pub fn register_ssa(&mut self, name: String, ssa: kirin_ir::SSAValue) -> Result<(), EmitError> {
-        self.ssa_scopes.register(name.into(), ssa)
-    }
-
-    pub(crate) fn register_ssa_name(
-        &mut self,
-        name: &str,
-        ssa: kirin_ir::SSAValue,
-    ) -> Result<(), EmitError> {
-        self.ssa_scopes.register(name.into(), ssa)
+        self.ssa_scopes.register(name, ssa)
     }
 
     /// Look up a block by name, searching from innermost scope outward.

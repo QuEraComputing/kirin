@@ -793,7 +793,6 @@ dependencies = [
  "kirin-test-utils",
  "num-traits",
  "rustc-hash",
- "smallvec",
  "strsim",
 ]
 

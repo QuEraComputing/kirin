@@ -89,6 +89,41 @@ fn arguments_matches_args() {
 }
 
 #[test]
+fn returns_types_results_from_callee_signature() {
+    use kirin::ir::{BuilderStageInfo, SSAValue, Signature};
+    use kirin_test_types::SimpleType;
+
+    let sig = Signature::new().returns_each([SimpleType::I32, SimpleType::F64]);
+    let mut stage = BuilderStageInfo::<Call<SimpleType>>::default();
+    let call = Call::<SimpleType>::build(&mut stage)
+        .named(Symbol::from(42usize))
+        .returns(sig.rets().iter().cloned())
+        .insert();
+    let types: Vec<_> = call
+        .results
+        .iter()
+        .map(|&r| stage.ssa_arena()[SSAValue::from(r)].ty().cloned())
+        .collect();
+    assert_eq!(types, vec![Some(SimpleType::I32), Some(SimpleType::F64)]);
+}
+
+#[test]
+fn explicit_types_replace_named_results() {
+    let mut stage = BuilderStageInfo::<Call<UnitType>>::default();
+    let target = stage.symbol_table_mut().intern("callee".into());
+    let call = Call::<UnitType>::build(&mut stage)
+        .named(target)
+        .named_results(["ignored"])
+        .returns([UnitType, UnitType])
+        .insert();
+    let stage = stage.finalize().unwrap();
+    assert_eq!(call.results.len(), 2);
+    for result in call.results {
+        assert_eq!(SSAValue::from(result).expect_info(&stage).name(), None);
+    }
+}
+
+#[test]
 fn named_results_keep_order_owner_and_placeholder_type() {
     let mut stage = BuilderStageInfo::<Call<UnitType>>::default();
     let target = stage.symbol_table_mut().intern("callee".into());

@@ -316,17 +316,19 @@ impl Syntax<'_> {
             ir_type,
             occurrence.in_optional,
         );
-        // A list or optional operand that ends a statement stops before the
-        // result names of the next one, which an ordered body does not
-        // separate with `;`.
-        if ends_statement
-            && field.category() == FieldCategory::Argument
+        // A trailing operand sequence can be followed immediately by
+        // the next statement's result names in an ordered body.
+        if field.category() == FieldCategory::Argument
             && matches!(occurrence.option, FormatOption::Default)
-            && (occurrence.in_optional || field.collection == Collection::Vec)
         {
-            base = quote! {
-                #crate_path::result_name_list().not().ignore_then(#base)
-            };
+            if field.collection == Collection::Vec {
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+            }
+            if ends_statement && occurrence.in_optional {
+                base = quote! {
+                    #crate_path::result_name_list().not().ignore_then(#base)
+                };
+            }
         }
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
@@ -633,7 +635,7 @@ impl Syntax<'_> {
             .expect("validation ensures {sig:inputs} is present");
         let return_var = find_sig_var(SignatureProjection::Return)
             .expect("validation ensures {sig:return} is present");
-        quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
+        quote! { #ir_path::Signature::new().takes(#inputs_var).returns_each(#return_var) }
     }
 
     /// The runtime token a format token matches. In the format string `{{`
@@ -655,17 +657,17 @@ impl Syntax<'_> {
         let crate_path = &self.crate_path;
         let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
 
-        let mut iter = tokens.iter();
-        let Some(first) = iter.next() else {
-            return quote! { #crate_path::chumsky::prelude::empty().ignored() };
-        };
-        let first_tok = map_token(first);
-        let mut parser = quote! { #crate_path::chumsky::prelude::just(#first_tok) };
-        for tok in iter {
-            let mapped = map_token(tok);
-            parser = quote! { #parser.then_ignore(#crate_path::chumsky::prelude::just(#mapped)) };
+        match tokens {
+            [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
+            [token] => {
+                let token = map_token(token);
+                quote! { #crate_path::chumsky::prelude::just(#token) }
+            }
+            _ => {
+                let tokens = tokens.iter().map(map_token);
+                quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
+            }
         }
-        parser
     }
 }
 
