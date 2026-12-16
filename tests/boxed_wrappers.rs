@@ -1,5 +1,7 @@
 //! The field type controls storage. Delegation still targets the inner dialect.
-use kirin::ir::{BranchOp, HasArgumentsMut, HasResultsMut, TestSSAValue, TryProjectTo};
+use kirin::ir::{
+    BranchOp, HasArgumentsMut, HasResultsMut, LiftProject, TestSSAValue, TryProjectTo,
+};
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType, interpreter::DivisionByZero};
 use kirin_cf::ControlFlow;
@@ -114,4 +116,75 @@ specialize @test fn @main(i64, i64) -> i64 cfg {
     let mut interp = ConcreteInterpreter::<_, i64, Failure, SameStageLinker>::new(&program);
     let values = interp.call_by_name("test", "main", [3, 5]).unwrap();
     assert_eq!(expect_single::<_, Failure>(values).unwrap(), 8);
+}
+
+/// Boxing the larger payload is what shrinks the enum.
+#[test]
+fn boxing_the_large_payload_shrinks_the_enum() {
+    #[derive(Clone, Debug, PartialEq, Dialect)]
+    #[kirin(type = ArithType)]
+    struct Pair {
+        lhs: SSAValue,
+        rhs: SSAValue,
+        result: ResultValue,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Dialect)]
+    #[kirin(type = ArithType)]
+    struct Single {
+        arg: SSAValue,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Dialect)]
+    #[kirin(type = ArithType)]
+    #[wraps]
+    enum Inline {
+        Add(Pair),
+        Neg(Single),
+    }
+
+    #[derive(Clone, Debug, PartialEq, Dialect)]
+    #[kirin(type = ArithType)]
+    #[wraps]
+    enum Boxed {
+        Add(Box<Pair>),
+        Neg(Single),
+    }
+
+    use std::mem::size_of;
+    assert!(size_of::<Boxed>() < size_of::<Inline>());
+    let lhs = SSAValue::from(TestSSAValue(1));
+    let pair = Pair {
+        lhs,
+        rhs: lhs,
+        result: ResultValue::from(TestSSAValue(2)),
+    };
+    assert_eq!(
+        Boxed::from(pair.clone()).arguments().count(),
+        Inline::from(pair).arguments().count()
+    );
+}
+
+/// `LiftProject` without `#[wraps]` treats a boxed field like `#[wraps]` does.
+#[test]
+fn lift_project_without_wraps_unboxes() {
+    #[derive(Debug, LiftProject)]
+    #[kirin(type = ArithType)]
+    enum Lifted {
+        Math(Box<Arith<ArithType>>),
+        Cf {
+            op: ::std::boxed::Box<ControlFlow<ArithType>>,
+        },
+    }
+
+    let add = Arith::Add {
+        lhs: SSAValue::from(TestSSAValue(1)),
+        rhs: SSAValue::from(TestSSAValue(2)),
+        result: ResultValue::from(TestSSAValue(3)),
+    };
+    let lifted = Lifted::from(add.clone());
+    let projected: Arith<ArithType> = lifted.try_project_to().unwrap();
+    assert_eq!(projected, add);
+    let wrong: Result<ControlFlow<ArithType>, _> = Lifted::from(add).try_project_to();
+    assert!(wrong.is_err());
 }

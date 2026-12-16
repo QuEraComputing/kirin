@@ -16,6 +16,7 @@ fn branch_op_body(
     full_trait_path: &syn::Path,
     trait_method: &syn::Ident,
     is_struct: bool,
+    mutable: bool,
 ) -> darling::Result<TokenStream> {
     if !stmt_ctx.is_wrapper {
         // A block, since enum variant bodies become `match` arm expressions.
@@ -27,10 +28,13 @@ fn branch_op_body(
     let wrapper_ty = stmt_ctx
         .wrapper_type
         .expect("wrapper type should be present");
-    let field = stmt_ctx
-        .wrapper_binding
-        .as_ref()
-        .expect("wrapper binding should be present");
+    let wrapper = stmt_ctx.wrapper.expect("wrapper should be present");
+    let name = wrapper.field.name();
+    let field = if mutable {
+        wrapper.borrow_mut(quote! { #name })
+    } else {
+        wrapper.borrow(quote! { #name })
+    };
     let call = quote! { <#wrapper_ty as #full_trait_path>::#trait_method(#field, index) };
     if is_struct {
         let pattern = &stmt_ctx.pattern;
@@ -57,13 +61,14 @@ fn branch_op_method(
             proc_macro2::Span::call_site(),
         )));
     let trait_method: syn::Ident = from_str(name);
+    let mutable = name.ends_with("_mut");
     let (struct_path, struct_method) = (full_trait_path.clone(), trait_method.clone());
     let pattern = Custom::separate(
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &struct_path, &struct_method, true)
+            branch_op_body(stmt_ctx, &struct_path, &struct_method, true, mutable)
         },
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_op_body(stmt_ctx, &full_trait_path, &trait_method, false)
+            branch_op_body(stmt_ctx, &full_trait_path, &trait_method, false, mutable)
         },
     );
     MethodSpec {

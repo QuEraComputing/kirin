@@ -190,7 +190,11 @@ impl FieldCollection {
         let wrapper = stmt_ctx.wrapper.expect("wrapper expected");
         let wrapper_field = {
             let name = wrapper.field.name();
-            quote! { #name }
+            if self.mutable {
+                wrapper.borrow_mut(quote! { #name })
+            } else {
+                wrapper.borrow(quote! { #name })
+            }
         };
         let wrapper_ty = &wrapper.ty;
         let trait_path = self.full_trait_path(ctx);

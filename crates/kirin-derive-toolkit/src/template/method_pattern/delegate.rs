@@ -9,6 +9,8 @@ use super::MethodPattern;
 /// Delegates a method call through the `#[wraps]` field to the wrapped type.
 ///
 /// Generates fully-qualified calls like `<WrappedType as Trait>::method(field, args...)`.
+/// The field is passed as [`StatementContext::wrapper_binding`], a shared borrow
+/// of the delegated value, so the method must take `&self`.
 /// By default, non-wrapper variants produce an error; call [`require_all`](Self::require_all)
 /// to make this an explicit compile-time check.
 pub struct DelegateToWrapper<L: Layout> {
@@ -109,6 +111,8 @@ impl<L: Layout> MethodPattern<L> for DelegateToWrapper<L> {
 }
 
 /// Delegates method calls only for variants marked with a specific attribute.
+///
+/// Like [`DelegateToWrapper`], it passes a shared borrow of the delegated value.
 ///
 /// Variants carrying the `selector_attr` (e.g., `#[callable]`) delegate through
 /// their `#[wraps]` field. All other variants emit the `fallback` body instead.

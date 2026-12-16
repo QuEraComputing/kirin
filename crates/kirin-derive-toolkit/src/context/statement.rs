@@ -15,9 +15,16 @@ pub struct StatementContext<'ir, L: Layout> {
     pub is_wrapper: bool,
     /// The wrapper metadata, if `#[wraps]` is present.
     pub wrapper: Option<&'ir Wrapper>,
-    /// The Rust type of the wrapped value (e.g., `InnerOp`), if `#[wraps]` is present.
+    /// The delegated type (e.g., `InnerOp`), if `#[wraps]` is present.
+    ///
+    /// This is [`Wrapper::ty`]: for a `Box<InnerOp>` field it is still
+    /// `InnerOp`, not the field's declared type ([`Wrapper::field_ty`]).
     pub wrapper_type: Option<&'ir syn::Type>,
-    /// Token expression to access the wrapper field binding (e.g., `inner` or `field_0`).
+    /// Shared borrow of the delegated value, of type `&wrapper_type`, built
+    /// from the field binding of [`Self::pattern`] matched against `&self`
+    /// (e.g., `inner`, or `&**(inner)` for a `Box<InnerOp>` field).
+    ///
+    /// Use [`Wrapper::borrow_mut`] on the field name for `&mut self` methods.
     pub wrapper_binding: Option<proc_macro2::TokenStream>,
 }
 
@@ -56,7 +63,7 @@ pub(crate) fn build_statement_context<'ir, L: Layout>(
     let wrapper_type = stmt.wraps.as_ref().map(|w| &w.ty);
     let wrapper_binding = stmt.wraps.as_ref().map(|w| {
         let name = w.field.name();
-        quote::quote! { #name }
+        w.borrow(quote::quote! { #name })
     });
 
     StatementContext {

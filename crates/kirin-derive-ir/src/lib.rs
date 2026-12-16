@@ -7,9 +7,16 @@
 //! pointer indirection. Borrowing the payload does not rebox it. Pattern
 //! matching sees the field as declared, so use `*inner` to move it out of a box.
 //!
+//! `LiftProject` on an enum without `#[wraps]` follows the same rule: a
+//! `Box<D>` field lifts from and projects to `D`.
+//!
 //! Recognition is syntactic and accepts `Box<D>`, `std::boxed::Box<D>`, and
-//! `alloc::boxed::Box<D>`. Type aliases are opaque. Avoid wrapping the same
-//! logical dialect twice where that would generate conflicting conversions.
+//! `alloc::boxed::Box<D>`; generated code constructs the box through the path
+//! as written, so `alloc::boxed::Box` works in `no_std` crates. A bare `Box`
+//! must name the standard one. Type aliases are opaque: a field of type
+//! `type BoxedD = Box<D>` delegates to `Box<D>`, which implements no dialect
+//! traits. Avoid wrapping the same logical dialect twice where that would
+//! generate conflicting conversions.
 
 extern crate proc_macro;
 

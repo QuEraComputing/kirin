@@ -41,6 +41,10 @@ impl OpEquivalenceCodegen<'_> {
             let ty = &wrapper.ty;
             let names = FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
             let (ours, theirs) = (&names.ours, &names.theirs);
+            let (ours, theirs) = (
+                wrapper.borrow(quote!(#ours)),
+                wrapper.borrow(quote!(#theirs)),
+            );
             let check =
                 quote! { <#ty as #krate::OpEquivalence>::same_op(#ours, #theirs, same_symbol) };
             bind(&names, check);

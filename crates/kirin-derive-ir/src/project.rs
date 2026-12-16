@@ -1,6 +1,6 @@
 use kirin_derive_toolkit::{
     codegen::SingleField,
-    ir::{Data, Input, StandardLayout},
+    ir::{Data, Input, StandardLayout, fields::Wrapper},
 };
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -162,16 +162,17 @@ pub(crate) fn generate_wrapper_enum_direct(
         .variants
         .iter()
         .map(|variant| {
-            let field = SingleField::from_fields(&variant.fields)?;
+            // Validates the shape; the wrapper view below unboxes like `#[wraps]`.
+            SingleField::from_fields(&variant.fields)?;
+            let field = variant.fields.iter().next().expect("one field");
+            let wrapper = Wrapper::new(0, field);
             let variant_name = &variant.ident;
-            let inner_ty = &field.ty;
-            let binding = syn::Ident::new("from", variant_name.span());
-            let inner = syn::Ident::new("inner", variant_name.span());
-            let constructor = field.constructor(&binding);
-            let pattern = field.pattern(&inner);
-            let lift_body = quote! { Self::#variant_name #constructor };
-            let project_pattern = quote! { Self::#variant_name #pattern };
-            Ok(builder.direct(&lift_body, &project_pattern, &quote!(inner), inner_ty, true))
+            let fields = wrapper.single_field(wrapper.store(quote!(from)));
+            let lift_body = quote! { Self::#variant_name #fields };
+            let fields = wrapper.single_field(quote!(inner));
+            let project_pattern = quote! { Self::#variant_name #fields };
+            let projected = wrapper.project(quote!(inner));
+            Ok(builder.direct(&lift_body, &project_pattern, &projected, &wrapper.ty, true))
         })
         .collect::<syn::Result<Vec<_>>>()?;
 

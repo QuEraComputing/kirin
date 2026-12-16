@@ -76,13 +76,27 @@ pub(crate) fn filter_ast_fields<'a>(
         .collect()
 }
 
+/// Which value [`generate_enum_match`] matches on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MatchTarget {
+    /// The IR enum itself: wrapper fields are matched as declared (named or
+    /// positional, possibly boxed), and hidden variants get an
+    /// `_ => unreachable!()` arm.
+    Ir,
+    /// The generated AST enum: wrapper variants always hold the parsed output
+    /// in a tuple, and hidden variants have no AST counterpart.
+    Ast,
+}
+
 /// Generates match arms for an enum, handling both wrapper and regular variants.
+///
+/// The wrapper handler sees the wrapper field bound to `inner`.
 pub(crate) fn generate_enum_match<L: Layout, F, G>(
     type_name: &syn::Ident,
     data: &kirin_derive_toolkit::ir::DataEnum<L>,
     wrapper_handler: F,
     regular_handler: G,
-    match_ir: bool,
+    target: MatchTarget,
 ) -> TokenStream
 where
     F: Fn(
@@ -101,12 +115,9 @@ where
                 stmt,
             } => {
                 let body = wrapper_handler(name, wrapper, stmt);
-                // AST variants always store the parsed output in a tuple.
-                // Printing matches the original (possibly named) IR field.
-                let fields = if match_ir {
-                    wrapper.single_field(quote!(inner))
-                } else {
-                    quote!((inner))
+                let fields = match target {
+                    MatchTarget::Ir => wrapper.single_field(quote!(inner)),
+                    MatchTarget::Ast => quote!((inner)),
                 };
                 quote! { #type_name::#name #fields => { #body } }
             }
@@ -114,7 +125,8 @@ where
         })
         .collect();
 
-    let wildcard = (match_ir && data.has_hidden_variants).then(|| quote! { _ => unreachable!() });
+    let wildcard = (target == MatchTarget::Ir && data.has_hidden_variants)
+        .then(|| quote! { _ => unreachable!() });
     quote! { match self { #(#arms)* #wildcard } }
 }
 

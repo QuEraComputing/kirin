@@ -12,7 +12,8 @@ pub(crate) mod type_enum;
 pub(crate) use bounds::{ImplBounds, init_where_clause};
 pub(crate) use config::{StatementSyntax, Statements, Syntax};
 pub(crate) use helpers::{
-    AstShape, collect_wrapper_types, filter_ast_fields, format_for_statement, generate_enum_match,
+    AstShape, MatchTarget, collect_wrapper_types, filter_ast_fields, format_for_statement,
+    generate_enum_match,
 };
 
 pub use self::pretty_print::GeneratePrettyPrint;

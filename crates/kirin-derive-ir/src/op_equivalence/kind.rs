@@ -32,12 +32,13 @@ impl OpEquivalenceCodegen<'_> {
                     let ty = &wrapper.ty;
                     let FieldNames { member, ours, .. } =
                         FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
+                    let inner = wrapper.borrow(quote!(#ours));
                     Kind {
                         definition: TokenStream::new(),
                         ty: quote! { <#ty as #krate::OpEquivalence>::Kind },
                         body: quote! {
                             let Self { #member: #ours, .. } = self;
-                            <#ty as #krate::OpEquivalence>::kind(#ours)
+                            <#ty as #krate::OpEquivalence>::kind(#inner)
                         },
                     }
                 }
@@ -101,9 +102,10 @@ impl OpEquivalenceCodegen<'_> {
                 let ty = &wrapper.ty;
                 let FieldNames { member, ours, .. } =
                     FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
+                let inner = wrapper.borrow(quote!(#ours));
                 quote! {
                     #path { #member: #ours, .. } => #kind_name::#variant(
-                        <#ty as #krate::OpEquivalence>::kind(#ours)
+                        <#ty as #krate::OpEquivalence>::kind(#inner)
                     )
                 }
             }
