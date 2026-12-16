@@ -191,32 +191,57 @@ impl Syntax<'_> {
                 // Check presence before an omitted section becomes an empty Vec.
                 let optional = types.in_optional;
                 let types = &types.var_name;
-                let infer = if optional {
-                    quote! {
-                        if #types.is_none() && __result_names.len() > #fixed {
-                            <#ir_type as #crate_path::HasParser<'t>>::inferred_result_type()
-                        } else {
-                            None
-                        }
-                    }
+                let ir_path = &self.ir_path;
+                let (infer_message, infer) = if optional {
+                    let message = quote! {
+                        const __INFER: &str = "result types are required: the IR type does not set \
+                                               `HasParser::INFER_RESULT_TYPES`";
+                    };
+                    (
+                        message,
+                        quote! {
+                            if #types.is_none() && __result_names.len() > #fixed {
+                                if !<#ir_type as #crate_path::HasParser<'t>>::INFER_RESULT_TYPES {
+                                    return Err(#crate_path::chumsky::error::Rich::custom(extra.span(), __INFER));
+                                }
+                                Some(<#ir_type as #ir_path::Placeholder>::placeholder())
+                            } else {
+                                None
+                            }
+                        },
+                    )
                 } else {
-                    quote!(None)
+                    (TokenStream::new(), quote!(None))
+                };
+                let infer_matches = if optional {
+                    quote!(message == __ARITY || message == __INFER)
+                } else {
+                    quote!(message == __ARITY)
                 };
                 Ok(quote! {{
                     use #crate_path::Token;
-                    // Chumsky 0.10 try_map drops the previous best error when
-                    // the inner parser fails. A keyword mismatch here must
-                    // preserve earlier alternatives' attribute diagnostics.
+                    // An arity mismatch (or omitted types the IR type cannot
+                    // infer) is a parser failure, so `choice` still
+                    // tries later variants sharing this keyword. It fails where
+                    // the statement ends and merges with the alt errors there,
+                    // which keep their own span; restore the statement span.
+                    // `map_err_with_state` also sets earlier alternatives' alt
+                    // error aside, so their attribute diagnostics survive.
+                    const __ARITY: &str = "result names and result types have different lengths";
+                    #infer_message
                     #names.then(#parser_expr).try_map_with(|(__result_names, #pattern), extra| {
-                        let span = extra.span();
                         #optional_bindings
-                        let __inferred_type = #infer;
+                        let __inferred_type: ::core::option::Option<#ir_type> = #infer;
                         #optional_fields
                         if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
-                            return Err(#crate_path::chumsky::error::Rich::custom(span,
-                                "result names and result types have different lengths"));
+                            return Err(#crate_path::chumsky::error::Rich::custom(extra.span(), __ARITY));
                         }
                         Ok(#constructor)
+                    }).map_err_with_state(|error, span, _| match error.reason() {
+                        #crate_path::chumsky::error::RichReason::Custom(message) if #infer_matches => {
+                            #crate_path::chumsky::error::Rich::custom(span, message.clone())
+                        }
+                        _ => error,
                     })
                 }})
             } else {
@@ -352,6 +377,34 @@ mod tests {
                     lhs: Value,
                     rhs: Value,
                 },
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// An optional variadic result clause may be omitted when the IR type
+    /// opts in, so the parser fills the types with its placeholder.
+    #[test]
+    fn test_optional_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$many[ -> {results:type}]")]
+            struct Many {
+                results: Vec<ResultValue>,
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// A required variadic clause after a fixed result never infers types.
+    #[test]
+    fn test_required_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$tail -> {tail:type}")]
+            struct Tail {
+                first: ResultValue,
+                tail: Vec<ResultValue>,
             }
         };
         insta::assert_snapshot!(generate_parser_code(input));

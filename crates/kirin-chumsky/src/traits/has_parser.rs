@@ -27,16 +27,27 @@ pub trait HasParser<'t> {
     /// The output type of the parser.
     type Output: Clone + PartialEq + Debug;
 
-    /// Opt in to omitted result types by returning a placeholder from the
-    /// IR type's parser. Applies to optional variadic result clauses, e.g.
-    /// `%a, %b = many` for `$many[ -> {results:type}]`, even in wrapped
-    /// dialects. An explicit list must still match the number of names.
+    /// Whether a statement may omit its result types when this is its IR
+    /// type. Off by default; an IR type opts in by setting it to `true`.
     ///
-    /// Run type inference before printing IR. A placeholder can be printed
-    /// as a concrete type, as the printer emits the stored result types.
-    fn inferred_result_type() -> Option<Self::Output> {
-        None
-    }
+    /// The omitted types are [`Placeholder::placeholder()`], the same value
+    /// used for every other result written without a type, so an inference
+    /// pass finds them all by one value. A placeholder is printed like any
+    /// type, so pick one that is distinct from real types (an "unknown"
+    /// element) and run inference before printing, or a printed placeholder
+    /// reads back as a declared type.
+    ///
+    /// Scope: this is decided per IR type, so it holds for every dialect,
+    /// language and stage using the type, including wrapped dialects such as
+    /// `Call<T>`. Only an *optional* variadic result clause can be omitted,
+    /// e.g. `%a, %b = many` for `$many[ -> {results:type}]`; a present clause
+    /// must still list one type per name, and required clauses (including a
+    /// single result's `-> {res:type}`) are unaffected. A wrapper type that
+    /// forwards [`parser`](Self::parser) to another type must forward this
+    /// constant too, or it falls back to `false`.
+    ///
+    /// [`Placeholder::placeholder()`]: kirin_ir::Placeholder::placeholder
+    const INFER_RESULT_TYPES: bool = false;
 
     /// Returns a parser for this type.
     fn parser<I>() -> BoxedParser<'t, I, Self::Output>
