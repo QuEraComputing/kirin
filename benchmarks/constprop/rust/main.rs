@@ -44,8 +44,9 @@ impl Input {
 }
 
 fn project(result: Result<Results, InterpreterError>) -> Value {
-    let result = result.and_then(|results| {
-        expect_single::<V, InterpreterError>(results.response(results.root()).unwrap_or_default())
+    let result = result.and_then(|results| match results.response(results.root()) {
+        Some(values) => expect_single::<V, InterpreterError>(values),
+        None => Ok(V::Bottom),
     });
     match result {
         Ok(V::Const(c)) => json!(c),
