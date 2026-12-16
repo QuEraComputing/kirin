@@ -1023,10 +1023,8 @@ fn abstract_digraph_node_calls_are_summarized() {
 
 /// A graph body that calls *itself*. A digraph cannot branch, so this
 /// recursion has no base case and does not terminate concretely — which is
-/// exactly why it is analysis-only. It terminates here because the call is
-/// summarized: the self-key's return summary starts at `bottom` and the owner
-/// re-runs only while it rises. Descending into the callee instead would
-/// recurse forever.
+/// exactly why it is analysis-only. The self-call waits for its own return
+/// summary, and the analysis converges with no return reached.
 const DIGRAPH_RECURSION_PROGRAM: &str = r#"
 stage @test fn @grec(i64) -> i64;
 
@@ -1039,12 +1037,10 @@ specialize @test fn @grec(i64) -> i64 digraph ^g0(%x: i64) {
 #[test]
 fn abstract_digraph_self_recursion_converges() {
     let program = parse(DIGRAPH_RECURSION_PROGRAM);
-    // Never returns, so the sound fixpoint is `bottom` — and, crucially, the
-    // analysis reaches it instead of diverging.
-    assert_eq!(
-        analyze(&program, "grec", &[ConstPropValue::Const(1)]).unwrap(),
-        ConstPropValue::Bottom
-    );
+    let analyzed = AbstractEngine::new(&program)
+        .analyze_by_name("test", "grec", [ConstPropValue::Const(1)])
+        .unwrap();
+    assert!(analyzed.response(analyzed.root()).is_none());
 }
 
 // ===========================================================================

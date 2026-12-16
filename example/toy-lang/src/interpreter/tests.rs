@@ -624,6 +624,139 @@ fn constprop_lowered_unknown_cf_branch_joins_matching_returns() {
 }
 
 #[test]
+fn forward_traps_end_only_the_current_branch() {
+    let cfg = r#"
+stage @lowered fn @branch(i64) -> i64;
+specialize @lowered fn @branch(i64) -> i64 cfg {
+  ^entry(%cond: i64) {
+    cond_br %cond then=^then() else=^else();
+  }
+  ^then() {
+    %one = constant 1 -> i64;
+    %zero = constant 0 -> i64;
+    %unused = div %one, %zero -> i64;
+    br ^merge(%one);
+  }
+  ^else() {
+    %two = constant 2 -> i64;
+    br ^merge(%two);
+  }
+  ^merge(%result: i64) { ret %result; }
+}
+"#;
+    let scf = r#"
+stage @source fn @branch(i64) -> i64;
+specialize @source fn @branch(i64) -> i64 cfg {
+  ^entry(%cond: i64) {
+    %result = if %cond then block ^then() {
+      %one = constant 1 -> i64;
+      %zero = constant 0 -> i64;
+      %unused = rem %one, %zero -> i64;
+      yield %one;
+    } else block ^else() {
+      %two = constant 2 -> i64;
+      yield %two;
+    } -> i64;
+    ret %result;
+  }
+}
+"#;
+    for (stage, text) in [("lowered", cfg), ("source", scf)] {
+        let program = build_program(text);
+        for (cond, expected) in [
+            (ConstProp::Const(0), Some(ConstProp::Const(2))),
+            (ConstProp::Const(1), None),
+            (ConstProp::Top, Some(ConstProp::Const(2))),
+        ] {
+            let analyzed = ToyConstProp::new(&program)
+                .analyze_by_name(stage, "branch", [cond])
+                .unwrap();
+            let response = analyzed.response(analyzed.root());
+            assert_eq!(
+                response.as_ref().map(|values| values.as_slice()),
+                expected.as_ref().map(std::slice::from_ref)
+            );
+        }
+        let error = run_i64(&program, stage, "branch", &[1]).unwrap_err();
+        assert_eq!(error.to_string(), "division by zero");
+    }
+}
+
+#[test]
+fn constprop_revisits_a_trap_when_its_divisor_widens() {
+    let program = build_program(
+        r#"
+stage @lowered fn @divide(i64) -> i64;
+specialize @lowered fn @divide(i64) -> i64 cfg {
+  ^entry(%cond: i64) {
+    %zero = constant 0 -> i64;
+    cond_br %cond then=^divide(%zero) else=^forward();
+  }
+  ^forward() { br ^nonzero(); }
+  ^nonzero() {
+    %one = constant 1 -> i64;
+    br ^divide(%one);
+  }
+  ^divide(%divisor: i64) {
+    %seven = constant 7 -> i64;
+    %result = div %seven, %divisor -> i64;
+    ret %result;
+  }
+}
+"#,
+    );
+    assert_eq!(
+        analyze_constprop(&program, "lowered", "divide", &[ConstProp::Top]).unwrap(),
+        ConstProp::Top
+    );
+}
+
+#[test]
+fn constprop_waits_for_a_zero_result_call_to_return() {
+    let program = build_program(
+        r#"
+stage @lowered fn @main(i64, i64) -> i64;
+stage @lowered fn @maybe_return(i64);
+specialize @lowered fn @main(i64, i64) -> i64 cfg {
+  ^entry(%cond: i64, %divisor: i64) {
+    call.named @maybe_return(%cond);
+    %seven = constant 7 -> i64;
+    %result = div %seven, %divisor -> i64;
+    ret %result;
+  }
+}
+specialize @lowered fn @maybe_return(i64) cfg {
+  ^entry(%cond: i64) {
+    cond_br %cond then=^done() else=^loop();
+  }
+  ^done() { ret; }
+  ^loop() { br ^loop(); }
+}
+"#,
+    );
+    for divisor in [0, 1] {
+        let analyzed = ToyConstProp::new(&program)
+            .analyze_by_name(
+                "lowered",
+                "main",
+                [ConstProp::Const(0), ConstProp::Const(divisor)],
+            )
+            .unwrap();
+        assert!(analyzed.response(analyzed.root()).is_none());
+    }
+    assert_eq!(
+        analyze_constprop(
+            &program,
+            "lowered",
+            "main",
+            &[ConstProp::Const(1), ConstProp::Const(1)]
+        )
+        .unwrap(),
+        ConstProp::Const(7)
+    );
+}
+
+#[test]
 fn constprop_recursive_summary_budget_overflow_converges() {
     let program = build_program(include_str!("../../programs/factorial.kirin"));
     let analyzed = ToyConstProp::new(&program)

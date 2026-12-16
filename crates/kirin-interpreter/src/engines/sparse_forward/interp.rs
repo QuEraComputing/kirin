@@ -26,7 +26,7 @@
 //! CFG edge's arguments — merge into the unit's parameters through the
 //! analysis (join, then widen by visits) and schedule the unit on first
 //! reach or when a parameter rose. A reached `ret` joins slot by slot into its
-//! context's return and, if it rose, reruns the context's callers. A rising SSA
+//! context's return. The first return and later increases rerun the callers. A rising SSA
 //! fact reruns, through the IR's use list, the innermost reached unit around
 //! each use outside the defining unit (uses in nested structured bodies map to
 //! their enclosing unit), so direct dominated cross-block uses see it.
@@ -249,7 +249,7 @@ where
 {
     type Value = V;
     type Error = E;
-    type Effect = SparseForwardEffect<V, F>;
+    type Effect = SparseForwardEffect<V, F, E>;
     type Semantics = Sem;
 
     fn stage(&self) -> CompileStage {
@@ -569,13 +569,13 @@ where
     /// Summarize a call atomically: resolve, merge the callee entry (which
     /// schedules its entry unit), register the caller on the callee's return
     /// (including same-key self-recursion), and bind the callee's current
-    /// return (or bottom per slot).
+    /// return if one has been reached.
     fn summarize_call(
         &mut self,
         stage: CompileStage,
         call: CallEffect<V>,
         index: EnvIndex,
-    ) -> Result<(), E> {
+    ) -> Result<bool, E> {
         let CallEffect {
             callee,
             stage: call_stage,
@@ -599,15 +599,11 @@ where
             context.callers.push(caller);
         }
 
-        match context.ret.clone() {
-            Some(values) => self.bind_values(index, results.as_slice(), values),
-            None => {
-                for slot in results.iter().copied() {
-                    self.env_write(index, slot, V::bottom())?;
-                }
-                Ok(())
-            }
-        }
+        let Some(values) = context.ret.clone() else {
+            return Ok(false);
+        };
+        self.bind_values(index, results.as_slice(), values)?;
+        Ok(true)
     }
 
     fn max_iterations(&self) -> usize {
@@ -720,14 +716,15 @@ where
     }
 
     /// Join a reached return into the function's return, slot by slot, and
-    /// rerun its callers if it rose. Every return of one function must have
-    /// the same arity.
+    /// rerun its callers when a return is first reached or a fact rises.
+    /// Every return of one function must have the same arity.
     fn raise_return(&mut self, env: EnvIndex, values: Product<V>) -> Result<(), E> {
         let context = self
             .inner_mut()
             .contexts
             .get_mut(&env)
             .ok_or_else(|| E::from(UNSELECTED))?;
+        let first_return = context.ret.is_none();
         let ret = context
             .ret
             .get_or_insert_with(|| values.iter().map(|_| V::bottom()).collect());
@@ -740,7 +737,9 @@ where
         let rose = ret
             .iter_mut()
             .zip(values.iter())
-            .fold(false, |rose, (slot, value)| slot.join_assign(value) | rose);
+            .fold(first_return, |rose, (slot, value)| {
+                slot.join_assign(value) | rose
+            });
         if rose {
             for caller in context.callers.clone() {
                 self.schedule_work(caller);

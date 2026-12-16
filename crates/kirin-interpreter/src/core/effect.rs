@@ -2,6 +2,8 @@ use kirin_ir::{
     Block, CompileStage, Function, Product, SSAValue, SpecializedFunction, StagedFunction, Symbol,
 };
 
+use crate::InterpreterError;
+
 /// The closed forward control algebra a statement produces.
 ///
 /// Atomic statements read operands, write results, and return [`SparseForwardEffect::Next`].
@@ -21,9 +23,11 @@ use kirin_ir::{
 /// [`Push`](SparseForwardEffect::Push), carrying a frame **it owns**. The framework has
 /// no "explore alternatives" effect: a dialect frame that needs to explore
 /// several bodies pushes them one at a time and joins their results itself.
-pub enum SparseForwardEffect<V, F> {
+pub enum SparseForwardEffect<V, F, E = InterpreterError> {
     /// Statement done; continue with the next statement.
     Next,
+    /// End this path. Concrete execution reports the carried error.
+    Trap(E),
     /// Unconditional transfer to a block in the current CFG.
     Jump(Edge<V>),
     /// Conditional transfer whose condition is undecided in the value domain.

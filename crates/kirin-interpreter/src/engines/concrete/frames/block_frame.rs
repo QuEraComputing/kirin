@@ -65,6 +65,7 @@ where
 
         match interp.run_statement(self.cursor.stage, statement, self.cursor.index)? {
             SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
+            SparseForwardEffect::Trap(error) => Err(error),
             SparseForwardEffect::Jump(_) | SparseForwardEffect::Branch(_) => {
                 Err(E::from(InterpreterError::CFGControlFlowInStructuredBody))
             }

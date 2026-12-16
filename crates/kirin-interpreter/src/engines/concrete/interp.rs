@@ -112,7 +112,7 @@ where
 {
     type Value = V;
     type Error = E;
-    type Effect = SparseForwardEffect<V, F>;
+    type Effect = SparseForwardEffect<V, F, E>;
     type Semantics = ForwardEval;
 
     fn stage(&self) -> CompileStage {
