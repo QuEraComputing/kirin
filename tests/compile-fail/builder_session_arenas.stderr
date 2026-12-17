@@ -1,0 +1,23 @@
+error[E0596]: cannot borrow data in dereference of `BuilderStageInfo<SimpleLanguage>` as mutable
+  --> tests/compile-fail/builder_session_arenas.rs:11:66
+   |
+11 |         let _taken: StageArenas<SimpleLanguage> = std::mem::take(&mut ***b);
+   |                                                                  ^^^^^^^^^ cannot borrow as mutable
+   |
+   = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `BuilderStageInfo<SimpleLanguage>`
+
+error[E0596]: cannot borrow data in dereference of `BuilderStageInfo<SimpleLanguage>` as mutable
+  --> tests/compile-fail/builder_session_arenas.rs:12:24
+   |
+12 |         std::mem::swap(&mut ***b, &mut *other);
+   |                        ^^^^^^^^^ cannot borrow as mutable
+   |
+   = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `BuilderStageInfo<SimpleLanguage>`
+
+error[E0594]: cannot assign to data in dereference of `SymbolTableMut<'_>`
+  --> tests/compile-fail/builder_session_arenas.rs:13:9
+   |
+13 |         *b.symbol_table_mut() = InternTable::default();
+   |         ^^^^^^^^^^^^^^^^^^^^^ cannot assign
+   |
+   = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `SymbolTableMut<'_>`

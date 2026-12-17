@@ -82,13 +82,13 @@ fn case_c() {
     let else_body = arm("else", y);
     let branch = If::new(&mut b, 1, x, then_body, else_body);
     let selected = branch.results[0].into();
-    b.ssa_arena_mut().get_mut(selected).unwrap().set_ty(I64);
+    b.ssa_mut(selected).unwrap().set_ty(I64);
     b.attach_nodes_to_digraph(graph, &[branch.id], &[selected]);
     let a = b.block_argument().index(0);
     let arg_b = b.block_argument().index(1);
     let eval = WithScf::op_graph_eval(&mut b, a, arg_b, graph);
     let result = eval.result.into();
-    b.ssa_arena_mut().get_mut(result).unwrap().set_ty(I64);
+    b.ssa_mut(result).unwrap().set_ty(I64);
     let ret = Return::new(&mut b, vec![result]);
     let entry = b
         .block()
