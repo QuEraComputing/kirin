@@ -52,24 +52,48 @@ fn a_language_type_nests_arrays() {
     );
 }
 
-/// A shaped type outside this crate reuses the ranked parser under its own name.
+/// A shaped type outside this crate reuses the ranked parser and printer
+/// under its own name, next to the crate's own `array`.
 #[derive(Debug, Clone, PartialEq)]
-struct Tensor(ArrayType<SimpleType>);
+enum Shaped {
+    Array(ArrayType<SimpleType>),
+    Tensor(ArrayType<SimpleType>),
+}
 
-impl<'t> HasParser<'t> for Tensor {
+impl std::fmt::Display for Shaped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Array(array) => array.fmt(f),
+            Self::Tensor(tensor) => tensor.display_as("tensor").fmt(f),
+        }
+    }
+}
+
+impl<'t> HasParser<'t> for Shaped {
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
-        ArrayType::ranked_parser("tensor", SimpleType::parser())
-            .map(Tensor)
-            .boxed()
+        choice((
+            ArrayType::ranked_parser("array", SimpleType::parser()).map(Shaped::Array),
+            ArrayType::ranked_parser("tensor", SimpleType::parser()).map(Shaped::Tensor),
+        ))
+        .boxed()
     }
 }
 
 #[test]
-fn other_shaped_types_reuse_the_ranked_parser() {
-    let Tensor(ty) = parse_ast::<Tensor>("tensor<4x?xf32>").unwrap().into_root();
+fn other_shaped_types_reuse_the_ranked_parser_and_printer() {
+    let Shaped::Tensor(ty) = parse_ast::<Shaped>("tensor<4x?xf32>").unwrap().into_root() else {
+        panic!("expected a tensor type");
+    };
     assert_eq!(ty.shape(), &[Some(4), None]);
     assert_eq!(ty.element(), &SimpleType::F32);
-    assert!(parse_ast::<Tensor>("array<4xf32>").is_err());
+    for source in ["tensor<4x?xf32>", "array<4x?xf32>", "tensor<i64>"] {
+        let ty = parse_ast::<Shaped>(source).unwrap().into_root();
+        assert_eq!(ty.to_string(), source);
+        assert_eq!(
+            parse_ast::<Shaped>(&ty.to_string()).unwrap().into_root(),
+            ty
+        );
+    }
 }

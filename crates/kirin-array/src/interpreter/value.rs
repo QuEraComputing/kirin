@@ -14,22 +14,15 @@ pub trait ArrayValue: Clone {
     /// Read shape metadata without materializing values.
     fn array_shape(&self) -> Result<&[usize], ArrayError>;
 
-    /// Read one element at a row-major offset. The evaluator checks coordinates.
-    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError> {
-        self.as_array()?
-            .elements()
-            .get(index)
-            .cloned()
-            .ok_or(ArrayError::MissingBufferElement { index })
-    }
+    /// Read one element at a row-major offset. The evaluator checks
+    /// coordinates. Required so that specialized storage, such as
+    /// `ArrayStorage::get_flat`, is never bypassed by a full copy.
+    fn array_get_flat(&self, index: usize) -> Result<Self, ArrayError>;
 
     /// Replace one element at a row-major offset. The evaluator checks
-    /// coordinates. Specialized storage can keep its representation.
-    fn array_set_flat(self, index: usize, value: Self) -> Result<Self, ArrayError> {
-        self.into_array()?
-            .set_flat(index, value)
-            .map(Self::from_array)
-    }
+    /// coordinates. Specialized storage can keep its representation, as
+    /// `ArrayStorage::set_flat` does.
+    fn array_set_flat(self, index: usize, value: Self) -> Result<Self, ArrayError>;
 
     fn as_index(&self) -> Result<i64, ArrayError>;
     fn from_index(index: i64) -> Self;

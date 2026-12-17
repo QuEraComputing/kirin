@@ -13,6 +13,12 @@ use crate::Token;
 /// The run is used only when the character after its last `x` cannot continue
 /// an extent. So `foo<0x10>` keeps the hexadecimal literal `0x10`, while
 /// `foo<0xf32>` is a zero extent of `f32`, as in MLIR.
+///
+/// The lexer cannot tell a type from hex digits, so like MLIR's dimension
+/// lists it always prefers the dimension reading here: `foo<0xff>` is a zero
+/// extent followed by the identifier `ff`, while `foo<0x1f>` stays a hexadecimal
+/// literal. A grammar that takes an integer right after `ident<` should write it
+/// in decimal.
 #[derive(Logos)]
 #[logos(skip r"[ \t\n\r\f]+")]
 #[logos(skip(r"//[^\n\r]*", allow_greedy = true))]
@@ -121,6 +127,19 @@ mod tests {
                 Token::Identifier("foo"),
                 Token::LAngle,
                 Token::Unsigned("10"),
+                Token::RAngle,
+            ],
+        );
+        // A hex run that starts with a letter reads as a zero extent, as
+        // `array<0xf32>` must.
+        assert_eq!(
+            tokens("foo<0xff>"),
+            [
+                Token::Identifier("foo"),
+                Token::LAngle,
+                Token::Int("0"),
+                Token::Identifier("x"),
+                Token::Identifier("ff"),
                 Token::RAngle,
             ],
         );
