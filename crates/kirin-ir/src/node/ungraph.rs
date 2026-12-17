@@ -66,13 +66,13 @@ mod tests {
 
     #[test]
     fn test_ungraph_display() {
-        let ug = UnGraph(Id::new(0));
+        let ug = UnGraph(Id::from_raw(0));
         assert_eq!(format!("{ug}"), "^ug0");
     }
 
     #[test]
     fn test_ungraph_display_nonzero() {
-        let ug = UnGraph(Id::new(7));
+        let ug = UnGraph(Id::from_raw(7));
         assert_eq!(format!("{ug}"), "^ug7");
     }
 }

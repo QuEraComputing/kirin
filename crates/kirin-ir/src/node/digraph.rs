@@ -67,13 +67,13 @@ mod tests {
 
     #[test]
     fn test_digraph_display() {
-        let dg = DiGraph(Id::new(0));
+        let dg = DiGraph(Id::from_raw(0));
         assert_eq!(format!("{dg}"), "^dg0");
     }
 
     #[test]
     fn test_digraph_display_nonzero() {
-        let dg = DiGraph(Id::new(42));
+        let dg = DiGraph(Id::from_raw(42));
         assert_eq!(format!("{dg}"), "^dg42");
     }
 }

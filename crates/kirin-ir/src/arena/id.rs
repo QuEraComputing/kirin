@@ -2,69 +2,69 @@ use crate::Dialect;
 use std::hash::Hash;
 use std::num::NonZeroU32;
 
-/// A zero-based arena slot, stored as `index + 1` in a [`NonZeroU32`] so that
-/// `Option<Id>` (and every `Option` of an identifier wrapping it) stays four
-/// bytes. Slots `0..u32::MAX` are representable; allocating slot `u32::MAX`
-/// panics before insertion. Raw indices and serialized IDs keep their
-/// zero-based usize format.
+/// An arena slot. The public index and serialized value are zero-based.
+/// Internally the slot is offset by one so `Option<Id>` fits in four bytes.
+///
+/// An arena can hold at most `u32::MAX` slots, including tombstones.
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] pub(crate) NonZeroU32);
-
-// Preserve the zero-based numeric representation of the original usize
-// newtype even for binary serializers that distinguish integer widths.
-#[cfg(feature = "serde")]
-mod wire {
-    use super::{Id, NonZeroU32};
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<S: Serializer>(slot: &NonZeroU32, serializer: S) -> Result<S::Ok, S::Error> {
-        Id(*slot).raw().serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<NonZeroU32, D::Error> {
-        Id::try_new(usize::deserialize(deserializer)?)
-            .map(|id| id.0)
-            .ok_or_else(|| serde::de::Error::custom("arena slot exceeds u32::MAX - 1"))
-    }
-}
+pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] NonZeroU32);
 
 impl Id {
     /// The largest number of slots an arena can hold.
     pub const MAX_SLOTS: usize = u32::MAX as usize;
 
-    /// The slot `index`, or `None` if it is not below [`Self::MAX_SLOTS`].
-    pub(crate) fn try_new(index: usize) -> Option<Self> {
-        let index = u32::try_from(index).ok()?;
-        index.checked_add(1).and_then(NonZeroU32::new).map(Self)
+    pub(crate) fn try_from_raw(raw: usize) -> Option<Self> {
+        let index = u32::try_from(raw).ok()?;
+        NonZeroU32::new(index.checked_add(1)?).map(Self)
     }
 
-    /// # Panics
-    /// Panics if `index` is not below [`Self::MAX_SLOTS`].
-    pub(crate) fn new(index: usize) -> Self {
-        Self::try_new(index).expect("arena slot exceeds u32::MAX - 1")
+    pub(crate) fn from_raw(raw: usize) -> Self {
+        Self::try_from_raw(raw).expect("arena exhausted its 32-bit ID space")
     }
 
-    /// The slot at `index` of a slot vector whose every slot was allocated
-    /// through [`Self::new`], so the bound was already checked. Skips the
+    /// The slot at `raw` of a slot vector whose every slot was allocated
+    /// through [`Self::from_raw`], so the bound was already checked. Skips the
     /// release-mode check; an out-of-range index saturates instead of wrapping.
-    pub(crate) fn from_allocated(index: usize) -> Self {
-        debug_assert!(index < Self::MAX_SLOTS, "arena slot exceeds u32::MAX - 1");
-        Self(NonZeroU32::MIN.saturating_add(index as u32))
+    pub(crate) fn from_allocated(raw: usize) -> Self {
+        debug_assert!(raw < Self::MAX_SLOTS, "arena exhausted its 32-bit ID space");
+        Self(NonZeroU32::MIN.saturating_add(raw as u32))
     }
 
-    /// Return the zero-based index for slice access.
+    /// Return the zero-based index for this slot.
     #[inline]
     pub fn raw(self) -> usize {
         (self.0.get() - 1) as usize
     }
 }
 
-// Id(slot) with the zero-based slot, matching the identifier! macro, instead
-// of the stored `slot + 1`.
 impl std::fmt::Debug for Id {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Id({})", self.raw())
+        f.debug_tuple("Id").field(&self.raw()).finish()
+    }
+}
+
+// Keep the original Serde data model, including the Id newtype around usize.
+#[cfg(feature = "serde")]
+mod wire {
+    use super::{Id, NonZeroU32};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        id: &NonZeroU32,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        Id(*id).raw().serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<NonZeroU32, D::Error> {
+        let raw = usize::deserialize(deserializer)?;
+        Id::try_from_raw(raw)
+            .map(|id| id.0)
+            .ok_or_else(|| serde::de::Error::custom("arena index exceeds 32-bit ID space"))
     }
 }
 
@@ -136,42 +136,31 @@ macro_rules! identifier {
 
 #[cfg(test)]
 mod tests {
-    use super::Id;
+    use super::*;
 
     #[test]
-    fn full_slot_range_round_trips() {
-        assert_eq!(size_of::<Id>(), 4);
+    fn raw_indices_are_zero_based_and_never_wrap() {
+        let first = Id::from_raw(0);
+        let last = Id::from_raw(Id::MAX_SLOTS - 1);
+        assert_eq!(first.raw(), 0);
+        assert_eq!(format!("{first:?}"), "Id(0)");
+        assert!(first < last);
+        assert_eq!(last.raw(), Id::MAX_SLOTS - 1);
+        assert_eq!(Id::try_from_raw(Id::MAX_SLOTS), None);
+        assert_eq!(Id::try_from_raw(usize::MAX), None);
+    }
+
+    #[test]
+    fn allocated_slots_skip_the_bound_check_but_agree() {
         assert_eq!(size_of::<Option<Id>>(), 4);
         for i in [0, 1, Id::MAX_SLOTS - 1] {
-            assert_eq!(Id::new(i).raw(), i);
-            assert_eq!(Id::from_allocated(i), Id::new(i));
+            assert_eq!(Id::from_allocated(i), Id::from_raw(i));
         }
-        assert!(Id::new(0) < Id::new(1));
     }
 
     #[test]
-    fn debug_prints_the_zero_based_slot() {
-        assert_eq!(format!("{:?}", Id::new(0)), "Id(0)");
-        assert_eq!(format!("{:?}", Id::new(41)), "Id(41)");
-        assert_eq!(
-            format!("{:?}", Id::new(Id::MAX_SLOTS - 1)),
-            format!("Id({})", u32::MAX - 1)
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "arena slot exceeds u32::MAX - 1")]
-    fn never_truncate_an_id() {
-        let _ = Id::new(Id::MAX_SLOTS);
-    }
-
-    #[test]
-    fn try_new_rejects_the_first_unrepresentable_slot() {
-        assert_eq!(
-            Id::try_new(Id::MAX_SLOTS - 1),
-            Some(Id::new(Id::MAX_SLOTS - 1))
-        );
-        assert_eq!(Id::try_new(Id::MAX_SLOTS), None);
-        assert_eq!(Id::try_new(usize::MAX), None);
+    #[should_panic(expected = "arena exhausted its 32-bit ID space")]
+    fn exhaustion_panics_even_in_release_builds() {
+        Id::from_raw(Id::MAX_SLOTS);
     }
 }

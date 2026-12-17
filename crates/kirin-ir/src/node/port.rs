@@ -38,28 +38,28 @@ mod tests {
 
     #[test]
     fn test_port_display() {
-        let p = Port(Id::new(3));
+        let p = Port(Id::from_raw(3));
         assert_eq!(format!("{p}"), "%3");
     }
 
     #[test]
     fn test_port_parent_digraph() {
-        let dg = DiGraph(Id::new(1));
+        let dg = DiGraph(Id::from_raw(1));
         let parent = PortParent::DiGraph(dg);
         assert!(matches!(parent, PortParent::DiGraph(_)));
     }
 
     #[test]
     fn test_port_parent_ungraph() {
-        let ug = UnGraph(Id::new(2));
+        let ug = UnGraph(Id::from_raw(2));
         let parent = PortParent::UnGraph(ug);
         assert!(matches!(parent, PortParent::UnGraph(_)));
     }
 
     #[test]
     fn test_port_parent_equality() {
-        let p1 = PortParent::DiGraph(DiGraph(Id::new(1)));
-        let p2 = PortParent::UnGraph(UnGraph(Id::new(1)));
+        let p1 = PortParent::DiGraph(DiGraph(Id::from_raw(1)));
+        let p2 = PortParent::UnGraph(UnGraph(Id::from_raw(1)));
         assert_ne!(p1, p2);
     }
 }

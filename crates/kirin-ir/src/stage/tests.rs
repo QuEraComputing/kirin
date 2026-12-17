@@ -500,7 +500,7 @@ fn dispatch_stage_runs_matching_language_action() {
     assert_eq!(program.dispatch_stage(a, &mut action).unwrap(), Some("A"));
     assert_eq!(program.dispatch_stage(b, &mut action).unwrap(), Some("B"));
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.dispatch_stage(missing, &mut action).unwrap(), None);
 }
 
@@ -540,7 +540,7 @@ fn dispatch_stage_mut_runs_matching_language_action() {
     assert_eq!(a_policy, StagedNamePolicy::MultipleDispatch);
     assert_eq!(b_policy, StagedNamePolicy::MultipleDispatch);
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut(missing, &mut action).unwrap(),
         None
@@ -571,7 +571,7 @@ fn dispatch_stage_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -602,7 +602,7 @@ fn dispatch_stage_mut_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -632,7 +632,7 @@ fn dispatch_stage_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -664,7 +664,7 @@ fn dispatch_stage_mut_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_mut_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -854,7 +854,7 @@ fn run_pass_restores_the_stage_when_the_dialect_does_not_match() {
 #[test]
 fn run_pass_refuses_an_unknown_position() {
     let (mut program, _) = lang_a_program();
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
 
     let error = program
         .run_pass::<LangA, _, (), RewriteError>(missing, |_| Ok(()))
@@ -907,7 +907,7 @@ fn stage_status_names_all_three_states() {
     let _ = program.run_pass::<LangA, _, (), _>(id, |_| Err(RewriteError::UnexpectedTerminator));
     assert_eq!(program.stage_status(id), Some(StageStatus::Poisoned));
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.stage_status(missing), None);
 }
 
@@ -937,7 +937,7 @@ fn dispatch_distinguishes_a_poisoned_position_from_a_missing_one() {
         ))
     );
 
-    let missing = CompileStage::new(Id::new(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)

@@ -193,14 +193,10 @@ impl<L: Dialect> BuilderStageInfo<L> {
             self.nodes.ungraphs[graph].parent = Some(id);
         }
 
-        // Resolve Unresolved(Result(idx)) SSAs now that the statement ID is known
-        let result_ssas: Vec<SSAValue> = self.statements[id]
-            .definition
-            .results()
-            .map(|rv| SSAValue::from(*rv))
-            .collect();
-        for ssa in result_ssas {
-            if let Some(info) = self.ssas.new_mut(ssa)
+        // Borrow the two arenas separately. Collecting these references
+        // into a Vec of smaller SSA IDs can allocate once per statement.
+        for &result in self.nodes.statements[id].definition.results() {
+            if let Some(info) = self.ssas.new_mut(result.into())
                 && let BuilderSSAKind::Unresolved(ResolutionInfo::Result(idx)) = info.kind
             {
                 info.kind = BuilderSSAKind::Result(id, idx);

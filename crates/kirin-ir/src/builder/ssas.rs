@@ -137,7 +137,9 @@ impl<L: Dialect> SSAMut<'_, L> {
 impl<L: Dialect> BuilderSSAs<L> {
     /// The id the next value will get.
     pub(crate) fn next_id(&self) -> SSAValue {
-        SSAValue::from(Id::new(self.finished.len() + self.layer.len()))
+        SSAValue::from(Id::from_raw(
+            self.finished.len().saturating_add(self.layer.len()),
+        ))
     }
 
     /// Create a value in the layer; `make` receives its id.
