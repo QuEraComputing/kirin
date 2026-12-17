@@ -51,6 +51,16 @@ enum WrappedConstantStatementLanguage {
     Return(Return<ArithType>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType, crate = kirin::ir)]
+#[chumsky(crate = kirin::parsers)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+enum NamespacedConstantLanguage {
+    #[wraps]
+    #[chumsky(format = "arith")]
+    Constant(Constant<ArithValue, ArithType>),
+}
+
 #[test]
 fn test_composed_source_language_roundtrip() {
     let input = r#"
@@ -87,7 +97,7 @@ stage @test fn @main() -> i64;
 
 specialize @test fn @main() -> i64 cfg {
   ^entry() {
-    %lhs = constant 20 -> i64;
+    %lhs = constant 20;
     %rhs = constant 22 -> i64;
     %sum = add %lhs, %rhs -> i64;
     ret %sum;
@@ -102,6 +112,64 @@ specialize @test fn @main() -> i64 cfg {
 fn test_wrapped_constant_statement_roundtrip() {
     roundtrip::assert_statement_roundtrip::<WrappedConstantStatementLanguage>(
         "%x = constant 42 -> i64",
+        &[],
+    );
+}
+
+#[test]
+fn test_standalone_constant_statement_roundtrip() {
+    for source in ["%x = constant 42", "%x = constant 42 -> i64"] {
+        roundtrip::assert_statement_roundtrip::<Constant<ArithValue, ArithType>>(source, &[]);
+    }
+}
+
+#[test]
+fn test_standalone_constant_numeric_width_roundtrip() {
+    for source in [
+        "%x = constant 1 -> i32",
+        "%x = constant 200 -> u8",
+        "%x = constant 1.5 -> f32",
+    ] {
+        roundtrip::assert_statement_roundtrip::<Constant<ArithValue, ArithType>>(source, &[]);
+    }
+}
+
+#[test]
+fn test_standalone_constant_keeps_broader_annotation() {
+    // `i64` keeps the default `Typeof::resolve_annotation`, which trusts the
+    // annotation: a constant may be stored under its lattice's top type.
+    roundtrip::assert_statement_roundtrip::<Constant<i64, kirin_test_languages::SimpleType>>(
+        "%x = constant 1 -> any",
+        &[],
+    );
+}
+
+#[test]
+fn test_standalone_constant_rejects_out_of_range_width() {
+    let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
+    let error =
+        ParseStatementTextExt::parse_statement(&mut stage, "%x = constant 300 -> i8").unwrap_err();
+    assert!(
+        matches!(error, ChumskyError::Emit(EmitError::Custom(message))
+        if message.contains("constant %x has type i64, incompatible with annotation i8"))
+    );
+}
+
+#[test]
+fn test_standalone_constant_rejects_incompatible_type() {
+    let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
+    let error =
+        ParseStatementTextExt::parse_statement(&mut stage, "%x = constant 42 -> f64").unwrap_err();
+    assert!(
+        matches!(error, ChumskyError::Emit(EmitError::Custom(message))
+        if message.contains("constant %x has type i64, incompatible with annotation f64"))
+    );
+}
+
+#[test]
+fn test_namespaced_constant_statement_roundtrip() {
+    roundtrip::assert_statement_roundtrip::<NamespacedConstantLanguage>(
+        "%x = arith.constant 42",
         &[],
     );
 }

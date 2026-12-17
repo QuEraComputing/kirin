@@ -54,6 +54,12 @@ impl From<EmitError> for ChumskyError {
     }
 }
 
+impl From<kirin_ir::FinalizeError> for ChumskyError {
+    fn from(error: kirin_ir::FinalizeError) -> Self {
+        ChumskyError::Emit(error.into())
+    }
+}
+
 /// A dialect that can parse text and emit IR in one step.
 ///
 /// This replaces the old `HasParserEmitIR` + `HasDialectEmitIR` witness traits.
