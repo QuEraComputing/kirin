@@ -90,12 +90,16 @@ fn specialize_with(
     specialization: SpecializedFunction,
     definition: Statement,
 ) -> Result<SpecializedFunction, SpecializeError> {
-    program.stage_mut(stage).unwrap().with_builder(|b| {
-        b.specialize()
-            .staged_func(specialization.id().0)
-            .definition(definition)
-            .new()
-    })
+    program
+        .stage_mut(stage)
+        .unwrap()
+        .with_builder(|b| {
+            b.specialize()
+                .staged_func(specialization.id().0)
+                .definition(definition)
+                .new()
+        })
+        .expect("specializing creates no SSA values")
 }
 
 fn all_callee_variants(program: &Program<TestStage>) -> (CompileStage, [Callee; 4]) {
@@ -278,27 +282,31 @@ fn a_resolved_bodiless_definition_is_reported_by_shared_body_discovery() {
 
     // A signature does not imply a callable body: a declaration is a valid
     // specialization definition that body discovery must still reject.
-    let declaration = program.stage_mut(stage).unwrap().with_builder(|b| {
-        let declaration = b
-            .statement()
-            .definition(GraphFunctionLanguage::Declaration {
-                sig: Signature::new()
-                    .takes([ArithType::I64])
-                    .returns(ArithType::I64),
-            })
-            .new();
-        let Err(SpecializeError::Duplicate(conflict)) = b
-            .specialize()
-            .staged_func(target.specialization.id().0)
-            .definition(declaration)
-            .new()
-        else {
-            panic!("the existing specialization holds this signature");
-        };
-        b.redefine_specialization(conflict)
-            .expect("a declaration is a valid specialization definition");
-        declaration
-    });
+    let declaration = program
+        .stage_mut(stage)
+        .unwrap()
+        .with_builder(|b| {
+            let declaration = b
+                .statement()
+                .definition(GraphFunctionLanguage::Declaration {
+                    sig: Signature::new()
+                        .takes([ArithType::I64])
+                        .returns(ArithType::I64),
+                })
+                .new();
+            let Err(SpecializeError::Duplicate(conflict)) = b
+                .specialize()
+                .staged_func(target.specialization.id().0)
+                .definition(declaration)
+                .new()
+            else {
+                panic!("the existing specialization holds this signature");
+            };
+            b.redefine_specialization(conflict)
+                .expect("a declaration is a valid specialization definition");
+            declaration
+        })
+        .expect("the session builds valid IR");
 
     let demand_error = DemandAnalysis::<TestStage>::new(&program)
         .analyze(stage, callee, [Demand::Live])

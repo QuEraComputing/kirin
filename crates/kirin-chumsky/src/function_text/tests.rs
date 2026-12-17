@@ -290,16 +290,20 @@ fn test_program_roundtrip_print_parse_print() {
         .new()
         .unwrap();
 
-    program.stage_mut(stage_a).unwrap().with_builder(|b| {
-        let block = b.block().new();
-        let cfg = b.cfg().add_block(block).new();
-        let definition = FunctionDefinition::new(b, cfg, unit_sig());
-        b.specialize()
-            .staged_func(staged_function)
-            .definition(definition)
-            .new()
-            .unwrap();
-    });
+    program
+        .stage_mut(stage_a)
+        .unwrap()
+        .with_builder(|b| {
+            let block = b.block().new();
+            let cfg = b.cfg().add_block(block).new();
+            let definition = FunctionDefinition::new(b, cfg, unit_sig());
+            b.specialize()
+                .staged_func(staged_function)
+                .definition(definition)
+                .new()
+                .unwrap();
+        })
+        .expect("the session builds valid IR");
 
     let rendered = function.sprint(&program);
 
