@@ -59,6 +59,7 @@ impl<'a> Iterator for CallExternArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CallExtern {
     type Iter = CallExternArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         CallExternArgumentFieldsIter {
@@ -74,9 +75,11 @@ pub struct CallExternArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallExternArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -140,6 +143,7 @@ impl<'a> Iterator for CallExternResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CallExtern {
     type Iter = CallExternResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         CallExternResultFieldsIter {
@@ -155,9 +159,11 @@ pub struct CallExternResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallExternResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

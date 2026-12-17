@@ -69,6 +69,7 @@ impl<'a> Iterator for ConditionalOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ConditionalOp {
     type Iter = ConditionalOpArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -88,9 +89,11 @@ pub struct ConditionalOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -162,6 +165,7 @@ impl<'a> Iterator for ConditionalOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ConditionalOp {
     type Iter = ConditionalOpResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self {
             cond,
@@ -181,9 +185,11 @@ pub struct ConditionalOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConditionalOpResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

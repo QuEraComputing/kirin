@@ -75,6 +75,7 @@ impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasArgumentFiel
     for Constant<T, Ty>
 {
     type Iter = ConstantArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self {
             value,
@@ -94,9 +95,11 @@ pub struct ConstantArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConstantArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -174,6 +177,7 @@ impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasResultFields
     for Constant<T, Ty>
 {
     type Iter = ConstantResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self {
             value,
@@ -193,9 +197,11 @@ pub struct ConstantResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConstantResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

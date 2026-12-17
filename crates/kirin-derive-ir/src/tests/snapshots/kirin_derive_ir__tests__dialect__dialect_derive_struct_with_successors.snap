@@ -61,6 +61,7 @@ impl<'a> Iterator for BranchArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for Branch {
     type Iter = BranchArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchArgumentFieldsIter {
@@ -76,9 +77,11 @@ pub struct BranchArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -142,6 +145,7 @@ impl<'a> Iterator for BranchResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for Branch {
     type Iter = BranchResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchResultFieldsIter {
@@ -157,9 +161,11 @@ pub struct BranchResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

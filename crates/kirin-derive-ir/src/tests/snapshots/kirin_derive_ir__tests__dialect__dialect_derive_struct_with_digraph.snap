@@ -77,6 +77,7 @@ impl<'a> Iterator for QuantumEvalArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for QuantumEval {
     type Iter = QuantumEvalArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self {
             qubit,
@@ -101,9 +102,11 @@ pub struct QuantumEvalArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for QuantumEvalArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -177,6 +180,7 @@ impl<'a> Iterator for QuantumEvalResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for QuantumEval {
     type Iter = QuantumEvalResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self {
             qubit,
@@ -197,9 +201,11 @@ pub struct QuantumEvalResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for QuantumEvalResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

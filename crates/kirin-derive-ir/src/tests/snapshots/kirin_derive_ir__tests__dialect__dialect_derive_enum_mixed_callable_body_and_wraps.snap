@@ -97,6 +97,7 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CallableLanguage {
     type Iter = CallableLanguageArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -123,6 +124,7 @@ pub enum CallableLanguageArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -130,6 +132,7 @@ impl<'a> Iterator for CallableLanguageArgumentFieldsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),
@@ -233,6 +236,7 @@ impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CallableLanguage {
     type Iter = CallableLanguageResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -259,6 +263,7 @@ pub enum CallableLanguageResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),
@@ -266,6 +271,7 @@ impl<'a> Iterator for CallableLanguageResultFieldsIter<'a> {
             Self::Lambda(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.nth(n),

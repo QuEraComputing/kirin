@@ -59,6 +59,7 @@ impl<'a> Iterator for CallOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CallOp {
     type Iter = CallOpArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { args, result } = self;
         CallOpArgumentFieldsIter {
@@ -74,9 +75,11 @@ pub struct CallOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallOpArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -140,6 +143,7 @@ impl<'a> Iterator for CallOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CallOp {
     type Iter = CallOpResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { args, result } = self;
         CallOpResultFieldsIter {
@@ -155,9 +159,11 @@ pub struct CallOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallOpResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

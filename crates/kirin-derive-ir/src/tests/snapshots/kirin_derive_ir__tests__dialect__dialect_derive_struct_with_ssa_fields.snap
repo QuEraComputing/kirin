@@ -61,6 +61,7 @@ impl<'a> Iterator for BinaryOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for BinaryOp {
     type Iter = BinaryOpArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { result, lhs, rhs } = self;
         BinaryOpArgumentFieldsIter {
@@ -76,9 +77,11 @@ pub struct BinaryOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BinaryOpArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -142,6 +145,7 @@ impl<'a> Iterator for BinaryOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for BinaryOp {
     type Iter = BinaryOpResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { result, lhs, rhs } = self;
         BinaryOpResultFieldsIter {
@@ -157,9 +161,11 @@ pub struct BinaryOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BinaryOpResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

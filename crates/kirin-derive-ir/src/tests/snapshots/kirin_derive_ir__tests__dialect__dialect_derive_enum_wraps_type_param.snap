@@ -83,6 +83,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasArgumentFields<'a> for PatternOps<L> {
     type Iter = PatternOpsArgumentFieldsIter<'a, L>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => PatternOpsArgumentFieldsIter::Op(
@@ -103,12 +104,14 @@ pub enum PatternOpsArgumentFieldsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsArgumentFieldsIter<'a, L> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),
@@ -197,6 +200,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsResultsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasResultFields<'a> for PatternOps<L> {
     type Iter = PatternOpsResultFieldsIter<'a, L>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => PatternOpsResultFieldsIter::Op(
@@ -217,12 +221,14 @@ pub enum PatternOpsResultFieldsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsResultFieldsIter<'a, L> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
             Self::Hole(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.nth(n),

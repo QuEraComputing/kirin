@@ -83,6 +83,7 @@ impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CfOps {
     type Iter = CfOpsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsArgumentFieldsIter::Branch(
@@ -103,12 +104,14 @@ pub enum CfOpsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),
@@ -197,6 +200,7 @@ impl<'a> Iterator for CfOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CfOps {
     type Iter = CfOpsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsResultFieldsIter::Branch(
@@ -217,12 +221,14 @@ pub enum CfOpsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.next(),
             Self::Return(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Branch(inner) => inner.nth(n),

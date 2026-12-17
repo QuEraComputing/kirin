@@ -83,6 +83,7 @@ impl<'a> Iterator for ArithLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ArithLanguage {
     type Iter = ArithLanguageArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageArgumentFieldsIter::Add(
@@ -103,12 +104,14 @@ pub enum ArithLanguageArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -197,6 +200,7 @@ impl<'a> Iterator for ArithLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ArithLanguage {
     type Iter = ArithLanguageResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageResultFieldsIter::Add(
@@ -217,12 +221,14 @@ pub enum ArithLanguageResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::Sub(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),

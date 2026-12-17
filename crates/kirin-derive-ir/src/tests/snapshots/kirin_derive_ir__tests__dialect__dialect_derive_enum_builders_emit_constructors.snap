@@ -99,6 +99,7 @@ impl<'a> Iterator for ArithArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasArgumentFields<'a> for Arith<T> {
     type Iter = ArithArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add {
@@ -130,12 +131,14 @@ pub enum ArithArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),
@@ -230,6 +233,7 @@ impl<'a> Iterator for ArithResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasResultFields<'a> for Arith<T> {
     type Iter = ArithResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add {
@@ -257,12 +261,14 @@ pub enum ArithResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
             Self::CondBr(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.nth(n),

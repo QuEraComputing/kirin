@@ -61,6 +61,7 @@ impl<'a> Iterator for ZxWireArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ZxWire {
     type Iter = ZxWireArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireArgumentFieldsIter {
@@ -76,9 +77,11 @@ pub struct ZxWireArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -142,6 +145,7 @@ impl<'a> Iterator for ZxWireResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ZxWire {
     type Iter = ZxWireResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { res } = self;
         ZxWireResultFieldsIter {
@@ -157,9 +161,11 @@ pub struct ZxWireResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxWireResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
