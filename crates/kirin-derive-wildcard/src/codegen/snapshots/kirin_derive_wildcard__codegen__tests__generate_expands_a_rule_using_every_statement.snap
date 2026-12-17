@@ -6,7 +6,7 @@ expression: "kirin_test_utils::rustfmt(code.to_string())"
 pub fn rule(
     stage: &mut impl ::kirin_wildcard::__private::ir::AsBuildStage<::kirin_wildcard::PatternLanguage<L>>,
 ) -> ::kirin_wildcard::PatternRule<L> {
-    let stage = ::kirin_wildcard::__private::ir::AsBuildStage::as_build_stage(stage);
+    let stage = &mut ::kirin_wildcard::__private::ir::AsBuildStage::as_build_stage(stage);
     let value_x: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
         .name("x")

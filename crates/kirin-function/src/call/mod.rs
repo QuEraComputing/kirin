@@ -131,7 +131,7 @@ where
     Lang: Dialect,
     T: CompileTimeValue,
 {
-    stage: &'a mut BuilderStageInfo<Lang>,
+    stage: Builder<'a, Lang>,
     compile_stage: Option<CompileStage>,
     marker: std::marker::PhantomData<T>,
 }
@@ -179,7 +179,7 @@ where
     Lang: Dialect,
     T: CompileTimeValue,
 {
-    stage: &'a mut BuilderStageInfo<Lang>,
+    stage: Builder<'a, Lang>,
     compile_stage: Option<CompileStage>,
     target: CallTarget,
     args: Vec<SSAValue>,
@@ -230,7 +230,7 @@ where
         self
     }
 
-    pub fn insert(self) -> call_build_result::Call {
+    pub fn insert(mut self) -> call_build_result::Call {
         let results: Vec<ResultValue> = self
             .results
             .into_iter()

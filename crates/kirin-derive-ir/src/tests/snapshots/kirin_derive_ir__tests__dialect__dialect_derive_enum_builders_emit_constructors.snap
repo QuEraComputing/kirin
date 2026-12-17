@@ -91,6 +91,53 @@ impl<'a> Iterator for ArithArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a, T: CompileTimeValue> ::kirin::ir::HasArgumentFields<'a> for Arith<T> {
+    type Iter = ArithArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => ArithArgumentFieldsIter::Add(
+                std::iter::once(::kirin::ir::ValueField::Single(lhs))
+                    .chain(std::iter::once(::kirin::ir::ValueField::Single(rhs))),
+            ),
+            Self::CondBr { condition, target } => ArithArgumentFieldsIter::CondBr(std::iter::once(
+                ::kirin::ir::ValueField::Single(condition),
+            )),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ArithArgumentFieldsIter<'a> {
+    Add(
+        std::iter::Chain<
+            std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+            std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+        >,
+    ),
+    CondBr(std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ArithArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.next(),
+            Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasResults<'a> for Arith<T> {
     type Iter = ArithResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -155,6 +202,49 @@ pub enum ArithResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.next(),
+            Self::CondBr(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::CondBr(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a, T: CompileTimeValue> ::kirin::ir::HasResultFields<'a> for Arith<T> {
+    type Iter = ArithResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Add {
+                lhs,
+                rhs,
+                result,
+                marker,
+            } => {
+                ArithResultFieldsIter::Add(std::iter::once(::kirin::ir::ValueField::Single(result)))
+            }
+            Self::CondBr { condition, target } => {
+                ArithResultFieldsIter::CondBr(std::iter::empty::<
+                    ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>,
+                >())
+            }
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ArithResultFieldsIter<'a> {
+    Add(std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>),
+    CondBr(std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>),
+}
+#[automatically_derived]
+impl<'a> Iterator for ArithResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),
@@ -719,7 +809,7 @@ impl<T: CompileTimeValue> Arith<T> {
         Lang::Type: From<T>,
         T: ::kirin::ir::Placeholder,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let lhs: SSAValue = lhs.into();
             let rhs: SSAValue = rhs.into();
@@ -769,7 +859,7 @@ impl<T: CompileTimeValue> Arith<T> {
         Lang: ::kirin::ir::Dialect + ::core::convert::From<Arith<T>>,
         Lang::Type: From<T>,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let condition: SSAValue = condition.into();
             let target: Successor = target.into();

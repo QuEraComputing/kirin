@@ -1,7 +1,9 @@
-use kirin_ir::{BuilderStageInfo, Dialect};
+use kirin_ir::{AsBuildStage, Builder, Dialect};
 use rustc_hash::FxHashMap;
 
 use super::emit_scope::SSAScopes;
+use super::parse_emit::ParseEmit;
+use crate::ChumskyError;
 
 /// Error type for IR emission from parsed AST nodes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +19,15 @@ pub enum EmitError {
     DuplicateBlock(String),
     /// A custom error from dialect-specific emit logic.
     Custom(String),
+    /// An SSA value the emission created was left without a type or with a
+    /// placeholder kind.
+    Finalize(kirin_ir::FinalizeError),
+}
+
+impl From<kirin_ir::FinalizeError> for EmitError {
+    fn from(error: kirin_ir::FinalizeError) -> Self {
+        EmitError::Finalize(error)
+    }
 }
 
 impl std::fmt::Display for EmitError {
@@ -31,6 +42,7 @@ impl std::fmt::Display for EmitError {
                 write!(f, "duplicate block definition in same scope: ^{name}")
             }
             EmitError::Custom(msg) => write!(f, "{msg}"),
+            EmitError::Finalize(error) => write!(f, "{error}"),
         }
     }
 }
@@ -39,14 +51,14 @@ impl std::error::Error for EmitError {}
 
 /// Type-erased function that creates a forward-reference SSA.
 /// Stored in `EmitContext` so that `SSAValue::emit` doesn't need a `Placeholder` bound.
-type ForwardRefCreator<L> = fn(&mut BuilderStageInfo<L>, &str) -> kirin_ir::SSAValue;
+type ForwardRefCreator<L> = fn(&mut Builder<'_, L>, &str) -> kirin_ir::SSAValue;
 
 /// Context for emitting IR from parsed AST, tracking name mappings.
 ///
-/// The `stage` field is a `&mut BuilderStageInfo<L>` since emit is a build-time
+/// The `stage` field is a [`Builder`] since emit is a build-time
 /// operation that needs access to builder methods (block, cfg, ssa, etc.).
 pub struct EmitContext<'a, L: Dialect> {
-    pub stage: &'a mut BuilderStageInfo<L>,
+    pub stage: Builder<'a, L>,
     /// Scope stack for SSA name bindings. Inner scopes shadow outer ones.
     /// The stack always has at least one entry (the root scope).
     ssa_scopes: SSAScopes,
@@ -70,9 +82,11 @@ pub struct EmitContext<'a, L: Dialect> {
 }
 
 impl<'a, L: Dialect> EmitContext<'a, L> {
-    pub fn new(stage: &'a mut BuilderStageInfo<L>) -> Self {
+    /// Emit into `stage`: a session's [`Builder`] or an owned
+    /// [`BuilderStageInfo`](kirin_ir::BuilderStageInfo).
+    pub fn new(stage: &'a mut (impl AsBuildStage<L> + ?Sized)) -> Self {
         Self {
-            stage,
+            stage: stage.as_build_stage(),
             ssa_scopes: SSAScopes::default(),
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
@@ -81,6 +95,39 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             outer_isolation: Vec::new(),
             function_name: None,
         }
+    }
+
+    /// Parse `input` and emit one statement. If either step fails, the
+    /// attempt is undone: the builder is as it was before, so a statement
+    /// reading a forward reference that was never defined is not left behind,
+    /// even on a builder that is not in a session.
+    ///
+    /// Undoing it reuses the ids of the values and blocks it created, so the
+    /// names bound to them are forgotten too. A forward reference that the
+    /// failed statement resolved is not pending again: a context should not
+    /// go on emitting after an error.
+    pub(crate) fn parse_and_emit(
+        &mut self,
+        input: &str,
+    ) -> Result<kirin_ir::Statement, ChumskyError>
+    where
+        L: ParseEmit<L>,
+    {
+        let first_ssa = self.stage.next_ssa_id();
+        let first_block = self.stage.block_arena().next_id();
+        let savepoint = self.stage.savepoint();
+        let emitted = L::parse_and_emit(input, self);
+        match emitted {
+            Ok(_) => self.stage.release(savepoint),
+            Err(_) => {
+                self.stage.rollback_to(savepoint);
+                self.ssa_scopes.forget_from(first_ssa);
+                for names in &mut self.block_scopes {
+                    names.retain(|_, block| *block < first_block);
+                }
+            }
+        }
+        emitted
     }
 
     /// Push a scope that sees no outer names, for a body that may use only
@@ -136,7 +183,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             return Ok(ssa);
         }
         if let Some(creator) = self.forward_ref_creator {
-            let ssa = creator(self.stage, name);
+            let ssa = creator(&mut self.stage, name);
             let scope = self.forward_ref_scope.min(self.ssa_scopes.len() - 1);
             self.ssa_scopes.record_forward_reference(scope, name, ssa);
             return Ok(ssa);
@@ -337,10 +384,7 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 /// Create a forward-reference SSA for an undefined name in relaxed dominance mode.
 ///
 /// The type stays unset until the defining result is emitted.
-fn create_forward_ref<L: Dialect>(
-    stage: &mut BuilderStageInfo<L>,
-    name: &str,
-) -> kirin_ir::SSAValue {
+fn create_forward_ref<L: Dialect>(stage: &mut Builder<'_, L>, name: &str) -> kirin_ir::SSAValue {
     stage.statement_result().name(name).new().into()
 }
 

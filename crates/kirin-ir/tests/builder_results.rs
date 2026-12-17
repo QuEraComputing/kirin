@@ -83,7 +83,7 @@ fn a_result_cannot_fill_two_slots_of_one_statement() {
 #[should_panic(expected = "is not allocated")]
 fn a_result_must_be_allocated_before_its_statement() {
     let mut stage = new_stage();
-    let reserved: ResultValue = stage.ssa_arena().next_id().into();
+    let reserved: ResultValue = stage.next_ssa_id().into();
     stage
         .statement()
         .definition(BuilderDialect::Wire(reserved))

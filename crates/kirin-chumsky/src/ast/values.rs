@@ -95,14 +95,25 @@ where
     fn emit(&self, ctx: &mut EmitContext<'_, IR>) -> Result<Self::Output, EmitError> {
         // Convert the parsed type to Dialect::Type via EmitIR, or None if no type annotation
         let ty: Option<IR::Type> = self.ty.as_ref().map(|t| t.emit(ctx)).transpose()?;
+        self.emit_with_type(ctx, ty)
+    }
+}
 
+impl<TypeOutput> ResultValue<'_, TypeOutput> {
+    /// Bind this result with a type already resolved by the operation.
+    pub fn emit_with_type<IR: Dialect>(
+        &self,
+        ctx: &mut EmitContext<'_, IR>,
+        ty: Option<IR::Type>,
+    ) -> Result<kirin_ir::ResultValue, EmitError> {
         // A forward reference recorded in this scope is defined here. Any
         // other existing value (an earlier result of this statement, or an
         // outer definition) is not reused: registering the name below reports
-        // a duplicate in the same scope.
+        // a duplicate in the same scope. The forward reference is a value
+        // this session created, so it may hold the placeholder kind.
         if let Some(existing) = ctx.take_forward_reference(self.name.value) {
             if let Some(ty) = ty
-                && let Some(info) = ctx.stage.ssa_arena_mut().get_mut(existing)
+                && let Some(info) = ctx.stage.new_ssa_mut(existing)
             {
                 info.set_ty(ty);
             }

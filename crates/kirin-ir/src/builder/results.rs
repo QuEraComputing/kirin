@@ -23,10 +23,10 @@ impl<L: Dialect> BuilderStageInfo<L> {
         #[builder(into)] name: Option<String>,
         ty: Option<L::Type>,
     ) -> ResultValue {
-        let name = name.map(|name| self.symbols.intern(name));
-        let id = self.ssas.next_id();
+        let name = name.map(|name| self.nodes.symbols.intern(name));
         let kind = BuilderSSAKind::Unresolved(ResolutionInfo::Result);
-        let _ = self.ssas.alloc(BuilderSSAInfo::new(id, name, ty, kind));
-        id.into()
+        self.ssas
+            .alloc(|id| BuilderSSAInfo::new(id, name, ty, kind))
+            .into()
     }
 }

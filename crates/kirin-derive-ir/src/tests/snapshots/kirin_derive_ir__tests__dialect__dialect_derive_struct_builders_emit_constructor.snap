@@ -65,6 +65,37 @@ impl<'a> Iterator for ConstantArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasArgumentFields<'a>
+    for Constant<T, Ty>
+{
+    type Iter = ConstantArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self {
+            value,
+            result,
+            marker,
+        } = self;
+        ConstantArgumentFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ConstantArgumentFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for ConstantArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasResults<'a>
     for Constant<T, Ty>
 {
@@ -119,6 +150,37 @@ pub struct ConstantResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ConstantResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a, T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::HasResultFields<'a>
+    for Constant<T, Ty>
+{
+    type Iter = ConstantResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self {
+            value,
+            result,
+            marker,
+        } = self;
+        ConstantResultFieldsIter {
+            inner: std::iter::once(::kirin::ir::ValueField::Single(result)),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ConstantResultFieldsIter<'a> {
+    inner: std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for ConstantResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -533,7 +595,7 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> Constant<T, Ty> {
         Lang: ::kirin::ir::Dialect + ::core::convert::From<Constant<T, Ty>>,
         Lang::Type: From<Ty>,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let value: T = value.into();
             let marker: std::marker::PhantomData<Ty> = ::core::default::Default::default();
