@@ -43,11 +43,12 @@ erased. It exposes the shape and declared element type and can carry borrows
 valid for `'a`. Dense constants can obtain the element type from `Typeof` and
 pass the existing `DenseArray` to `ArrayStorage::typed` to share its elements.
 
-An element type can also select a custom factory that returns an `ArrayStorage`
+A value domain can also select a custom factory that returns an `ArrayStorage`
 created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
-reconstructs one value at a flat index. For example, a future record buffer can
-hold one child `ArrayStorage` per field and read those children with `get_flat`
-to reconstruct a single record. `ArrayValue` requires shape and flat element
+reconstructs one value at a flat index. For example, `kirin-struct`'s
+`StructBuffer` (feature `array`) holds one child array per field and reads those
+children with `get_flat` to reconstruct a single record;
+`StructBuffer::factory()` selects it for record element types. `ArrayValue` requires shape and flat element
 reads and writes, so rank, dimension, length, extraction, and
 `array.set` can use specialized storage directly. `ArrayStorage::set_flat` keeps
 a native buffer typed when the new element converts to `T`; otherwise the

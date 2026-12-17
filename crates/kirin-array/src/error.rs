@@ -44,6 +44,8 @@ pub enum ArrayError {
     Index { index: i64, extent: usize },
     #[error("array shape expects {expected} elements, got {actual}")]
     ElementCount { expected: usize, actual: usize },
+    #[error("element type {element} is not supported by this storage factory")]
+    UnsupportedElementType { element: String },
     #[error("array buffer has no element at flat index {index}")]
     MissingBufferElement { index: usize },
     #[error("array size does not fit in memory")]
@@ -84,6 +86,9 @@ impl From<ArrayError> for kirin_interpreter::InterpreterError {
             ArrayError::Rank { .. } => "array rank mismatch",
             ArrayError::Index { .. } => "array index is out of bounds",
             ArrayError::ElementCount { .. } => "array shape does not match the element count",
+            ArrayError::UnsupportedElementType { .. } => {
+                "element type is not supported by this storage factory"
+            }
             ArrayError::MissingBufferElement { .. } => "array buffer is missing an element",
             ArrayError::Size => "array size does not fit in memory",
             ArrayError::ZeroStep => "slice step must be nonzero",

@@ -1,4 +1,4 @@
-use kirin_struct::{StructDomain, StructType, StructValue, StructView};
+use kirin_struct::{RecordRepr, StructDomain, StructType, StructValue, StructView};
 
 use super::StructTestType;
 use crate::SimpleType;
@@ -11,16 +11,25 @@ pub enum StructTestValue {
 }
 
 impl StructDomain<StructTestType> for StructTestValue {
-    type FieldType = SimpleType;
-
     fn struct_type(ty: &StructTestType) -> Option<&StructType<Self::FieldType>> {
         ty.as_record()
     }
+}
+
+impl RecordRepr for StructTestValue {
+    type FieldType = SimpleType;
 
     fn as_struct(&self) -> StructView<'_, Self, Self::FieldType> {
         match self {
             Self::Record(record) => StructView::Record(record),
             Self::Integer(_) => StructView::NotStruct,
+        }
+    }
+
+    fn into_struct(self) -> Result<StructValue<Self, Self::FieldType>, Self> {
+        match self {
+            Self::Record(record) => Ok(record),
+            other => Err(other),
         }
     }
 

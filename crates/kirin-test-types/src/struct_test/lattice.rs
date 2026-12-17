@@ -1,5 +1,5 @@
 use kirin_ir::{HasBottom, HasTop, Lattice, Widen};
-use kirin_struct::{StructDomain, StructType, StructValue, StructView};
+use kirin_struct::{RecordRepr, StructDomain, StructType, StructValue, StructView};
 
 use super::StructTestType;
 use crate::SimpleType;
@@ -79,17 +79,26 @@ impl Widen for StructConstValue {
 }
 
 impl StructDomain<StructTestType> for StructConstValue {
-    type FieldType = SimpleType;
-
     fn struct_type(ty: &StructTestType) -> Option<&StructType<Self::FieldType>> {
         ty.as_record()
     }
+}
+
+impl RecordRepr for StructConstValue {
+    type FieldType = SimpleType;
 
     fn as_struct(&self) -> StructView<'_, Self, Self::FieldType> {
         match self {
             Self::Record(record) => StructView::Record(record),
             Self::Bottom | Self::Top => StructView::Summary(self.clone()),
             Self::Integer(_) => StructView::NotStruct,
+        }
+    }
+
+    fn into_struct(self) -> Result<StructValue<Self, Self::FieldType>, Self> {
+        match self {
+            Self::Record(record) => Ok(record),
+            other => Err(other),
         }
     }
 
