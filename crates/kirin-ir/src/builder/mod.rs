@@ -28,11 +28,17 @@ pub mod error;
 mod graph_common;
 mod module;
 mod redefine;
+pub(crate) mod session;
 mod specialization;
+mod ssas;
+mod stage_fields;
 mod stage_info;
 mod staged;
 pub mod ungraph;
 
+pub use session::Savepoint;
+pub use ssas::{SSAMut, SSARef};
+pub use stage_fields::SymbolTableMut;
 pub use stage_info::{AsBuildStage, BuilderStageInfo, FinalizeError};
 
 use std::collections::HashMap;

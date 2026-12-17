@@ -435,7 +435,10 @@ fn rewrite_rules_share_one_stage() {
     let first = double_neg(&mut stage).pattern();
     let second = dead_neg(&mut stage).pattern();
     let mut stage = stage.finalize().expect("both rules build valid patterns");
-    let third = stage.with_builder(rules::add_any).pattern();
+    let third = stage
+        .with_builder(rules::add_any)
+        .expect("the rule builds a valid pattern")
+        .pattern();
 
     let roots: Vec<(String, Statement)> = [first, second, third]
         .into_iter()
