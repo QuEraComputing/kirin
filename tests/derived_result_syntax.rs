@@ -139,3 +139,39 @@ fn slashes_never_print_as_comments() {
         );
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum FormatExamples {
+    #[chumsky(format = r#"$quote "tag" {value}"#)]
+    Quote { value: i64 },
+    #[chumsky(format = "$literal 1 . 2 {value}")]
+    Literal { value: i64 },
+    #[chumsky(format = "$pair {left}.{right}")]
+    Pair { left: i64, right: i64 },
+    #[chumsky(format = "$dots a . . b {value}")]
+    Dots { value: i64 },
+    #[chumsky(format = "$range a .. . b {value}")]
+    Range { value: i64 },
+}
+
+#[test]
+fn statement_formats_preserve_literal_tokens() {
+    use kirin::parsers::parse_ast;
+
+    let cases = [
+        (r#"quote "tag" 0"#, r#"quote "tag" 0"#),
+        ("literal 1 . 2 0", "literal 1 . 2 0"),
+        ("pair 1 . 2", "pair 1 . 2"),
+        ("dots a . . b 0", "dots a. .b 0"),
+        ("range a .. . b 0", "range a .. .b 0"),
+    ];
+    let actual = cases.map(|(source, _)| {
+        let (stage, statement) = roundtrip::emit_statement::<FormatExamples>(source, &[]);
+        let printed = roundtrip::render_statement(&stage, statement);
+        let parses = parse_ast::<FormatExamples>(&printed).is_ok();
+        (printed, parses)
+    });
+    let expected = cases.map(|(_, output)| (output.to_owned(), true));
+    assert_eq!(actual, expected);
+}

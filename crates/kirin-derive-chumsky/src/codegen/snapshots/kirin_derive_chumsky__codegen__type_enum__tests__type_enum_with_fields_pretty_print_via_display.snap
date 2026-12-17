@@ -1,0 +1,6 @@
+---
+source: crates/kirin-derive-chumsky/src/codegen/type_enum/tests.rs
+expression: generate_type_enum_pretty_print_code(input)
+---
+#[automatically_derived]
+impl<T> ::kirin::pretty::PrettyPrintViaDisplay for Shape<T> where T: ::core::fmt::Display {}

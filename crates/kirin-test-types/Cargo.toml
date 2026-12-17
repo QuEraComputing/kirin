@@ -8,11 +8,12 @@ edition = "2024"
 serde = { workspace = true, optional = true }
 kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
 kirin-chumsky = { workspace = true, optional = true }
+kirin-derive-chumsky = { workspace = true, optional = true }
 kirin-lexer = { workspace = true, optional = true }
 kirin-prettyless = { workspace = true, optional = true }
 
 [features]
 default = []
-parser = ["kirin-chumsky", "kirin-lexer"]
+parser = ["kirin-chumsky", "kirin-lexer", "kirin-derive-chumsky"]
 pretty = ["kirin-prettyless"]
 serde = ["dep:serde", "kirin-ir/serde"]

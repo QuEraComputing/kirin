@@ -28,47 +28,54 @@ fn build_field_map(
     map
 }
 
-fn tokens_to_string_with_spacing(
+/// Renders literal format tokens as text. Type-enum `Display` shares it, so
+/// a literal is spaced the same way in statements and type enums.
+/// Separate dots when tight spacing could form a float, range, or ellipsis.
+pub(crate) fn tokens_to_string_with_spacing(
     tokens: &[Token],
     add_leading_space: bool,
     add_trailing_space: bool,
 ) -> String {
     let mut result = String::new();
 
-    if add_leading_space && !tokens.is_empty() {
-        let needs_leading_space = !matches!(
-            tokens.first(),
-            Some(
-                Token::Comma
-                    | Token::Dot
-                    | Token::Slash
-                    | Token::RBrace
-                    | Token::RParen
-                    | Token::RBracket
-                    | Token::EscapedRBracket
-                    | Token::LAngle
-                    | Token::RAngle
-            )
-        );
+    if add_leading_space && let Some(first) = tokens.first() {
+        let needs_leading_space = match first {
+            Token::Dot => tokens.get(1).is_none_or(is_numeric),
+            Token::Comma
+            | Token::Slash
+            | Token::RBrace
+            | Token::RParen
+            | Token::RBracket
+            | Token::EscapedRBracket
+            | Token::LAngle
+            | Token::RAngle => false,
+            _ => true,
+        };
         if needs_leading_space {
             result.push(' ');
         }
     }
 
-    for (i, token) in tokens.iter().enumerate() {
-        let attached = i > 0
-            && (matches!(
+    let mut previous: Option<&Token> = None;
+    for token in tokens {
+        if let Some(previous) = previous {
+            let attached = matches!(
                 token,
                 Token::LAngle | Token::RAngle | Token::Dot | Token::Slash | Token::Comma
-            ) || matches!(tokens[i - 1], Token::LAngle | Token::Dot | Token::Slash));
-        // `//` and `/*` would reparse as a comment.
-        let opens_comment = i > 0
-            && tokens[i - 1] == Token::Slash
-            && matches!(token, Token::Slash | Token::Asterisk);
-        if i > 0 && (!attached || opens_comment) {
-            result.push(' ');
+            ) || matches!(previous, Token::LAngle | Token::Dot | Token::Slash);
+            // `//` and `/*` reparse as comments, and a dot between digits forms a float.
+            let opens_comment =
+                matches!(previous, Token::Slash) && matches!(token, Token::Slash | Token::Asterisk);
+            let numeric_dot = matches!(previous, Token::Dot) && is_numeric(token)
+                || matches!(token, Token::Dot) && is_numeric(previous);
+            let adjacent_dots = is_dot_literal(previous) && is_dot_literal(token);
+            if !attached || opens_comment || numeric_dot || adjacent_dots {
+                result.push(' ');
+            }
         }
+        previous = Some(token);
         match token {
+            Token::StringLit(spelling) => result.push_str(spelling),
             Token::EscapedLBrace => result.push('{'),
             Token::EscapedRBrace => result.push('}'),
             Token::EscapedLBracket => result.push('['),
@@ -84,19 +91,28 @@ fn tokens_to_string_with_spacing(
     result
 }
 
+fn is_numeric(token: &Token) -> bool {
+    matches!(token, Token::Int(_) | Token::Float(_) | Token::Unsigned(_))
+}
+
+fn is_dot_literal(token: &Token) -> bool {
+    matches!(token, Token::Dot | Token::DotDot | Token::Ellipsis)
+}
+
 fn tokens_need_trailing_space(tokens: &[Token]) -> bool {
-    tokens.last().is_some_and(|token| {
-        !matches!(
-            token,
-            Token::LBrace
-                | Token::Dot
-                | Token::Slash
-                | Token::LParen
-                | Token::LBracket
-                | Token::EscapedLBracket
-                | Token::LAngle
-        )
-    })
+    let [leading @ .., last] = tokens else {
+        return false;
+    };
+    match last {
+        Token::Dot => leading.last().is_none_or(is_numeric),
+        Token::LBrace
+        | Token::Slash
+        | Token::LParen
+        | Token::LBracket
+        | Token::EscapedLBracket
+        | Token::LAngle => false,
+        _ => true,
+    }
 }
 
 impl GeneratePrettyPrint {
