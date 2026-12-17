@@ -96,15 +96,19 @@ impl<T: std::fmt::Display> std::fmt::Display for Product<T> {
 
 /// Construct a `Product` inline.
 ///
-/// ```ignore
-/// let types = product![I32, F64];       // Product<MyType>
-/// let values = product![v1, v2, v3];    // Product<MyValue>
-/// let empty: Product<i32> = product![]; // Product<T> (empty)
+/// ```
+/// # mod smallvec {} // Shadow the dependency to exercise downstream macro resolution.
+/// use kirin_ir::{Product, product};
+///
+/// let empty: Product<bool> = product![];
+/// assert!(empty.is_empty());
+/// assert_eq!(product![true].as_slice(), &[true]);
+/// assert_eq!(product![1, 2, 3,].as_slice(), &[1, 2, 3]);
 /// ```
 #[macro_export]
 macro_rules! product {
     ($($elem:expr),* $(,)?) => {
-        $crate::Product(smallvec::smallvec![$($elem),*])
+        $crate::Product($crate::__smallvec![$($elem),*])
     };
 }
 

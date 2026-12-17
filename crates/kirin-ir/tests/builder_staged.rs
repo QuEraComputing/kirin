@@ -644,7 +644,8 @@ fn program_unique_live_specialization_resolves_a_function_at_a_stage() {
     let definition = program
         .stage_mut(stage_id)
         .unwrap()
-        .with_builder(|b| define(b, any_sig()));
+        .with_builder(|b| define(b, any_sig()))
+        .unwrap();
     let (func, _, spec) = program
         .define_function::<BuilderDialect>()
         .stage(stage_id)
@@ -673,16 +674,20 @@ fn program_unique_live_specialization_rejects_ambiguous_live_set() {
         .signature(any_sig())
         .new()
         .unwrap();
-    program.stage_mut(stage_id).unwrap().with_builder(|b| {
-        for ty in [TestType::I32, TestType::I64] {
-            let definition = define(b, Signature::new().takes([ty]).returns(TestType::Any));
-            b.specialize()
-                .staged_func(sf)
-                .definition(definition)
-                .new()
-                .unwrap();
-        }
-    });
+    program
+        .stage_mut(stage_id)
+        .unwrap()
+        .with_builder(|b| {
+            for ty in [TestType::I32, TestType::I64] {
+                let definition = define(b, Signature::new().takes([ty]).returns(TestType::Any));
+                b.specialize()
+                    .staged_func(sf)
+                    .definition(definition)
+                    .new()
+                    .unwrap();
+            }
+        })
+        .expect("the session builds valid IR");
 
     assert_eq!(
         program.unique_live_specialization(func, stage_id),

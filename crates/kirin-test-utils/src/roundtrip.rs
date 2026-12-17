@@ -13,17 +13,19 @@ where
 {
     let mut stage: StageInfo<L> = StageInfo::default();
 
-    stage.with_builder(|b| {
-        // Create a dummy block to serve as the owner of operand SSAs
-        let dummy_block = b.block().new();
-        for (idx, (name, ty)) in operands.iter().enumerate() {
-            b.ssa()
-                .name((*name).to_string())
-                .ty(ty.clone())
-                .kind(BuilderSSAKind::BlockArgument(dummy_block, idx))
-                .new();
-        }
-    });
+    stage
+        .with_builder(|b| {
+            // Create a dummy block to serve as the owner of operand SSAs
+            let dummy_block = b.block().new();
+            for (idx, (name, ty)) in operands.iter().enumerate() {
+                b.ssa()
+                    .name((*name).to_string())
+                    .ty(ty.clone())
+                    .kind(BuilderSSAKind::BlockArgument(dummy_block, idx))
+                    .new();
+            }
+        })
+        .expect("the session builds valid IR");
 
     let statement = stage.parse_statement(input).expect("parse should succeed");
     (stage, statement)

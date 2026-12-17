@@ -47,6 +47,21 @@ fn preserves_punctuation_and_result_names() {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum RankedLiteral {
+    #[chumsky(format = "$cast {arg} as array<2x?xi64>")]
+    Cast { arg: SSAValue, result: ResultValue },
+}
+
+#[test]
+fn ranked_dimensions_in_format_literals_match_source() {
+    let source = "%a = cast %v as array<2x?xi64>";
+    let (stage, statement) =
+        roundtrip::emit_statement::<RankedLiteral>(source, &[("v", ArithType::F64)]);
+    assert_eq!(roundtrip::render_statement(&stage, statement), source);
+}
+
 #[test]
 fn rejects_wrong_fixed_result_counts() {
     for source in [
