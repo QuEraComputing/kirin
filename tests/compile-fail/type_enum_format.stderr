@@ -1,0 +1,5 @@
+error: `too` is not a field of `Map`
+ --> tests/compile-fail/type_enum_format.rs:8:5
+  |
+8 |     Map { from: i64, to: i64 },
+  |     ^^^

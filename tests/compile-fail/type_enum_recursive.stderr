@@ -1,0 +1,5 @@
+error: recursive type enums are not supported
+ --> tests/compile-fail/type_enum_recursive.rs:8:13
+  |
+8 |     Ptr(Box<Ty>),
+  |             ^^

@@ -1,10 +1,10 @@
 //! Code generation for type enum derives.
 //!
 //! An enum without `#[kirin(type = ...)]` whose variants have only plain value
-//! fields (no `#[wraps]` or IR fields) and a `#[chumsky(format = "...")]` made
-//! of literal tokens and `{field}` interpolations is treated as a "type enum"
-//! and gets simpler generated code: `Display`, `HasParser`, `DirectlyParsable`,
-//! and `PrettyPrintViaDisplay`. A variant with exactly one unnamed field may
+//! fields (no `#[wraps]` or IR fields) is treated as a type enum and gets
+//! `Display`, `HasParser`, `DirectlyParsable`, and `PrettyPrintViaDisplay`.
+//! Variant formats use literal tokens and `{field}` interpolations. Recursive
+//! types are unsupported. A variant with exactly one unnamed field may
 //! omit its format, which defaults to `{0}`. `Display` prints each variant's
 //! format with its fields' own `Display`, so a value round-trips through the
 //! parser only if its fields print text their parsers accept.
@@ -13,6 +13,7 @@ use std::cmp::Reverse;
 
 use proc_macro2::TokenStream;
 use quote::quote;
+use syn::visit::{self, Visit};
 
 use kirin_derive_toolkit::ir::fields::FieldCategory;
 use kirin_derive_toolkit::ir::{Data, Input, Layout, Statement};
@@ -62,60 +63,116 @@ struct VariantFormat<'src> {
 }
 
 impl<'src> VariantFormat<'src> {
-    /// Splits a variant's format into pieces.
-    ///
-    /// Returns `None` unless the variant qualifies for a type enum: it has no
-    /// `#[wraps]`, every field is a plain value without a default, and its
-    /// format consists only of literal tokens and `{field}` interpolations
-    /// that use each field exactly once.
-    fn of<L: Layout>(stmt: &Statement<L>, format: &'src str) -> Option<Self> {
-        if stmt.wraps.is_some() {
-            return None;
-        }
-
+    /// Validates and splits a type enum variant's format into pieces.
+    fn of<L: Layout>(
+        enum_name: &syn::Ident,
+        stmt: &Statement<L>,
+        format: Option<&'src str>,
+    ) -> syn::Result<Self> {
+        let span = stmt.name.span();
+        let name = &stmt.name;
         let mut collected = stmt.collect_fields();
+        let format = match format {
+            Some(format) => format,
+            None if matches!(collected.as_slice(), [field] if field.ident.is_none()) => "{0}",
+            None => {
+                return Err(syn::Error::new(
+                    span,
+                    "a type enum variant needs a format attribute (`#[chumsky(format = \"...\")]`)",
+                ));
+            }
+        };
         collected.sort_by_key(|field| field.index);
         let mut fields = Vec::with_capacity(collected.len());
         for field in &collected {
-            if field.category() != FieldCategory::Value || field.has_default() {
-                return None;
+            let ty = field
+                .value_type()
+                .expect("type enums have plain value fields");
+            let mut recursion = RecursiveField {
+                enum_name,
+                reference: None,
+            };
+            recursion.visit_type(ty);
+            if let Some(span) = recursion.reference {
+                return Err(syn::Error::new(
+                    span,
+                    "recursive type enums are not supported",
+                ));
             }
             fields.push(VariantField {
                 ident: field.ident.clone(),
-                ty: field.value_type()?.clone(),
+                ty: ty.clone(),
                 binding: quote::format_ident!("__field{}", field.index),
             });
         }
 
-        let parsed = Format::parse(format, None).ok()?;
-        let mut uses = vec![0usize; fields.len()];
+        let parsed = Format::parse(format, Some(span))?;
+        let mut used = vec![false; fields.len()];
         let mut pieces = Vec::new();
         for element in parsed.elements() {
             match element {
                 FormatElement::Token { tokens, .. } => {
                     pieces.push(Piece::Literal(tokens.iter().map(unescape).collect()));
                 }
-                FormatElement::Field(name, FormatOption::Default) => {
-                    let position = collected.iter().position(|field| {
-                        field.index.to_string() == *name
-                            || field.ident.as_ref().is_some_and(|ident| ident == name)
-                    })?;
-                    uses[position] += 1;
+                FormatElement::Field(field_ref, FormatOption::Default) => {
+                    let position = collected
+                        .iter()
+                        .position(|field| {
+                            field.index.to_string() == *field_ref
+                                || field.ident.as_ref().is_some_and(|ident| ident == field_ref)
+                        })
+                        .ok_or_else(|| {
+                            syn::Error::new(
+                                span,
+                                format!("`{field_ref}` is not a field of `{name}`"),
+                            )
+                        })?;
+                    if used[position] {
+                        return Err(syn::Error::new(
+                            span,
+                            format!(
+                                "field `{field_ref}` is used more than once in the format of `{name}`"
+                            ),
+                        ));
+                    }
+                    used[position] = true;
                     pieces.push(Piece::Field(position));
                 }
-                _ => return None,
+                _ => {
+                    return Err(syn::Error::new(
+                        span,
+                        format!(
+                            "the format of `{name}` may only contain literal tokens and `{{field}}` interpolations"
+                        ),
+                    ));
+                }
             }
         }
 
-        if pieces.is_empty() || uses.iter().any(|&count| count != 1) {
-            return None;
+        if let Some((field, _)) = collected.iter().zip(used).find(|(_, used)| !used) {
+            let field_name = field
+                .ident
+                .as_ref()
+                .map_or_else(|| field.index.to_string(), ToString::to_string);
+            return Err(syn::Error::new(
+                span,
+                format!("field `{field_name}` is not used in the format of `{name}`"),
+            ));
+        }
+        if pieces.is_empty() {
+            return Err(syn::Error::new(
+                span,
+                format!("the format of `{name}` is empty"),
+            ));
         }
 
-        Some(Self {
-            name: stmt.name.clone(),
+        let variant = Self {
+            name: name.clone(),
             pieces,
             fields,
-        })
+        };
+        variant.check_tokens()?;
+        Ok(variant)
     }
 
     /// Returns an error if a literal holds text the lexer can't read, such as
@@ -185,87 +242,69 @@ fn unescape<'src>(token: &Token<'src>) -> Token<'src> {
     }
 }
 
-/// Returns the format strings of a type enum's variants, in declaration order.
-///
-/// A variant without a format that holds exactly one unnamed field, such as
-/// `Number(i64)`, defaults to `"{0}"`.
-///
-/// Returns `None` if the input is not an enum or another variant has no
-/// format.
-fn variant_formats<L>(ir_input: &Input<L>) -> Option<Vec<String>>
+/// Finds direct references to the enum in a field type, including in generic arguments.
+struct RecursiveField<'a> {
+    enum_name: &'a syn::Ident,
+    reference: Option<proc_macro2::Span>,
+}
+
+impl<'ast> Visit<'ast> for RecursiveField<'_> {
+    fn visit_type_path(&mut self, ty: &'ast syn::TypePath) {
+        let path = &ty.path;
+        if ty.qself.is_none() && path.leading_colon.is_none() {
+            let last = &path.segments.last().expect("type paths are nonempty").ident;
+            let refers_to_enum = match path.segments.len() {
+                1 => last == "Self" || last == self.enum_name,
+                2 => path.segments[0].ident == "self" && last == self.enum_name,
+                _ => false,
+            };
+            if refers_to_enum {
+                self.reference = Some(last.span());
+                return;
+            }
+        }
+        visit::visit_type_path(self, ty);
+    }
+}
+
+/// Validates the formats of a type enum's variants, in declaration order.
+fn split_variants<L>(ir_input: &Input<L>) -> syn::Result<Vec<VariantFormat<'_>>>
 where
     L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,
     L::ExtraGlobalAttrs: HasGlobalFormat,
 {
-    let Data::Enum(data) = &ir_input.data else {
-        return None;
-    };
-    data.variants
-        .iter()
-        .map(|variant| {
-            format_for_statement(ir_input, variant)
-                .map(str::to_owned)
-                .or_else(|| {
-                    let fields = variant.collect_fields();
-                    let newtype = variant.wraps.is_none()
-                        && matches!(fields.as_slice(), [field] if field.ident.is_none());
-                    newtype.then(|| "{0}".to_owned())
-                })
-        })
-        .collect()
-}
-
-/// Splits every variant's format into pieces.
-///
-/// # Panics
-///
-/// Panics if [`is_type_enum`] does not hold for the input.
-fn split_variants<'src, L: Layout>(
-    ir_input: &Input<L>,
-    formats: &'src [String],
-) -> Vec<VariantFormat<'src>> {
     let Data::Enum(data) = &ir_input.data else {
         unreachable!("is_type_enum verified this is an enum");
     };
     data.variants
         .iter()
-        .zip(formats)
-        .map(|(variant, format)| {
-            VariantFormat::of(variant, format).expect("is_type_enum verified every variant")
+        .map(|variant| {
+            VariantFormat::of(
+                &ir_input.name,
+                variant,
+                format_for_statement(ir_input, variant),
+            )
         })
         .collect()
 }
 
-/// Checks whether the given input represents a type enum.
+/// Detects type enums from their structure, before validating any format.
 ///
-/// A type enum is an enum without `#[kirin(type = ...)]`, which marks a
-/// dialect or language, with at least one variant where every variant:
-/// - has no `#[wraps]`,
-/// - has only plain value fields (no SSA values, results, blocks, bodies,
-///   successors, signatures or symbols) and no field with a default,
-/// - has a `#[chumsky(format = "...")]` made of literal tokens and `{field}`
-///   interpolations only, which uses every field exactly once; a variant with
-///   exactly one unnamed field may leave it out, and defaults to `"{0}"`.
-pub fn is_type_enum<L>(ir_input: &Input<L>) -> bool
-where
-    L: Layout<ExtraStatementAttrs = ChumskyStatementAttrs>,
-    L::ExtraGlobalAttrs: HasGlobalFormat,
-{
+/// A type enum is nonempty, lacks `#[kirin(type = ...)]`, and has only plain
+/// value fields without defaults. No variant delegates through `#[wraps]`.
+pub fn is_type_enum<L: Layout>(ir_input: &Input<L>) -> bool {
     let Data::Enum(data) = &ir_input.data else {
         return false;
     };
-    if declares_ir_type(ir_input) {
-        return false;
-    }
-    let Some(formats) = variant_formats(ir_input) else {
-        return false;
-    };
-    !data.variants.is_empty()
-        && data
-            .variants
-            .iter()
-            .zip(&formats)
-            .all(|(variant, format)| VariantFormat::of(variant, format).is_some())
+    !declares_ir_type(ir_input)
+        && !data.variants.is_empty()
+        && data.variants.iter().all(|variant| {
+            variant.wraps.is_none()
+                && variant
+                    .collect_fields()
+                    .iter()
+                    .all(|field| field.category() == FieldCategory::Value && !field.has_default())
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -481,11 +520,10 @@ pub struct GenerateTypeEnum;
 impl GenerateTypeEnum {
     /// Generates all impls for the `HasParser` derive on a type enum.
     pub fn generate(ir_input: &Input<ChumskyLayout>) -> TokenStream {
-        let formats = variant_formats(ir_input).expect("is_type_enum verified the formats");
-        let variants = split_variants(ir_input, &formats);
-        if let Err(error) = variants.iter().try_for_each(VariantFormat::check_tokens) {
-            return error.to_compile_error();
-        }
+        let variants = match split_variants(ir_input) {
+            Ok(variants) => variants,
+            Err(error) => return error.into_compile_error(),
+        };
 
         let display_impl = Self::generate_display(ir_input, &variants);
         let has_parser_impl = Self::generate_has_parser(ir_input, &variants);
@@ -501,8 +539,10 @@ impl GenerateTypeEnum {
     /// Generates the `PrettyPrintViaDisplay` marker impl for the `PrettyPrint` derive.
     pub fn generate_pretty_print_via_display(ir_input: &Input<PrettyPrintLayout>) -> TokenStream {
         let name = &ir_input.name;
-        let formats = variant_formats(ir_input).expect("is_type_enum verified the formats");
-        let variants = split_variants(ir_input, &formats);
+        let variants = match split_variants(ir_input) {
+            Ok(variants) => variants,
+            Err(error) => return error.into_compile_error(),
+        };
         let (impl_generics, ty_generics, _) = ir_input.generics.split_for_impl();
         let where_clause = field_bounds(ir_input, &variants, |_| quote! { ::core::fmt::Display });
 
@@ -829,15 +869,27 @@ mod tests {
         assert!(!is_type_enum_input(input), "blocks are not plain values");
     }
 
+    fn assert_type_enum_error(input: syn::DeriveInput, expected: &str) {
+        let ir_input = parse_derive_input(&input).expect("Failed to parse derive input");
+        assert!(is_type_enum(&ir_input), "Expected type enum detection");
+        let output = GenerateTypeEnum::generate(&ir_input).to_string();
+        assert!(output.contains(expected), "{output}");
+
+        let ir_input = parse_pretty_derive_input(&input).expect("Failed to parse derive input");
+        assert!(is_type_enum(&ir_input), "Expected type enum detection");
+        let output = GenerateTypeEnum::generate_pretty_print_via_display(&ir_input).to_string();
+        assert!(output.contains(expected), "{output}");
+    }
+
     #[test]
-    fn test_not_type_enum_with_unsupported_formats() {
+    fn test_type_enum_reports_unsupported_formats() {
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Ops {
                 #[chumsky(format = "$boxed {0}")]
                 Boxed(Inner),
             }
         };
-        assert!(!is_type_enum_input(input), "keywords make a statement");
+        assert_type_enum_error(input, "may only contain literal tokens");
 
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Shape {
@@ -845,10 +897,7 @@ mod tests {
                 Pair(Inner, Inner),
             }
         };
-        assert!(
-            !is_type_enum_input(input),
-            "every field must be interpolated"
-        );
+        assert_type_enum_error(input, "field `1` is not used");
 
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Shape {
@@ -856,7 +905,7 @@ mod tests {
                 Pair(Inner),
             }
         };
-        assert!(!is_type_enum_input(input), "a field is interpolated once");
+        assert_type_enum_error(input, "field `0` is used more than once");
 
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Shape {
@@ -864,10 +913,15 @@ mod tests {
                 Boxed(Inner, Option<Inner>),
             }
         };
-        assert!(
-            !is_type_enum_input(input),
-            "optional sections are unsupported"
-        );
+        assert_type_enum_error(input, "may only contain literal tokens");
+
+        let input: syn::DeriveInput = syn::parse_quote! {
+            enum Shape {
+                #[chumsky(format = "Pair {0")]
+                Pair(Inner),
+            }
+        };
+        assert_type_enum_error(input, "Format parse error");
     }
 
     #[test]
@@ -907,14 +961,14 @@ mod tests {
                 Int { value: i64 },
             }
         };
-        assert!(!is_type_enum_input(input), "a named field needs a format");
+        assert_type_enum_error(input, "a type enum variant needs a format");
 
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Scalar {
                 Pair(i64, i64),
             }
         };
-        assert!(!is_type_enum_input(input), "two fields need a format");
+        assert_type_enum_error(input, "a type enum variant needs a format");
 
         let input: syn::DeriveInput = syn::parse_quote! {
             enum Scalar {
@@ -923,7 +977,7 @@ mod tests {
                 Bare,
             }
         };
-        assert!(!is_type_enum_input(input), "a unit variant needs a format");
+        assert_type_enum_error(input, "a type enum variant needs a format");
     }
 
     #[test]

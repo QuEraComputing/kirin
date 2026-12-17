@@ -108,8 +108,8 @@
 //! # Type Enums
 //!
 //! An enum without `#[kirin(type = ...)]` whose variants hold only plain value
-//! fields without defaults, and whose formats contain only literals and
-//! `{field}` interpolations, is derived as a type enum rather than a dialect.
+//! fields without defaults or `#[wraps]` is derived as a type enum. Its
+//! variant formats accept only literals and `{field}` interpolations.
 //! An enum with `#[kirin(type = ...)]` is always a dialect or language, even
 //! if its variants qualify. A type enum needs no `Dialect` implementation,
 //! and its `Display` prints the format with each field's own `Display`. Every
@@ -123,7 +123,7 @@
 //! in declaration order. Since a field may match more than one token, declare
 //! a variant such as `{0}`, whose field prints as `tag[small]`, before a
 //! variant `tag` that matches a prefix of it. Type enums nest: a field may be
-//! another type enum.
+//! another type enum. Recursive type enums are unsupported.
 //!
 //! ```text
 //! // Unit variants: a single word, or several tokens.
