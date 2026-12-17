@@ -539,6 +539,13 @@ run's result for a root call (`ConcreteInterpreter::call` pushes a
 implementation). Representation walkers never free activations; a `Returned`
 bubbles through dialect frames to the nearest `CallFrame`.
 
+The default concrete stack stores each member in a box so the stack slot
+and child frame carried by a push stay small even for large values or
+continuations. Each new member allocates once. The consuming frame protocol
+moves the member out of its box. A `Continue` or `Push` fills the same box
+with the next state or suspended parent. Completion and errors release the
+allocation. Custom frame compositions still choose their own storage.
+
 The framework's default `FrameStackItem` enum is private. It enumerates the concrete
 continuations that can coexist on the stack, supplies narrow conversions for
 new children, and exhaustively dispatches member effects. A structured dialect

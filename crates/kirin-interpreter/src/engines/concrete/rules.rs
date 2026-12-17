@@ -98,7 +98,7 @@ where
                 args,
                 continuation,
             } => Ok(SparseForwardEffect::Push {
-                frame: FrameStackItem::Rule(RuleCall::new(
+                frame: FrameStackItem::rule(RuleCall::new(
                     InterpLocation {
                         stage,
                         statement,
