@@ -1,7 +1,7 @@
 use kirin_ir::{CompileStage, Product, SSAValue, Statement};
 
 use crate::{
-    DiGraphQueries, Env, EnvIndex, Frame, FrameEffect, InterpreterError, SSABinding,
+    DiGraphQueries, EnvIndex, Frame, FrameEffect, InterpreterError, SSABinding,
     SparseForwardEffect, SparseForwardInterp, StatementDispatch,
 };
 
@@ -32,15 +32,23 @@ use super::{CallRequest, Completion};
 pub struct DiGraphFrame<V, E> {
     stage: CompileStage,
     index: EnvIndex,
-    graph: kirin_ir::DiGraph,
-    /// Entry arguments not yet bound (bound on the first `step`).
-    pending: Option<Product<V>>,
-    /// Remaining schedule, in topological order; `None` until the first step.
-    schedule: Option<std::collections::VecDeque<Statement>>,
-    yields: Vec<SSAValue>,
+    state: State<V>,
     /// Result slots awaiting a pushed child frame's completion values.
     resume_slots: Option<Product<SSAValue>>,
     _marker: std::marker::PhantomData<fn() -> (V, E)>,
+}
+
+/// Binding the ports consumes the arguments; only a suspended graph needs
+/// to carry a schedule and its declared yields.
+enum State<V> {
+    Pending {
+        graph: kirin_ir::DiGraph,
+        args: Product<V>,
+    },
+    Active {
+        schedule: std::collections::VecDeque<Statement>,
+        yields: Vec<SSAValue>,
+    },
 }
 
 impl<V, E> DiGraphFrame<V, E>
@@ -58,31 +66,10 @@ where
         Self {
             stage,
             index,
-            graph,
-            pending: Some(args),
-            schedule: None,
-            yields: Vec::new(),
+            state: State::Pending { graph, args },
             resume_slots: None,
             _marker: std::marker::PhantomData,
         }
-    }
-
-    /// Schedule exhausted: read the declared yields from the activation and
-    /// complete `Finished` — the graph's natural completion. The parent
-    /// decides what the values mean (call returns or push results).
-    ///
-    /// Reading the yields is all this step needs, so it asks for [`Env`] alone —
-    /// not [`DiGraphQueries`], whose schedule was already consumed.
-    fn finish<I, F>(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E>
-    where
-        I: Env<Value = V, Error = E, Anchor = SSAValue>,
-    {
-        let values: Product<V> = self
-            .yields
-            .iter()
-            .map(|&value| interp.env_read(self.index, value))
-            .collect::<Result<_, _>>()?;
-        Ok(FrameEffect::Complete(Completion::Finished(values)))
     }
 }
 
@@ -95,57 +82,60 @@ where
 {
     type Completion = Completion<V>;
 
-    /// Execute the next scheduled node and translate its
-    /// [`SparseForwardEffect`] into a [`FrameEffect`] over the total frame
-    /// stack-item type selected by the engine configuration.
+    /// Execute scheduled nodes until the graph suspends or completes.
     fn step_into(mut self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        // First step: fetch the walk plan and bind the boundary ports.
-        if let Some(args) = self.pending.take() {
-            let plan = interp.digraph_walk_plan(self.stage, self.graph)?;
-            if plan.ports.len() != args.len() {
-                return Err(E::from(InterpreterError::ProductArityMismatch {
-                    expected: plan.ports.len(),
-                    actual: args.len(),
-                }));
+        let (mut schedule, yields) = match self.state {
+            State::Pending { graph, args } => {
+                let plan = interp.digraph_walk_plan(self.stage, graph)?;
+                if plan.ports.len() != args.len() {
+                    return Err(E::from(InterpreterError::ProductArityMismatch {
+                        expected: plan.ports.len(),
+                        actual: args.len(),
+                    }));
+                }
+                for (port, value) in plan.ports.iter().copied().zip(args) {
+                    interp.env_write(self.index, SSAValue::from(port), value)?;
+                }
+                (plan.schedule.into(), plan.yields)
             }
-            for (port, value) in plan.ports.iter().copied().zip(args) {
-                interp.env_write(self.index, SSAValue::from(port), value)?;
-            }
-            self.schedule = Some(plan.schedule.into());
-            self.yields = plan.yields;
-            return Ok(FrameEffect::Continue(self));
-        }
-
-        let Some(statement) = self.schedule.as_mut().and_then(|s| s.pop_front()) else {
-            return self.finish::<I, F>(interp);
+            State::Active { schedule, yields } => (schedule, yields),
         };
-
-        match interp.run_statement(self.stage, statement, self.index)? {
-            SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
-            SparseForwardEffect::Push { frame, results } => {
-                self.resume_slots = Some(results);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: frame,
-                })
-            }
-            SparseForwardEffect::Call(call) => {
-                let pending = CallRequest::pending(self.stage, self.index, call);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: pending.into(),
-                })
-            }
-            SparseForwardEffect::Jump(_) | SparseForwardEffect::Branch(_) => {
-                Err(E::from(InterpreterError::CFGControlFlowInStructuredBody))
-            }
-            SparseForwardEffect::Yield(_) => Err(E::from(InterpreterError::Custom(
-                "yield inside a digraph body (a digraph's outputs are its declared yields)",
-            ))),
-            SparseForwardEffect::Return(_) => Err(E::from(InterpreterError::Custom(
-                "return inside a digraph body",
-            ))),
+        while let Some(statement) = schedule.pop_front() {
+            let child = match interp.run_statement(self.stage, statement, self.index)? {
+                SparseForwardEffect::Next => continue,
+                SparseForwardEffect::Push { frame, results } => {
+                    self.resume_slots = Some(results);
+                    frame
+                }
+                SparseForwardEffect::Call(call) => {
+                    CallRequest::pending(self.stage, self.index, call).into()
+                }
+                SparseForwardEffect::Jump(_) | SparseForwardEffect::Branch(_) => {
+                    return Err(E::from(InterpreterError::CFGControlFlowInStructuredBody));
+                }
+                SparseForwardEffect::Yield(_) => {
+                    return Err(E::from(InterpreterError::Custom(
+                        "yield inside a digraph body (a digraph's outputs are its declared yields)",
+                    )));
+                }
+                SparseForwardEffect::Return(_) => {
+                    return Err(E::from(InterpreterError::Custom(
+                        "return inside a digraph body",
+                    )));
+                }
+            };
+            self.state = State::Active { schedule, yields };
+            return Ok(FrameEffect::Push {
+                parent: self,
+                child,
+            });
         }
+
+        let mut values = Product::new();
+        for value in yields {
+            values.0.push(interp.env_read(self.index, value)?);
+        }
+        Ok(FrameEffect::Complete(Completion::Finished(values)))
     }
 
     /// A child finished without a payload (e.g. a returned call whose results
