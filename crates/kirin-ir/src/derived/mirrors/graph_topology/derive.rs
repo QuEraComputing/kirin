@@ -2,8 +2,8 @@ use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 use smallvec::SmallVec;
 
-use crate::derived::SlotMap;
 use crate::derived::error::{DanglingParent, Finding};
+use crate::derived::{Since, SlotMap};
 use crate::{
     DiGraph, Dialect, MemberRole, SSAKind, SSAValue, StageInfo, Statement, StatementInfo,
     StatementParent, UnGraph,
@@ -14,15 +14,11 @@ use super::table::{DiGraphTopologyMap, UnGraphTopologyMap};
 /// Derive the mirror of every live `DiGraph`.
 pub(in crate::derived) fn derive_digraphs<L: Dialect>(
     stage: &StageInfo<L>,
+    since: Since,
     findings: &mut Vec<Finding>,
 ) -> DiGraphTopologyMap {
-    let mut table = DiGraphTopologyMap::sized_like(&stage.nodes.digraphs);
-    // Without any digraph slot, not even a deleted one, no statement can be
-    // a member or a dangling one, so skip the statement scan.
-    if stage.nodes.digraphs.is_empty() {
-        return table;
-    }
-    for (stmt, item, graph) in members_of(stage, findings, as_digraph, is_live_digraph) {
+    let mut table = DiGraphTopologyMap::since(&stage.nodes.digraphs, since.digraphs);
+    for (stmt, item, graph) in members_of(stage, since, findings, as_digraph, is_live_digraph) {
         let topology = table.get_mut(graph).expect("sized like the digraph arena");
         topology.members.push((stmt, MemberRole::Node));
         for &value in item.definition.arguments() {
@@ -38,18 +34,14 @@ pub(in crate::derived) fn derive_digraphs<L: Dialect>(
 /// more than two node operand slots.
 pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
     stage: &StageInfo<L>,
+    since: Since,
     findings: &mut Vec<Finding>,
 ) -> UnGraphTopologyMap {
-    let mut table = UnGraphTopologyMap::sized_like(&stage.nodes.ungraphs);
-    // Without any ungraph slot, not even a deleted one, no statement can be
-    // a member or a dangling one, so skip the statement scan.
-    if stage.nodes.ungraphs.is_empty() {
-        return table;
-    }
-    let mut wires: SlotMap<UnGraph, Wires> = SlotMap::sized_like(&stage.nodes.ungraphs);
+    let mut table = UnGraphTopologyMap::since(&stage.nodes.ungraphs, since.ungraphs);
+    let mut wires: SlotMap<UnGraph, Wires> = SlotMap::like(&table);
 
     // Boundary wires: the first `edge_count` ports of each graph.
-    for (graph, item) in stage.nodes.ungraphs.enumerate() {
+    for (graph, item) in stage.nodes.ungraphs.enumerate_since(since.ungraphs) {
         let graph_wires = wires.get_mut(graph).expect("sized like the ungraph arena");
         for &port in item.edge_ports() {
             graph_wires.insert(port.into(), SmallVec::new());
@@ -59,7 +51,7 @@ pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
     // Members, and the wires their edge statements define. Collected before
     // counting endpoints, since a node may precede the edge statement whose
     // wire it reads.
-    let members = members_of(stage, findings, as_ungraph, is_live_ungraph);
+    let members = members_of(stage, since, findings, as_ungraph, is_live_ungraph);
     for &(stmt, item, graph) in &members {
         let role = if item.definition.is_edge() {
             MemberRole::Edge
@@ -121,12 +113,14 @@ type Wires = IndexMap<SSAValue, SmallVec<[(Statement, usize); 2]>, FxBuildHasher
 /// [`DanglingParent`] and skipped.
 fn members_of<'s, L: Dialect, G: Copy>(
     stage: &'s StageInfo<L>,
+    since: Since,
     findings: &mut Vec<Finding>,
     graph_of: fn(StatementParent) -> Option<G>,
     is_live: fn(&StageInfo<L>, G) -> bool,
 ) -> Vec<(Statement, &'s StatementInfo<L>, G)> {
     let mut members = Vec::new();
-    for (stmt, item) in stage.nodes.statements.enumerate() {
+    // Older statements are never members of the graphs derivation covers.
+    for (stmt, item) in stage.nodes.statements.enumerate_since(since.statements) {
         let Some(parent) = item.parent else {
             continue;
         };

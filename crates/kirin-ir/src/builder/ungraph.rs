@@ -107,7 +107,7 @@ impl<'a, L: Dialect> UnGraphBuilder<'a, L> {
             .collect();
         super::graph_common::resolve_and_replace(self.stage, &all_stmts, &allocated, "ungraph");
 
-        let name_symbol = self.name.map(|n| self.stage.symbols.intern(n));
+        let name_symbol = self.name.map(|n| self.stage.nodes.symbols.intern(n));
         let info = UnGraphInfo::from_parts(
             id,
             self.parent,
@@ -115,7 +115,7 @@ impl<'a, L: Dialect> UnGraphBuilder<'a, L> {
             allocated.all_ports,
             allocated.edge_count,
         );
-        let _ = self.stage.ungraphs.alloc(info);
+        let _ = self.stage.nodes.ungraphs.alloc(info);
         self.stage
             .add_graph_members(StatementParent::UnGraph(id), &self.edge_stmts);
         self.stage

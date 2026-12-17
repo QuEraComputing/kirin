@@ -1,3 +1,4 @@
+use crate::derived::Since;
 use crate::derived::chain::{ChainScan, derive_chains};
 use crate::{
     Block, BlockParent, CFG, ChainDefect, ChainFinding, DanglingParent, Dialect, Finding,
@@ -10,13 +11,16 @@ pub(in crate::derived) type CFGBlocksMap = SlotMap<CFG, Option<LinkedList<Block>
 
 pub(in crate::derived) fn derive<L: Dialect>(
     stage: &StageInfo<L>,
+    since: Since,
     findings: &mut Vec<Finding>,
 ) -> CFGBlocksMap {
-    let mut cfg_blocks_table = CFGBlocksMap::sized_like(&stage.nodes.cfgs);
+    let mut cfg_blocks_table = CFGBlocksMap::since(&stage.nodes.cfgs, since.cfgs);
 
-    let mut chain_scan: ChainScan<Block, CFG> =
-        ChainScan::new(stage.nodes.blocks.len(), stage.nodes.cfgs.len());
-    for (block, item) in stage.nodes.blocks.enumerate() {
+    let mut chain_scan: ChainScan<Block, CFG> = ChainScan::covering(
+        since.blocks..stage.nodes.blocks.len(),
+        since.cfgs..stage.nodes.cfgs.len(),
+    );
+    for (block, item) in stage.nodes.blocks.enumerate_since(since.blocks) {
         // Blocks not inside CFGs do not interest us
         let Some(BlockParent::CFG(parent)) = item.parent else {
             continue;
@@ -56,10 +60,11 @@ impl CFGBlocksMap {
     /// Write the block list into every CFG whose chain was successfully derived. Finalization only.
     ///
     /// A CFG that did not derive keeps whatever mirror it already had.
-    /// This will only occur when using [`install_and_derive_mirrors_unchecked`](crate::derived::install_and_derive_mirrors_unchecked)
+    /// Mirrors are installed only from a derivation with no findings, so in
+    /// practice every CFG derived.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
-        assert!(self.len() == stage.nodes.cfgs.len());
-        let stage_cfgs = stage.nodes.cfgs.items.iter_mut();
+        assert!(self.base() + self.len() == stage.nodes.cfgs.len());
+        let stage_cfgs = stage.nodes.cfgs.items.iter_mut().skip(self.base());
         for (item, cfg_blocks_opt) in stage_cfgs.zip(self.into_iter()) {
             let Some(cfg_blocks) = cfg_blocks_opt else {
                 continue;

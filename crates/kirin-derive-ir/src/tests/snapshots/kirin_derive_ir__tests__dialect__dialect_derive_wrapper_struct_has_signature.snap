@@ -59,6 +59,31 @@ impl<'a> Iterator for WrapperOpArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for WrapperOp {
+    type Iter = WrapperOpArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self(field_0) = self;
+        WrapperOpArgumentFieldsIter {
+            inner: <InnerOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct WrapperOpArgumentFieldsIter<'a> {
+    inner: <InnerOp as ::kirin::ir::HasArgumentFields<'a>>::Iter,
+}
+#[automatically_derived]
+impl<'a> Iterator for WrapperOpArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for WrapperOp {
     type Iter = WrapperOpResultsIter<'a>;
     #[inline]
@@ -110,6 +135,31 @@ impl<'a> Iterator for WrapperOpResultsMutIter<'a> {
         self.inner.next()
     }
     #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for WrapperOp {
+    type Iter = WrapperOpResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self(field_0) = self;
+        WrapperOpResultFieldsIter {
+            inner: <InnerOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct WrapperOpResultFieldsIter<'a> {
+    inner: <InnerOp as ::kirin::ir::HasResultFields<'a>>::Iter,
+}
+#[automatically_derived]
+impl<'a> Iterator for WrapperOpResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

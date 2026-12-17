@@ -57,6 +57,30 @@ impl<'a> Iterator for NopArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for Nop {
+    type Iter = NopArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        NopArgumentFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct NopArgumentFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for NopArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for Nop {
     type Iter = NopResultsIter<'a>;
     #[inline]
@@ -106,6 +130,30 @@ impl<'a> Iterator for NopResultsMutIter<'a> {
         self.inner.next()
     }
     #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for Nop {
+    type Iter = NopResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        NopResultFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct NopResultFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for NopResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

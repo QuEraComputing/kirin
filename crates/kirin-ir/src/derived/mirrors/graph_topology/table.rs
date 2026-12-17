@@ -24,8 +24,9 @@ pub(in crate::derived) type UnGraphTopologyMap = SlotMap<UnGraph, GraphTopology>
 impl DiGraphTopologyMap {
     /// Write the mirror into every live `DiGraph`. Finalization only.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
-        assert!(self.len() == stage.nodes.digraphs.len());
-        for (item, topology) in stage.nodes.digraphs.items.iter_mut().zip(self.into_iter()) {
+        assert!(self.base() + self.len() == stage.nodes.digraphs.len());
+        let items = stage.nodes.digraphs.items.iter_mut().skip(self.base());
+        for (item, topology) in items.zip(self.into_iter()) {
             if !item.deleted() {
                 item.install_mirror(&topology.members, &topology.edges);
             }
@@ -36,8 +37,9 @@ impl DiGraphTopologyMap {
 impl UnGraphTopologyMap {
     /// Write the mirror into every live `UnGraph`. Finalization only.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
-        assert!(self.len() == stage.nodes.ungraphs.len());
-        for (item, topology) in stage.nodes.ungraphs.items.iter_mut().zip(self.into_iter()) {
+        assert!(self.base() + self.len() == stage.nodes.ungraphs.len());
+        let items = stage.nodes.ungraphs.items.iter_mut().skip(self.base());
+        for (item, topology) in items.zip(self.into_iter()) {
             if !item.deleted() {
                 item.install_mirror(&topology.members, &topology.edges);
             }

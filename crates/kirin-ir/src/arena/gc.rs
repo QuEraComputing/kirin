@@ -45,6 +45,8 @@ impl<I: Identifier, T> Arena<I, T> {
             })
             .collect::<Vec<_>>();
         self.items.retain(|item| !item.deleted());
+        // Every surviving id may have moved.
+        self.written |= self.sealed > 0;
         IdMap(raw)
     }
 }
