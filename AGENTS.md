@@ -28,7 +28,8 @@ mise exec -- prek validate-config prek.toml
 `mise install` also installs sccache, and mise sets `RUSTC_WRAPPER=sccache`
 wherever it is active (activated shells, `mise exec`, the prek hooks), so
 checkouts and worktrees on one machine share compiled dependencies. CI uses the
-same pinned sccache with the GitHub Actions cache (`mise.ci.toml`). sccache does
+official `mozilla-actions/sccache-action` with the GitHub Actions cache, pinned
+to the same sccache version (keep the two in step). sccache does
 not cache incremental compiles, so in the dev profile it mostly saves rebuilding
 dependencies; `CARGO_INCREMENTAL=0` builds are cached in full. Do not set
 `CARGO_INCREMENTAL=1` explicitly (sccache rejects it). To opt out locally, put
