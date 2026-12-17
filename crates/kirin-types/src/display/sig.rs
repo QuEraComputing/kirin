@@ -1,19 +1,37 @@
 use std::fmt::{self, Display};
 
-use crate::{IndexKind, Kind, StaticTermId, Statics, TypeSig};
+use crate::{FunctionSig, Implicit, IndexKind, Kind, StaticTermId, Statics, TypeSig};
 
 impl<B: IndexKind, C: Display> Statics<B, C> {
     /// Renders `sig` as `∀a0: σ0, …. B̄ ⊃ [T̄] ⇒ ∃ak: ρ0, …. C̄ ∧ [Ū]`.
     /// Empty binders, guards and asserts are left out, and guards and asserts
     /// are separated by commas.
     pub fn display_sig<'a>(&'a self, sig: &'a TypeSig<B>) -> impl Display + 'a {
-        SigDisplay { statics: self, sig }
+        SigDisplay {
+            statics: self,
+            sig,
+            implicit: &[],
+        }
+    }
+
+    /// Renders `sig` as [`display_sig`](Self::display_sig) does, with the
+    /// types of the implicit parameters after a `;` in the arguments:
+    /// `∀a0: int. [; int(a0)] ⇒ [int(a0)]` for a function whose only
+    /// parameter is implicit.
+    pub fn display_function_sig<'a>(&'a self, sig: &'a FunctionSig<B>) -> impl Display + 'a {
+        SigDisplay {
+            statics: self,
+            sig: &sig.sig,
+            implicit: &sig.implicit,
+        }
     }
 }
 
 struct SigDisplay<'a, B: IndexKind, C> {
     statics: &'a Statics<B, C>,
     sig: &'a TypeSig<B>,
+    /// The implicit parameters, written after the arguments.
+    implicit: &'a [Implicit],
 }
 
 impl<B: IndexKind, C: Display> SigDisplay<'_, B, C> {
@@ -68,6 +86,11 @@ impl<B: IndexKind, C: Display> Display for SigDisplay<'_, B, C> {
         }
         f.write_str("[")?;
         self.terms(f, &sig.args, outer)?;
+        if !self.implicit.is_empty() {
+            f.write_str("; ")?;
+            let tys: Vec<StaticTermId> = self.implicit.iter().map(|i| i.ty).collect();
+            self.terms(f, &tys, outer)?;
+        }
         f.write_str("] ⇒ ")?;
 
         Self::binders(f, '∃', &sig.existentials, outer)?;

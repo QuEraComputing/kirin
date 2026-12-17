@@ -2,7 +2,7 @@ use std::fmt::{self, Display};
 
 use kirin_ir::Id;
 
-use crate::{BaseKind, IndexKind, Kind, KindValue, StaticTerm, StaticTermId, Statics};
+use crate::{BaseKind, IndexKind, Kind, KindValue, StaticTerm, StaticTermId, StaticVarId, Statics};
 
 impl<B: IndexKind> Display for BaseKind<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -28,6 +28,23 @@ impl<V: Display> Display for KindValue<V> {
         match self {
             Self::Bool(value) => value.fmt(f),
             Self::Index(value) => value.fmt(f),
+        }
+    }
+}
+
+impl<B: IndexKind, C> Statics<B, C> {
+    /// Writes the free variable `var`: its name hint, or else `x` followed
+    /// by its id.
+    pub(crate) fn write_var(&self, f: &mut fmt::Formatter<'_>, var: StaticVarId) -> fmt::Result {
+        f.write_str(&self.var_name(var))
+    }
+
+    /// The free variable `var` as [`write_var`](Self::write_var) writes it,
+    /// for error messages.
+    pub(crate) fn var_name(&self, var: StaticVarId) -> String {
+        match &self.vars[var].name {
+            Some(name) => name.clone(),
+            None => format!("x{}", Id::from(var).raw()),
         }
     }
 }
@@ -93,10 +110,7 @@ impl<B: IndexKind, C: Display> Display for TermDisplay<'_, B, C> {
                 Some(level) => write!(f, "a{level}")?,
                 None => write!(f, "?{i}")?,
             },
-            StaticTerm::Free(var) => match &self.statics.vars[*var].name {
-                Some(name) => f.write_str(name)?,
-                None => write!(f, "x{}", Id::from(*var).raw())?,
-            },
+            StaticTerm::Free(var) => self.statics.write_var(f, *var)?,
             StaticTerm::Lit(value) => write!(f, "{value:?}")?,
             StaticTerm::Constructor(constructor, args) if args.is_empty() => {
                 write!(f, "{constructor}")?

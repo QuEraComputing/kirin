@@ -27,10 +27,44 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// Checks that `sig` and each of its block signatures are well-formed, as
     /// [`check_sig`](Self::check_sig) does. Each block is checked under the
     /// statement's quantifiers, then its own.
+    ///
+    /// Every quantifier of the statement must also occur in an argument or
+    /// result type entry, unless it is [implicit](StatementSig::implicit).
     pub fn check_statement_sig(&self, sig: &StatementSig<B>) -> Result<(), KindError<B>> {
         self.check_sig(&sig.sig)?;
         for block in &sig.blocks {
             self.check_sig_under(block, &sig.sig.quantifiers)?;
+        }
+        self.check_quantifiers_used(sig)
+    }
+
+    /// Checks that each quantifier of `sig` occurs in an argument or result
+    /// type entry, or is implicit. A call's implicit quantifier, may occur
+    /// just in the callee's guards: the caller inherits it, and may leave it
+    /// open in turn.
+    fn check_quantifiers_used(&self, sig: &StatementSig<B>) -> Result<(), KindError<B>> {
+        let TypeSig {
+            quantifiers,
+            args,
+            existentials,
+            results,
+            ..
+        } = &sig.sig;
+        let k = quantifiers.len();
+        for i in 0..k {
+            if sig.implicit.iter().any(|implicit| implicit.quantifier == i) {
+                continue;
+            }
+            let in_args = args.iter().any(|&arg| self.mentions_bound(arg, k - 1 - i));
+            let in_results = results
+                .iter()
+                .any(|&result| self.mentions_bound(result, k - 1 - i + existentials.len()));
+            if !in_args && !in_results {
+                return Err(KindError::UnusedQuantifier {
+                    index: i,
+                    shown: self.display_sig(&sig.sig).to_string(),
+                });
+            }
         }
         Ok(())
     }

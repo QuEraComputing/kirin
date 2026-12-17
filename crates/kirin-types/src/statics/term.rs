@@ -5,6 +5,8 @@ use std::{
 
 use kirin_ir::{Arena, identifier};
 
+use crate::BoolStaticCon;
+
 /// What a dialect's kind must implement.
 /// Often implemented for enums that compose multiple [`IndexKind`] variants.
 pub trait IndexKind: Copy + Eq + Hash + Debug {
@@ -133,6 +135,16 @@ pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
     /// Returns `None` if this constructor does not evaluate to a value
     /// (e.g. [`crate::IntStaticCon::IntOf`]).
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
+    /// Whether this constructor is a solver objective: e.g. minimize(x)
+    fn is_solver_objective(&self) -> bool {
+        false
+    }
+    /// This constructor as a boolean connective or equality, if it is one.
+    /// It lets simplification read an equation inside a proposition, e.g. a
+    /// `require` of `u = a` determines `u`.
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<S>> {
+        None
+    }
 }
 
 identifier! {
@@ -207,13 +219,13 @@ impl<S: IndexKind, C> Statics<S, C> {
         self.terms.alloc(term)
     }
 
-    /// A new free variable of kind `kind`, with an optional name for
+    /// A new free static variable of kind `kind`, with an optional name for
     /// diagnostics.
     pub fn fresh_var(&mut self, kind: Kind<S>, name: Option<String>) -> StaticVarId {
         self.vars.alloc(StaticVar { kind, name })
     }
 
-    /// Whether the free variable `var` occurs in `term`.
+    /// Whether the free static variable `var` occurs in `term`.
     pub fn mentions(&self, term: StaticTermId, var: StaticVarId) -> bool {
         use StaticTerm::*;
         match &*self.terms[term] {
@@ -222,6 +234,23 @@ impl<S: IndexKind, C> Statics<S, C> {
             Constructor(_, args) | Seq(_, args) => args.iter().any(|a| self.mentions(*a, var)),
             Guard(p, t) | Assert(p, t) => self.mentions(*p, var) || self.mentions(*t, var),
             Forall(_, body) | Exists(_, body) => self.mentions(*body, var),
+        }
+    }
+
+    /// Whether the bound variable `index` occurs in `term`.
+    pub(crate) fn mentions_bound(&self, term: StaticTermId, index: usize) -> bool {
+        use StaticTerm::*;
+        match &*self.terms[term] {
+            Bound(i) => *i == index,
+            Free(_) | Lit(_) => false,
+            Constructor(_, args) | Seq(_, args) => {
+                args.iter().any(|a| self.mentions_bound(*a, index))
+            }
+            Guard(p, t) | Assert(p, t) => {
+                self.mentions_bound(*p, index) || self.mentions_bound(*t, index)
+            }
+            // under one more binder, the same variable is one further out
+            Forall(_, body) | Exists(_, body) => self.mentions_bound(*body, index + 1),
         }
     }
 }
@@ -252,6 +281,42 @@ impl<S: IndexKind, C: PartialEq> Statics<S, C> {
                 s == t && self.term_eq(*x, *y)
             }
             _ => false,
+        }
+    }
+}
+
+impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
+    /// The conjuncts of the proposition `prop`, left to right: `p ∧ q` splits
+    /// into the conjuncts of `p`, then those of `q`, and any other
+    /// proposition is its own single conjunct.
+    pub(crate) fn conjuncts(&self, prop: StaticTermId) -> Vec<StaticTermId> {
+        match &*self.terms[prop] {
+            StaticTerm::Constructor(con, args)
+                if matches!(con.as_bool_con(), Some(BoolStaticCon::And)) =>
+            {
+                args.iter().flat_map(|&arg| self.conjuncts(arg)).collect()
+            }
+            _ => vec![prop],
+        }
+    }
+
+    /// Whether `prop` is headed by an objective constructor, like
+    /// `minimize`: a request to the resolver, not a proposition to prove.
+    pub(crate) fn is_objective(&self, prop: StaticTermId) -> bool {
+        matches!(
+            &*self.terms[prop],
+            StaticTerm::Constructor(con, _) if con.is_solver_objective()
+        )
+    }
+
+    /// The two sides of the proposition `prop`, if it is an equation `l = r`.
+    pub(crate) fn as_equation(&self, prop: StaticTermId) -> Option<(StaticTermId, StaticTermId)> {
+        let StaticTerm::Constructor(con, args) = &*self.terms[prop] else {
+            return None;
+        };
+        match (con.as_bool_con()?, args.as_slice()) {
+            (BoolStaticCon::Equal(_), &[lhs, rhs]) => Some((lhs, rhs)),
+            _ => None,
         }
     }
 }

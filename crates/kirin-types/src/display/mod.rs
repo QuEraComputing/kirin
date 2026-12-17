@@ -1,4 +1,7 @@
-//! Rendering kinds, static terms and signatures for diagnostics.
+//! Rendering kinds, static terms, signatures and function typings for
+//! diagnostics.
 
 mod sig;
+mod simplified;
 mod term;
+mod typing;

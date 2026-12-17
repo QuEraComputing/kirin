@@ -1,6 +1,8 @@
 //! Constructors, kinds, and a statics fixture shared by the integration tests.
 #![allow(dead_code)]
 
+pub mod infer;
+
 use std::fmt;
 
 use kirin_types::{
@@ -53,6 +55,13 @@ impl StaticSig<IntKind> for TestCon {
             Self::Fn | Self::Unit | Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
+
+    fn as_bool_con(&self) -> Option<&BoolStaticCon<IntKind>> {
+        match self {
+            Self::Bool(con) => Some(con),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for TestCon {
@@ -66,6 +75,30 @@ impl fmt::Display for TestCon {
             Self::Tuple => f.write_str("Tuple"),
             Self::Tensor => f.write_str("Tensor"),
         }
+    }
+}
+
+/// `liar : () ⇒ int`, whose `eval` wrongly gives a `bool`: a dialect bug
+/// that `reduce` must report.
+#[derive(Clone, PartialEq)]
+pub struct Liar;
+
+impl StaticSig<IntKind> for Liar {
+    fn signature(&self) -> StaticCon<IntKind> {
+        StaticCon {
+            args: vec![],
+            result: BaseKind::Index(IntKind),
+        }
+    }
+
+    fn eval(&self, _: &[KindValue<IntKindT>]) -> Option<KindValue<IntKindT>> {
+        Some(KindValue::Bool(true))
+    }
+}
+
+impl fmt::Display for Liar {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("liar")
     }
 }
 
