@@ -134,6 +134,7 @@ where
     ///
     /// The only error is an invalid `index`, which is what keeps a dead
     /// environment distinguishable from an absent anchor.
+    #[inline(always)]
     pub fn read(&self, index: EnvIndex, anchor: A) -> Result<Option<V>, InterpreterError>
     where
         V: Clone,
@@ -142,6 +143,7 @@ where
     }
 
     /// Assign `value` at `anchor`, replacing whatever was stored there.
+    #[inline(always)]
     pub fn write(&mut self, index: EnvIndex, anchor: A, value: V) -> Result<(), InterpreterError> {
         self.environment_mut(index)?.set(anchor, value);
         Ok(())
@@ -239,6 +241,7 @@ where
     /// The handle stays invalid afterwards, and a later
     /// [`get_or_allocate`](Self::get_or_allocate) of the same key allocates a
     /// fresh environment rather than resurrecting this one.
+    #[inline(always)]
     pub fn free(&mut self, index: EnvIndex) -> Result<(), InterpreterError> {
         let environment = self
             .environments
