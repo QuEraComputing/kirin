@@ -350,65 +350,10 @@ fn a_session_given_a_foreign_savepoint_is_still_undone() {
     assert_unchanged(&mut stage, &before);
 }
 
-// The frames that undo a session live inside the builder, so a session that
-// replaces its builder cannot be rolled back. Ending the session detects it.
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn a_session_that_takes_its_builder_panics() {
-    let (mut stage, x, _) = stage_with_x();
-    let _ = stage.with_builder(|b| {
-        b.statement().definition(BuilderDialect::Use(x)).new();
-        drop(std::mem::take(b));
-    });
-}
-
-#[test]
-fn a_session_that_assigns_over_its_builder_and_panics_resumes_its_own_panic() {
-    let (mut stage, _, _) = stage_with_x();
-    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = stage.with_builder(|b| {
-            *b = BuilderStageInfo::default();
-            panic!("construction failed halfway");
-        });
-    }));
-    let payload = caught.expect_err("the panic must not be swallowed");
-    assert_eq!(
-        payload.downcast_ref::<&'static str>(),
-        Some(&"construction failed halfway"),
-        "the original panic resumes, not a second one"
-    );
-    // The original IR left with the replaced builder: the stage is empty.
-    assert_eq!(snapshot(&stage), snapshot(&StageInfo::default()));
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn a_failing_session_that_assigns_over_its_builder_panics() {
-    let (mut stage, _, _) = stage_with_x();
-    let _: Result<(), FinalizeError> = stage.try_with_builder(|b| {
-        *b = BuilderStageInfo::default();
-        Err(FinalizeError::MalformedIR(Vec::new()))
-    });
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn swapping_the_builders_of_two_nested_sessions_panics() {
-    let (mut first, _, _) = stage_with_x();
-    let (mut second, _, _) = stage_with_x();
-    let _ = first.with_builder(|a| {
-        let _ = second.with_builder(|b| std::mem::swap(a, b));
-    });
-}
-
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn swapping_in_a_builder_made_outside_the_session_panics() {
-    let (mut stage, _, _) = stage_with_x();
-    let mut outside = BuilderStageInfo::from(stage.clone());
-    let _ = stage.with_builder(|b| std::mem::swap(b, &mut outside));
-}
+// A session is lent a `Builder` handle, which cannot be taken, assigned
+// over or swapped (see `tests/compile-fail/builder_session_{take,assign,
+// swap_nested,swap_outside}.rs` in the workspace); the end-of-session check
+// that backs it up is tested inside the crate.
 
 /// A builder made from a clone of another's arenas is another builder: a
 /// savepoint taken on the original is not open on it.
@@ -446,20 +391,6 @@ fn a_failing_session_on_a_copy_of_a_builder_keeps_the_copied_statements() {
     assert_eq!(snapshot(&copy), before);
 }
 
-/// A clone of the builder's arenas carries none of its open frames. Put in
-/// place of the builder, it must not pass for the builder the session lent,
-/// or the session would commit without the original SSA arena.
-#[test]
-#[should_panic(expected = "the builder lent to this session was replaced")]
-fn a_session_that_puts_a_clone_of_its_arenas_in_place_panics() {
-    let (mut stage, _, _) = stage_with_x();
-    let _ = stage.with_builder(|b| {
-        let mut copy = StageInfo::default();
-        *copy = (**b).clone();
-        *b = BuilderStageInfo::from(copy);
-    });
-}
-
 /// A dialect's code runs after the closure returns, while the session's
 /// metadata is derived. A panic there undoes the session and resumes, as a
 /// panic in the closure does, instead of losing the stage.
@@ -494,4 +425,28 @@ fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
         })
         .expect("the session builds valid IR");
     assert_eq!(x.expect_info(&stage).uses().len(), 2);
+}
+
+/// Replacing the session's handle with one to a leaked builder leaves the
+/// session's own builder in place, so a session that then fails is undone:
+/// the edits made through the original handle are rolled back, the error is
+/// returned, and nothing panics.
+#[test]
+fn a_failing_session_whose_handle_was_replaced_is_undone() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let err = stage
+        .try_with_builder(|b| {
+            b.ssa_mut(x).expect("x is live").set_ty(TestType::I64);
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[reader], None);
+            *b = Box::leak(Box::new(BuilderStageInfo::<BuilderDialect>::default())).builder();
+            b.statement().definition(BuilderDialect::Nop).new();
+            Err::<(), _>(FinalizeError::TestSSA(x))
+        })
+        .expect_err("the closure fails");
+    assert_eq!(err, FinalizeError::TestSSA(x));
+    assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+    assert_eq!(empty.expect_info(&stage).statements().len(), 0);
+    assert_unchanged(&mut stage, &before);
 }

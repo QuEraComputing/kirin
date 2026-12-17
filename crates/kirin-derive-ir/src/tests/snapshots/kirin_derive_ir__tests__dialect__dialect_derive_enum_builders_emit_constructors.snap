@@ -809,7 +809,7 @@ impl<T: CompileTimeValue> Arith<T> {
         Lang::Type: From<T>,
         T: ::kirin::ir::Placeholder,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let add_statement_id = stage.statement_arena().next_id();
             let lhs: SSAValue = lhs.into();
@@ -865,7 +865,7 @@ impl<T: CompileTimeValue> Arith<T> {
         Lang: ::kirin::ir::Dialect + ::core::convert::From<Arith<T>>,
         Lang::Type: From<T>,
     {
-        let stage = stage.as_build_stage();
+        let stage = &mut stage.as_build_stage();
         {
             let condbr_statement_id = stage.statement_arena().next_id();
             let condition: SSAValue = condition.into();

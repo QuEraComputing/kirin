@@ -32,7 +32,8 @@ pub use builder::error::{
     StagedFunctionConflictKind, StagedFunctionError, UnknownSpecialization,
 };
 pub use builder::{
-    AsBuildStage, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint, SymbolTableMut,
+    AsBuildStage, Builder, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint,
+    SymbolTableMut,
 };
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
 pub use derived::{
@@ -78,9 +79,9 @@ pub use stage::{
 /// Re-exports of the most commonly used types for dialect authors.
 pub mod prelude {
     pub use crate::{
-        Block, Body, BranchOp, BuilderStageInfo, CFG, CompileStage, Dialect, Function, GetInfo,
-        HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue, Signature,
-        SignatureSemantics, StageInfo, StageMeta, Statement,
+        Block, Body, BranchOp, Builder, BuilderStageInfo, CFG, CompileStage, Dialect, Function,
+        GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue,
+        Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
     };
     pub use crate::{
         CompileTimeValue, HasProduct, Placeholder, Product, Project, ProjectError, TryProject,

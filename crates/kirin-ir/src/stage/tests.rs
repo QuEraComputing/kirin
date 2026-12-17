@@ -1085,7 +1085,8 @@ mod session_check {
                 let block = b.block().new();
                 // Older items written after the savepoint are restored.
                 b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
-                b.nodes.statements[kept.expect("built")].definition = TestLang::Use(placeholder);
+                b.inner.nodes.statements[kept.expect("built")].definition =
+                    TestLang::Use(placeholder);
                 discarded = Some((placeholder, reader, block));
                 b.rollback_to(savepoint);
                 assert_eq!(b.next_ssa_id(), placeholder, "ids are reused");
@@ -1124,6 +1125,84 @@ mod session_check {
             format!("{:?}", (&stage.nodes.statements, &stage.ssas)),
             before
         );
+    }
+
+    // Outside this crate a session cannot replace the builder it is lent:
+    // the `Builder` handle gives out no `&mut BuilderStageInfo`. The
+    // end-of-session check backs that up; these tests reach the builder
+    // through the handle's crate-private field to exercise it.
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_session_that_takes_its_builder_panics() {
+        let (mut stage, x) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            b.statement().definition(TestLang::Use(x)).new();
+            drop(std::mem::take(b.inner));
+        });
+    }
+
+    #[test]
+    fn a_builder_assigned_over_before_a_panic_resumes_that_panic() {
+        let (mut stage, _) = stage_with_a_value();
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = stage.with_builder(|b| {
+                *b.inner = crate::BuilderStageInfo::default();
+                panic!("construction failed halfway");
+            });
+        }));
+        let payload = caught.expect_err("the panic must not be swallowed");
+        assert_eq!(
+            payload.downcast_ref::<&'static str>(),
+            Some(&"construction failed halfway"),
+            "the original panic resumes, not a second one"
+        );
+        // The original IR left with the replaced builder: the stage is empty.
+        assert_eq!(stage.statement_arena().len(), 0);
+        assert_eq!(stage.ssa_arena().len(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_failing_session_that_assigns_over_its_builder_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _: Result<(), FinalizeError> = stage.try_with_builder(|b| {
+            *b.inner = crate::BuilderStageInfo::default();
+            Err(FinalizeError::MalformedIR(Vec::new()))
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_the_builders_of_two_nested_sessions_panics() {
+        let (mut first, _) = stage_with_a_value();
+        let (mut second, _) = stage_with_a_value();
+        let _ = first.with_builder(|a| {
+            let _ = second.with_builder(|b| std::mem::swap(a.inner, b.inner));
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_in_a_builder_made_outside_the_session_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let mut outside = crate::BuilderStageInfo::from(stage.clone());
+        let _ = stage.with_builder(|b| std::mem::swap(b.inner, &mut outside));
+    }
+
+    /// A clone of the builder's arenas carries none of its open frames.
+    /// Put in place of the builder, it must not pass for the builder the
+    /// session lent, or the session would commit without the original SSA
+    /// arena.
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_clone_of_the_builders_arenas_put_in_its_place_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            let mut copy = StageInfo::default();
+            *copy = b.inner.nodes.clone();
+            *b.inner = crate::BuilderStageInfo::from(copy);
+        });
     }
 
     #[test]

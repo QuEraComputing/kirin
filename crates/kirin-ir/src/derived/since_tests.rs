@@ -3,7 +3,7 @@
 
 use super::Since;
 use crate::testing::dialect::{TestLang, TestType, new_stage};
-use crate::{Block, BuilderStageInfo, SSAValue, StageInfo};
+use crate::{Block, Builder, BuilderStageInfo, SSAValue, StageInfo};
 
 /// A finalized stage of `n` blocks, each reading its own argument.
 fn stage_of(n: usize) -> (StageInfo<TestLang>, Vec<Block>) {
@@ -27,10 +27,10 @@ fn stage_of(n: usize) -> (StageInfo<TestLang>, Vec<Block>) {
 /// Where finalizing would start after `build` runs on `stage`.
 fn since_after(
     stage: StageInfo<TestLang>,
-    build: impl FnOnce(&mut BuilderStageInfo<TestLang>),
+    build: impl FnOnce(&mut Builder<'_, TestLang>),
 ) -> Since {
     let mut builder = BuilderStageInfo::from(stage);
-    build(&mut builder);
+    build(&mut builder.builder());
     Since::incremental(&StageInfo {
         nodes: builder.nodes,
         ssas: builder.ssas.into_finished(),
@@ -63,7 +63,7 @@ fn changing_an_older_item_derives_everything() {
     let since = since_after(stage, |b| {
         let body = b.blocks[blocks[1]].statements;
         let reader = *body.head().expect("block has a reader");
-        b.nodes.statements[reader].definition = TestLang::Use(x);
+        b.inner.nodes.statements[reader].definition = TestLang::Use(x);
     });
     assert_eq!(since.statements, 0);
     assert_eq!(since.ssas, 0);
@@ -76,7 +76,7 @@ fn a_new_statement_in_an_older_block_derives_everything() {
     let since = since_after(stage, |b| {
         let reader = b.statement().definition(TestLang::Use(x)).new();
         // Parent it to an older block without borrowing that block.
-        b.nodes.statements.items[crate::arena::Id::from(reader).raw()].parent =
+        b.inner.nodes.statements.items[crate::arena::Id::from(reader).raw()].parent =
             Some(crate::StatementParent::Block(blocks[2]));
     });
     assert_eq!(since.statements, 0);
@@ -111,7 +111,7 @@ fn a_member_of_a_future_digraph_is_rejected_and_undone() {
         .with_builder(|b| {
             let future = b.digraph_arena().next_id();
             let node = b.statement().definition(TestLang::Use(x)).new();
-            b.nodes.statements[node].parent = Some(crate::StatementParent::DiGraph(future));
+            b.inner.nodes.statements[node].parent = Some(crate::StatementParent::DiGraph(future));
         })
         .expect_err("the node's digraph does not exist");
     assert!(
@@ -218,7 +218,7 @@ fn sessions_on_a_large_stage_stay_incremental() {
     for i in 0..20 {
         let x = first_value(&stage, blocks[i * 487 % blocks.len()]);
         let y = first_value(&stage, blocks[i * 911 % blocks.len()]);
-        let build = |b: &mut BuilderStageInfo<TestLang>| {
+        let build = |b: &mut Builder<'_, TestLang>| {
             let add = b.statement().definition(TestLang::Add(x, y)).new();
             let ret = b.statement().definition(TestLang::Return).new();
             b.block().stmt(add).terminator(ret).new();
