@@ -28,13 +28,9 @@ fn branch_op_body(
     let wrapper_ty = stmt_ctx
         .wrapper_type
         .expect("wrapper type should be present");
-    let wrapper = stmt_ctx.wrapper.expect("wrapper should be present");
-    let name = wrapper.field.name();
-    let field = if mutable {
-        wrapper.borrow_mut(quote! { #name })
-    } else {
-        wrapper.borrow(quote! { #name })
-    };
+    let field = stmt_ctx
+        .wrapper_binding_for(mutable)
+        .expect("wrapper binding should be present");
     let call = quote! { <#wrapper_ty as #full_trait_path>::#trait_method(#field, index) };
     if is_struct {
         let pattern = &stmt_ctx.pattern;
@@ -50,7 +46,7 @@ fn branch_op_body(
 fn branch_op_method(
     crate_path: &syn::Path,
     name: &str,
-    self_arg: TokenStream,
+    mutable: bool,
     return_type: TokenStream,
 ) -> MethodSpec<StandardLayout> {
     let mut full_trait_path = crate_path.clone();
@@ -61,7 +57,11 @@ fn branch_op_method(
             proc_macro2::Span::call_site(),
         )));
     let trait_method: syn::Ident = from_str(name);
-    let mutable = name.ends_with("_mut");
+    let self_arg = if mutable {
+        quote! { &mut self }
+    } else {
+        quote! { &self }
+    };
     let (struct_path, struct_method) = (full_trait_path.clone(), trait_method.clone());
     let pattern = Custom::separate(
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
@@ -94,13 +94,13 @@ pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<St
         .method(branch_op_method(
             crate_path,
             "successor_operands",
-            quote! { &self },
+            false,
             quote! { ::core::option::Option<&[#crate_path::SSAValue]> },
         ))
         .method(branch_op_method(
             crate_path,
             "successor_operands_mut",
-            quote! { &mut self },
+            true,
             quote! { ::core::option::Option<&mut ::std::vec::Vec<#crate_path::SSAValue>> },
         ))
 }

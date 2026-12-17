@@ -188,21 +188,16 @@ impl FieldCollection {
         stmt_ctx: &StatementContext<'_, StandardLayout>,
     ) -> TokenStream {
         let wrapper = stmt_ctx.wrapper.expect("wrapper expected");
-        let wrapper_field = {
-            let name = wrapper.field.name();
-            if self.mutable {
-                wrapper.borrow_mut(quote! { #name })
-            } else {
-                wrapper.borrow(quote! { #name })
-            }
-        };
+        let wrapper_field = stmt_ctx
+            .wrapper_binding_for(self.mutable)
+            .expect("wrapper binding expected");
         let wrapper_ty = &wrapper.ty;
         let trait_path = self.full_trait_path(ctx);
         DelegationCall {
             wrapper_ty: quote! { #wrapper_ty },
             trait_path: quote! { #trait_path },
             trait_method: self.trait_method.clone(),
-            field: wrapper_field,
+            field: wrapper_field.clone(),
         }
         .to_token_stream()
     }

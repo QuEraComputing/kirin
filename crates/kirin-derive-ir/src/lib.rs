@@ -36,6 +36,12 @@ mod tests;
 
 use generate::*;
 
+/// Derive the IR dialect traits for a statement type or a language enum.
+///
+/// A `#[wraps]` field may store its dialect boxed (`Box<D>`): delegation and
+/// the generated `From`/`TryProjectTo` use the inner `D`, while patterns over
+/// the type still see `Box<D>`. Recognition is syntactic, so a type alias of a
+/// box is opaque.
 #[proc_macro_derive(Dialect, attributes(kirin, wraps))]
 pub fn derive_statement(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
@@ -54,6 +60,12 @@ pub fn derive_has_module_symbols(input: TokenStream) -> TokenStream {
     }
 }
 
+/// Derive `From`/`TryProjectTo` between a language enum and its wrapped dialects.
+///
+/// A `#[wraps]` field may store its dialect boxed (`Box<D>`): delegation and
+/// the generated `From`/`TryProjectTo` use the inner `D`, while patterns over
+/// the type still see `Box<D>`. Recognition is syntactic, so a type alias of a
+/// box is opaque. Without `#[wraps]`, a `Box<D>` field follows the same rule.
 #[proc_macro_derive(LiftProject, attributes(kirin, wraps))]
 pub fn derive_lift_project(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
