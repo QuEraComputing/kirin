@@ -52,6 +52,12 @@ pub enum TokenFormat {
     DottedLeft(i64),
     #[chumsky(format = "right {0}.4")]
     DottedRight(i64),
+    #[chumsky(format = "a . . b")]
+    SeparateDots,
+    #[chumsky(format = "a .. . b")]
+    RangeAndDot,
+    #[chumsky(format = "a . ... b")]
+    DotAndEllipsis,
 }
 
 /// A [`Shape`] wrapped in brackets, for nested type enums.

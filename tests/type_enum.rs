@@ -54,6 +54,13 @@ fn numeric_dots_keep_their_token_boundaries() {
 }
 
 #[test]
+fn adjacent_dot_literals_keep_their_token_boundaries() {
+    assert_roundtrip(TokenFormat::SeparateDots, "a. .b");
+    assert_roundtrip(TokenFormat::RangeAndDot, "a .. .b");
+    assert_roundtrip(TokenFormat::DotAndEllipsis, "a. ... b");
+}
+
+#[test]
 fn parsing_ignores_whitespace_between_tokens() {
     assert_eq!(
         parse_ast::<Shape>(" Pair [ small ,large ] ").unwrap(),
