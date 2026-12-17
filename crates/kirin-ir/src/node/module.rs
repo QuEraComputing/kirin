@@ -54,7 +54,7 @@ impl ModuleInfo {
 /// Only the arena is serialized. Deserializing `Modules` rebuilds `by_name`;
 /// `symbols` is rebuilt by [`StageInfo`](crate::StageInfo) deserialization,
 /// which has the member statements and their names.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Modules {
     arena: Arena<Module, ModuleInfo>,
     by_name: FxHashMap<Symbol, Module>,
@@ -65,6 +65,19 @@ pub(crate) struct Modules {
     inserted: Vec<(Module, Symbol)>,
     /// The length of `inserted` when each open frame began, innermost last.
     frames: Vec<usize>,
+}
+
+/// A copy of the index as it is now, without its open frames.
+impl Clone for Modules {
+    fn clone(&self) -> Self {
+        Self {
+            arena: self.arena.clone(),
+            by_name: self.by_name.clone(),
+            symbols: self.symbols.clone(),
+            inserted: Vec::new(),
+            frames: Vec::new(),
+        }
+    }
 }
 
 impl Modules {

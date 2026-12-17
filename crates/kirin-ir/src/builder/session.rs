@@ -9,14 +9,14 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::stage::arenas::{Arenas, StageScalars};
+use crate::stage::arenas::Arenas;
 use crate::{BuilderStageInfo, Dialect, StageInfo};
 
 /// The serials handed out to threads so far, a block at a time. Each frame
-/// gets a serial no other frame of any stage shares; cloning a stage gives
-/// the clone's frames new serials too. A
-/// [`Savepoint`] carries its frame's serial, so one taken on another builder
-/// never matches a frame of this one.
+/// gets a serial no other frame of any stage shares, and a clone of a stage
+/// carries no frames. A [`Savepoint`] carries its frame's serial, so one
+/// taken on another builder never matches a frame of this one. Derivations
+/// draw the numbers they seal arenas with from the same counter.
 static SERIALS_RESERVED: AtomicU64 = AtomicU64::new(0);
 
 /// How many serials a thread reserves at once, so that opening a frame (one
@@ -28,8 +28,8 @@ thread_local! {
     static SERIALS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
 }
 
-/// A serial no other frame in the process has had.
-fn next_serial() -> u64 {
+/// A serial no other frame or derivation in the process has had.
+pub(crate) fn next_serial() -> u64 {
     SERIALS.with(|serials| {
         let (mut next, mut end) = serials.get();
         if next == end {
@@ -54,16 +54,6 @@ impl<L: Dialect> Arenas<L> {
         self.ungraphs.begin_frame();
         self.modules.begin_frame();
         self.symbols.begin_frame();
-    }
-
-    /// The open frames for a clone of these arenas, each under a new serial:
-    /// the clone is another builder, so a savepoint taken before cloning is
-    /// not open on it, and a clone put in place of a lent builder is caught.
-    pub(crate) fn clone_frames(&self) -> Vec<(u64, StageScalars)> {
-        self.frames
-            .iter()
-            .map(|&(_, scalars)| (next_serial(), scalars))
-            .collect()
     }
 
     pub(crate) fn rollback_frame(&mut self) {
@@ -99,18 +89,29 @@ impl<L: Dialect> Arenas<L> {
 }
 
 impl<L: Dialect> StageInfo<L> {
-    /// Close every open frame, undoing the session: the stage is as it was
-    /// when the outermost frame began, seal included.
-    pub(crate) fn rollback_session(&mut self) {
-        while !self.nodes.frames.is_empty() {
+    /// Close the session's frame and every frame opened inside it, undoing
+    /// the session: the stage is as it was when the session began, seal
+    /// included. A frame beneath the session's is not the session's to
+    /// close.
+    pub(crate) fn rollback_session(&mut self, session: &Savepoint) {
+        while self.nodes.frames.len() >= session.depth {
             self.nodes.rollback_frame();
             self.ssas.rollback_frame();
         }
     }
 
-    /// Close every open frame, keeping what the session did.
-    pub(crate) fn commit_session(&mut self) {
+    /// Close every open frame, keeping what was done in them.
+    pub(crate) fn commit_frames(&mut self) {
         while !self.nodes.frames.is_empty() {
+            self.nodes.commit_frame();
+            self.ssas.commit_frame();
+        }
+    }
+
+    /// Close the session's frame and every frame opened inside it, keeping
+    /// what the session did.
+    pub(crate) fn commit_session(&mut self, session: &Savepoint) {
+        while self.nodes.frames.len() >= session.depth {
             self.nodes.commit_frame();
             self.ssas.commit_frame();
         }

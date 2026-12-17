@@ -37,7 +37,7 @@ mod handle;
 mod handle_methods;
 mod module;
 mod redefine;
-mod session;
+pub(crate) mod session;
 mod specialization;
 mod ssas;
 mod stage_fields;

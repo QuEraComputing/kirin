@@ -1170,7 +1170,7 @@ mod session_check {
         let _ = stage.with_builder(|b| std::mem::swap(b.inner, &mut outside));
     }
 
-    /// A clone of the builder's arenas carries copies of its open frames.
+    /// A clone of the builder's arenas carries none of its open frames.
     /// Put in place of the builder, it must not pass for the builder the
     /// session lent, or the session would commit without the original SSA
     /// arena.

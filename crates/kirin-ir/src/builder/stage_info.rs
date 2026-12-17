@@ -7,7 +7,7 @@ use crate::derived::{Since, derive_mirrors, derive_partial, install_mirrors};
 use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAKind, SSAValue};
 use crate::node::stmt::StatementParent;
 use crate::stage::arenas::Arenas;
-use crate::{Dialect, Finding, StageInfo, node::*};
+use crate::{Dialect, Finding, Savepoint, StageInfo, node::*};
 
 /// Error returned by [`BuilderStageInfo::finalize`] when build-time SSAs
 /// have not been resolved.
@@ -212,7 +212,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             ssas: self.ssas.into_finished(),
         };
         // A savepoint left open has nothing left to return to.
-        stage.commit_session();
+        stage.commit_frames();
         let mirrors = derive_mirrors(&stage)
             .map_err(|e| FinalizeError::MalformedIR(e.findings().to_vec()))?;
         install_mirrors(&mut stage, mirrors);
@@ -237,6 +237,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// never lost.
     pub(crate) fn finish_session(
         self,
+        session: &Savepoint,
         keep: bool,
         stage: &mut StageInfo<L>,
     ) -> Result<(), FinalizeError> {
@@ -246,7 +247,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             ssas: self.ssas.into_finished(),
         };
         if !keep {
-            stage.rollback_session();
+            stage.rollback_session(session);
             return Ok(());
         }
         let derived = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -261,16 +262,16 @@ impl<L: Dialect> BuilderStageInfo<L> {
         match derived {
             Ok(Ok(mirrors)) => {
                 // Installing writes older items; nothing is left to undo.
-                stage.commit_session();
+                stage.commit_session(session);
                 install_mirrors(stage, mirrors);
                 Ok(())
             }
             Ok(Err(error)) => {
-                stage.rollback_session();
+                stage.rollback_session(session);
                 Err(error)
             }
             Err(payload) => {
-                stage.rollback_session();
+                stage.rollback_session(session);
                 std::panic::resume_unwind(payload)
             }
         }

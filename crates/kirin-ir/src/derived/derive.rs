@@ -85,14 +85,17 @@ pub(crate) fn install_mirrors<L: Dialect>(stage: &mut StageInfo<L>, mirrors: Mir
     seal(stage);
 }
 
-/// Seal every arena that mirrors read or write.
+/// Seal every arena that mirrors read or write, all under one new
+/// derivation number, so that arenas sealed by different derivations (put
+/// together through `DerefMut`, say) are told apart.
 fn seal<L: Dialect>(stage: &mut StageInfo<L>) {
-    stage.ssas.seal();
-    stage.nodes.statements.seal();
-    stage.nodes.blocks.seal();
-    stage.nodes.cfgs.seal();
-    stage.nodes.digraphs.seal();
-    stage.nodes.ungraphs.seal();
+    let derivation = crate::builder::session::next_serial();
+    stage.ssas.seal(derivation);
+    stage.nodes.statements.seal(derivation);
+    stage.nodes.blocks.seal(derivation);
+    stage.nodes.cfgs.seal(derivation);
+    stage.nodes.digraphs.seal(derivation);
+    stage.nodes.ungraphs.seal(derivation);
 }
 
 /// Check that the mirrors installed in `stage` match a fresh derivation.

@@ -5,13 +5,24 @@ pub trait InternKey:
 
 impl InternKey for usize {}
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct InternTable<T: Clone + Eq + std::hash::Hash, Key: InternKey = usize> {
     items: Vec<T>,
     item_map: rustc_hash::FxHashMap<T, Key>,
     /// The table's length when each open builder-session frame began,
-    /// innermost last.
+    /// innermost last. A clone does not carry them.
     frames: Vec<usize>,
+}
+
+/// A copy of the table as it is now, without its open frames.
+impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> Clone for InternTable<T, Key> {
+    fn clone(&self) -> Self {
+        Self {
+            items: self.items.clone(),
+            item_map: self.item_map.clone(),
+            frames: Vec::new(),
+        }
+    }
 }
 
 impl<T, K> Default for InternTable<T, K>

@@ -236,3 +236,63 @@ fn sessions_on_a_large_stage_stay_incremental() {
     }
     crate::verify_derived(&stage).expect("mirrors match the IR");
 }
+
+/// A clone of the whole stage copies the mirrors with the arenas they
+/// describe, so its sessions stay incremental.
+#[test]
+fn a_clone_of_the_stage_stays_incremental() {
+    let (stage, _) = stage_of(3);
+    let copy = stage.clone();
+    assert_eq!(
+        Since::incremental(&copy).statements,
+        stage.nodes.statements.len()
+    );
+}
+
+/// Node arenas sealed by one derivation beside an SSA arena sealed by
+/// another derive everything, though each seal on its own is clean.
+#[test]
+fn arenas_sealed_by_different_derivations_derive_everything() {
+    let (mut stage, _) = stage_of(3);
+    let (other, _) = stage_of(3);
+    *stage = (*other).clone();
+    assert_eq!(stage.nodes.statements.unwritten_sealed(), Some(6));
+    assert_eq!(stage.ssas.unwritten_sealed(), Some(stage.ssas.len()));
+    assert_eq!(Since::incremental(&stage).statements, 0);
+    stage
+        .with_builder(|_| ())
+        .expect("an empty session succeeds");
+    assert_eq!(Since::incremental(&stage).statements, 6);
+}
+
+/// Ending a session closes only the frames it opened: one already open on
+/// the stage when the session began is left as it is, with what was done
+/// in it.
+#[test]
+fn a_failed_session_leaves_a_frame_opened_before_it() {
+    let (mut stage, blocks) = stage_of(1);
+    let x = first_value(&stage, blocks[0]);
+    stage.nodes.begin_frame();
+    stage.ssas.begin_frame();
+    let kept = stage
+        .nodes
+        .statements
+        .alloc_with_id(|id| crate::StatementInfo {
+            node: crate::LinkedListNode::new(id),
+            parent: None,
+            definition: TestLang::Return,
+        });
+    let failed: Result<(), crate::FinalizeError> = stage.try_with_builder(|b| {
+        b.statement().definition(TestLang::Use(x)).new();
+        Err(crate::FinalizeError::MalformedIR(Vec::new()))
+    });
+    failed.expect_err("the session fails");
+    assert_eq!(stage.nodes.frames.len(), 1);
+    assert!(stage.nodes.statements.get(kept).is_some());
+    assert_eq!(stage.nodes.statements.len(), 3);
+    stage
+        .with_builder(|_| ())
+        .expect("an empty session succeeds");
+    assert_eq!(stage.nodes.frames.len(), 1);
+    stage.commit_frames();
+}

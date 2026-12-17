@@ -7,7 +7,8 @@ use crate::{BlockParent, Dialect, StageInfo, StatementParent};
 /// Where derivation starts in each arena that mirrors read or write.
 ///
 /// Every slot below these marks is sealed and unchanged since its mirrors
-/// were derived, and no new item names an older container, so the older
+/// were derived, all by the same derivation, and no new item names an older
+/// container, so the older
 /// mirrors only gain what new items add to them. No sealed item names a slot
 /// past the marks either: a session whose derivation finds a dangling
 /// reference is rolled back. A full derivation starts at zero everywhere.
@@ -23,12 +24,31 @@ pub(crate) struct Since {
 
 impl Since {
     /// Where an unchecked finalization of `stage` may start: past every
-    /// sealed slot, if none of them was written and every new statement and
-    /// block sits in a new container (or none). Otherwise everywhere at zero.
+    /// sealed slot, if one derivation sealed all six arenas, none of their
+    /// sealed slots was written, and every new statement and block sits in a
+    /// new container (or none). Otherwise everywhere at zero.
+    ///
+    /// The derivation check catches arenas put together from different
+    /// stages, or from copies taken at different times, through
+    /// `DerefMut`: each arena's seal is clean, but the mirrors in one do not
+    /// describe the IR in another.
     ///
     /// Costs the number of new statements and blocks.
     pub(crate) fn incremental<L: Dialect>(stage: &StageInfo<L>) -> Self {
         let nodes = &stage.nodes;
+        let derivation = stage.ssas.derivation();
+        let one_derivation = [
+            nodes.statements.derivation(),
+            nodes.blocks.derivation(),
+            nodes.cfgs.derivation(),
+            nodes.digraphs.derivation(),
+            nodes.ungraphs.derivation(),
+        ]
+        .iter()
+        .all(|&other| other == derivation);
+        if !one_derivation {
+            return Self::default();
+        }
         let marks = (
             stage.ssas.unwritten_sealed(),
             nodes.statements.unwritten_sealed(),

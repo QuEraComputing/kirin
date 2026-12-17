@@ -14,7 +14,7 @@ use super::id::Identifier;
 use super::item::Item;
 
 /// One open frame of an [`Arena`].
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct Frame<T> {
     /// The arena's length when the frame began: the slots from here on were
     /// allocated inside it.
@@ -22,6 +22,7 @@ pub(crate) struct Frame<T> {
     /// The arena's seal when the frame began.
     sealed: usize,
     written: bool,
+    derivation: u64,
     /// The value each older slot had when the frame began, recorded the
     /// first time the frame borrows it mutably.
     prior: FxHashMap<usize, Item<T>>,
@@ -40,6 +41,7 @@ impl<I: Identifier, T> Arena<I, T> {
             base: self.items.len(),
             sealed: self.sealed,
             written: self.written,
+            derivation: self.derivation,
             prior: FxHashMap::default(),
             clone: Item::<T>::clone,
         });
@@ -86,6 +88,7 @@ impl<I: Identifier, T> Arena<I, T> {
         }
         self.sealed = frame.sealed;
         self.written = frame.written;
+        self.derivation = frame.derivation;
     }
 
     /// Close the innermost frame, keeping what was done since it began. The
@@ -184,11 +187,27 @@ mod tests {
     fn rollback_restores_the_seal() {
         let mut arena: Arena<TestId, i32> = Arena::default();
         let a = arena.alloc(1);
-        arena.seal();
+        arena.seal(7);
         arena.begin_frame();
         **arena.get_mut(a).unwrap() = 10;
         assert_eq!(arena.unwritten_sealed(), None);
         arena.rollback_frame();
         assert_eq!(arena.unwritten_sealed(), Some(1));
+        assert_eq!(arena.derivation(), 7);
+    }
+
+    #[test]
+    fn a_clone_carries_no_open_frame() {
+        let mut arena: Arena<TestId, i32> = Arena::default();
+        let a = arena.alloc(1);
+        arena.seal(7);
+        arena.begin_frame();
+        let _ = arena.alloc(2);
+        let mut copy = arena.clone();
+        assert_eq!(copy.frame_base(), None);
+        assert_eq!(copy.derivation(), 7);
+        **copy.get_mut(a).unwrap() = 10;
+        copy.rollback_frame();
+        assert_eq!(values(&copy), vec![(false, 10), (false, 2)]);
     }
 }
