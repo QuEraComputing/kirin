@@ -309,3 +309,22 @@ specialize @A fn @sink(i32) -> {
 "#;
     roundtrip::assert_program_roundtrip::<SplitSigLanguage>(input);
 }
+
+/// A definition that fails to parse keeps its kind and span through the
+/// session that emits it, rather than becoming an emission failure.
+#[test]
+fn a_definition_that_fails_to_parse_reports_its_own_kind() {
+    let input = "stage @source fn @f(i64) -> i64;\n\
+                 specialize @source fn @f(i64) -> i64 cfg { ^entry(%x: i64) { ret %x %x; } }";
+    let mut program: Program<StageInfo<kirin_test_languages::ArithFunctionLanguage>> =
+        Program::new();
+    let error = program
+        .parse(input)
+        .expect_err("the body is not valid text");
+    assert_eq!(
+        error.kind,
+        kirin::parsers::FunctionParseErrorKind::DefinitionParseFailed,
+        "{error}"
+    );
+    assert!(error.span.is_some(), "{error}");
+}
