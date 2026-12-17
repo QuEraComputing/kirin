@@ -27,10 +27,12 @@ use generate::*;
 /// Type aliases are opaque. Mark an alias or custom contiguous container
 /// with `#[kirin(arguments)]` or `#[kirin(results)]` to opt into list
 /// semantics; a marked `Box<C>` is viewed through `C`. Plain value fields keep
-/// their existing behavior. A field whose outermost container holds `V`
-/// directly is rejected unless it is one of the forms above or marked; mark a
-/// field that holds SSA ids as plain data, such as `PhantomData<SSAValue>`,
-/// with `#[kirin(value)]`. For example,
+/// their existing behavior. Any other field whose type mentions `V`, at any
+/// depth (such as `Vec<Vec<V>>`, `(V, V)` or `PhantomData<V>`), is rejected
+/// unless it is marked. Mark a field that holds SSA ids as plain data rather
+/// than IR arguments or results with `#[kirin(value)]`; the marker is also
+/// accepted, with no effect, on a type such as an alias whose SSA ids the
+/// derive cannot see. For example,
 ///
 /// ```ignore
 /// type Inputs = Vec<SSAValue>;

@@ -27,7 +27,9 @@ where
 /// `result_name_list().not()` guard.
 ///
 /// With `max`, the list stops after that many operands and leaves a following
-/// comma to the caller, so a fixed-length list can precede another field.
+/// comma to the caller, so a fixed-length list can precede another field. A
+/// comma directly before a closing `)`, `]` or `}` is still taken as a
+/// trailing comma, as for an unbounded list.
 pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
     ends_statement: bool,
     max: Option<usize>,
@@ -68,7 +70,18 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
             values.push(SSAValue { name, ty });
             let full = max == Some(values.len());
             match next {
-                Some(Token::Comma) if !full => {
+                Some(Token::Comma) if full => {
+                    let comma_at = input.save();
+                    input.skip();
+                    if !matches!(
+                        input.peek(),
+                        Some(Token::RParen | Token::RBracket | Token::RBrace)
+                    ) {
+                        input.rewind(comma_at);
+                    }
+                    break;
+                }
+                Some(Token::Comma) => {
                     input.skip();
                     if typed {
                         start = input.save();
@@ -191,5 +204,16 @@ mod tests {
             ssa_values::<_, i32>(true, Some(0)).then_ignore(ssa_value::<_, i32>())
         );
         assert_eq!(empty.unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_full_list_takes_a_trailing_comma_before_a_closing_delimiter() {
+        let bounded = ssa_values::<_, i32>(false, Some(2)).then_ignore(just(Token::RParen));
+        let unbounded = ssa_values::<_, i32>(false, None).then_ignore(just(Token::RParen));
+        for src in ["%x, %y,)", "%x, %y)"] {
+            assert_eq!(parse_tokens!(src, &bounded).unwrap().len(), 2, "{src}");
+            assert_eq!(parse_tokens!(src, &unbounded).unwrap().len(), 2, "{src}");
+        }
+        assert!(parse_tokens!("%x, %y, %z)", &bounded).is_err());
     }
 }
