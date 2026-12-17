@@ -90,11 +90,12 @@ impl std::error::Error for FinalizeError {}
 /// ```ignore
 /// let mut stage = BuilderStageInfo::<MyDialect>::default();
 ///
-/// // Create a statement (the dialect enum value is the "definition")
-/// let stmt = stage.statement().definition(MyDialect::Nop).new();
+/// // Allocate a result before its statement exists
+/// let x = stage.statement_result().name("x").ty(MyType::I32).new();
 ///
-/// // Create a typed SSA value
-/// let ssa = stage.ssa().name("x").ty(MyType::I32).kind(BuilderSSAKind::Result(stmt, 0)).new();
+/// // Create the statement (the dialect enum value is the "definition");
+/// // inserting it binds `x` as its result 0
+/// let stmt = stage.statement().definition(MyDialect::Const(x)).new();
 /// ```
 ///
 /// Blocks with arguments and placeholder substitution:

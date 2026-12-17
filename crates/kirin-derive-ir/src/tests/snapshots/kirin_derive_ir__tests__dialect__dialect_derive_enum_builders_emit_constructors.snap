@@ -721,20 +721,14 @@ impl<T: CompileTimeValue> Arith<T> {
     {
         let stage = stage.as_build_stage();
         {
-            let add_statement_id = stage.statement_arena().next_id();
             let lhs: SSAValue = lhs.into();
             let rhs: SSAValue = rhs.into();
             let marker: std::marker::PhantomData<T> = ::core::default::Default::default();
             let result: ResultValue = stage
-                .ssa()
-                .kind(::kirin::ir::BuilderSSAKind::Result(
-                    add_statement_id,
-                    0usize,
-                ))
+                .statement_result()
                 .ty(Lang::Type::from(T::placeholder()))
-                .new()
-                .into();
-            stage
+                .new();
+            let add_statement_id = stage
                 .statement()
                 .definition(<Lang as ::core::convert::From<Arith<T>>>::from(Self::Add {
                     lhs: lhs,
@@ -777,10 +771,9 @@ impl<T: CompileTimeValue> Arith<T> {
     {
         let stage = stage.as_build_stage();
         {
-            let condbr_statement_id = stage.statement_arena().next_id();
             let condition: SSAValue = condition.into();
             let target: Successor = target.into();
-            stage
+            let condbr_statement_id = stage
                 .statement()
                 .definition(<Lang as ::core::convert::From<Arith<T>>>::from(
                     Self::CondBr {

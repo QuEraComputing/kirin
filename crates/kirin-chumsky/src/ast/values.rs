@@ -32,11 +32,6 @@ pub struct ResultValue<'src, TypeOutput> {
     pub name: Spanned<&'src str>,
     /// The optional type annotation (often inferred).
     pub ty: Option<TypeOutput>,
-    /// The index of this result among all results in the statement (0-indexed).
-    /// Not used by emit: the statement builder binds each result at its
-    /// position in the definition's result list.
-    /// Defaults to 0 for backward compatibility with legacy single-result format.
-    pub result_index: usize,
 }
 
 /// The type portion of an SSA value annotation.

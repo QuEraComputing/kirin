@@ -27,46 +27,36 @@ impl RuleCodegen {
         }
     }
 
-    /// Reserve the id of `stmt` and create its results in order.
-    /// The `stmt` needs to be reserved ahead of the results since these
-    /// must point at the statement defining it before that statement exists.
+    /// Allocate the results of `stmt` in order with `statement_result()`,
+    /// before the statement exists; inserting the statement binds each at its
+    /// position in the result list.
     ///
-    /// Returns the code generating the `stmt` id and the `ResultValue`s,
-    /// alongside the results' idents in order.
+    /// Returns the code generating the `ResultValue`s, alongside the results'
+    /// idents in order.
     pub(super) fn results(&self, stmt: StmtId) -> (TokenStream, Vec<syn::Ident>) {
         let ir = self.ir_path();
         let stage = self.stage_ident();
-        let statement = self.statement_ident(stmt);
         let values = &self.model.statement(stmt).results;
 
         let idents: Vec<_> = values.iter().map(|&id| self.value_ident(id)).collect();
-        let declarations = values
-            .iter()
-            .zip(&idents)
-            .enumerate()
-            .map(|(index, (&id, value))| {
-                // Give the SSA value the name from the rule's binding, unless it is `_`.
-                let name = self.model.value(id).name.as_ref().map(|name| {
-                    let name = name.unraw().to_string();
-                    quote! { .name(#name) }
-                });
-                quote! {
-                    let #value: #ir::ResultValue = #stage
-                        .ssa()
-                        #name
-                        // A matched op's result types are not compared, and
-                        // a built op's results keep this type, as the
-                        // builder gives a result without `#[kirin(type = ..)]`.
-                        .ty(#ir::Placeholder::placeholder())
-                        .kind(#ir::BuilderSSAKind::Result(#statement, #index))
-                        .new()
-                        .into();
-                }
+        let declarations = values.iter().zip(&idents).map(|(&id, value)| {
+            // Give the SSA value the name from the rule's binding, unless it is `_`.
+            let name = self.model.value(id).name.as_ref().map(|name| {
+                let name = name.unraw().to_string();
+                quote! { .name(#name) }
             });
-        let code = quote! {
-            let #statement = #stage.statement_arena().next_id();
-            #(#declarations)*
-        };
+            quote! {
+                let #value: #ir::ResultValue = #stage
+                    .statement_result()
+                    #name
+                    // A matched op's result types are not compared, and
+                    // a built op's results keep this type, as the
+                    // builder gives a result without `#[kirin(type = ..)]`.
+                    .ty(#ir::Placeholder::placeholder())
+                    .new();
+            }
+        });
+        let code = quote! { #(#declarations)* };
         (code, idents)
     }
 
@@ -90,10 +80,11 @@ impl RuleCodegen {
         let ty = self.ir_type();
         let stage = self.stage_ident();
 
+        let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         quote! {
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
                 .definition(#krate::Hole::<#ty>::new_hole(#(#result_values),*))
                 .new();
@@ -128,11 +119,12 @@ impl RuleCodegen {
         // contain that op's dialect.
         let into_language = quote_spanned! {op.span()=> ::core::convert::From::from };
 
+        let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         let operands = args.iter().map(|&arg| self.operand(arg));
         quote! {
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
                 .definition(#krate::PatternLanguage::<#language>::Op(#into_language(
                     #constructor(#(#operands,)* #(#result_values),*)
@@ -155,11 +147,12 @@ impl RuleCodegen {
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
+        let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         let operands = args.iter().map(|&arg| self.operand(arg));
         quote! {
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
                 .definition(#krate::NativeCall::<#ty>::new_native_call(
                     ::std::string::String::from(#name),
