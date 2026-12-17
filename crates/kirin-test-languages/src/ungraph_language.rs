@@ -92,7 +92,7 @@ mod tests {
 
     /// Create an edge statement that produces a ResultValue.
     fn make_edge(stage: &mut BuilderStageInfo<UngraphLanguage>) -> (Statement, SSAValue) {
-        let result_id: ResultValue = stage.ssa_arena().next_id().into();
+        let result_id: ResultValue = stage.next_ssa_id().into();
         let stmt = stage
             .statement()
             .definition(UngraphEdge { res: result_id })
@@ -186,7 +186,7 @@ mod tests {
             .node(nb)
             .new();
 
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res: ResultValue = stage.next_ssa_id().into();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -294,7 +294,7 @@ mod tests {
             .new();
 
         // Wrap inner ungraph in a compound statement
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res: ResultValue = stage.next_ssa_id().into();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -478,7 +478,7 @@ mod tests {
             .new();
 
         let dummy_block = stage.block().new();
-        let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+        let compound_res: ResultValue = stage.next_ssa_id().into();
         let placeholder = stage
             .ssa()
             .ty(SimpleType::Any)

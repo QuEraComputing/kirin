@@ -62,7 +62,7 @@ impl kirin_chumsky::ParseDispatch for StageBucket {
     fn dispatch_attach_module(
         &mut self,
         pending: kirin_chumsky::PendingModule,
-    ) -> kirin_ir::Module {
+    ) -> ::core::result::Result<kirin_ir::Module, kirin_ir::FinalizeError> {
         match self {
             StageBucket::Parse(stage_info) => pending.attach(stage_info),
             StageBucket::Lower(stage_info) => pending.attach(stage_info),

@@ -40,11 +40,13 @@ impl<I: Identifier, T> Arena<I, T> {
                     None
                 } else {
                     counter += 1;
-                    Some(I::from(Id(counter - 1)))
+                    Some(I::from(Id::from_raw(counter - 1)))
                 }
             })
             .collect::<Vec<_>>();
         self.items.retain(|item| !item.deleted());
+        // Every surviving id may have moved.
+        self.written |= self.sealed > 0;
         IdMap(raw)
     }
 }
