@@ -818,6 +818,11 @@ impl ::kirin::ir::IsEdge for CompositeOps {
 impl ::kirin::ir::Dialect for CompositeOps {
     type Type = SimpleType;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <AlphaOp as ::kirin::ir::Dialect>::register_resources(schema);
+        <BetaOp as ::kirin::ir::Dialect>::register_resources(schema);
+        <GammaOp as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for CompositeOps {

@@ -725,6 +725,10 @@ impl From<InnerOp> for MixedWraps {
 impl ::kirin::ir::Dialect for MixedWraps {
     type Type = SimpleType;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <SimpleOp as ::kirin::ir::Dialect>::register_resources(schema);
+        <InnerOp as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for MixedWraps {

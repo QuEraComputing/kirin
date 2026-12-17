@@ -703,6 +703,10 @@ impl<L: Dialect> ::kirin::ir::IsEdge for PatternOps<L> {
 impl<L: Dialect> ::kirin::ir::Dialect for PatternOps<L> {
     type Type = L::Type;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <L as ::kirin::ir::Dialect>::register_resources(schema);
+        <HoleOp<L::Type> as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl<L: Dialect> ::kirin::ir::HasModuleSymbols for PatternOps<L> {

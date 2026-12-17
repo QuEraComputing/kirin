@@ -13,6 +13,7 @@ mod op_equivalence;
 mod product;
 mod program;
 mod project;
+mod resources;
 mod rewrite;
 mod signature;
 mod stage;
@@ -63,6 +64,7 @@ pub use op_equivalence::OpEquivalence;
 pub use product::{HasProduct, Product};
 pub use program::Program;
 pub use project::{Project, ProjectError, TryProject, TryProjectTo};
+pub use resources::{ResourceSchema, StageResources};
 pub use rewrite::{
     IRMap, InsertionPoint, MutationEvent, QuarantineCause, Quarantined, RewriteError, Rewriter,
 };
