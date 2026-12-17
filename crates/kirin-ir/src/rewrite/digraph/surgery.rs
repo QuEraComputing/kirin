@@ -55,7 +55,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let info = self.live_digraph(graph)?;
         let mut erased = FxHashSet::default();
         for &stmt in stmts {
-            if stmt.get_info(self.stage).is_none() || info.node_idx_of(stmt).is_none() {
+            if stmt.get_info(self.stage).is_none() || !info.is_node(stmt) {
                 return Err(RewriteError::NotDiGraphMember { stmt, graph });
             }
             erased.insert(stmt);

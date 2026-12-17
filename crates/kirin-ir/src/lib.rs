@@ -52,8 +52,8 @@ pub use module_symbols::{HasModuleSymbols, ModuleSymbolError, ModuleSymbolRef};
 pub use node::{
     Block, BlockArgument, BlockInfo, BlockParent, BuilderKey, BuilderSSAInfo, BuilderSSAKind, CFG,
     CompileStage, DeletedSSAValue, DiGraph, DiGraphExtra, DiGraphInfo, Function, FunctionInfo,
-    GlobalSymbol, GraphInfo, GraphMember, LinkedList, LinkedListNode, MemberRole, Module,
-    ModuleInfo, Port, PortParent, ResolutionInfo, ResultValue, SSAInfo, SSAKind, SSAValue,
+    GlobalSymbol, GraphInfo, GraphMember, GraphView, LinkedList, LinkedListNode, MemberRole,
+    Module, ModuleInfo, Port, PortParent, ResolutionInfo, ResultValue, SSAInfo, SSAKind, SSAValue,
     SpecializedFunction, SpecializedFunctionInfo, StagedFunction, StagedFunctionInfo,
     StagedNamePolicy, Statement, StatementInfo, StatementParent, Successor, Symbol, TestSSAValue,
     UnGraph, UnGraphExtra, UnGraphInfo, UniqueLiveSpecializationError, Use,

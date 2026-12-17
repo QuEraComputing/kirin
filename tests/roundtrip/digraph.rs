@@ -148,7 +148,7 @@ fn test_digraph_json_restores_graph_mirror() {
         .members()
         .collect();
     assert_eq!(graphs[0].members().collect::<Vec<_>>(), original);
-    assert_eq!(graphs[0].graph().node_count(), 2);
+    assert_eq!(graphs[0].graph().unwrap().node_count(), 2);
     kirin::ir::verify_derived(&restored).unwrap();
 }
 

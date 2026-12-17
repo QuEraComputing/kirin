@@ -27,10 +27,10 @@ fn digraph_builder_two_node_dag() {
 
     let stage = stage.finalize().unwrap();
     let info = dg.expect_info(&stage);
-    assert_eq!(info.graph().node_count(), 2);
-    assert_eq!(info.graph().edge_count(), 2); // two operands both ref s0
-    assert_eq!(info.graph()[info.node_idx_of(s0).unwrap()], s0);
-    assert_eq!(info.graph()[info.node_idx_of(s1).unwrap()], s1);
+    assert_eq!(info.graph().unwrap().node_count(), 2);
+    assert_eq!(info.graph().unwrap().edge_count(), 2); // two operands both ref s0
+    assert_eq!(info.graph().unwrap()[info.node_idx_of(s0).unwrap()], s0);
+    assert_eq!(info.graph().unwrap()[info.node_idx_of(s1).unwrap()], s1);
 
     assert_eq!(*s0.parent(&stage), Some(StatementParent::DiGraph(dg)));
     assert_eq!(*s1.parent(&stage), Some(StatementParent::DiGraph(dg)));
@@ -326,11 +326,11 @@ fn ungraph_two_nodes_one_edge() {
 
     let stage = stage.finalize().unwrap();
     let info = ug.expect_info(&stage);
-    assert_eq!(info.graph().node_count(), 2);
-    assert_eq!(info.graph().edge_count(), 1);
+    assert_eq!(info.graph().unwrap().node_count(), 2);
+    assert_eq!(info.graph().unwrap().edge_count(), 1);
     assert_eq!(info.edge_statements().count(), 1);
-    assert_eq!(info.graph()[info.node_idx_of(n0).unwrap()], n0);
-    assert_eq!(info.graph()[info.node_idx_of(n1).unwrap()], n1);
+    assert_eq!(info.graph().unwrap()[info.node_idx_of(n0).unwrap()], n0);
+    assert_eq!(info.graph().unwrap()[info.node_idx_of(n1).unwrap()], n1);
     // Edge statements are petgraph edges, not nodes.
     assert_eq!(info.node_idx_of(wire_stmt), None);
 
@@ -387,7 +387,7 @@ fn ungraph_members_follow_allocation_order_not_builder_calls() {
         [wire0_stmt, wire1_stmt]
     );
     // wire0 joins n_far and n_mid; wire1 has one reader and no edge.
-    assert_eq!(info.graph().edge_count(), 1);
+    assert_eq!(info.graph().unwrap().edge_count(), 1);
 }
 
 #[test]
@@ -456,8 +456,8 @@ fn ungraph_interleaved_edge_node_order() {
 
     let stage = stage.finalize().unwrap();
     let info = ug.expect_info(&stage);
-    assert_eq!(info.graph().node_count(), 3);
-    assert_eq!(info.graph().edge_count(), 2);
+    assert_eq!(info.graph().unwrap().node_count(), 3);
+    assert_eq!(info.graph().unwrap().edge_count(), 2);
     assert_eq!(info.edge_statements().count(), 2);
 
     assert_eq!(*n0.parent(&stage), Some(StatementParent::UnGraph(ug)));
@@ -568,12 +568,13 @@ fn ungraph_isolated_node_appended_after_bfs() {
 
     let stage = stage.finalize().unwrap();
     let info = ug.expect_info(&stage);
-    assert_eq!(info.graph().node_count(), 3);
+    assert_eq!(info.graph().unwrap().node_count(), 3);
 
     let node_order: Vec<Statement> = info
         .graph()
+        .unwrap()
         .node_indices()
-        .map(|ni| info.graph()[ni])
+        .map(|ni| info.graph().unwrap()[ni])
         .collect();
     assert_eq!(node_order[2], n_isolated, "isolated node should be last");
 

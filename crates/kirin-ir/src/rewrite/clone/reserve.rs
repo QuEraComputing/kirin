@@ -1,4 +1,4 @@
-use crate::arena::GetInfo;
+use crate::arena::{GetInfo, GetInfoMut};
 use crate::node::Port;
 use crate::{Block, BlockParent, Body, CFG, DiGraph, Dialect, SSAValue, Statement, UnGraph};
 
@@ -45,12 +45,21 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// First pass for `graph`: allocate a graph with no parent, no members and
     /// copies of its ports, then reserve its members.
     fn reserve_digraph(&mut self, graph: DiGraph, map: &mut IRMap) {
-        let (ports, edge_count) = {
+        let (ports, edge_count, retained) = {
             let info = graph.expect_info(self.stage);
-            (info.ports().to_vec(), info.edge_count())
+            (
+                info.ports().to_vec(),
+                info.edge_count(),
+                info.graph().is_some(),
+            )
         };
         let (edge_types, capture_types) = self.port_types(&ports, edge_count);
         let copy = self.alloc_digraph(edge_types, capture_types);
+        if !retained {
+            copy.get_info_mut(self.stage)
+                .expect("fresh graph")
+                .omit_topology();
+        }
         for (&port, &copied) in ports.iter().zip(copy.expect_info(self.stage).ports()) {
             map.map_value(port, copied);
         }
@@ -62,12 +71,21 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
     /// First pass for `graph`, as for a `DiGraph`.
     fn reserve_ungraph(&mut self, graph: UnGraph, map: &mut IRMap) {
-        let (ports, edge_count) = {
+        let (ports, edge_count, retained) = {
             let info = graph.expect_info(self.stage);
-            (info.ports().to_vec(), info.edge_count())
+            (
+                info.ports().to_vec(),
+                info.edge_count(),
+                info.graph().is_some(),
+            )
         };
         let (edge_types, capture_types) = self.port_types(&ports, edge_count);
         let copy = self.alloc_ungraph(edge_types, capture_types);
+        if !retained {
+            copy.get_info_mut(self.stage)
+                .expect("fresh graph")
+                .omit_topology();
+        }
         for (&port, &copied) in ports.iter().zip(copy.expect_info(self.stage).ports()) {
             map.map_value(port, copied);
         }

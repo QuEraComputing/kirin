@@ -24,7 +24,7 @@ fn pair(a: Statement, b: Statement) -> [Statement; 2] {
 
 /// `graph`'s petgraph edges, wire → endpoints.
 fn edges(stage: &StageInfo<BuilderDialect>, graph: UnGraph) -> HashMap<SSAValue, [Statement; 2]> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     let mut out = HashMap::new();
     for edge in petgraph.edge_references() {
         let ends = pair(petgraph[edge.source()], petgraph[edge.target()]);
@@ -54,6 +54,7 @@ fn expected_edges(
     for wire in wires {
         let readers: Vec<Statement> = info
             .graph()
+            .unwrap()
             .node_weights()
             .flat_map(|&node| {
                 node.arguments(stage)
@@ -202,7 +203,7 @@ fn insert_ungraph_node_connects_the_readers_of_a_wire() {
     let info = ug.expect_info(&stage);
     for node in [a, b, d] {
         assert_eq!(*node.parent(&stage), Some(StatementParent::UnGraph(ug)));
-        assert_eq!(info.graph()[info.node_idx_of(node).unwrap()], node);
+        assert_eq!(info.graph().unwrap()[info.node_idx_of(node).unwrap()], node);
     }
     verify_derived(&stage).unwrap();
 }
@@ -362,7 +363,7 @@ fn ungraph_inserts_reject_without_mutating() {
 
     assert_eq!(stage.statement_arena().len(), stmts_before);
     let info = ug.expect_info(&stage);
-    assert_eq!(info.graph().node_count(), 0);
+    assert_eq!(info.graph().unwrap().node_count(), 0);
     assert_eq!(info.edge_statements().count(), 2);
     verify_derived(&stage).unwrap();
 }
@@ -411,7 +412,7 @@ fn erase_ungraph_node_drops_its_edges_and_frees_the_wire() {
     let info = ug.expect_info(&stage);
     assert_eq!(info.node_idx_of(a), None);
     for node in [b, c, d] {
-        assert_eq!(info.graph()[info.node_idx_of(node).unwrap()], node);
+        assert_eq!(info.graph().unwrap()[info.node_idx_of(node).unwrap()], node);
     }
     verify_derived(&stage).unwrap();
 }

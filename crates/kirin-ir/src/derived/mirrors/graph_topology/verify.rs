@@ -75,14 +75,20 @@ fn verify_graph<L: Dialect, D: EdgeType, Extra>(
     let mut disagreeing: Vec<_> = info
         .members()
         .filter_map(|(stmt, member)| match member {
-            GraphMember::Node(node) if info.graph().node_weight(node) != Some(&stmt) => Some(stmt),
+            GraphMember::Node(index) => match (info.graph(), index) {
+                (Some(stored), Some(node)) if stored.node_weight(node) == Some(&stmt) => None,
+                (None, None) => None,
+                _ => Some(stmt),
+            },
             _ => None,
         })
         .collect();
-    disagreeing.extend(info.graph().node_indices().filter_map(|node| {
-        let stmt = info.graph()[node];
-        (info.node_idx_of(stmt) != Some(node)).then_some(stmt)
-    }));
+    if let Some(stored) = info.graph() {
+        disagreeing.extend(stored.node_indices().filter_map(|node| {
+            let stmt = stored[node];
+            (info.node_idx_of(stmt) != Some(node)).then_some(stmt)
+        }));
+    }
     if !disagreeing.is_empty() {
         out.push(Mismatch::GraphNodeIndex {
             graph,
@@ -90,13 +96,12 @@ fn verify_graph<L: Dialect, D: EdgeType, Extra>(
         });
     }
 
-    let installed_edges: Vec<GraphEdge> = info
-        .graph()
+    let Some(stored) = info.graph() else {
+        return;
+    };
+    let installed_edges: Vec<GraphEdge> = stored
         .edge_references()
-        .map(|edge| {
-            let graph = info.graph();
-            normalized::<D>((graph[edge.source()], graph[edge.target()], *edge.weight()))
-        })
+        .map(|edge| normalized::<D>((stored[edge.source()], stored[edge.target()], *edge.weight())))
         .collect();
     let derived_edges: Vec<GraphEdge> = derived
         .edges

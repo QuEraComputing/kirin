@@ -99,10 +99,15 @@ fn finalize_installs_the_digraph_mirror() {
     assert_eq!(info.nodes().collect::<Vec<_>>(), [def, user]);
     let edges: Vec<_> = info
         .graph()
+        .unwrap()
         .edge_indices()
         .map(|edge| {
-            let (a, b) = info.graph().edge_endpoints(edge).unwrap();
-            (info.graph()[a], info.graph()[b], info.graph()[edge])
+            let (a, b) = info.graph().unwrap().edge_endpoints(edge).unwrap();
+            (
+                info.graph().unwrap()[a],
+                info.graph().unwrap()[b],
+                info.graph().unwrap()[edge],
+            )
         })
         .collect();
     assert_eq!(edges, [(def, user, value)]);
@@ -135,7 +140,11 @@ fn finalize_installs_the_ungraph_mirror_in_id_order() {
         ]
     );
     assert_eq!(
-        info.graph().edge_weights().copied().collect::<Vec<_>>(),
+        info.graph()
+            .unwrap()
+            .edge_weights()
+            .copied()
+            .collect::<Vec<_>>(),
         [value]
     );
     verify_derived(&stage).unwrap();

@@ -34,7 +34,7 @@ type Edge = (Statement, Statement, SSAValue);
 
 /// `graph`'s edges as a multiset of `(producer, consumer, value)`.
 fn edges(stage: &StageInfo<BuilderDialect>, graph: DiGraph) -> HashMap<Edge, usize> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     let mut out = HashMap::new();
     for edge in petgraph.edge_references() {
         let key = (
@@ -51,12 +51,12 @@ fn edges(stage: &StageInfo<BuilderDialect>, graph: DiGraph) -> HashMap<Edge, usi
 /// lookup lands on its own node.
 fn assert_members(stage: &StageInfo<BuilderDialect>, graph: DiGraph, members: &[Statement]) {
     let info = graph.expect_info(stage);
-    let actual: HashSet<Statement> = info.graph().node_weights().copied().collect();
+    let actual: HashSet<Statement> = info.graph().unwrap().node_weights().copied().collect();
     assert_eq!(actual, members.iter().copied().collect());
-    assert_eq!(info.graph().node_count(), members.len());
+    assert_eq!(info.graph().unwrap().node_count(), members.len());
     for &member in members {
         let node = info.node_idx_of(member).expect("member has a node");
-        assert_eq!(info.graph()[node], member);
+        assert_eq!(info.graph().unwrap()[node], member);
     }
 }
 

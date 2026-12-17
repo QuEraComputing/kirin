@@ -11,6 +11,7 @@ pub mod ssa;
 pub mod stmt;
 pub mod symbol;
 pub(crate) mod ungraph;
+mod view;
 
 pub use block::{Block, BlockInfo, BlockParent, Successor};
 pub use cfg::{CFG, CFGInfo};
@@ -30,3 +31,4 @@ pub use ssa::{
 pub use stmt::{Statement, StatementInfo, StatementParent};
 pub use symbol::{GlobalSymbol, Symbol};
 pub use ungraph::{UnGraph, UnGraphInfo};
+pub use view::GraphView;

@@ -679,7 +679,7 @@ fn digraph_edges(
     stage: &StageInfo<BuilderDialect>,
     graph: DiGraph,
 ) -> HashSet<(Statement, Statement, SSAValue)> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     petgraph
         .edge_references()
         .map(|edge| {
@@ -697,7 +697,7 @@ fn ungraph_edges(
     stage: &StageInfo<BuilderDialect>,
     graph: UnGraph,
 ) -> HashMap<SSAValue, HashSet<Statement>> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     petgraph
         .edge_references()
         .map(|edge| {

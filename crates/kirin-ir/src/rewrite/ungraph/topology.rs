@@ -2,9 +2,8 @@ use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 use smallvec::SmallVec;
 
-use crate::arena::{GetInfo, GetInfoMut};
-use crate::node::port::PortParent;
-use crate::{Dialect, SSAKind, SSAValue, Statement, StatementParent, UnGraph, Use};
+use crate::arena::GetInfoMut;
+use crate::{Dialect, SSAValue, Statement, UnGraph};
 
 use crate::rewrite::rewriter::Rewriter;
 
@@ -19,39 +18,18 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Whether `value` is an edge value of `graph`: a result of one of its
     /// edge statements, or one of its boundary ports.
     pub(in crate::rewrite) fn is_edge_value(&self, graph: UnGraph, value: SSAValue) -> bool {
-        let Some(info) = value.get_info(self.stage) else {
-            return false;
-        };
-        match *info.kind() {
-            SSAKind::Result(stmt, _) => stmt.get_info(self.stage).is_some_and(|item| {
-                item.parent == Some(StatementParent::UnGraph(graph)) && item.definition.is_edge()
-            }),
-            SSAKind::Port(PortParent::UnGraph(owner), index) => {
-                owner == graph
-                    && graph
-                        .get_info(self.stage)
-                        .is_some_and(|item| index < item.edge_count())
-            }
-            _ => false,
-        }
+        graph
+            .view(self.stage)
+            .is_some_and(|view| view.is_wire(value))
     }
 
     /// The node members of `graph` reading `value`, one entry per operand
     /// slot (a node reading it twice appears twice).
     pub(in crate::rewrite) fn endpoints(&self, graph: UnGraph, value: SSAValue) -> EndPoints {
-        let (Some(info), Some(graph_info)) =
-            (value.get_info(self.stage), graph.get_info(self.stage))
-        else {
+        let Some(view) = graph.view(self.stage) else {
             return EndPoints::new();
         };
-        info.uses()
-            .iter()
-            .filter_map(|site| match *site {
-                Use::StatementOperand { stmt, .. } => Some(stmt),
-                Use::DiGraphYield { .. } => None,
-            })
-            .filter(|&stmt| graph_info.node_idx_of(stmt).is_some())
-            .collect()
+        view.consumers(value).map(|(stmt, _)| stmt).collect()
     }
 
     /// Snapshot the wires of `graph` among `values` (each once; values that

@@ -20,3 +20,7 @@ serde = ["dep:serde", "smallvec/serde", "petgraph/serde-1", "indexmap/serde"]
 
 [dev-dependencies]
 insta.workspace = true
+
+[[bench]]
+name = "graph_views"
+harness = false

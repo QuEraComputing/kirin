@@ -759,12 +759,14 @@ mod demand {
                 Body::DiGraph(graph) => graph
                     .expect_info(info)
                     .graph()
+                    .unwrap()
                     .node_weights()
                     .copied()
                     .collect(),
                 Body::UnGraph(graph) => graph
                     .expect_info(info)
                     .graph()
+                    .unwrap()
                     .node_weights()
                     .copied()
                     .collect(),

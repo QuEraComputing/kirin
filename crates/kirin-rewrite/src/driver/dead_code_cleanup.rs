@@ -5,7 +5,6 @@ use kirin_ir::{
 
 use super::rewrite_driver::owned_blocks;
 use super::{DriverError, RewriteDriver};
-use crate::rule::producer;
 
 impl<L: OpEquivalence, O: WalkOrder> RewriteDriver<'_, L, O> {
     /// Erase the statements left dead under `root`, and return how many
@@ -99,20 +98,12 @@ fn erase_dead_in_digraph<L: Dialect>(
     }
 
     let stage = rewriter.stage();
-    let Some(info) = graph.get_info(stage) else {
+    let Some(info) = graph.view(stage) else {
         return Ok(erased);
     };
-    let index_of = |member: Statement| {
-        info.node_idx_of(member)
-            .expect("a member of the graph")
-            .index()
-    };
-    // `uses_left[i]` is the remaining uses of the member whose petgraph node
-    // index is `i`: those left once the dead members found so far are
-    // erased. Erasures leave gaps in the node indices, so the vector
-    // is as long as the largest index requires, not the member count.
-    let bound = members.iter().map(|&member| index_of(member) + 1).max();
-    let mut uses_left = vec![0; bound.unwrap_or(0)];
+    // The dense order is stable while the view is borrowed.
+    let index_of = |member| info.member_index(member).expect("a member of the graph");
+    let mut uses_left = vec![0; members.len()];
     let mut worklist = Vec::new();
     for &member in &members {
         let uses = use_count(stage, member);
@@ -131,7 +122,7 @@ fn erase_dead_in_digraph<L: Dialect>(
             continue;
         }
         dead.push(node);
-        for producer in producers_in(stage, node, graph) {
+        for producer in info.predecessors(node) {
             let left = &mut uses_left[index_of(producer)];
             *left -= 1;
             if *left == 0 {
@@ -159,30 +150,6 @@ fn use_count<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> usize {
         .filter_map(|&result| SSAValue::from(result).get_info(stage))
         .map(|value| value.uses().len())
         .sum()
-}
-
-/// The members of `graph` producing `node`'s operands, once per operand.
-fn producers_in<L: Dialect>(
-    stage: &StageInfo<L>,
-    node: Statement,
-    graph: DiGraph,
-) -> Vec<Statement> {
-    let mut producers = Vec::new();
-    let Some(info) = node.get_info(stage) else {
-        return producers;
-    };
-    for &operand in info.definition().arguments() {
-        let Some(producer) = producer(stage, operand) else {
-            continue;
-        };
-        let in_graph = graph
-            .get_info(stage)
-            .is_some_and(|info| info.member(producer).is_some());
-        if in_graph {
-            producers.push(producer);
-        }
-    }
-    producers
 }
 
 fn erase<L: Dialect>(rewriter: &mut Rewriter<'_, L>, stmt: Statement) -> Result<(), DriverError> {
