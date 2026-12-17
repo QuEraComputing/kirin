@@ -2249,9 +2249,9 @@ iterators. They scan every arena slot in numeric order and render
 `{ slot, deleted, parent, definition }` rows plus the event log. This bounded
 walk exposes tombstones and orphans and cannot cycle or trust a stale length.
 Events alone are insufficient because they carry only arena ids; retaining the
-arenas is what makes them meaningful. Tombstoned data from this pass remains
-available, although older tombstone payloads may already have been replaced by
-defaults during an earlier arena map/`with_builder` conversion.
+arenas is what makes them meaningful. Tombstoned data remains available:
+`with_builder` lends the arenas to the builder unchanged, so it keeps older
+tombstone payloads too.
 
 Whole-stage visibility, dominance, CFG legality, graph semantic legality, and
 dialect verification are deferred to the separate verifier effort. Raw mutable

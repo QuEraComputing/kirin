@@ -21,6 +21,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             "unknown module name symbol"
         );
         let id = self
+            .nodes
             .modules
             .alloc(name)
             .unwrap_or_else(|name| panic!("Stage already has a module named `{name:?}`"));
@@ -53,7 +54,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
             return Err(format!("module {module:?} is deleted or not in this stage"));
         }
         if let Some(name) = self.nodes.statements[member].definition.module_symbol() {
-            self.modules
+            self.nodes
+                .modules
                 .insert_symbol(module, name, member)
                 .map_err(|name| {
                     let spelled = self
@@ -64,6 +66,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
                 })?;
         }
         let members = self
+            .nodes
             .modules
             .members_mut(module)
             .expect("checked that the module is live");
@@ -71,11 +74,20 @@ impl<L: Dialect> BuilderStageInfo<L> {
         members.head.get_or_insert(member);
         members.tail = Some(member);
         members.len += 1;
-        let info = &mut self.nodes.statements[member];
+        // Module membership is mirrored nowhere, so attaching an older
+        // detached statement keeps the next derivation incremental.
+        let statements = &mut self.nodes.statements;
+        let info = statements
+            .get_mut_unmirrored(member)
+            .expect("checked that the member is live");
         info.parent = Some(StatementParent::Module(module));
         info.node.prev = tail;
         if let Some(tail) = tail {
-            self.nodes.statements[tail].node.next = Some(member);
+            statements
+                .get_mut_unmirrored(tail)
+                .expect("a module's tail is live")
+                .node
+                .next = Some(member);
         }
         Ok(())
     }

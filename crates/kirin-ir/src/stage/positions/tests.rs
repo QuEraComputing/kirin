@@ -4,8 +4,8 @@ use crate::{DiGraph, Id, Statement, Use};
 #[test]
 fn wide_operands_and_graph_yields_cannot_alias_dense_slots() {
     let mut p = Positions::default();
-    let stmt = Statement::from(Id(0));
-    let graph = DiGraph::from(Id(0));
+    let stmt = Statement::from(Id::from_raw(0));
+    let graph = DiGraph::from(Id::from_raw(0));
     let sites = [
         Use::StatementOperand { stmt, index: 0 },
         Use::StatementOperand { stmt, index: 1 },
@@ -28,11 +28,11 @@ fn wide_operands_and_graph_yields_cannot_alias_dense_slots() {
 fn promotion_retains_wide_and_yield_sites_and_handles_late_statements() {
     let mut p = Positions::new(128);
     let arg = |raw, index| Use::StatementOperand {
-        stmt: Statement::from(Id(raw)),
+        stmt: Statement::from(Id::from_raw(raw)),
         index,
     };
     let graph = Use::DiGraphYield {
-        graph: DiGraph::from(Id(0)),
+        graph: DiGraph::from(Id::from_raw(0)),
         index: 3,
     };
     p.put(graph, 40);
@@ -60,15 +60,15 @@ fn tail_updates_across_sparse_wide_and_dense_sites() {
     use super::removal::List;
 
     let narrow = |raw| Use::StatementOperand {
-        stmt: Statement::from(Id(raw)),
+        stmt: Statement::from(Id::from_raw(raw)),
         index: raw % 2,
     };
     let wide = Use::StatementOperand {
-        stmt: Statement::from(Id(0)),
+        stmt: Statement::from(Id::from_raw(0)),
         index: 3,
     };
     let graph = Use::DiGraphYield {
-        graph: DiGraph::from(Id(0)),
+        graph: DiGraph::from(Id::from_raw(0)),
         index: 3,
     };
 
@@ -101,11 +101,11 @@ fn tail_hint_must_match_the_complete_site_before_it_is_cleared() {
     use super::PROMOTE;
 
     let mut positions = Positions::default();
-    let stmt = Statement::from(Id(0));
+    let stmt = Statement::from(Id::from_raw(0));
     let first = Use::StatementOperand { stmt, index: 0 };
     let second = Use::StatementOperand { stmt, index: 1 };
     let graph = Use::DiGraphYield {
-        graph: DiGraph::from(Id(0)),
+        graph: DiGraph::from(Id::from_raw(0)),
         index: 0,
     };
     let mut list = vec![second; PROMOTE + 1];

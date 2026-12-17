@@ -198,7 +198,7 @@ fn ungraph_stage() -> BSI<UngraphLanguage> {
 }
 
 fn make_edge(stage: &mut BSI<UngraphLanguage>) -> (kirin_ir::Statement, SSAValue) {
-    let result_id: ResultValue = stage.ssa_arena().next_id().into();
+    let result_id: ResultValue = stage.next_ssa_id().into();
     let stmt = stage
         .statement()
         .definition(UngraphEdge { res: result_id })
@@ -354,7 +354,7 @@ fn print_ungraph_nested_compound() {
     let outer_capture_ref = stage.graph_capture().index(0);
 
     // Compound wrapping inner ungraph, takes outer port as arg
-    let compound_res: ResultValue = stage.ssa_arena().next_id().into();
+    let compound_res: ResultValue = stage.next_ssa_id().into();
     let compound_stmt = stage
         .statement()
         .definition(UngraphCompound {
