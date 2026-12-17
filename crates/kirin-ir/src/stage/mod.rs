@@ -6,7 +6,7 @@ mod helpers;
 pub(crate) mod info;
 mod meta;
 mod program_impl;
-mod reverse;
+pub(crate) mod reverse;
 mod slot;
 #[cfg(feature = "serde")]
 mod wire;

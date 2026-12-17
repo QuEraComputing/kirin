@@ -75,6 +75,42 @@ impl<'a> Iterator for ArithLanguageArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for ArithLanguage {
+    type Iter = ArithLanguageArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Add(field_0) => ArithLanguageArgumentFieldsIter::Add(
+                <AddOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+            Self::Sub(field_0) => ArithLanguageArgumentFieldsIter::Sub(
+                <SubOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ArithLanguageArgumentFieldsIter<'a> {
+    Add(<AddOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+    Sub(<SubOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for ArithLanguageArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.next(),
+            Self::Sub(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Sub(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ArithLanguage {
     type Iter = ArithLanguageResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -133,6 +169,42 @@ pub enum ArithLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.next(),
+            Self::Sub(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Add(inner) => inner.nth(n),
+            Self::Sub(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for ArithLanguage {
+    type Iter = ArithLanguageResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Add(field_0) => ArithLanguageResultFieldsIter::Add(
+                <AddOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+            Self::Sub(field_0) => ArithLanguageResultFieldsIter::Sub(
+                <SubOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum ArithLanguageResultFieldsIter<'a> {
+    Add(<AddOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+    Sub(<SubOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for ArithLanguageResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Add(inner) => inner.next(),

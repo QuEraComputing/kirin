@@ -171,9 +171,11 @@ fn pending_and_deleted_slots_remain_unavailable_across_bitmap_words() {
     drop(rw);
     assert!(f.stage.get_uses(pending).is_none());
     let mut clone = f.stage.clone();
-    clone.with_builder(|b| {
-        b.block().argument(TestType::I32).new();
-    });
+    clone
+        .with_builder(|b| {
+            b.block().argument(TestType::I32).new();
+        })
+        .expect("the session builds valid IR");
     assert!(clone.get_uses(pending).is_none());
     assert_eq!(clone.uses(x), f.stage.uses(x));
     verify_derived(&clone).unwrap();

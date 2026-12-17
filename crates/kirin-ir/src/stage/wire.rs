@@ -37,8 +37,8 @@ pub(super) fn into_stage<L: Dialect>(
         lists.push(record.uses);
         Some(SSAInfo::new(record.id, record.name, record.ty, record.kind))
     });
-    let mut stage = StageInfo::from_parts(nodes, ssas);
-    stage.install_uses(lists);
+    let mut stage = StageInfo::from_parts(nodes, ssas, Default::default());
+    stage.install_uses(0, lists);
     stage
 }
 

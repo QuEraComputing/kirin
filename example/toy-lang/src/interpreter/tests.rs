@@ -258,36 +258,38 @@ fn build_cross_stage_specialized_program() -> Program<Stage> {
     let Stage::Source(source_info) = program.stage_mut(source_stage).unwrap() else {
         unreachable!("source stage id resolved to a non-source stage");
     };
-    source_info.with_builder(|builder| {
-        let x = builder.block_argument().index(0);
-        let call = Call::<ArithType>::build(builder)
-            .in_stage(lowered_stage)
-            .specialized(lowered_specialized)
-            .args(vec![x])
-            .results(1)
-            .insert();
-        let ret = Return::<ArithType>::new(builder, vec![call.results[0].into()]);
-        let block = builder
-            .block()
-            .argument(ArithType::I64)
-            .stmt(call)
-            .terminator(ret)
-            .new();
-        let cfg = builder.cfg().add_block(block).new();
-        let definition = Function::<ArithType>::new(
-            builder,
-            cfg,
-            Signature::new()
-                .takes([ArithType::I64])
-                .returns(ArithType::I64),
-        );
-        builder
-            .specialize()
-            .staged_func(caller)
-            .definition(definition)
-            .new()
-            .unwrap();
-    });
+    source_info
+        .with_builder(|builder| {
+            let x = builder.block_argument().index(0);
+            let call = Call::<ArithType>::build(builder)
+                .in_stage(lowered_stage)
+                .specialized(lowered_specialized)
+                .args(vec![x])
+                .results(1)
+                .insert();
+            let ret = Return::<ArithType>::new(builder, vec![call.results[0].into()]);
+            let block = builder
+                .block()
+                .argument(ArithType::I64)
+                .stmt(call)
+                .terminator(ret)
+                .new();
+            let cfg = builder.cfg().add_block(block).new();
+            let definition = Function::<ArithType>::new(
+                builder,
+                cfg,
+                Signature::new()
+                    .takes([ArithType::I64])
+                    .returns(ArithType::I64),
+            );
+            builder
+                .specialize()
+                .staged_func(caller)
+                .definition(definition)
+                .new()
+                .unwrap();
+        })
+        .expect("the session builds valid IR");
 
     program
 }

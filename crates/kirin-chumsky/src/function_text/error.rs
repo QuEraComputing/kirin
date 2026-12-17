@@ -69,6 +69,15 @@ impl FunctionParseError {
     }
 }
 
+/// An SSA value a declaration created was left without a type or with a
+/// placeholder kind. The caller adds the declaration's span.
+impl From<kirin_ir::FinalizeError> for FunctionParseError {
+    fn from(error: kirin_ir::FinalizeError) -> Self {
+        FunctionParseError::new(FunctionParseErrorKind::EmitFailed, None, error.to_string())
+            .with_source(error)
+    }
+}
+
 impl Display for FunctionParseError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self.span {

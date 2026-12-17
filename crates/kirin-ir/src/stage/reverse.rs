@@ -7,15 +7,30 @@
 //! bitmap in step with the authoritative arena. The arena field is private
 //! to the `stage` module, so no other code can update one without the other.
 #[cfg(feature = "dense-uses")]
-use crate::{Arena, Id};
+use crate::Arena;
+use crate::Id;
 use crate::{Dialect, GetInfo, SSAInfo, SSAValue, StageInfo, Use};
 use smallvec::SmallVec;
 
 pub(crate) type List = SmallVec<[Use; 2]>;
 
+/// What a stage keeps of its reverse uses apart from its SSA records. A
+/// builder session carries it untouched and hands it back when the session
+/// ends; without `dense-uses` there is nothing to carry.
+#[cfg(feature = "dense-uses")]
+pub(crate) type ReverseIndex = Reverse;
+#[cfg(not(feature = "dense-uses"))]
+pub(crate) type ReverseIndex = NoReverse;
+
+/// The empty [`ReverseIndex`] of the default layout, where each SSA record
+/// holds its own reverse uses.
+#[cfg(not(feature = "dense-uses"))]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NoReverse;
+
 #[cfg(feature = "dense-uses")]
 #[derive(Clone, Debug, Default)]
-pub(super) struct Reverse {
+pub(crate) struct Reverse {
     pub(super) lists: Vec<List>,
     // Missing words denote all live slots. This also covers freshly parsed
     // programs without tombstones. Pending results are unavailable until bound.
@@ -67,11 +82,21 @@ impl Reverse {
         self.unavailable[raw / 64] &= !(1 << (raw % 64));
     }
 
-    fn push(&mut self, pending: bool) {
+    fn push(&mut self, list: List, unavailable: bool) {
         let raw = self.lists.len();
-        self.lists.push(List::new());
-        if pending {
+        self.lists.push(list);
+        if unavailable {
             self.hide(raw);
+        }
+    }
+
+    /// Drop the slots from `len` on, with their liveness bits, so slots
+    /// pushed later start out available.
+    fn truncate(&mut self, len: usize) {
+        self.lists.truncate(len);
+        self.unavailable.truncate(len.div_ceil(64));
+        if let Some(word) = self.unavailable.get_mut(len / 64) {
+            *word &= (1 << (len % 64)) - 1;
         }
     }
 }
@@ -156,7 +181,7 @@ impl<L: Dialect> StageInfo<L> {
     ) -> SSAValue {
         let id = self.ssas.alloc_with_id(f);
         #[cfg(feature = "dense-uses")]
-        self.reverse.push(self.ssas[id].is_none());
+        self.reverse.push(List::new(), self.ssas[id].is_none());
         id
     }
 
@@ -190,20 +215,49 @@ impl<L: Dialect> StageInfo<L> {
         self.reverse.bind(Id::from(value).raw());
     }
 
-    /// Install one derived list per SSA slot, tombstones included.
-    /// Finalization only.
-    pub(crate) fn install_uses(&mut self, lists: Vec<List>) {
-        assert_eq!(lists.len(), self.ssas.len());
+    /// Install one derived list per SSA slot from `base` on, tombstones
+    /// included. The lists below `base` are kept: an incremental derivation
+    /// only starts past slots whose lists are already installed, which a
+    /// builder session carries through untouched. Finalization only.
+    pub(crate) fn install_uses(&mut self, base: usize, lists: Vec<List>) {
+        assert_eq!(base + lists.len(), self.ssas.len());
         #[cfg(feature = "dense-uses")]
-        {
+        if base == 0 {
             self.reverse = Reverse::new(&mut self.ssas, lists);
+        } else {
+            assert!(self.reverse.lists.len() >= base);
+            self.reverse.truncate(base);
+            for (item, list) in self.ssas.items[base..].iter().zip(lists) {
+                self.reverse.push(list, item.deleted() || item.is_none());
+            }
         }
         #[cfg(not(feature = "dense-uses"))]
-        for (item, uses) in self.ssas.items.iter_mut().zip(lists) {
-            if let Some(info) = item.as_mut() {
+        for (item, uses) in self.ssas.items[base..].iter_mut().zip(lists) {
+            if let Some(info) = item.data.as_mut() {
                 info.uses = uses;
             }
         }
+    }
+
+    /// The installed list of a live value, to splice in uses an incremental
+    /// derivation found. Unlike [`list_mut`](Self::list_mut) it does not
+    /// count as a write to the SSA arena. Finalization only.
+    ///
+    /// # Panics
+    /// Panics if the value is not live.
+    pub(crate) fn installed_uses_mut(&mut self, value: SSAValue) -> &mut List {
+        let raw = Id::from(value).raw();
+        #[cfg(feature = "dense-uses")]
+        {
+            assert!(self.reverse.live(raw), "a recorded value is live");
+            &mut self.reverse.lists[raw]
+        }
+        #[cfg(not(feature = "dense-uses"))]
+        &mut self.ssas.items[raw]
+            .data
+            .as_mut()
+            .expect("a recorded value is live")
+            .uses
     }
 }
 
@@ -214,12 +268,30 @@ fn appended_slots_track_pending_values() {
         lists: vec![List::new(); 4096],
         unavailable: Vec::new(),
     };
-    index.push(true);
-    index.push(false);
+    index.push(List::new(), true);
+    index.push(List::new(), false);
     assert!(index.live(4095));
     assert!(!index.live(4096));
     assert!(index.live(4097));
     assert!(!index.live(4098));
     index.bind(4096);
     assert!(index.live(4096));
+}
+
+#[cfg(all(test, feature = "dense-uses"))]
+#[test]
+fn truncated_slots_start_available() {
+    let mut index = Reverse::default();
+    for _ in 0..130 {
+        index.push(List::new(), true);
+    }
+    index.truncate(65);
+    index.push(List::new(), false);
+    index.push(List::new(), false);
+    assert!(!index.live(64));
+    assert!(index.live(65));
+    assert!(index.live(66));
+    index.truncate(64);
+    index.push(List::new(), false);
+    assert!(index.live(64));
 }
