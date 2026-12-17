@@ -1,7 +1,7 @@
+use super::use_index::UseIndex;
 use crate::arena::{GetInfo, GetInfoMut, Id, Identifier};
 use crate::identifier;
 use crate::{Dialect, Symbol};
-use smallvec::SmallVec;
 
 use super::digraph::DiGraph;
 use super::port::{Port, PortParent};
@@ -73,7 +73,7 @@ pub struct SSAInfo<L: Dialect> {
     pub(crate) name: Option<Symbol>,
     pub(crate) ty: L::Type,
     pub(crate) kind: SSAKind,
-    pub(crate) uses: SmallVec<[Use; 2]>,
+    pub(crate) uses: UseIndex,
 }
 
 impl<L: Dialect> Default for SSAInfo<L>
@@ -86,7 +86,7 @@ where
             name: None,
             ty: L::Type::default(),
             kind: SSAKind::Result(Statement(Id(0)), 0),
-            uses: SmallVec::new(),
+            uses: UseIndex::default(),
         }
     }
 }
@@ -98,7 +98,7 @@ impl<L: Dialect> SSAInfo<L> {
             name,
             ty,
             kind,
-            uses: SmallVec::new(),
+            uses: UseIndex::default(),
         }
     }
 
@@ -123,11 +123,13 @@ impl<L: Dialect> SSAInfo<L> {
         &self.kind
     }
 
-    pub fn uses(&self) -> &SmallVec<[Use; 2]> {
-        &self.uses
+    /// Recorded operand and directed graph yield slots. Each slot counts
+    /// separately. Rewrites can change the order of this slice.
+    pub fn uses(&self) -> &[Use] {
+        self.uses.as_slice()
     }
 
-    pub(crate) fn uses_mut(&mut self) -> &mut SmallVec<[Use; 2]> {
+    pub(crate) fn uses_mut(&mut self) -> &mut UseIndex {
         &mut self.uses
     }
 }
@@ -148,7 +150,7 @@ pub struct BuilderSSAInfo<L: Dialect> {
     pub(crate) name: Option<Symbol>,
     pub(crate) ty: Option<L::Type>,
     pub(crate) kind: BuilderSSAKind,
-    pub(crate) uses: SmallVec<[Use; 2]>,
+    pub(crate) uses: UseIndex,
 }
 
 impl<L: Dialect> BuilderSSAInfo<L> {
@@ -163,7 +165,7 @@ impl<L: Dialect> BuilderSSAInfo<L> {
             name,
             ty,
             kind,
-            uses: SmallVec::new(),
+            uses: UseIndex::default(),
         }
     }
 
@@ -215,8 +217,10 @@ impl<L: Dialect> BuilderSSAInfo<L> {
         self.kind = kind;
     }
 
-    pub fn uses(&self) -> &SmallVec<[Use; 2]> {
-        &self.uses
+    /// Recorded operand and directed graph yield slots. Each slot counts
+    /// separately. Rewrites can change the order of this slice.
+    pub fn uses(&self) -> &[Use] {
+        self.uses.as_slice()
     }
 
     /// Check that the value may enter a finalized stage: its kind is

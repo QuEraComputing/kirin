@@ -196,7 +196,7 @@ fn adding_a_reader_keeps_older_uses_in_order() {
     // The new statement use goes before the new yield, after the older use.
     let uses = x.expect_info(&stage).uses();
     assert!(matches!(
-        uses.as_slice(),
+        uses,
         [
             Use::StatementOperand { stmt: first, .. },
             Use::StatementOperand { .. },

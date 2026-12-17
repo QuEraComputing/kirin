@@ -1,4 +1,4 @@
-use smallvec::SmallVec;
+use crate::node::use_index::UseIndex;
 
 use crate::arena::Id;
 use crate::node::ssa::Use;
@@ -12,7 +12,7 @@ use crate::derived::{Since, SlotMap};
 /// derivation covers.
 pub(in crate::derived) struct UseMap {
     /// The full lists of the values derivation covers.
-    lists: SlotMap<SSAValue, SmallVec<[Use; 2]>>,
+    lists: SlotMap<SSAValue, UseIndex>,
     /// Uses of older values, in derivation order. Every other use of such a
     /// value is older too, so its installed list already holds it.
     older: Vec<(SSAValue, Use)>,
@@ -130,12 +130,9 @@ impl UseMap {
             // New yields go last, so a session adding only yields appends
             // them without looking at the older list.
             if !statements.is_empty() {
-                // A derived list ends in its yields; search from the back so
-                // the cost is the older yields, not the whole list.
-                let at = uses.len() - uses.iter().rev().take_while(|u| is_yield(u)).count();
-                uses.insert_many(at, statements);
+                uses.insert_operands(statements);
             }
-            uses.extend(yields);
+            uses.extend(&yields);
         }
     }
 
@@ -157,7 +154,7 @@ impl UseMap {
             };
             let value = SSAValue::from(Id(raw));
             let derived: &[Use] = self.lists.get(value).map_or(&[], |uses| uses.as_slice());
-            if !multiset_eq(info.uses(), derived) {
+            if !info.uses.valid_positions() || !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {
                     value,
                     installed: info.uses().to_vec(),
