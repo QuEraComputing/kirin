@@ -2,10 +2,8 @@
 //! field-led statement. Preserve declaration order for overlapping formats.
 use crate::ChumskyLayout;
 use crate::codegen::Syntax;
-use crate::format::{FormatElement, FormatOption};
-use crate::validation::validate_format;
+use crate::format::FormatElement;
 use kirin_derive_toolkit::ir::DataEnum;
-use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use kirin_lexer::Token;
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -40,20 +38,10 @@ impl Syntax<'_> {
                     } else {
                         quote!(#fixed)
                     };
-                    // Counting result types fails at the statement start.
-                    let counts_types =
-                        validate_format(variant, format, &syntax.fields).map_or(true, |v| {
-                            v.occurrences.iter().any(|occ| {
-                                occ.field.category() == FieldCategory::Result
-                                    && occ.field.collection == Collection::Vec
-                                    && matches!(occ.option, FormatOption::Type)
-                            })
-                        });
                     Some(Head {
                         keyword,
                         suffix,
                         results,
-                        counts_types,
                     })
                 });
                 (head, parser)
@@ -82,29 +70,20 @@ impl Syntax<'_> {
                     keyword,
                     suffix,
                     results,
-                    counts_types,
                 } = head.as_ref().unwrap();
-                let earlier = || {
+                // Earlier variants with this keyword but a dotted suffix may
+                // fail after this one stops; they run first. Other earlier
+                // variants fail at the keyword, before this one can stop.
+                let shadowed = suffix.is_none()
+                    && run[..i].iter().any(|(h, _)| {
+                        let h = h.as_ref().unwrap();
+                        h.keyword == *keyword && h.suffix.is_some()
+                    });
+                let before: Vec<usize> = if shadowed {
                     run[..i]
                         .iter()
-                        .map(|(h, _)| h.as_ref().unwrap())
                         .enumerate()
-                };
-                let shadowed = suffix.is_none()
-                    && earlier().any(|(_, h)| h.keyword == *keyword && h.suffix.is_some());
-                // Counting result types runs through `try_map`, which drops
-                // the errors recorded before it when it fails. An earlier
-                // such variant must run first, as in ordered choice.
-                let erases = earlier().any(|(_, h)| h.counts_types);
-                let before: Vec<usize> = if *counts_types {
-                    // Counting fails at the statement start, where every
-                    // earlier variant may fail too.
-                    (0..i).collect()
-                } else if shadowed || erases {
-                    // Other earlier variants fail at the keyword, before
-                    // this one can stop.
-                    earlier()
-                        .filter(|(_, h)| h.keyword == *keyword || h.counts_types)
+                        .filter(|(_, (h, _))| h.as_ref().unwrap().keyword == *keyword)
                         .map(|(j, _)| j)
                         .collect()
                 } else {
@@ -142,5 +121,4 @@ struct Head<'a> {
     suffix: Option<&'a str>,
     /// A pattern for the number of result names.
     results: TokenStream,
-    counts_types: bool,
 }

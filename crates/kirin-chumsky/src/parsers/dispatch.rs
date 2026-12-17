@@ -18,10 +18,9 @@ type Head<'t> = (&'t str, Option<&'t str>, usize);
 /// `select` returns the variant and the earlier variants that must run
 /// before it, in declaration order. A failed parse records its errors, and
 /// Chumsky keeps the span and found token of the first error recorded at the
-/// furthest position; a failing `try_map` also discards the errors recorded
-/// before it. An earlier variant is skipped only when it fails at the
-/// keyword, before the selected variant can stop, and discards nothing, so
-/// errors come out as if the alternatives ran in declaration order. If the
+/// furthest position. An earlier variant is skipped only when it fails at
+/// the keyword, before the selected variant can stop, so errors come out as
+/// if the alternatives ran in declaration order. If the
 /// selected variant fails, the others run in declaration order. Without a
 /// candidate, every alternative runs in declaration order.
 ///
