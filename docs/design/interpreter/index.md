@@ -1014,9 +1014,11 @@ crate needs a local newtype. Frame types and dialect rules are independent of
 the storage choice. `FrameStack` is exported from the crate root only, not from
 the `engine` prelude.
 
-A successful run empties the stack. On error the failed run's continuations
-stay on it, so an engine that reuses its stack clears it before the next run;
-both shipped engines do this and keep the capacity.
+Every return from `drive_frames` leaves the stack empty: a successful run
+consumes it, and an error drops the failed run's unconsumed continuations
+before returning. An engine can therefore reuse its stack (and its capacity)
+across runs without clearing it, and a failed run's suspended parents are
+never resumed by the next root.
 
 Direct calls with a `Vec`, including `drive_frames::<I, F>`, keep their syntax.
 Storing the driver as a function pointer needs the stack type in the pointer

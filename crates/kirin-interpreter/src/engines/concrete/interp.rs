@@ -325,9 +325,6 @@ where
     fn run(&mut self) -> Result<Product<V>, E> {
         let mut frames = std::mem::take(&mut self.frames);
         let completion = drive_frames(self, &mut frames);
-        // An error leaves the failed run's continuations on the stack; drop
-        // them so the next call cannot resume them. Capacity is kept.
-        frames.clear();
         self.frames = frames;
         match completion? {
             Completion::Returned(values) => Ok(values),

@@ -69,8 +69,10 @@ fn check_driver(stack: &mut impl FrameStack<Item = Step>) {
         drive_frames(&mut Engine, stack),
         Err(InterpreterError::MissingStageName("test".into()))
     );
-    assert_eq!(stack.pop_frame(), Some(Step::Start));
+    // The failed run's suspended parent is dropped, not left for the next run.
     assert_eq!(stack.pop_frame(), None);
+    stack.push_frame(Step::Start);
+    assert_eq!(drive_frames(&mut Engine, stack), Ok(2));
 }
 
 #[test]
