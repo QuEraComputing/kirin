@@ -13,9 +13,11 @@ use crate::{BuilderStageInfo, Dialect};
 /// BuilderStageInfo`. So a session cannot take, swap or overwrite the
 /// builder it was lent, whose frames undo the session if it fails. The
 /// handle has no `Default` and no public constructor, and its lifetime keeps
-/// a handle to a builder made inside the session from being swapped in;
-/// even a handle that is replaced only points the closure at another
-/// builder, while the session's own stays in place.
+/// a handle to a builder that lives shorter than the session from being
+/// swapped in. A handle to a builder that outlives every session (one
+/// leaked with `Box::leak`) can still be swapped in, but that only points
+/// the closure at another builder: what it builds there never reaches the
+/// stage, while the session's own builder stays in place.
 ///
 /// An owned [`BuilderStageInfo`], one that is not lent to a session, has the
 /// same methods itself, and lends a handle with
