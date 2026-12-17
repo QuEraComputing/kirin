@@ -1,17 +1,16 @@
-//! A suspended compiler rule stores its call boundary inline. CallFrame owns
+//! A suspended compiler rule stores its call boundary inline. CallBoundary owns
 //! the activation, so the driver pushes only the callee's body walker. The
 //! surrounding body frame owns the instruction's SSA result slots.
-use super::{CallFrame, CallRequest, Completion};
+use super::{CallBodyTraversal, Completion, DefaultCallBodyTraversal, call_frame::CallBoundary};
 use crate::{
-    ConcreteInterpreterCore, ConcreteRules, ConcreteStep, Frame, FrameEffect, FrameEngine,
-    InterpreterError, SameStageLinker,
+    CallServices, ConcreteInterpreterCore, ConcreteRules, ConcreteStep, Frame, FrameEffect,
+    FrameEngine, InterpreterError, SameStageLinker,
 };
 use kirin_ir::{CompileStage, Dialect, Product, StageInfo, StageMeta, Symbol};
 use std::convert::Infallible;
 
 pub(crate) struct RuleCall<V, K> {
-    stage: CompileStage,
-    call: CallFrame<V>,
+    call: CallBoundary<V>,
     continuation: K,
 }
 
@@ -23,8 +22,7 @@ impl<V, K> RuleCall<V, K> {
         continuation: K,
     ) -> Self {
         Self {
-            stage,
-            call: CallRequest::root(stage, symbol.into(), args).into(),
+            call: CallBoundary::new(stage, symbol.into(), args),
             continuation,
         }
     }
@@ -56,22 +54,23 @@ where
     }
 }
 
-impl<I, F, V, K> Frame<I, F> for RuleCall<V, K>
+impl<I, F, V, K, E> Frame<I, F> for RuleCall<V, K>
 where
-    I: Resume<V, K>,
-    I::Error: From<InterpreterError>,
-    CallFrame<V>: Frame<I, F, Completion = Completion<V>>,
+    I: Resume<V, K, Error = E> + CallServices<Value = V, Error = E>,
+    E: From<InterpreterError>,
+    DefaultCallBodyTraversal: CallBodyTraversal<V, E, F>,
 {
     type Completion = Completion<V>;
 
-    fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
-        Ok(self
-            .call
-            .step_into(interp)?
-            .map_next(|call| Self { call, ..self }))
+    fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
+        let (call, child) = self.call.enter::<DefaultCallBodyTraversal, _, _>(interp)?;
+        Ok(FrameEffect::Push {
+            parent: Self { call, ..self },
+            child,
+        })
     }
 
-    fn resume_done_into(self, _: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
+    fn resume_done_into(self, _: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
         Err(InterpreterError::Custom("rule call missing return product").into())
     }
 
@@ -79,12 +78,9 @@ where
         self,
         completion: Completion<V>,
         interp: &mut I,
-    ) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
-        let FrameEffect::Complete(Completion::Returned(values)) =
-            self.call.resume_into(completion, interp)?
-        else {
-            return Err(InterpreterError::Custom("expected call return").into());
-        };
+    ) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
+        let stage = self.call.stage;
+        let values = self.call.finish(completion, interp)?;
         match interp.resume(self.continuation, values)? {
             ConcreteStep::Values(values) => Ok(FrameEffect::Complete(Completion::Finished(values))),
             ConcreteStep::Return(values) => Ok(FrameEffect::Complete(Completion::Returned(values))),
@@ -93,11 +89,25 @@ where
                 args,
                 continuation,
             } => Ok(FrameEffect::Continue(Self::new(
-                self.stage,
+                stage,
                 symbol,
                 args,
                 continuation,
             ))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RuleCall;
+    use crate::CallFrame;
+
+    #[test]
+    fn rule_continuation_fits_in_an_ordinary_call_frame() {
+        // Representative inline values and continuation. A rule consumes its
+        // own return product and never needs the caller's SSA destination.
+        type Payload = [u64; 3];
+        assert!(size_of::<RuleCall<Payload, Payload>>() <= size_of::<CallFrame<Payload>>());
     }
 }
