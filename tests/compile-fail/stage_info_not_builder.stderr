@@ -15,6 +15,9 @@ help: the following other types implement trait `AsBuildStage<L>`
 ...
   | impl<L: Dialect> AsBuildStage<L> for Builder<'_, L> {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `kirin::prelude::Builder<'_, L>`
+...
+  | impl<L: Dialect, T: AsBuildStage<L> + ?Sized> AsBuildStage<L> for &mut T {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&mut T`
 note: required by a bound in `SimpleLanguage::op_add`
  --> crates/kirin-test-languages/src/simple_language.rs
   |

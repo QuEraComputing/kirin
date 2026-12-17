@@ -52,8 +52,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     }
 }
 
-/// Types that IR can be built into: an owned [`BuilderStageInfo`] and the
-/// [`Builder`] handle a session is lent.
+/// Types that IR can be built into: an owned [`BuilderStageInfo`], the
+/// [`Builder`] handle a session is lent, and a `&mut` reference to either.
 ///
 /// Derive-generated constructors take `&mut impl AsBuildStage<L>`, so they
 /// can be called with either, and produce a helpful compiler error when
@@ -78,5 +78,14 @@ impl<L: Dialect> AsBuildStage<L> for Builder<'_, L> {
         Builder {
             inner: &mut *self.inner,
         }
+    }
+}
+
+/// A mutable reference builds into what it points at, so generic callers such
+/// as `EmitContext::new(&mut stage)` accept a `stage: &mut BuilderStageInfo<L>`
+/// (deref coercion does not reach a generic parameter).
+impl<L: Dialect, T: AsBuildStage<L> + ?Sized> AsBuildStage<L> for &mut T {
+    fn as_build_stage(&mut self) -> Builder<'_, L> {
+        (**self).as_build_stage()
     }
 }

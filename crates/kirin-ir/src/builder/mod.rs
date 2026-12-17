@@ -22,8 +22,9 @@
 //!
 //! [`StageInfo::with_builder`](crate::StageInfo::with_builder) lends its
 //! closure a [`Builder`], a handle to a builder that has the same methods but
-//! cannot be taken, assigned over or swapped, so the session can always be
-//! undone. An owned `BuilderStageInfo` lends one with
+//! never gives out the `BuilderStageInfo` it borrows, so the session's own
+//! builder cannot be taken, assigned over or swapped, and the session can
+//! always be undone. An owned `BuilderStageInfo` lends one with
 //! [`builder`](BuilderStageInfo::builder), and both implement
 //! [`AsBuildStage`] for code that takes either.
 

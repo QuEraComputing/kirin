@@ -286,9 +286,13 @@ impl<L: Dialect> StageInfo<L> {
     ///
     /// The frames that undo the session live inside the builder, so it must
     /// not be replaced: its IR would leave with the old value. The
-    /// [`Builder`] handle `f` is lent makes that impossible to write
-    /// (`std::mem::take(b)`, `*b = ..` and `std::mem::swap(b, ..)` do not
-    /// compile). As a backstop, ending the session checks in constant time
+    /// [`Builder`] handle `f` is lent never gives out the session's
+    /// [`BuilderStageInfo`](crate::BuilderStageInfo), so that builder cannot
+    /// be taken, assigned over or swapped. The handle itself can be replaced
+    /// only by a handle to a builder that outlives the session (one leaked
+    /// with `Box::leak`, say); that redirects `f`'s later edits to the other
+    /// builder, where they never reach the stage, but leaves the session's
+    /// builder in place. As a backstop, ending the session checks in constant time
     /// that the builder in place is the one it lent, and panics if it is not,
     /// whether `f` returned a value, an error, or nothing; the stage is then
     /// left empty. If `f` was already panicking, that panic resumes instead
