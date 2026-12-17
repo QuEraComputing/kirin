@@ -61,3 +61,8 @@ pub use ungraph_language::{
 mod module_symbol_language;
 #[cfg(feature = "module-symbol-language")]
 pub use module_symbol_language::ModuleSymbolLanguage;
+
+#[cfg(feature = "array-language")]
+mod array_language;
+#[cfg(feature = "array-language")]
+pub use array_language::{ArrayLanguage, ArrayValueLanguage};

@@ -16,6 +16,12 @@ pub enum FieldIterKind {
     Arguments,
     /// Result fields.
     Results,
+    /// Operand/argument fields, one `ValueField` per field rather than one
+    /// item per value.
+    ArgumentFields,
+    /// Result fields, one `ValueField` per field rather than one item per
+    /// value.
+    ResultFields,
     /// Stage-local symbol attributes.
     Symbols,
     /// Block body fields.
@@ -69,11 +75,31 @@ impl FieldCollection {
             .full_path(&self.matching_type)
     }
 
-    /// Build the iterator `Item` type (e.g., `&'a Value` or `&'a mut Value`).
+    /// Whether the iterator yields one `ValueField` per field instead of one
+    /// item per value.
+    fn grouped(&self) -> bool {
+        matches!(
+            self.field_kind,
+            FieldIterKind::ArgumentFields | FieldIterKind::ResultFields
+        )
+    }
+
+    /// The `ValueField` path, applying any crate override.
+    fn value_field_path(&self, ctx: &DeriveContext<'_, StandardLayout>) -> syn::Path {
+        ctx.meta
+            .path_builder(&self.default_crate_path)
+            .full_path(&syn::parse_quote!(ValueField))
+    }
+
+    /// Build the iterator `Item` type (e.g., `&'a Value`, `&'a mut Value`, or
+    /// `ValueField<'a, Value>` for the grouped kinds).
     pub fn matching_item(&self, ctx: &DeriveContext<'_, StandardLayout>) -> TokenStream {
         let lifetime = &self.trait_lifetime;
         let matching_type = self.full_matching_type(ctx);
-        if self.mutable {
+        if self.grouped() {
+            let value_field = self.value_field_path(ctx);
+            quote! { #value_field<#lifetime, #matching_type> }
+        } else if self.mutable {
             quote! { &#lifetime mut #matching_type }
         } else {
             quote! { &#lifetime #matching_type }
@@ -82,11 +108,11 @@ impl FieldCollection {
 
     fn fields_for_kind(&self, statement: &ir::Statement<StandardLayout>) -> Vec<FieldAccess> {
         match self.field_kind {
-            FieldIterKind::Arguments => statement
+            FieldIterKind::Arguments | FieldIterKind::ArgumentFields => statement
                 .arguments()
                 .map(FieldAccess::from_field_info)
                 .collect(),
-            FieldIterKind::Results => statement
+            FieldIterKind::Results | FieldIterKind::ResultFields => statement
                 .results()
                 .map(FieldAccess::from_field_info)
                 .collect(),
@@ -125,9 +151,13 @@ impl FieldCollection {
             .meta
             .path_builder(&self.default_crate_path)
             .full_crate_path();
+        let value_field = self.grouped().then(|| self.value_field_path(ctx));
         let mut expr = None;
         for field in fields {
-            let iter = field.iter_expr(self.mutable, &ir_path);
+            let iter = match &value_field {
+                Some(value_field) => field.group_expr(value_field, &ir_path),
+                None => field.iter_expr(self.mutable, &ir_path),
+            };
             expr = Some(match expr {
                 Some(acc) => quote! { #acc.chain(#iter) },
                 None => iter,
@@ -149,7 +179,11 @@ impl FieldCollection {
         let lifetime = &self.trait_lifetime;
         let mut ty = None;
         for field in fields {
-            let next_ty = field.iter_type(self.mutable, lifetime, &matching_type, matching_item);
+            let next_ty = if self.grouped() {
+                quote! { std::iter::Once<#matching_item> }
+            } else {
+                field.iter_type(self.mutable, lifetime, &matching_type, matching_item)
+            };
             ty = Some(match ty {
                 Some(acc) => quote! { std::iter::Chain<#acc, #next_ty> },
                 None => next_ty,
@@ -338,6 +372,23 @@ impl FieldAccess {
                 } else {
                     quote! { #name.iter() }
                 }
+            }
+        }
+    }
+
+    /// Generate the one-item iterator over this field as a `ValueField`:
+    /// `Single(f)` for a bare field, `Multiple(f.as_slice())` for a `Vec` or
+    /// `Option`.
+    pub fn group_expr(&self, value_field: &syn::Path, ir_path: &syn::Path) -> TokenStream {
+        let name = &self.name;
+        match &self.collection {
+            Collection::Single => quote! { std::iter::once(#value_field::Single(#name)) },
+            Collection::Storage(storage) => {
+                let slice = storage.view(name, false, ir_path);
+                quote! { std::iter::once(#value_field::Multiple(#slice)) }
+            }
+            Collection::Vec | Collection::Option => {
+                quote! { std::iter::once(#value_field::Multiple(#name.as_slice())) }
             }
         }
     }

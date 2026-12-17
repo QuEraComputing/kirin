@@ -1,0 +1,23 @@
+error[E0596]: cannot borrow data in dereference of `kirin::prelude::Builder<'_, SimpleLanguage>` as mutable
+  --> tests/compile-fail/builder_session_swap_outside.rs:10:24
+   |
+10 |         std::mem::swap(&mut **b, &mut outside);
+   |                        ^^^^^^^^ cannot borrow as mutable
+   |
+   = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `kirin::prelude::Builder<'_, SimpleLanguage>`
+
+error[E0597]: `outside` does not live long enough
+  --> tests/compile-fail/builder_session_swap_outside.rs:10:39
+   |
+ 8 |     let mut outside: BuilderStageInfo<SimpleLanguage> = BuilderStageInfo::default();
+   |         ----------- binding `outside` declared here
+ 9 |     let _ = stage.with_builder(|b| {
+   |                                --- value captured here
+10 |         std::mem::swap(&mut **b, &mut outside);
+   |                                       ^^^^^^^ borrowed value does not live long enough
+11 |         let mut handle = outside.builder();
+12 |         std::mem::swap(b, &mut handle);
+   |         ------------------------------ argument requires that `outside` is borrowed for `'static`
+13 |     });
+14 | }
+   | - `outside` dropped here while still borrowed

@@ -407,14 +407,18 @@ impl GeneratePrettyPrint {
                     let call = *attached
                         && matches!(previous, Some(FormatElement::Field(_, _)))
                         && matches!(tokens.first(), Some(Token::LParen));
+                    let arrow_after_bracket = matches!(tokens.first(), Some(Token::Arrow))
+                        && matches!(previous, Some(FormatElement::Token { tokens, .. })
+                            if matches!(tokens.last(), Some(Token::EscapedRBracket)));
                     let text = tokens_to_string_with_spacing(
                         tokens,
-                        prev_is_field_like
+                        (prev_is_field_like
                             && !call
                             && !matches!(
                                 (previous, tokens.first()),
                                 (Some(FormatElement::Context(_)), Some(Token::LParen))
-                            ),
+                            ))
+                            || arrow_after_bracket,
                         next_is_field_like && !before_yields,
                     );
                     parts.push(quote! { doc.text(#text) });

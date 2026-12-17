@@ -38,6 +38,10 @@ pub enum ProgramStagedError<L: Dialect> {
     StagedFunction(StagedFunctionError<L>),
     /// The definition cannot specialize the staged function.
     Specialize(SpecializeError),
+    /// The stage failed the check at the end of the session that built the
+    /// staged function or specialization. The session is undone, so nothing
+    /// it built stays in the stage, and the program does not link it.
+    Finalize(crate::FinalizeError),
 }
 
 impl<L: Dialect> std::fmt::Display for ProgramStagedError<L> {
@@ -46,6 +50,7 @@ impl<L: Dialect> std::fmt::Display for ProgramStagedError<L> {
             ProgramStagedError::Program(e) => e.fmt(f),
             ProgramStagedError::StagedFunction(e) => e.fmt(f),
             ProgramStagedError::Specialize(e) => e.fmt(f),
+            ProgramStagedError::Finalize(e) => e.fmt(f),
         }
     }
 }
@@ -61,6 +66,12 @@ impl<L: Dialect> From<ProgramError> for ProgramStagedError<L> {
 impl<L: Dialect> From<SpecializeError> for ProgramStagedError<L> {
     fn from(e: SpecializeError) -> Self {
         ProgramStagedError::Specialize(e)
+    }
+}
+
+impl<L: Dialect> From<crate::FinalizeError> for ProgramStagedError<L> {
+    fn from(e: crate::FinalizeError) -> Self {
+        ProgramStagedError::Finalize(e)
     }
 }
 
