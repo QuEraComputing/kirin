@@ -60,8 +60,7 @@ fn collect_existing_ssas(
 ) -> Vec<(String, kirin_ir::SSAValue)> {
     let symbols = stage.symbol_table();
     stage
-        .ssa_arena()
-        .iter()
+        .ssa_infos()
         .filter_map(|ssa| {
             let symbol = ssa.name()?;
             let name = symbols.resolve(symbol)?.clone();
@@ -85,7 +84,7 @@ where
         // because names come from the stage's own symbol table.
         let _ = emit_ctx.register_ssa(name, ssa);
     }
-    L::parse_and_emit(input, &mut emit_ctx)
+    emit_ctx.parse_and_emit(input)
 }
 
 impl<L> ParseStatementText<L> for StageInfo<L>
@@ -97,7 +96,7 @@ where
         (): (),
         input: &str,
     ) -> Result<kirin_ir::Statement, ChumskyError> {
-        self.with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
+        self.try_with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
     }
 }
 
@@ -149,6 +148,6 @@ where
                     span: SimpleSpan::from(0..0),
                 }])
             })?;
-        stage.with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
+        stage.try_with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
     }
 }

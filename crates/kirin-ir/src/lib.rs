@@ -3,6 +3,7 @@ mod body;
 mod builder;
 mod comptime;
 mod derived;
+mod fields;
 mod intern;
 mod language;
 mod lattice;
@@ -30,12 +31,15 @@ pub use builder::error::{
     DuplicateSpecialization, InterfaceMismatch, ProgramError, ProgramStagedError, SpecializeError,
     StagedFunctionConflictKind, StagedFunctionError, UnknownSpecialization,
 };
-pub use builder::{AsBuildStage, BuilderStageInfo, FinalizeError};
+pub use builder::{
+    AsBuildStage, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint, SymbolTableMut,
+};
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
 pub use derived::{
     BlockBody, ChainDefect, ChainFinding, DanglingParent, DeriveError, Finding, Mismatch,
     VerifyError, verify_derived,
 };
+pub use fields::{HasArgumentFields, HasResultFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
     BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
@@ -86,8 +90,9 @@ pub mod prelude {
 
 #[cfg(feature = "derive")]
 pub use kirin_derive_ir::{
-    Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
-    HasDigraphs, HasDigraphsMut, HasModuleSymbols, HasResults, HasResultsMut, HasSuccessors,
-    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge,
-    IsPure, IsSpeculatable, IsTerminator, LiftProject, ParseDispatch, StageMeta,
+    Dialect, HasArgumentFields, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG,
+    HasCFGMut, HasDigraphs, HasDigraphsMut, HasModuleSymbols, HasResultFields, HasResults,
+    HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs,
+    HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable, IsTerminator, LiftProject,
+    ParseDispatch, StageMeta,
 };

@@ -39,14 +39,14 @@ impl<'a, L: Dialect> CFGBuilder<'a, L> {
             );
         }
         for &block in &self.blocks {
-            self.stage.blocks[block].parent = Some(BlockParent::CFG(id));
+            self.stage.nodes.blocks[block].parent = Some(BlockParent::CFG(id));
         }
         let info = CFGInfo::builder()
             .id(id)
             .blocks(self.stage.link_blocks(&self.blocks))
             .maybe_parent(self.parent)
             .new();
-        let _ = self.stage.cfgs.alloc(info);
+        let _ = self.stage.nodes.cfgs.alloc(info);
         id
     }
 }
