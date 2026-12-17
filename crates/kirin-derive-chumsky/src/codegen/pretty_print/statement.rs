@@ -42,8 +42,18 @@ enum Leading<'a, 'src> {
 /// space goes before `,`, `.`, `/`, an angle bracket, or a closing bracket;
 /// after `.`, `/`, `<`, or an opening bracket; or before an opening bracket the
 /// format attaches, as in `{source}[[{index}]]` or `{callee}({args})`. `//` and
-/// `/*` stay apart because they would reparse as a comment.
+/// `/*` stay apart because they would reparse as a comment. An attached
+/// dimension separator stays compact, as in `array<2x?xi64>`.
 fn space_before(previous: Option<&Token>, next: &Token, attached: bool) -> bool {
+    let separator = Token::Identifier("x");
+    let compact_dimension = attached
+        && previous.is_some_and(|previous| {
+            *previous == separator
+                || (matches!(previous, Token::Int(_) | Token::QuestionMark) && *next == separator)
+        });
+    if compact_dimension {
+        return false;
+    }
     let opening = |token: &Token| {
         matches!(
             token,

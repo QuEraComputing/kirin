@@ -137,7 +137,7 @@
 use chumsky::input::Stream;
 use chumsky::prelude::*;
 use chumsky::span::SimpleSpan;
-use kirin_lexer::{Logos, Token};
+use kirin_lexer::Token;
 use proc_macro2::Span;
 
 /// A parsed format string.
@@ -384,10 +384,7 @@ impl<'src> Format<'src> {
             }
         }
 
-        let token_iter = Token::lexer(input).spanned().map(|(tok, span)| match tok {
-            Ok(tok) => (tok, span.into()),
-            Err(()) => (Token::Error, span.into()),
-        });
+        let token_iter = kirin_lexer::lex_format(input).map(|(tok, span)| (tok, span.into()));
         let token_stream =
             Stream::from_iter(token_iter).map((0..input.len()).into(), |(t, s): (_, _)| (t, s));
 
@@ -587,6 +584,24 @@ mod tests {
         let input = "$op {x}[ -> {a:type}][ -> {b:type}]";
         let format = Format::parse(input, None).expect("Failed to parse format");
         insta::assert_debug_snapshot!(format);
+    }
+
+    #[test]
+    fn ranked_dimensions_in_literals_split_like_source() {
+        let format = Format::parse("$cast {arg} as array<2x?xi64>", None).unwrap();
+        let literals: Vec<_> = format
+            .elements()
+            .iter()
+            .filter_map(|element| match element {
+                FormatElement::Token { tokens, .. } => Some(tokens.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let source: Vec<_> = kirin_lexer::lex_source("as array<2x?xi64>")
+            .map(|(token, _)| token)
+            .collect();
+        assert_eq!(literals, source);
     }
 
     #[test]
