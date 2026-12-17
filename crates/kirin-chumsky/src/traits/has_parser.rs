@@ -46,6 +46,14 @@ pub trait HasParser<'t> {
     /// forwards [`parser`](Self::parser) to another type must forward this
     /// constant too, or it falls back to `false`.
     ///
+    /// Requirement: a derived parser for any statement with an optional
+    /// variadic result-type clause requires its IR type to implement
+    /// [`Placeholder`](kirin_ir::Placeholder), whatever this constant's
+    /// value, because the flag is read when the parser runs, not when the
+    /// derive expands its bounds. This includes `Call<T>`, `scf.if` and
+    /// `scf.for`, so an IR type parsed through them must implement
+    /// `Placeholder` even if it never opts in.
+    ///
     /// [`Placeholder::placeholder()`]: kirin_ir::Placeholder::placeholder
     const INFER_RESULT_TYPES: bool = false;
 
