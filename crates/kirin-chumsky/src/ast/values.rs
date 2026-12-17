@@ -129,7 +129,7 @@ impl<TypeOutput> ResultValue<'_, TypeOutput> {
         // Create a new SSA value with the parsed name and type. Without a
         // type annotation it has no type yet; ending the session reports it
         // if nothing sets one.
-        let name = self.name.value.to_string();
+        let name = self.name.value;
         let kind = BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index));
         let ssa = match ty {
             Some(ty) => ctx.stage.ssa().name(name).ty(ty).kind(kind).new(),
@@ -137,7 +137,7 @@ impl<TypeOutput> ResultValue<'_, TypeOutput> {
         };
 
         // Register the SSA in the symbol table for later reference
-        ctx.register_ssa(self.name.value.to_string(), ssa)?;
+        ctx.register_ssa(name, ssa)?;
 
         Ok(ssa.into())
     }

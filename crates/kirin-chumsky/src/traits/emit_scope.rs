@@ -1,11 +1,18 @@
+use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 
 use kirin_ir::SSAValue;
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use super::EmitError;
 
-type Names = FxHashMap<String, SSAValue>;
+/// A name's bytes, stored inline when short, as most SSA names are, so
+/// binding one allocates nothing. Looked up by `str::as_bytes`.
+type Key = SmallVec<[u8; INLINE]>;
+const INLINE: usize = 8;
+type Names = FxHashMap<Key, SSAValue>;
+type Pending = FxHashMap<String, SSAValue>;
 
 /// The SSA scope stack, innermost last. Each level maps every name bound
 /// there, defined or still pending, so a lookup probes one map per level
@@ -17,14 +24,14 @@ pub(super) struct SSAScopes {
     names: Vec<Names>,
     /// The uses recorded at each level whose definition is still to come.
     /// Each is also bound in `names` at the same level.
-    pending: Vec<Names>,
+    pending: Vec<Pending>,
 }
 
 impl Default for SSAScopes {
     fn default() -> Self {
         Self {
             names: vec![Names::default()],
-            pending: vec![Names::default()],
+            pending: vec![Pending::default()],
         }
     }
 }
@@ -36,7 +43,7 @@ impl SSAScopes {
 
     pub(super) fn push(&mut self) {
         self.names.push(Names::default());
-        self.pending.push(Names::default());
+        self.pending.push(Pending::default());
     }
 
     pub(super) fn pop(&mut self) {
@@ -48,8 +55,11 @@ impl SSAScopes {
     /// `first` or later, as after the IR that created them is undone. Costs
     /// the number of names bound.
     pub(super) fn forget_from(&mut self, first: SSAValue) {
-        for names in self.names.iter_mut().chain(&mut self.pending) {
+        for names in &mut self.names {
             names.retain(|_, ssa| *ssa < first);
+        }
+        for pending in &mut self.pending {
+            pending.retain(|_, ssa| *ssa < first);
         }
     }
 
@@ -60,14 +70,24 @@ impl SSAScopes {
         self.names[from..]
             .iter()
             .rev()
-            .find_map(|names| names.get(name).copied())
+            .find_map(|names| names.get(name.as_bytes()).copied())
     }
 
     #[inline]
-    pub(super) fn register(&mut self, name: String, ssa: SSAValue) -> Result<(), EmitError> {
+    pub(super) fn register(&mut self, name: Cow<'_, str>, ssa: SSAValue) -> Result<(), EmitError> {
         let top = self.names.last_mut().expect("scope stack is never empty");
-        match top.entry(name) {
-            Entry::Occupied(entry) => Err(EmitError::DuplicateSSA(entry.key().clone())),
+        // A long owned name moves its buffer into the key. A short one is
+        // copied inline, since `from_vec` keeps any buffer with spare
+        // capacity on the heap.
+        let key = match name {
+            Cow::Owned(name) if name.len() > INLINE => Key::from_vec(name.into_bytes()),
+            name => Key::from_slice(name.as_bytes()),
+        };
+        match top.entry(key) {
+            // The bound key holds the same bytes, which came from a `str`.
+            Entry::Occupied(entry) => Err(EmitError::DuplicateSSA(
+                String::from_utf8_lossy(entry.key()).into_owned(),
+            )),
             Entry::Vacant(entry) => {
                 entry.insert(ssa);
                 Ok(())
@@ -80,7 +100,7 @@ impl SSAScopes {
     /// above it may have hidden from the use.
     #[inline]
     pub(super) fn record_forward_reference(&mut self, scope: usize, name: &str, ssa: SSAValue) {
-        self.names[scope].insert(name.to_owned(), ssa);
+        self.names[scope].insert(Key::from_slice(name.as_bytes()), ssa);
         self.pending[scope].insert(name.to_owned(), ssa);
     }
 
@@ -109,8 +129,8 @@ impl SSAScopes {
             // A name the enclosing graph already binds keeps that binding.
             let names = &mut self.names[outer];
             for (name, ssa) in current.iter() {
-                if !names.contains_key(name) {
-                    names.insert(name.clone(), *ssa);
+                if !names.contains_key(name.as_bytes()) {
+                    names.insert(Key::from_slice(name.as_bytes()), *ssa);
                 }
             }
             let target = &mut enclosing[outer];
@@ -182,6 +202,34 @@ mod tests {
         scopes.close(None).unwrap();
         scopes.pop();
         assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
+    }
+
+    #[test]
+    fn names_of_every_length_bind_and_report_duplicates() {
+        let mut scopes = SSAScopes::default();
+        // Around the inline capacity, a longer name sharing its prefix, and
+        // a multibyte character straddling it; borrowed and owned.
+        for (i, name) in ["x", "01234567", "012345678", "0123456λ"]
+            .into_iter()
+            .enumerate()
+        {
+            scopes.register(name.into(), ssa(i)).unwrap();
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+            assert_eq!(
+                scopes.register(name.to_owned().into(), ssa(i + 10)),
+                Err(EmitError::DuplicateSSA(name.to_owned()))
+            );
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+            scopes.push();
+            scopes.record_forward_reference(1, name, ssa(i + 20));
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i + 20)));
+            scopes.close(Some(0)).unwrap();
+            scopes.pop();
+            // The outer definition keeps its binding; the moved use stays
+            // pending there.
+            assert_eq!(scopes.lookup(0, name), Some(ssa(i)));
+            assert_eq!(scopes.take_forward_reference(name), Some(ssa(i + 20)));
+        }
     }
 
     #[test]
