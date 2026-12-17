@@ -53,7 +53,7 @@ fn branch_op_body(
 fn branch_op_method(
     crate_path: &syn::Path,
     name: &str,
-    self_arg: TokenStream,
+    mutable: bool,
     return_type: TokenStream,
     edit_type: Option<TokenStream>,
     none: TokenStream,
@@ -66,6 +66,12 @@ fn branch_op_method(
             proc_macro2::Span::call_site(),
         )));
     let trait_method: syn::Ident = from_str(name);
+    // Wrapper borrows must follow the receiver, never the method name.
+    let self_arg = if mutable {
+        quote! { &mut self }
+    } else {
+        quote! { &self }
+    };
     let (struct_path, struct_method) = (full_trait_path.clone(), trait_method.clone());
     // A wrapped variant may itself bind a field named index or edit.
     let index = syn::Ident::new("index", proc_macro2::Span::mixed_site());
@@ -122,7 +128,7 @@ pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<St
         .method(branch_op_method(
             crate_path,
             "successor_operands",
-            quote! { &self },
+            false,
             quote! { ::core::option::Option<&[#crate_path::SSAValue]> },
             None,
             quote! { ::core::option::Option::None },
@@ -130,7 +136,7 @@ pub(crate) fn branch_op_template(crate_path: &syn::Path) -> TraitImplTemplate<St
         .method(branch_op_method(
             crate_path,
             "edit_successor_operands",
-            quote! { &mut self },
+            true,
             quote! {
                 ::core::result::Result<(), #crate_path::SuccessorOperandEditError>
             },

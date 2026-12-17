@@ -136,21 +136,64 @@ pub enum SuccessorOperandEdit {
 
 impl SuccessorOperandEdit {
     /// Apply the edit to a `Vec`-backed operand list, the storage most
-    /// branch dialects use.
+    /// branch dialects use. On error the list is unchanged.
     pub fn apply_to_vec(
         self,
         list: &mut Vec<crate::SSAValue>,
     ) -> Result<(), SuccessorOperandEditError> {
+        self.apply_to(list)
+    }
+
+    /// Apply the edit to a `SmallVec`-backed operand list. On error the list
+    /// is unchanged.
+    pub fn apply_to_smallvec<A: smallvec::Array<Item = crate::SSAValue>>(
+        self,
+        list: &mut smallvec::SmallVec<A>,
+    ) -> Result<(), SuccessorOperandEditError> {
+        self.apply_to(list)
+    }
+
+    /// The one bounds check shared by every growable storage.
+    fn apply_to(self, list: &mut impl GrowableOperands) -> Result<(), SuccessorOperandEditError> {
         match self {
             SuccessorOperandEdit::Insert { at, value } if at <= list.len() => {
                 list.insert(at, value)
             }
-            SuccessorOperandEdit::Remove { at } if at < list.len() => {
-                list.remove(at);
-            }
+            SuccessorOperandEdit::Remove { at } if at < list.len() => list.remove(at),
             _ => return Err(SuccessorOperandEditError::IndexOutOfRange),
         }
         Ok(())
+    }
+}
+
+/// Growable operand storage the shared edit helpers accept.
+trait GrowableOperands {
+    fn len(&self) -> usize;
+    fn insert(&mut self, at: usize, value: crate::SSAValue);
+    fn remove(&mut self, at: usize);
+}
+
+impl GrowableOperands for Vec<crate::SSAValue> {
+    fn len(&self) -> usize {
+        Vec::len(self)
+    }
+    fn insert(&mut self, at: usize, value: crate::SSAValue) {
+        Vec::insert(self, at, value);
+    }
+    fn remove(&mut self, at: usize) {
+        Vec::remove(self, at);
+    }
+}
+
+impl<A: smallvec::Array<Item = crate::SSAValue>> GrowableOperands for smallvec::SmallVec<A> {
+    fn len(&self) -> usize {
+        smallvec::SmallVec::len(self)
+    }
+    fn insert(&mut self, at: usize, value: crate::SSAValue) {
+        smallvec::SmallVec::insert(self, at, value);
+    }
+    fn remove(&mut self, at: usize) {
+        smallvec::SmallVec::remove(self, at);
     }
 }
 
@@ -186,7 +229,9 @@ pub trait BranchOp {
 
     /// Apply one edit to the operand list forwarded on successor `index`,
     /// preserving operand order. On error the definition must be unchanged.
-    /// A `Vec`-backed list can delegate to [`SuccessorOperandEdit::apply_to_vec`].
+    /// A `Vec` or `SmallVec` list can delegate to
+    /// [`SuccessorOperandEdit::apply_to_vec`] or
+    /// [`SuccessorOperandEdit::apply_to_smallvec`].
     /// The rewriter stages all edge edits on clones before committing any.
     fn edit_successor_operands(
         &mut self,
@@ -245,4 +290,33 @@ pub trait Dialect:
     /// order on types. A dialect whose types form a lattice opts in to
     /// [`LatticeSemantics`](crate::LatticeSemantics).
     type Signatures: crate::signature::SignatureSemantics<Self::Type>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SuccessorOperandEdit, SuccessorOperandEditError};
+    use crate::{SSAValue, TestSSAValue};
+
+    #[test]
+    fn smallvec_edits_share_the_vec_bounds_checks() {
+        let v = |n| SSAValue::from(TestSSAValue(n));
+        let mut list: smallvec::SmallVec<[SSAValue; 2]> = smallvec::smallvec![v(0)];
+        SuccessorOperandEdit::Insert { at: 1, value: v(1) }
+            .apply_to_smallvec(&mut list)
+            .unwrap();
+        assert_eq!(list.as_slice(), [v(0), v(1)]);
+        assert_eq!(
+            SuccessorOperandEdit::Insert { at: 3, value: v(2) }.apply_to_smallvec(&mut list),
+            Err(SuccessorOperandEditError::IndexOutOfRange)
+        );
+        assert_eq!(
+            SuccessorOperandEdit::Remove { at: 2 }.apply_to_smallvec(&mut list),
+            Err(SuccessorOperandEditError::IndexOutOfRange)
+        );
+        assert_eq!(list.as_slice(), [v(0), v(1)]);
+        SuccessorOperandEdit::Remove { at: 0 }
+            .apply_to_smallvec(&mut list)
+            .unwrap();
+        assert_eq!(list.as_slice(), [v(1)]);
+    }
 }
