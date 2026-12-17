@@ -43,7 +43,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
         if item.deleted() {
             continue;
         }
-        let stmt = Statement::from(Id(raw));
+        let stmt = Statement::from(Id::from_raw(raw));
         let Some(StatementParent::Block(source)) = item.parent else {
             // Outside a block a successor contributes no edge, but it must
             // still name a live block.
@@ -113,7 +113,7 @@ impl PredecessorMap {
             if item.deleted() {
                 continue;
             }
-            let block = Block::from(Id(raw));
+            let block = Block::from(Id::from_raw(raw));
             let derived: &[Block] = self
                 .lists
                 .get(block)

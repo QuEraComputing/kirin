@@ -82,10 +82,10 @@ where
 {
     fn default() -> Self {
         Self {
-            id: SSAValue(Id(0)),
+            id: SSAValue(Id::from_raw(0)),
             name: None,
             ty: L::Type::default(),
-            kind: SSAKind::Result(Statement(Id(0)), 0),
+            kind: SSAKind::Result(Statement(Id::from_raw(0)), 0),
             uses: SmallVec::new(),
         }
     }
@@ -375,7 +375,7 @@ impl From<SSAKind> for BuilderSSAKind {
 
 impl From<TestSSAValue> for Id {
     fn from(value: TestSSAValue) -> Self {
-        Id(value.0)
+        Id::from_raw(value.0)
     }
 }
 
@@ -472,35 +472,35 @@ mod tests {
 
     #[test]
     fn test_ssa_value_conversion() {
-        let rv = ResultValue(Id(42));
-        let ba = BlockArgument(Id(84));
+        let rv = ResultValue(Id::from_raw(42));
+        let ba = BlockArgument(Id::from_raw(84));
 
         let ssa_from_rv: SSAValue = rv.into();
         let ssa_from_ba: SSAValue = ba.into();
 
-        assert_eq!(ssa_from_rv, SSAValue(Id(42)));
-        assert_eq!(ssa_from_ba, SSAValue(Id(84)));
+        assert_eq!(ssa_from_rv, SSAValue(Id::from_raw(42)));
+        assert_eq!(ssa_from_ba, SSAValue(Id::from_raw(84)));
     }
 
     #[test]
     fn test_ssa_value_display() {
-        assert_eq!(format!("{}", SSAValue(Id(0))), "%0");
-        assert_eq!(format!("{}", SSAValue(Id(42))), "%42");
+        assert_eq!(format!("{}", SSAValue(Id::from_raw(0))), "%0");
+        assert_eq!(format!("{}", SSAValue(Id::from_raw(42))), "%42");
     }
 
     #[test]
     fn test_result_value_display() {
-        assert_eq!(format!("{}", ResultValue(Id(3))), "%3");
+        assert_eq!(format!("{}", ResultValue(Id::from_raw(3))), "%3");
     }
 
     #[test]
     fn test_block_argument_display() {
-        assert_eq!(format!("{}", BlockArgument(Id(7))), "%7");
+        assert_eq!(format!("{}", BlockArgument(Id::from_raw(7))), "%7");
     }
 
     #[test]
     fn test_ssa_roundtrip_through_result_value() {
-        let rv = ResultValue(Id(42));
+        let rv = ResultValue(Id::from_raw(42));
         let ssa: SSAValue = rv.into();
         let rv_back: ResultValue = ssa.into();
         assert_eq!(rv, rv_back);
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn test_ssa_roundtrip_through_block_argument() {
-        let ba = BlockArgument(Id(10));
+        let ba = BlockArgument(Id::from_raw(10));
         let ssa: SSAValue = ba.into();
         let ba_back: BlockArgument = ssa.into();
         assert_eq!(ba, ba_back);
@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn test_ssa_from_ref() {
-        let ssa = SSAValue(Id(99));
+        let ssa = SSAValue(Id::from_raw(99));
         let ssa_copy: SSAValue = (&ssa).into();
         assert_eq!(ssa, ssa_copy);
     }

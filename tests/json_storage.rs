@@ -202,3 +202,21 @@ specialize @target fn @f(i64) -> i64 cfg { ^entry(%x: i64) { ret %x; } }
         Some(target_fn)
     );
 }
+
+#[test]
+fn typed_ids_keep_the_zero_based_wire_format() {
+    kirin_ir::identifier! { struct LocalId }
+
+    for json in ["0", "17", "4294967294"] {
+        let id: LocalId = serde_json::from_str(json).unwrap();
+        assert_eq!(kirin_ir::Id::from(id).raw().to_string(), json);
+        assert_eq!(serde_json::to_string(&Some(id)).unwrap(), json);
+    }
+    for json in ["-1", "4294967295", "4294967296", "18446744073709551615"] {
+        assert!(serde_json::from_str::<LocalId>(json).is_err());
+    }
+    let pair: [Option<kirin_ir::Statement>; 2] = serde_json::from_str("[0,null]").unwrap();
+    assert_eq!(pair[0].unwrap().id().raw(), 0);
+    assert_eq!(pair[1], None);
+    assert_eq!(serde_json::to_string(&pair).unwrap(), "[0,null]");
+}
