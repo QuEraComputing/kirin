@@ -14,7 +14,15 @@ use crate::field_kind;
 use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 use crate::validation::FieldOccurrence;
 
-use super::GenerateHasDialectParser;
+use crate::codegen::Syntax;
+
+fn named_field(name: &syn::Ident, value: TokenStream) -> TokenStream {
+    if syn::parse2::<syn::Ident>(value.clone()).is_ok_and(|var| var == *name) {
+        quote! { #name }
+    } else {
+        quote! { #name: #value }
+    }
+}
 
 /// Represents a part of the parser chain.
 enum ParserPart {
@@ -32,31 +40,28 @@ pub(super) struct ParserChain {
     pub optional_bindings: TokenStream,
 }
 
-impl GenerateHasDialectParser {
+impl Syntax<'_> {
     /// Builds a parser chain from the format string and field occurrences.
     pub(super) fn build_parser_chain(
         &self,
         format: &Format<'_>,
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
     ) -> ParserChain {
         let mut occurrence_iter = occurrences.iter();
         let mut parser_parts: Vec<ParserPart> = Vec::new();
 
+        let mut optional_bindings = TokenStream::new();
         self.collect_parser_parts(
             format.elements(),
+            None,
             &mut occurrence_iter,
             &mut parser_parts,
             crate_path,
-            ast_name,
             ir_type,
-            type_params,
         );
 
-        let mut optional_bindings = TokenStream::new();
         let parts =
             Self::flatten_optional_sections(parser_parts, crate_path, &mut optional_bindings);
         ParserChain {
@@ -176,52 +181,121 @@ impl GenerateHasDialectParser {
     }
 
     /// Collects parser parts from format elements, recursing into optional sections.
+    ///
+    /// A body region captures its own braces, so the `{{` before it and the
+    /// `}}` after it are dropped. An ordered body is captured whole: its
+    /// statements, literal tail and yields.
     fn collect_parser_parts<'a, 'b>(
         &self,
         elements: &[FormatElement<'_>],
+        after: Option<&FormatElement<'_>>,
         occurrence_iter: &mut impl Iterator<Item = &'b FieldOccurrence<'a>>,
         parser_parts: &mut Vec<ParserPart>,
         crate_path: &syn::Path,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
     ) where
         'a: 'b,
     {
-        for elem in elements {
+        use kirin_lexer::Token as T;
+        let mut after_region = false;
+        let mut index = 0;
+        while index < elements.len() {
+            let elem = &elements[index];
+            index += 1;
             match elem {
-                FormatElement::Token(tokens) => {
-                    parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
+                FormatElement::Token { tokens, .. } => {
+                    let mut tokens = tokens.as_slice();
+                    if after_region {
+                        tokens = tokens.strip_prefix(&[T::EscapedRBrace]).unwrap_or(tokens);
+                    }
+                    if elements.get(index).is_some_and(opens_region) {
+                        tokens = tokens.strip_suffix(&[T::EscapedLBrace]).unwrap_or(tokens);
+                    }
+                    if !tokens.is_empty() {
+                        parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
+                    }
+                    after_region = false;
                 }
                 FormatElement::Keyword(name) => {
-                    parser_parts.push(ParserPart::Token(self.keyword_parser(name)));
+                    parser_parts.push(ParserPart::Token(
+                        quote!(#crate_path::namespaced_keyword(namespace, #name)),
+                    ));
+                    after_region = false;
+                }
+                FormatElement::Field(_, FormatOption::Body(BodyProjection::Statements)) => {
+                    let occurrence = occurrence_iter
+                        .next()
+                        .expect("occurrence sequence mismatch");
+                    // Validation leaves only literal tokens before the yields.
+                    let mut tail = Vec::new();
+                    while let Some(FormatElement::Token { tokens, .. }) = elements.get(index) {
+                        tail.extend(tokens.iter().cloned());
+                        index += 1;
+                    }
+                    // The yields belong to the ordered body's content.
+                    index += 1;
+                    occurrence_iter
+                        .next()
+                        .expect("validation pairs :statements with :yields");
+                    let tail = tail.iter().map(|token| self.runtime_token(token));
+                    parser_parts.push(ParserPart::Field(
+                        quote! { #crate_path::ordered_region(&[#(#tail),*]) },
+                        occurrence.var_name.clone(),
+                    ));
+                    after_region = true;
                 }
                 FormatElement::Field(_, _) => {
                     let occurrence = occurrence_iter
                         .next()
                         .expect("occurrence sequence mismatch");
+                    after_region = opens_region(elem);
+                    // An operand that ends a statement is not followed by `=`,
+                    // directly or at the start of an optional section.
+                    let starts_with_equal = |element: Option<&FormatElement<'_>>| {
+                        matches!(
+                            element,
+                            Some(FormatElement::Token { tokens, .. })
+                                if tokens.first() == Some(&kirin_lexer::Token::Equal)
+                        )
+                    };
+                    // Optional sections may be absent, so look past them.
+                    let mut rest = elements[index..].iter().chain(after);
+                    let followed_by_equal = loop {
+                        match rest.next() {
+                            Some(FormatElement::Optional(inner)) => {
+                                if starts_with_equal(inner.first()) {
+                                    break true;
+                                }
+                            }
+                            next => break starts_with_equal(next),
+                        }
+                    };
+                    let ends_statement = !followed_by_equal;
                     parser_parts.push(ParserPart::Field(
-                        self.field_parser(crate_path, occurrence, ast_name, ir_type, type_params),
+                        self.field_parser(crate_path, occurrence, ir_type, ends_statement),
                         occurrence.var_name.clone(),
                     ));
                 }
-                FormatElement::Context(proj) => match proj {
-                    crate::format::ContextProjection::Name => {
-                        parser_parts.push(ParserPart::Token(quote! { #crate_path::symbol() }));
+                FormatElement::Context(proj) => {
+                    match proj {
+                        crate::format::ContextProjection::Name => {
+                            parser_parts.push(ParserPart::Token(quote! { #crate_path::symbol() }));
+                        }
                     }
-                },
+                    after_region = false;
+                }
                 FormatElement::Optional(inner) => {
                     let mut inner_parts = Vec::new();
                     self.collect_parser_parts(
                         inner,
+                        elements.get(index).or(after),
                         occurrence_iter,
                         &mut inner_parts,
                         crate_path,
-                        ast_name,
                         ir_type,
-                        type_params,
                     );
                     parser_parts.push(ParserPart::OptionalSection(inner_parts));
+                    after_region = false;
                 }
             }
         }
@@ -231,20 +305,31 @@ impl GenerateHasDialectParser {
         &self,
         crate_path: &syn::Path,
         occurrence: &FieldOccurrence<'_>,
-        ast_name: &syn::Ident,
         ir_type: &syn::Path,
-        type_params: &[TokenStream],
+        ends_statement: bool,
     ) -> TokenStream {
         let field = occurrence.field;
-        let base = field_kind::parser_expr(
+        let mut base = field_kind::parser_expr(
             field,
             crate_path,
             &occurrence.option,
-            ast_name,
             ir_type,
-            type_params,
             occurrence.in_optional,
         );
+        // A trailing operand sequence can be followed immediately by
+        // the next statement's result names in an ordered body.
+        if field.category() == FieldCategory::Argument
+            && matches!(occurrence.option, FormatOption::Default)
+        {
+            if field.collection == Collection::Vec {
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+            }
+            if ends_statement && occurrence.in_optional {
+                base = quote! {
+                    #crate_path::result_name_list().not().ignore_then(#base)
+                };
+            }
+        }
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
@@ -262,10 +347,10 @@ impl GenerateHasDialectParser {
         &self,
         ast_name: &syn::Ident,
         variant: Option<&syn::Ident>,
-        collected: &[FieldInfo<ChumskyLayout>],
+        syntax: &crate::codegen::StatementSyntax<'_>,
+        tuple: bool,
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
-        type_params: &[TokenStream],
     ) -> TokenStream {
         let mut field_occurrences: HashMap<usize, Vec<&FieldOccurrence>> = HashMap::new();
         for occ in occurrences {
@@ -275,193 +360,55 @@ impl GenerateHasDialectParser {
                 .push(occ);
         }
 
-        let ast_fields: Vec<_> = collected
-            .iter()
-            .filter(|f| field_occurrences.contains_key(&f.index) || !f.has_default())
-            .collect();
-
-        let has_named = collected.iter().any(|f| f.ident.is_some());
-
-        let phantom_data = if type_params.is_empty() {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), __TypeOutput, __LanguageOutput)> }
-        } else {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), #(#type_params,)* __TypeOutput, __LanguageOutput)> }
+        // Named and positional fields use the same result numbering.
+        let mut result_index = 0;
+        let mut fields = syntax.ast_fields();
+        if tuple {
+            fields.sort_by_key(|field| field.index);
+        }
+        let values = fields.into_iter().map(|field| {
+            let value = match (field.category(), &field.collection) {
+                (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
+                    field,
+                    &field_occurrences,
+                    crate_path,
+                    result_index,
+                ),
+                (FieldCategory::Result, _) => {
+                    let value = self.build_result_value(
+                        field,
+                        &field_occurrences,
+                        crate_path,
+                        result_index,
+                    );
+                    result_index += 1;
+                    value
+                }
+                _ => self.build_field_value(field, &field_occurrences, crate_path, None),
+            };
+            match &field.ident {
+                Some(name) => named_field(name, value),
+                None => value,
+            }
+        });
+        let constructor = match variant {
+            Some(name) => quote!(#ast_name::#name),
+            None => quote!(#ast_name),
         };
-
-        // Track result index for multi-result support
-        let mut result_idx = 0usize;
-
-        if has_named {
-            let assigns: Vec<_> = ast_fields
-                .iter()
-                .map(|field| {
-                    let name = field.ident.as_ref().unwrap();
-                    let ri = if field.category() == FieldCategory::Result {
-                        let idx = result_idx;
-                        result_idx += 1;
-                        Some(idx)
-                    } else {
-                        None
-                    };
-                    let value = self.build_field_value(field, &field_occurrences, crate_path, ri);
-                    quote! { #name: #value }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v { #(#assigns),* } },
-                None => quote! { #ast_name { #(#assigns,)* _marker: #phantom_data } },
-            }
+        if tuple {
+            quote!(#constructor(#(#values),*))
         } else {
-            let mut sorted_ast_fields: Vec<_> = ast_fields.clone();
-            sorted_ast_fields.sort_by_key(|f| f.index);
-
-            let values: Vec<_> = sorted_ast_fields
-                .iter()
-                .map(|field| {
-                    let ri = if field.category() == FieldCategory::Result {
-                        let idx = result_idx;
-                        result_idx += 1;
-                        Some(idx)
-                    } else {
-                        None
-                    };
-                    self.build_field_value(field, &field_occurrences, crate_path, ri)
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v ( #(#values),* ) },
-                None => quote! { #ast_name ( #(#values,)* #phantom_data ) },
-            }
+            quote!(#constructor { #(#values),* })
         }
     }
 
-    /// Builds an AST constructor for new-format mode where result names
-    /// come from the generic `result_name_list()` parser.
-    ///
-    /// The `__result_names` variable is a `Vec<Spanned<&'t str>>` available
-    /// in the generated code, containing the parsed result names in order.
-    pub(super) fn ast_constructor_new_format(
-        &self,
-        ast_name: &syn::Ident,
-        variant: Option<&syn::Ident>,
-        collected: &[FieldInfo<ChumskyLayout>],
-        occurrences: &[FieldOccurrence<'_>],
-        crate_path: &syn::Path,
-        type_params: &[TokenStream],
-    ) -> TokenStream {
-        let mut field_occurrences: HashMap<usize, Vec<&FieldOccurrence>> = HashMap::new();
-        for occ in occurrences {
-            field_occurrences
-                .entry(occ.field.index)
-                .or_default()
-                .push(occ);
-        }
-
-        let ast_fields: Vec<_> = collected
-            .iter()
-            .filter(|f| {
-                // In new-format, result fields are always included (even without occurrences)
-                f.category() == FieldCategory::Result
-                    || field_occurrences.contains_key(&f.index)
-                    || !f.has_default()
-            })
-            .collect();
-
-        let has_named = collected.iter().any(|f| f.ident.is_some());
-
-        let phantom_data = if type_params.is_empty() {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), __TypeOutput, __LanguageOutput)> }
-        } else {
-            quote! { ::core::marker::PhantomData::<fn() -> (&'t (), #(#type_params,)* __TypeOutput, __LanguageOutput)> }
-        };
-
-        // Count result fields to generate index-based access into __result_names
-        let mut result_idx = 0usize;
-
-        if has_named {
-            let assigns: Vec<_> = ast_fields
-                .iter()
-                .map(|field| {
-                    let name = field.ident.as_ref().unwrap();
-                    if field.category() == FieldCategory::Result {
-                        let value = match field.collection {
-                            Collection::Vec => {
-                                // Don't increment result_idx — Vec consumes all remaining results
-                                self.build_vec_result_values(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                )
-                            }
-                            _ => {
-                                let v = self.build_new_format_result_value(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                );
-                                result_idx += 1;
-                                v
-                            }
-                        };
-                        quote! { #name: #value }
-                    } else {
-                        let value =
-                            self.build_field_value(field, &field_occurrences, crate_path, None);
-                        quote! { #name: #value }
-                    }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v { #(#assigns),* } },
-                None => quote! { #ast_name { #(#assigns,)* _marker: #phantom_data } },
-            }
-        } else {
-            let mut sorted_ast_fields: Vec<_> = ast_fields.clone();
-            sorted_ast_fields.sort_by_key(|f| f.index);
-
-            let values: Vec<_> = sorted_ast_fields
-                .iter()
-                .map(|field| {
-                    if field.category() == FieldCategory::Result {
-                        match field.collection {
-                            Collection::Vec => self.build_vec_result_values(
-                                field,
-                                &field_occurrences,
-                                crate_path,
-                                result_idx,
-                            ),
-                            _ => {
-                                let v = self.build_new_format_result_value(
-                                    field,
-                                    &field_occurrences,
-                                    crate_path,
-                                    result_idx,
-                                );
-                                result_idx += 1;
-                                v
-                            }
-                        }
-                    } else {
-                        self.build_field_value(field, &field_occurrences, crate_path, None)
-                    }
-                })
-                .collect();
-            match variant {
-                Some(v) => quote! { #ast_name::#v ( #(#values),* ) },
-                None => quote! { #ast_name ( #(#values,)* #phantom_data ) },
-            }
-        }
-    }
-
-    /// Builds a ResultValue AST field for new-format mode.
+    /// Builds a fixed ResultValue AST field.
     ///
     /// The name comes from `__result_names[idx]` and the type comes from
     /// the `:type` occurrence in the format string (if present). When no
     /// `:type` projection is in the format, falls back to the `#[kirin(type = expr)]`
     /// annotation to ensure the SSA always gets a type during emission.
-    fn build_new_format_result_value(
+    fn build_result_value(
         &self,
         field: &FieldInfo<ChumskyLayout>,
         field_occurrences: &HashMap<usize, Vec<&FieldOccurrence>>,
@@ -513,34 +460,21 @@ impl GenerateHasDialectParser {
             // Has :type occurrence — zip type list with result names
             let var = &type_occ.var_name;
             quote! {
-                #var.iter().enumerate().map(|(i, ty_val)| {
+                __result_names.iter().skip(#base_idx).zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
                     #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
+                        name: name.clone(),
                         ty: Some(ty_val.ty.clone()),
                         result_index: #base_idx + i,
                     }
                 }).collect::<::std::vec::Vec<_>>()
             }
-        } else if let Some(ssa_type) = field.ssa_type() {
-            // No :type in format, but has #[kirin(type = expr)]
-            quote! {
-                (0..__result_names.len()).map(|i| {
-                    #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
-                        ty: Some(#ssa_type),
-                        result_index: #base_idx + i,
-                    }
-                }).collect::<::std::vec::Vec<_>>()
-            }
         } else {
-            // No type info — use None (auto-placeholder will be applied by builder)
+            let ty = field
+                .ssa_type()
+                .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)));
             quote! {
-                (0..__result_names.len()).map(|i| {
-                    #crate_path::ResultValue {
-                        name: __result_names[#base_idx + i].clone(),
-                        ty: None,
-                        result_index: #base_idx + i,
-                    }
+                __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
+                    #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
                 }).collect::<::std::vec::Vec<_>>()
             }
         }
@@ -634,86 +568,56 @@ impl GenerateHasDialectParser {
                 .map(|o| &o.var_name)
         };
 
+        let list = |projection| {
+            find_var(projection)
+                .map(|v| quote! { #v })
+                .unwrap_or_else(|| quote! { ::std::vec::Vec::new() })
+        };
+        // Validation requires the body or the ordered statements.
+        let body = find_var(BodyProjection::Body)
+            .or_else(|| find_var(BodyProjection::Statements))
+            .expect("validation requires a body projection");
         match field.category() {
             FieldCategory::DiGraph => {
-                let ports_expr = find_var(BodyProjection::Ports)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let captures_expr = find_var(BodyProjection::Captures)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                // digraph_body_statements returns (Vec<Spanned<S>>, Vec<Spanned<&str>>)
-                let (stmts_expr, yields_expr) = if let Some(body) = find_var(BodyProjection::Body) {
-                    (quote! { #body.0 }, quote! { #body.1 })
-                } else {
-                    (
-                        quote! { ::std::vec::Vec::new() },
-                        quote! { ::std::vec::Vec::new() },
-                    )
-                };
-
+                let (ports, captures) =
+                    (list(BodyProjection::Ports), list(BodyProjection::Captures));
                 quote! {
                     #crate_path::DiGraph {
                         name: ::core::option::Option::None,
-                        ports: #ports_expr,
-                        captures: #captures_expr,
-                        statements: #stmts_expr,
-                        yields: #yields_expr,
+                        ports: #ports,
+                        captures: #captures,
+                        body: #body,
                     }
                 }
             }
             FieldCategory::UnGraph => {
-                let ports_expr = find_var(BodyProjection::Ports)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let captures_expr = find_var(BodyProjection::Captures)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let stmts_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
+                let (ports, captures) =
+                    (list(BodyProjection::Ports), list(BodyProjection::Captures));
                 quote! {
                     #crate_path::UnGraph {
                         name: ::core::option::Option::None,
-                        ports: #ports_expr,
-                        captures: #captures_expr,
-                        statements: #stmts_expr,
+                        ports: #ports,
+                        captures: #captures,
+                        body: #body,
                     }
                 }
             }
             FieldCategory::Block => {
-                let args_expr = find_var(BodyProjection::Args)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-                let stmts_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
-                // Block fields are Spanned<Block>, so we wrap in Spanned
+                let arguments = list(BodyProjection::Args);
+                // Block fields are Spanned<Block>.
                 quote! {
                     #crate_path::Spanned {
                         value: #crate_path::Block {
                             label: ::core::option::Option::None,
-                            arguments: #args_expr,
-                            statements: #stmts_expr,
+                            arguments: #arguments,
+                            body: #body,
                         },
-                        span: #crate_path::chumsky::span::SimpleSpan::from(0..0),
+                        span: #body.span,
                     }
                 }
             }
-            FieldCategory::CFG => {
-                // cfg_body returns Vec<Spanned<Block>>
-                let blocks_expr = find_var(BodyProjection::Body)
-                    .map(|v| quote! { #v })
-                    .unwrap_or_else(|| quote! { ::std::vec::Vec::new() });
-
-                quote! {
-                    #crate_path::CFG {
-                        blocks: #blocks_expr,
-                    }
-                }
-            }
+            // The projection parses the whole braced CFG.
+            FieldCategory::CFG => quote! { #body },
             _ => unreachable!("body projections only valid on body field types"),
         }
     }
@@ -721,7 +625,7 @@ impl GenerateHasDialectParser {
     /// Reconstruct a `Signature` from its `{sig:inputs}` and `{sig:return}` projection variables.
     fn build_projected_signature_value(&self, occs: &[&FieldOccurrence]) -> TokenStream {
         use crate::format::SignatureProjection;
-        let ir_path = &self.config.ir_path;
+        let ir_path = &self.ir_path;
         let find_sig_var = |proj: SignatureProjection| -> Option<&syn::Ident> {
             occs.iter()
                 .find(|o| matches!(&o.option, FormatOption::Signature(p) if *p == proj))
@@ -731,67 +635,53 @@ impl GenerateHasDialectParser {
             .expect("validation ensures {sig:inputs} is present");
         let return_var = find_sig_var(SignatureProjection::Return)
             .expect("validation ensures {sig:return} is present");
-        quote! { #ir_path::Signature::new(#inputs_var, #return_var, ()) }
+        quote! { #ir_path::Signature::new().takes(#inputs_var).returns_each(#return_var) }
+    }
+
+    /// The runtime token a format token matches. In the format string `{{`
+    /// is `EscapedLBrace`, but input text lexes a literal `{` as `LBrace`;
+    /// `[[` likewise stands for a literal `[`.
+    fn runtime_token(&self, token: &kirin_lexer::Token<'_>) -> TokenStream {
+        use kirin_lexer::Token as T;
+        let crate_path = &self.crate_path;
+        match token {
+            T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
+            T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
+            T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
+            T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
+            other => quote! { #other },
+        }
     }
 
     pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
-        use kirin_lexer::Token as T;
-        let crate_path = &self.config.crate_path;
+        let crate_path = &self.crate_path;
+        let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
 
-        // Map format-string escape tokens to their runtime equivalents.
-        // In the format string, {{ produces EscapedLBrace, but at runtime
-        // the input lexer produces LBrace for literal {.
-        // Similarly, [[ produces EscapedLBracket, but at runtime
-        // the input lexer produces LBracket for literal [.
-        let map_token = |tok: &kirin_lexer::Token<'_>| -> TokenStream {
-            match tok {
-                T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
-                T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
-                T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
-                T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-                other => quote! { #other },
+        match tokens {
+            [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
+            [token] => {
+                let token = map_token(token);
+                quote! { #crate_path::chumsky::prelude::just(#token) }
             }
-        };
-
-        let mut iter = tokens.iter();
-        let Some(first) = iter.next() else {
-            return quote! { #crate_path::chumsky::prelude::empty().ignored() };
-        };
-        let first_tok = map_token(first);
-        let mut parser = quote! { #crate_path::chumsky::prelude::just(#first_tok) };
-        for tok in iter {
-            let mapped = map_token(tok);
-            parser = quote! { #parser.then_ignore(#crate_path::chumsky::prelude::just(#mapped)) };
-        }
-        parser
-    }
-
-    fn keyword_parser(&self, name: &str) -> TokenStream {
-        let crate_path = &self.config.crate_path;
-        quote! {
-            {
-                let __keyword_parser: #crate_path::BoxedParser<'t, I, _> = if namespace.is_empty() {
-                    #crate_path::chumsky::prelude::just(#crate_path::Token::Identifier(#name)).boxed()
-                } else {
-                    let mut __parts: ::std::vec::Vec<&'static str> = namespace.to_vec();
-                    __parts.push(#name);
-                    let mut __p: #crate_path::BoxedParser<'t, I, _> = #crate_path::chumsky::prelude::just(
-                        #crate_path::Token::Identifier(__parts[0])
-                    ).boxed();
-                    for &__part in &__parts[1..] {
-                        __p = __p
-                            .then_ignore(#crate_path::chumsky::prelude::just(#crate_path::Token::Dot))
-                            .then_ignore(#crate_path::chumsky::prelude::just(
-                                #crate_path::Token::Identifier(__part)
-                            ))
-                            .boxed();
-                    }
-                    __p
-                };
-                __keyword_parser
+            _ => {
+                let tokens = tokens.iter().map(map_token);
+                quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
             }
         }
     }
+}
+
+/// Whether `element` is a body projection, which captures its own braces:
+/// the statements of a block or graph, the blocks of a CFG, or an ordered
+/// graph.
+fn opens_region(element: &FormatElement<'_>) -> bool {
+    matches!(
+        element,
+        FormatElement::Field(
+            _,
+            FormatOption::Body(BodyProjection::Body | BodyProjection::Statements)
+        )
+    )
 }
 
 /// Builds a nested tuple pattern for field variables.

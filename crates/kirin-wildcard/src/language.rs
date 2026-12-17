@@ -22,8 +22,10 @@ use crate::{
     PrettyPrint,
     HasArguments,
     HasArgumentsMut,
+    HasArgumentFields,
     HasResults,
     HasResultsMut,
+    HasResultFields,
     HasSymbols,
     HasSymbolsMut,
     HasBlocks,
@@ -68,6 +70,7 @@ pub enum PatternLanguage<L: Dialect> {
 
 impl<L: Dialect> Dialect for PatternLanguage<L> {
     type Type = L::Type;
+    type Signatures = L::Signatures;
 }
 
 impl<L: Dialect> IsTerminator for PatternLanguage<L> {

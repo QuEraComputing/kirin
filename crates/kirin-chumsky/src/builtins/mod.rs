@@ -16,6 +16,8 @@ mod function_handles;
 mod integer;
 mod primitive;
 mod signature;
+#[cfg(feature = "pretty")]
+mod string_literal;
 
 #[cfg(test)]
 mod tests;

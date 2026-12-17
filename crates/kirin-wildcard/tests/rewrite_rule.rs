@@ -320,7 +320,7 @@ wildcard.pattern @double_neg block ^double_neg_pat {
   %x = wildcard.hole -> i64;
   %a = neg %x -> i64;
   %r = neg %a -> i64;
-  %3 = wildcard.native_call "is_power_of_two" (%x) -> i64;
+  %3 = wildcard.native_call "is_power_of_two"(%x) -> i64;
   wildcard.constraint %3;
   wildcard.rewrite %r block ^double_neg_rw {
     wildcard.replace %r with %x;
@@ -435,7 +435,10 @@ fn rewrite_rules_share_one_stage() {
     let first = double_neg(&mut stage).pattern();
     let second = dead_neg(&mut stage).pattern();
     let mut stage = stage.finalize().expect("both rules build valid patterns");
-    let third = stage.with_builder(rules::add_any).pattern();
+    let third = stage
+        .with_builder(|b| rules::add_any(b))
+        .expect("the rule builds a valid pattern")
+        .pattern();
 
     let roots: Vec<(String, Statement)> = [first, second, third]
         .into_iter()

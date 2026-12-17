@@ -1,5 +1,5 @@
 use chumsky::span::SimpleSpan;
-use kirin_ir::{BuilderStageInfo, Dialect, Program, StageInfo};
+use kirin_ir::{Builder, BuilderStageInfo, Dialect, Program, StageInfo};
 
 use super::emit_ir::EmitContext;
 use super::has_parser::ParseError;
@@ -60,8 +60,7 @@ fn collect_existing_ssas(
 ) -> Vec<(String, kirin_ir::SSAValue)> {
     let symbols = stage.symbol_table();
     stage
-        .ssa_arena()
-        .iter()
+        .ssa_infos()
         .filter_map(|ssa| {
             let symbol = ssa.name()?;
             let name = symbols.resolve(symbol)?.clone();
@@ -70,9 +69,9 @@ fn collect_existing_ssas(
         .collect()
 }
 
-/// Helper: parse text into IR on a `BuilderStageInfo<L>`.
+/// Helper: parse text into IR on a [`Builder`].
 fn parse_statement_on_builder_stage<L>(
-    stage: &mut BuilderStageInfo<L>,
+    stage: &mut Builder<'_, L>,
     input: &str,
 ) -> Result<kirin_ir::Statement, ChumskyError>
 where
@@ -85,7 +84,7 @@ where
         // because names come from the stage's own symbol table.
         let _ = emit_ctx.register_ssa(name, ssa);
     }
-    L::parse_and_emit(input, &mut emit_ctx)
+    emit_ctx.parse_and_emit(input)
 }
 
 impl<L> ParseStatementText<L> for StageInfo<L>
@@ -97,11 +96,24 @@ where
         (): (),
         input: &str,
     ) -> Result<kirin_ir::Statement, ChumskyError> {
-        self.with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
+        self.try_with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
     }
 }
 
 impl<L> ParseStatementText<L> for BuilderStageInfo<L>
+where
+    L: Dialect + ParseEmit<L>,
+{
+    fn parse_statement(
+        &mut self,
+        (): (),
+        input: &str,
+    ) -> Result<kirin_ir::Statement, ChumskyError> {
+        parse_statement_on_builder_stage::<L>(&mut self.builder(), input)
+    }
+}
+
+impl<L> ParseStatementText<L> for Builder<'_, L>
 where
     L: Dialect + ParseEmit<L>,
 {
@@ -149,6 +161,6 @@ where
                     span: SimpleSpan::from(0..0),
                 }])
             })?;
-        stage.with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
+        stage.try_with_builder(|builder| parse_statement_on_builder_stage::<L>(builder, input))
     }
 }

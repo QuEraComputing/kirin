@@ -6,10 +6,10 @@ use quote::quote;
 use crate::ChumskyLayout;
 use kirin_derive_toolkit::codegen::GenericsBuilder;
 
-use super::GenerateHasDialectParser;
-use crate::codegen::{ImplBounds, init_where_clause};
+use crate::codegen::Syntax;
+use crate::codegen::init_where_clause;
 
-impl GenerateHasDialectParser {
+impl Syntax<'_> {
     /// Generates the `HasParser` impl for the original type.
     pub(super) fn generate_has_parser_impl(
         &self,
@@ -24,7 +24,6 @@ impl GenerateHasDialectParser {
         }
 
         let original_name = &ir_input.name;
-        let ir_type = &ir_input.attrs.ir_type;
 
         let impl_generics = self.build_original_type_impl_generics(ir_input);
         let (impl_generics, _, impl_where_clause) = impl_generics.split_for_impl();
@@ -32,35 +31,31 @@ impl GenerateHasDialectParser {
         let (_, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
-        let bounds = ImplBounds::from_input(ir_input, &self.config);
+        let bounds = &self.bounds;
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
         wc.predicates.extend(bounds.value_types_has_parser(&lt_t));
         wc.predicates
             .extend(bounds.wrappers_has_dialect_parser(&lt_t));
 
-        let ast_self_name = syn::Ident::new(&format!("{}Self", ast_name), ast_name.span());
-        let ast_self_type = self.build_ast_self_type_reference(ir_input, &ast_self_name, ir_type);
-        let type_output = quote! { <#ir_type as #crate_path::HasParser<'t>>::Output };
-
+        let output = self.shape.reference(&ir_input.generics, ast_name);
+        wc.predicates.push(syn::parse_quote!(Self:'t));
         quote! {
             #[automatically_derived]
             impl #impl_generics #crate_path::HasParser<'t> for #original_name #ty_generics
             #wc
             {
-                type Output = #ast_self_type;
+                type Output = #output;
 
                 fn parser<I>() -> #crate_path::BoxedParser<'t, I, Self::Output>
                 where
                     I: #crate_path::TokenInput<'t>,
                 {
-                    use #crate_path::chumsky::prelude::*;
-                    #crate_path::chumsky::recursive::recursive(|language| {
-                        <#original_name #ty_generics as #crate_path::HasDialectParser<
-                            't,
-                        >>::recursive_parser::<I, #type_output, Self::Output>(language)
-                            .map(|inner| #ast_self_name::new(inner))
-                    }).boxed()
+                    <Self as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+                }
+
+                fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<#crate_path::Region>) {
+                    #crate_path::HasRegions::regions(output, regions)
                 }
             }
         }
@@ -81,20 +76,20 @@ impl GenerateHasDialectParser {
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasParser<'t> });
+            .push(syn::parse_quote! {  #wrapped_ty: #crate_path::HasDialectParser<'t> + 't });
 
+        wc.predicates.push(syn::parse_quote!(Self:'t));
         quote! {
             #[automatically_derived]
-            impl #impl_generics #crate_path::HasParser<'t> for #original_name #ty_generics
-            #wc
-            {
-                type Output = <#wrapped_ty as #crate_path::HasParser<'t>>::Output;
+            impl #impl_generics #crate_path::HasParser<'t> for #original_name #ty_generics #wc {
+                type Output = <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output;
 
-                fn parser<I>() -> #crate_path::BoxedParser<'t, I, Self::Output>
-                where
-                    I: #crate_path::TokenInput<'t>,
-                {
-                    <#wrapped_ty as #crate_path::HasParser<'t>>::parser()
+                fn parser<I: #crate_path::TokenInput<'t>>() -> #crate_path::BoxedParser<'t, I, Self::Output> {
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(&[])
+                }
+
+                fn regions(output: &Self::Output, regions: &mut ::std::vec::Vec<#crate_path::Region>) {
+                    #crate_path::HasRegions::regions(output, regions)
                 }
             }
         }
@@ -120,7 +115,7 @@ impl GenerateHasDialectParser {
         let (_, ty_generics, where_clause) = ir_input.generics.split_for_impl();
 
         let lt_t: syn::Lifetime = syn::parse_quote!('t);
-        let bounds = ImplBounds::from_input(ir_input, &self.config);
+        let bounds = &self.bounds;
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates.push(bounds.ir_type_has_parser(&lt_t));
         wc.predicates.extend(bounds.value_types_has_parser(&lt_t));
@@ -128,7 +123,7 @@ impl GenerateHasDialectParser {
             .extend(bounds.wrappers_has_dialect_parser(&lt_t));
 
         let parser_body = self.generate_dialect_parser_body(ir_input, ast_name, crate_path);
-        let ast_type = self.build_ast_type_with_type_params(ir_input, ast_name);
+        let ast_type = self.shape.reference(&ir_input.generics, ast_name);
 
         quote! {
             #[automatically_derived]
@@ -136,20 +131,14 @@ impl GenerateHasDialectParser {
                 for #original_name #ty_generics
             #wc
             {
-                type Output<__TypeOutput, __LanguageOutput> = #ast_type
-                where
-                    __TypeOutput: Clone + PartialEq + 't,
-                    __LanguageOutput: Clone + PartialEq + 't;
+                type Output = #ast_type;
 
                 #[inline]
-                fn namespaced_parser<I, __TypeOutput, __LanguageOutput>(
-                    language: #crate_path::RecursiveParser<'t, I, __LanguageOutput>,
+                fn namespaced_parser<I>(
                     namespace: &[&'static str],
-                ) -> #crate_path::BoxedParser<'t, I, Self::Output<__TypeOutput, __LanguageOutput>>
+                ) -> #crate_path::BoxedParser<'t, I, Self::Output>
                 where
                     I: #crate_path::TokenInput<'t>,
-                    __TypeOutput: Clone + PartialEq + 't,
-                    __LanguageOutput: Clone + PartialEq + 't,
                 {
                     use #crate_path::chumsky::prelude::*;
                     #parser_body.boxed()
@@ -163,44 +152,7 @@ impl GenerateHasDialectParser {
         &self,
         ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> syn::Generics {
-        GenericsBuilder::new(&self.config.ir_path).with_lifetimes(&ir_input.generics)
-    }
-
-    fn build_ast_type_with_type_params(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
-    ) -> TokenStream {
-        let args = crate::codegen::ast_arguments(&ir_input.generics);
-
-        quote! { #ast_name<'t, #(#args,)* __TypeOutput, __LanguageOutput> }
-    }
-
-    pub(super) fn build_ast_self_type_reference(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_self_name: &syn::Ident,
-        ir_type: &syn::Path,
-    ) -> TokenStream {
-        let crate_path = &self.config.crate_path;
-
-        let args = crate::codegen::ast_arguments(&ir_input.generics);
-
-        let type_output = quote! { <#ir_type as #crate_path::HasParser<'t>>::Output };
-
-        quote! { #ast_self_name<'t, #(#args,)* #type_output> }
-    }
-
-    pub(super) fn build_ast_type_reference(
-        &self,
-        ir_input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
-        ast_name: &syn::Ident,
-        type_output: &TokenStream,
-        language_output: &TokenStream,
-    ) -> TokenStream {
-        let args = crate::codegen::ast_arguments(&ir_input.generics);
-
-        quote! { #ast_name<'t, #(#args,)* #type_output, #language_output> }
+        GenericsBuilder::new(&self.ir_path).with_lifetimes(&ir_input.generics)
     }
 
     fn generate_wrapper_struct_dialect_parser_impl(
@@ -218,7 +170,7 @@ impl GenerateHasDialectParser {
 
         let mut wc = init_where_clause(where_clause, impl_where_clause);
         wc.predicates
-            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasDialectParser<'t> });
+            .push(syn::parse_quote! { #wrapped_ty: #crate_path::HasDialectParser<'t> + 't });
 
         quote! {
             #[automatically_derived]
@@ -226,23 +178,16 @@ impl GenerateHasDialectParser {
                 for #original_name #ty_generics
             #wc
             {
-                type Output<__TypeOutput, __LanguageOutput> =
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output<__TypeOutput, __LanguageOutput>
-                where
-                    __TypeOutput: Clone + PartialEq + 't,
-                    __LanguageOutput: Clone + PartialEq + 't;
+                type Output = <#wrapped_ty as #crate_path::HasDialectParser<'t>>::Output;
 
                 #[inline]
-                fn namespaced_parser<I, __TypeOutput, __LanguageOutput>(
-                    language: #crate_path::RecursiveParser<'t, I, __LanguageOutput>,
+                fn namespaced_parser<I>(
                     namespace: &[&'static str],
-                ) -> #crate_path::BoxedParser<'t, I, Self::Output<__TypeOutput, __LanguageOutput>>
+                ) -> #crate_path::BoxedParser<'t, I, Self::Output>
                 where
                     I: #crate_path::TokenInput<'t>,
-                    __TypeOutput: Clone + PartialEq + 't,
-                    __LanguageOutput: Clone + PartialEq + 't,
                 {
-                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I, __TypeOutput, __LanguageOutput>(language, namespace)
+                    <#wrapped_ty as #crate_path::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
                 }
             }
         }

@@ -140,7 +140,7 @@ enum MixedStage {
 const BODY: &str = "cfg { ^0() {} }";
 
 fn unit_sig() -> Signature<UnitType> {
-    Signature::new(vec![UnitType], UnitType, ())
+    Signature::new().takes([UnitType]).returns(UnitType)
 }
 
 fn function_name<S>(program: &Program<S>, function: Function) -> String {
@@ -290,17 +290,20 @@ fn test_program_roundtrip_print_parse_print() {
         .new()
         .unwrap();
 
-    program.stage_mut(stage_a).unwrap().with_builder(|b| {
-        let block = b.block().new();
-        let cfg = b.cfg().add_block(block).new();
-        let definition = FunctionDefinition::new(b, cfg, Signature::new(vec![], UnitType, ()));
-        b.specialize()
-            .staged_func(staged_function)
-            .signature(unit_sig())
-            .definition(definition)
-            .new()
-            .unwrap();
-    });
+    program
+        .stage_mut(stage_a)
+        .unwrap()
+        .with_builder(|b| {
+            let block = b.block().new();
+            let cfg = b.cfg().add_block(block).new();
+            let definition = FunctionDefinition::new(b, cfg, unit_sig());
+            b.specialize()
+                .staged_func(staged_function)
+                .definition(definition)
+                .new()
+                .unwrap();
+        })
+        .expect("the session builds valid IR");
 
     let rendered = function.sprint(&program);
 
@@ -351,7 +354,10 @@ fn test_program_parse_uses_stage_language_dispatch() {
         .next()
         .unwrap()
         .signature();
-    assert_eq!(stage_b_sig, &Signature::new(vec![I32Type], I32Type, ()));
+    assert_eq!(
+        stage_b_sig,
+        &Signature::new().takes([I32Type]).returns(I32Type)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -640,4 +646,76 @@ fn test_parse_does_not_duplicate_a_poisoned_stage() {
         1,
         "@A must resolve to the existing position, not create a second one"
     );
+}
+
+#[test]
+fn test_unit_typed_signatures_roundtrip() {
+    let parse = |text: &str| {
+        let mut program: Program<StageInfo<FunctionDefinition>> = Program::new();
+        program.parse(text).unwrap();
+        let stage = program.stages().next().unwrap();
+        let staged = stage.staged_function_arena().iter().next().unwrap();
+        staged.signature().clone()
+    };
+    for sig in [
+        unit_sig(),
+        Signature::new().takes([UnitType]),
+        Signature::new()
+            .takes([UnitType])
+            .returns_each([UnitType, UnitType]),
+    ] {
+        assert_eq!(parse(&format!("stage @A fn @foo{sig};")), sig);
+    }
+    // A unit type is one return; no returns is the absence of the arrow.
+    assert_eq!(parse("stage @A fn @foo(()) -> ();"), unit_sig());
+    assert_eq!(
+        parse("stage @A fn @foo(());"),
+        Signature::new().takes([UnitType])
+    );
+}
+
+/// Parsing a declaration only up to the next one must give what parsing the
+/// rest of the program gives, whether the declaration is well formed or not.
+fn assert_declarations_parse_as_against_the_rest<L>(input: &str)
+where
+    L: kirin_ir::Dialect + for<'t> crate::HasParser<'t>,
+    for<'t> L::Type: crate::HasParser<'t, Output = L::Type>,
+{
+    use super::syntax::{parse_declaration_tokens, parse_one_declaration, tokenize};
+    let tokens = tokenize(input);
+    let starts = (0..tokens.len()).filter(|&i| {
+        matches!(
+            tokens[i..],
+            [
+                (Token::Identifier("stage" | "specialize"), _),
+                (Token::Symbol(_), _),
+                ..
+            ]
+        )
+    });
+    for start in starts {
+        let bounded = format!("{:?}", parse_one_declaration::<L>(&tokens[start..]));
+        let whole = format!("{:?}", parse_declaration_tokens::<L>(&tokens[start..]));
+        assert_eq!(bounded, whole, "{input} at token {start}");
+    }
+}
+
+#[test]
+fn declarations_parse_as_they_would_against_the_rest_of_the_program() {
+    let unit = [
+        format!("stage @A fn @foo(()) -> (); specialize @A fn @foo(()) -> () {BODY}"),
+        "specialize @A fn @f(()) -> () cfg { ^0() { stage @x; } } stage @A fn @g(()) -> ();"
+            .to_string(),
+        "stage @A fn @foo(()) -> () stage @A fn @bar(()) -> ();".to_string(),
+        "specialize @A fn @foo(()) -> (); stage @A fn @bar(()) -> ();".to_string(),
+        format!(
+            "specialize @A fn @foo(()) -> () cfg {{ ^0() {{ }} specialize @A fn @bar(()) -> () {BODY}"
+        ),
+        "stage @A fn @foo(()) -> (); stage".to_string(),
+    ];
+    for input in &unit {
+        assert_declarations_parse_as_against_the_rest::<FunctionDefinition>(input);
+    }
+    let record = "stage @B fn @f(record { i32 }) -> i32; stage @B fn @g(i32) -> record { i32 };";
+    assert_declarations_parse_as_against_the_rest::<LowerBody>(record);
 }

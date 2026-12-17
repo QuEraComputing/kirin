@@ -1,7 +1,9 @@
 pub use logos::Logos;
 
+mod ranked_dimension;
 mod string_literal;
 
+use ranked_dimension::RankedDimension;
 pub use string_literal::{escape_string_literal, unescape_string_literal};
 
 /// Format the name after a `%`, `@` or `^` sigil. Bare names borrow the input.
@@ -90,6 +92,10 @@ pub enum Token<'src> {
     Dollar,
     #[token("*")]
     Asterisk,
+    #[token("!")]
+    Bang,
+    #[token("/")]
+    Slash,
     #[token("?")]
     QuestionMark,
     #[token(":")]
@@ -139,6 +145,8 @@ impl std::fmt::Display for Token<'_> {
             Token::RAngle => write!(f, ">"),
             Token::Dollar => write!(f, "$"),
             Token::Asterisk => write!(f, "*"),
+            Token::Bang => write!(f, "!"),
+            Token::Slash => write!(f, "/"),
             Token::QuestionMark => write!(f, "?"),
             Token::Colon => write!(f, ":"),
             Token::Comma => write!(f, ","),
@@ -155,25 +163,42 @@ impl std::fmt::Display for Token<'_> {
 
 /// Tokenize source text with byte spans. Doubled delimiters are escapes in
 /// derive format strings, and ordinary adjacent delimiters in source files.
+///
+/// Right after `name<`, for any identifier `name`, leading `<extent>x` and `?x`
+/// pairs are lexed as a ranked shape, so `tensor<4x?xf32>` yields `4`, `x`, `?`,
+/// `x`, `f32`. The rule does not depend on the type's name, so this `<Nx` form
+/// is reserved in every language: `bits<0x10>` lexes as `0`, `x`, `10`, not as
+/// a hex literal. Write such a literal elsewhere than right after `name<`.
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
-    Token::lexer(input).spanned().flat_map(|(token, span)| {
+    let mut lexer = Token::lexer(input);
+    let mut after_identifier = false;
+    let mut in_dimensions = false;
+    std::iter::from_fn(move || {
+        if in_dimensions && let Some(tokens) = RankedDimension::lex(&mut lexer) {
+            return Some(tokens.map(Some));
+        }
+        let token = lexer.next()?.unwrap_or(Token::Error);
+        let span = lexer.span();
+        in_dimensions = after_identifier && token == Token::LAngle;
+        after_identifier = matches!(token, Token::Identifier(_));
+
         let delimiter = match token {
-            Ok(Token::EscapedLBrace) => Some(Token::LBrace),
-            Ok(Token::EscapedRBrace) => Some(Token::RBrace),
-            Ok(Token::EscapedLBracket) => Some(Token::LBracket),
-            Ok(Token::EscapedRBracket) => Some(Token::RBracket),
+            Token::EscapedLBrace => Some(Token::LBrace),
+            Token::EscapedRBrace => Some(Token::RBrace),
+            Token::EscapedLBracket => Some(Token::LBracket),
+            Token::EscapedRBracket => Some(Token::RBracket),
             _ => None,
         };
-        match delimiter {
+        Some(match delimiter {
             Some(delimiter) => [
                 Some((delimiter.clone(), span.start..span.start + 1)),
                 Some((delimiter, span.start + 1..span.end)),
             ],
-            None => [Some((token.unwrap_or(Token::Error), span)), None],
-        }
-        .into_iter()
-        .flatten()
+            None => [Some((token, span)), None],
+        })
     })
+    .flatten()
+    .flatten()
 }
 
 pub fn lex<'src>(input: &'src str) -> impl Iterator<Item = Result<Token<'src>, String>> + 'src {
@@ -264,6 +289,12 @@ impl quote::ToTokens for Token<'_> {
             }
             Token::Asterisk => {
                 tokens.extend(quote::quote! { Token::Asterisk });
+            }
+            Token::Bang => {
+                tokens.extend(quote::quote! { Token::Bang });
+            }
+            Token::Slash => {
+                tokens.extend(quote::quote! { Token::Slash });
             }
             Token::QuestionMark => {
                 tokens.extend(quote::quote! { Token::QuestionMark });
@@ -598,6 +629,25 @@ mod tests {
     }
 
     #[test]
+    fn bang_and_slash_with_comments() {
+        let source = "!logical /* comment */ pi/4 // comment\n!io";
+        assert_eq!(
+            lex_source(source)
+                .map(|(token, _)| token)
+                .collect::<Vec<_>>(),
+            [
+                Token::Bang,
+                Token::Identifier("logical"),
+                Token::Identifier("pi"),
+                Token::Slash,
+                Token::Int("4"),
+                Token::Bang,
+                Token::Identifier("io"),
+            ]
+        );
+    }
+
+    #[test]
     fn test_double_colon() {
         let input = "foo::bar";
         let mut lexer = Token::lexer(input);
@@ -718,6 +768,8 @@ mod tests {
         assert_eq!(Token::RAngle.to_string(), ">");
         assert_eq!(Token::Dollar.to_string(), "$");
         assert_eq!(Token::Asterisk.to_string(), "*");
+        assert_eq!(Token::Bang.to_string(), "!");
+        assert_eq!(Token::Slash.to_string(), "/");
         assert_eq!(Token::QuestionMark.to_string(), "?");
         assert_eq!(Token::Colon.to_string(), ":");
         assert_eq!(Token::Comma.to_string(), ",");
@@ -998,7 +1050,7 @@ mod tests {
 
     #[test]
     fn test_multiple_error_tokens() {
-        let tokens: Vec<_> = lex("~ ! `").collect();
+        let tokens: Vec<_> = lex("~ | `").collect();
         assert_eq!(tokens.len(), 3);
         for tok in &tokens {
             assert!(tok.is_err());

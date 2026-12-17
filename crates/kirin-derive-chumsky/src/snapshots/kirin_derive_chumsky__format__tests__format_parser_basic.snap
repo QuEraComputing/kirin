@@ -4,8 +4,8 @@ expression: format
 ---
 Format {
     elements: [
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "load",
                 ),
@@ -13,18 +13,20 @@ Format {
                     "something",
                 ),
             ],
-        ),
+            attached: false,
+        },
         Field(
             "value",
             Type,
         ),
-        Token(
-            [
+        Token {
+            tokens: [
                 Identifier(
                     "from",
                 ),
             ],
-        ),
+            attached: false,
+        },
         Field(
             "address",
             Default,

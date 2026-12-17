@@ -87,6 +87,48 @@ impl<'a> Iterator for CompositeOpsArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for CompositeOps {
+    type Iter = CompositeOpsArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Alpha(field_0) => CompositeOpsArgumentFieldsIter::Alpha(
+                <AlphaOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+            Self::Beta(field_0) => CompositeOpsArgumentFieldsIter::Beta(
+                <BetaOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+            Self::Gamma(field_0) => CompositeOpsArgumentFieldsIter::Gamma(
+                <GammaOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum CompositeOpsArgumentFieldsIter<'a> {
+    Alpha(<AlphaOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+    Beta(<BetaOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+    Gamma(<GammaOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for CompositeOpsArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.next(),
+            Self::Beta(inner) => inner.next(),
+            Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CompositeOps {
     type Iter = CompositeOpsResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -155,6 +197,48 @@ pub enum CompositeOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CompositeOpsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.next(),
+            Self::Beta(inner) => inner.next(),
+            Self::Gamma(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Alpha(inner) => inner.nth(n),
+            Self::Beta(inner) => inner.nth(n),
+            Self::Gamma(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for CompositeOps {
+    type Iter = CompositeOpsResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Alpha(field_0) => CompositeOpsResultFieldsIter::Alpha(
+                <AlphaOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+            Self::Beta(field_0) => CompositeOpsResultFieldsIter::Beta(
+                <BetaOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+            Self::Gamma(field_0) => CompositeOpsResultFieldsIter::Gamma(
+                <GammaOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum CompositeOpsResultFieldsIter<'a> {
+    Alpha(<AlphaOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+    Beta(<BetaOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+    Gamma(<GammaOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for CompositeOpsResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Alpha(inner) => inner.next(),
@@ -733,6 +817,7 @@ impl ::kirin::ir::IsEdge for CompositeOps {
 #[automatically_derived]
 impl ::kirin::ir::Dialect for CompositeOps {
     type Type = SimpleType;
+    type Signatures = ::kirin::ir::ShapeSemantics;
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for CompositeOps {
@@ -769,7 +854,7 @@ impl ::kirin::ir::HasModuleSymbols for CompositeOps {
 }
 #[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for CompositeOps {
-    fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
+    fn signature(&self) -> Option<&::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {
             Self::Alpha(field_0) => {
                 <AlphaOp as ::kirin::ir::HasSignature<AlphaOp>>::signature(field_0)

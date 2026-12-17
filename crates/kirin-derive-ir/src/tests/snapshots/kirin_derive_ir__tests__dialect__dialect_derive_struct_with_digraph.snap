@@ -69,6 +69,40 @@ impl<'a> Iterator for QuantumEvalArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for QuantumEval {
+    type Iter = QuantumEvalArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+        QuantumEvalArgumentFieldsIter {
+            inner: std::iter::once(::kirin::ir::ValueField::Single(qubit))
+                .chain(std::iter::once(::kirin::ir::ValueField::Single(angle))),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct QuantumEvalArgumentFieldsIter<'a> {
+    inner: std::iter::Chain<
+        std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+        std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+    >,
+}
+#[automatically_derived]
+impl<'a> Iterator for QuantumEvalArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for QuantumEval {
     type Iter = QuantumEvalResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -121,6 +155,36 @@ pub struct QuantumEvalResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for QuantumEvalResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for QuantumEval {
+    type Iter = QuantumEvalResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self {
+            qubit,
+            angle,
+            body,
+            res,
+        } = self;
+        QuantumEvalResultFieldsIter {
+            inner: std::iter::once(::kirin::ir::ValueField::Single(res)),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct QuantumEvalResultFieldsIter<'a> {
+    inner: std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for QuantumEvalResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
@@ -521,6 +585,7 @@ impl ::kirin::ir::IsEdge for QuantumEval {
 #[automatically_derived]
 impl ::kirin::ir::Dialect for QuantumEval {
     type Type = SimpleType;
+    type Signatures = ::kirin::ir::ShapeSemantics;
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for QuantumEval {
@@ -544,7 +609,7 @@ impl ::kirin::ir::HasModuleSymbols for QuantumEval {
 }
 #[automatically_derived]
 impl ::kirin::ir::HasSignature<Self> for QuantumEval {
-    fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
+    fn signature(&self) -> Option<&::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         None
     }
 }
