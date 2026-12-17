@@ -41,7 +41,7 @@ impl Placement {
     }
 }
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Check that a statement with `definition` fits `insertion_pt`. A
     /// rejection is wrapped in [`RewriteError::CannotInsert`], naming
     /// `insertion_pt`.
@@ -153,7 +153,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 if let Some(info) = block.get_info_mut(self.stage) {
                     info.terminator = Some(stmt);
                 }
-                self.events.push(MutationEvent::ChangedTerminator { block });
+                self.record(MutationEvent::ChangedTerminator { block });
             }
             Placement::DiGraph(graph) => {
                 graph
@@ -187,8 +187,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                         }
                     }
                 }
-                self.events
-                    .push(MutationEvent::ChangedDiGraphTopology { graph });
+                self.record(MutationEvent::ChangedDiGraphTopology { graph });
             }
             Placement::UnGraphNode(graph) => {
                 // `stmt` already uses its operands, but endpoints only count
@@ -200,8 +199,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     .expect("graph is live in this stage")
                     .add_node(stmt);
                 self.resync_wires(graph, wires);
-                self.events
-                    .push(MutationEvent::ChangedUnGraphTopology { graph });
+                self.record(MutationEvent::ChangedUnGraphTopology { graph });
             }
             Placement::UnGraphEdge(graph) => {
                 graph
@@ -217,8 +215,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     .map(|wire| (wire, Default::default()))
                     .collect();
                 self.resync_wires(graph, wires);
-                self.events
-                    .push(MutationEvent::ChangedUnGraphTopology { graph });
+                self.record(MutationEvent::ChangedUnGraphTopology { graph });
             }
         }
     }

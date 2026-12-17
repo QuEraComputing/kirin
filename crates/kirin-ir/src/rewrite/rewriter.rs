@@ -2,7 +2,7 @@
 //!
 //! First slice of the rewrite engine described in
 //! `docs/design/rewrite-engine.md`: a [`Rewriter`] that owns mutation of a
-//! [`StageInfo`] and records every edit as a [`MutationEvent`].
+//! [`StageInfo`] and by default records every edit as a [`MutationEvent`].
 //!
 //! # What this layer does and does not guarantee
 //!
@@ -102,6 +102,7 @@ use crate::arena::{GetInfo, GetInfoMut};
 use smallvec::SmallVec;
 
 use super::bodies::bodies_of;
+use super::tracking::{MutationLog, MutationSink, NoEvents};
 use crate::{
     Block, BlockInfo, Body, CFG, DiGraph, Dialect, Port, SSAValue, StageInfo, Statement,
     StatementInfo, StatementParent, UnGraph, Use,
@@ -121,9 +122,9 @@ use crate::{
 /// block no statement owns yet, record events like any other edit. Detached
 /// code nothing placed is erased by `into_events`, which records the erasure
 /// of its statements; a `Rewriter` dropped without `into_events` tombstones
-/// that code too, but the log is dropped with it, so those erasures are never
-/// seen. An id an event names may therefore be dead by the time the log is
-/// read.
+/// that code too. The default log drops with it, while a custom sink sees
+/// those erasures during normal drop. An id an event names may therefore be
+/// dead by the time the log is read.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum MutationEvent {
     /// One or more operand slots of `stmt` were rewritten in place.
@@ -602,10 +603,12 @@ impl std::error::Error for RewriteError {}
 ///
 /// All rewrite edits flow through a `Rewriter` so redundant IR metadata
 /// (use information, list links, caches) is maintained in one place and every
-/// edit is recorded as a [`MutationEvent`].
-pub struct Rewriter<'a, L: Dialect> {
+/// edit sets [`Self::edited`]. By default each edit also records its
+/// [`MutationEvent`]s in an append-only log.
+pub struct Rewriter<'a, L: Dialect, S: MutationSink = MutationLog> {
     pub(super) stage: &'a mut StageInfo<L>,
-    pub(super) events: Vec<MutationEvent>,
+    sink: S,
+    edited: bool,
     /// Values from [`Rewriter::new_result`] not yet bound to a statement, with
     /// their types. Their arena slots stay empty until bound.
     pub(super) unbound_ssa_results: FxHashMap<SSAValue, L::Type>,
@@ -622,25 +625,29 @@ pub struct Rewriter<'a, L: Dialect> {
 }
 
 impl<'a, L: Dialect> Rewriter<'a, L> {
+    /// Record all events, as required by mutable walks and the pass driver.
     pub fn new(stage: &'a mut StageInfo<L>) -> Self {
-        Self {
-            stage,
-            events: Vec::new(),
-            unbound_ssa_results: FxHashMap::default(),
-            unowned_bodies: FxHashSet::default(),
-            keep_detached_on_drop: false,
-            detached: FxHashSet::default(),
-        }
+        Self::with_sink(stage, MutationLog(Vec::new()))
     }
 
-    /// Read-only view of the stage being rewritten.
-    pub fn stage(&self) -> &StageInfo<L> {
-        self.stage
+    /// Track only [`Self::edited`]. Suitable for standalone edits when
+    /// invalidation is all-or-nothing. Event-dependent walks and drivers
+    /// require the default rewriter.
+    ///
+    /// ```compile_fail,E0599
+    /// use kirin_ir::{Dialect, Rewriter, StageInfo};
+    /// fn history<L: Dialect>(stage: &mut StageInfo<L>) {
+    ///     let rw = Rewriter::without_events(stage);
+    ///     let _ = rw.events();
+    /// }
+    /// ```
+    pub fn without_events(stage: &'a mut StageInfo<L>) -> Rewriter<'a, L, NoEvents> {
+        Rewriter::with_sink(stage, NoEvents)
     }
 
     /// Events recorded so far, in application order.
     pub fn events(&self) -> &[MutationEvent] {
-        &self.events
+        &self.sink.0
     }
 
     /// End the rewrite and return every event it recorded, in application
@@ -656,12 +663,58 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// place for inspection instead, and nothing is recorded for it.
     pub fn into_events(mut self) -> Vec<MutationEvent> {
         self.tombstone_detached();
-        std::mem::take(&mut self.events)
+        std::mem::take(&mut self.sink.0)
+    }
+}
+
+impl<'a, L: Dialect, S: MutationSink> Rewriter<'a, L, S> {
+    /// Send edits to a [`MutationSink`] such as a closure capturing local
+    /// analysis state. The sink receives cleanup events on normal drop.
+    /// Like [`Rewriter::new`], direct use leaves verification to the caller.
+    ///
+    /// ```
+    /// use kirin_ir::{Dialect, MutationEvent, RewriteError, Rewriter, StageInfo, Statement};
+    /// fn erase<L: Dialect>(stage: &mut StageInfo<L>, stmt: Statement) -> Result<usize, RewriteError> {
+    ///     let mut erased = 0;
+    ///     let mut rw = Rewriter::with_sink(stage, |event| {
+    ///         if matches!(event, MutationEvent::ErasedStatement { .. }) {
+    ///             erased += 1;
+    ///         }
+    ///     });
+    ///     rw.erase_statement(stmt)?;
+    ///     drop(rw);
+    ///     Ok(erased)
+    /// }
+    /// ```
+    pub fn with_sink(stage: &'a mut StageInfo<L>, sink: S) -> Self {
+        Self {
+            stage,
+            sink,
+            edited: false,
+            unbound_ssa_results: FxHashMap::default(),
+            unowned_bodies: FxHashSet::default(),
+            keep_detached_on_drop: false,
+            detached: FxHashSet::default(),
+        }
     }
 
-    /// Whether this rewriter has edited the stage.
+    /// Read-only view of the stage being rewritten.
+    pub fn stage(&self) -> &StageInfo<L> {
+        self.stage
+    }
+
+    /// True once the default log would contain an event, even when the sink
+    /// ignores it. Rejected edits and no-ops leave this bit unchanged.
     pub fn edited(&self) -> bool {
-        !self.events.is_empty()
+        self.edited
+    }
+
+    #[inline]
+    pub(super) fn record(&mut self, event: MutationEvent) {
+        self.edited = true;
+        if S::RECORD_EVENTS {
+            self.sink.record(event);
+        }
     }
 
     /// The live statement `stmt`, or [`RewriteError::UnknownStatement`] for a
@@ -729,17 +782,15 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let site = Use::StatementOperand { stmt, index };
         remove_use(self.stage, old, site);
         add_use(self.stage, value, site);
-        self.events.push(MutationEvent::ChangedOperands { stmt });
+        self.record(MutationEvent::ChangedOperands { stmt });
         match parent {
             Some(StatementParent::DiGraph(graph))
                 if self.retarget_operand_edge(graph, stmt, old, value) =>
             {
-                self.events
-                    .push(MutationEvent::ChangedDiGraphTopology { graph });
+                self.record(MutationEvent::ChangedDiGraphTopology { graph });
             }
             Some(StatementParent::UnGraph(graph)) if self.resync_wires(graph, wires) => {
-                self.events
-                    .push(MutationEvent::ChangedUnGraphTopology { graph });
+                self.record(MutationEvent::ChangedUnGraphTopology { graph });
             }
             _ => {}
         }
@@ -983,11 +1034,14 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                             continue;
                         };
                         *slot = new;
-                        changed_stmts.insert(stmt);
-                        if let Some(StatementParent::DiGraph(graph)) = parent
-                            && self.retarget_operand_edge(graph, stmt, old, new)
-                        {
-                            changed_topologies.insert(graph);
+                        if S::RECORD_EVENTS {
+                            changed_stmts.insert(stmt);
+                        }
+                        if let Some(StatementParent::DiGraph(graph)) = parent {
+                            let changed = self.retarget_operand_edge(graph, stmt, old, new);
+                            if changed && S::RECORD_EVENTS {
+                                changed_topologies.insert(graph);
+                            }
                         }
                         true
                     }
@@ -997,7 +1051,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                             .and_then(|item| item.yields_mut().get_mut(index))
                             .map(|slot| *slot = new)
                             .is_some();
-                        if ok {
+                        if ok && S::RECORD_EVENTS {
                             changed_graphs.insert(graph);
                         }
                         ok
@@ -1041,34 +1095,39 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         let mut changed_ungraphs: Vec<UnGraph> = Vec::new();
         for (graph, wires) in wire_snapshots {
-            if self.resync_wires(graph, wires) {
+            let changed = self.resync_wires(graph, wires);
+            if changed && S::RECORD_EVENTS {
                 changed_ungraphs.push(graph);
             }
         }
 
+        // Only the event stream needs deduplication. Topology repairs above
+        // must still run for each edit, even with recording disabled.
+        let count = moved.iter().map(Vec::len).sum();
+        if !S::RECORD_EVENTS {
+            self.edited |= count != 0;
+            return count;
+        }
         for stmt in changed_stmts {
-            self.events.push(MutationEvent::ChangedOperands { stmt });
+            self.record(MutationEvent::ChangedOperands { stmt });
         }
         for graph in changed_topologies {
-            self.events
-                .push(MutationEvent::ChangedDiGraphTopology { graph });
+            self.record(MutationEvent::ChangedDiGraphTopology { graph });
         }
         for graph in changed_ungraphs {
-            self.events
-                .push(MutationEvent::ChangedUnGraphTopology { graph });
+            self.record(MutationEvent::ChangedUnGraphTopology { graph });
         }
         for graph in changed_graphs {
-            self.events
-                .push(MutationEvent::ChangedDiGraphYields { graph });
+            self.record(MutationEvent::ChangedDiGraphYields { graph });
         }
         // `ReplacedUses` promises every use of `old` moved; a partial
         // redirection is covered by the events above only.
         for ((&(old, new), moved), &emptied) in pairs.iter().zip(&moved).zip(&emptied) {
             if !moved.is_empty() && emptied {
-                self.events.push(MutationEvent::ReplacedUses { old, new });
+                self.record(MutationEvent::ReplacedUses { old, new });
             }
         }
-        moved.iter().map(Vec::len).sum()
+        count
     }
 
     /// Erase `stmt`: tombstone it, remove it from its block, drop its operand
@@ -1168,12 +1227,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         let _ = self.stage.statement_arena_mut().delete(stmt);
 
-        self.events.push(MutationEvent::ErasedStatement {
+        self.record(MutationEvent::ErasedStatement {
             stmt,
             parent: Some(StatementParent::Block(block)),
         });
         if is_terminator {
-            self.events.push(MutationEvent::ChangedTerminator { block });
+            self.record(MutationEvent::ChangedTerminator { block });
         }
         Ok(())
     }
@@ -1266,8 +1325,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let _ = self.stage.ssas.delete(result);
         }
         let _ = self.stage.statement_arena_mut().delete(stmt);
-        self.events
-            .push(MutationEvent::ErasedStatement { stmt, parent });
+        self.record(MutationEvent::ErasedStatement { stmt, parent });
     }
 
     /// Tombstone the statement-owned blocks, `CFG`s, `DiGraph`s, and `UnGraph`s
@@ -1584,8 +1642,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 }
                 self.push_replaced(stmt, bodies_changed);
                 if changed {
-                    self.events
-                        .push(MutationEvent::ChangedDiGraphTopology { graph });
+                    self.record(MutationEvent::ChangedDiGraphTopology { graph });
                 }
                 return;
             }
@@ -1596,8 +1653,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 // is empty.
                 self.push_replaced(stmt, bodies_changed);
                 if self.resync_wires(graph, wires) {
-                    self.events
-                        .push(MutationEvent::ChangedUnGraphTopology { graph });
+                    self.record(MutationEvent::ChangedUnGraphTopology { graph });
                 }
                 return;
             }
@@ -1623,20 +1679,19 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
         self.push_replaced(stmt, bodies_changed);
         if is_terminator {
-            self.events.push(MutationEvent::ChangedTerminator {
+            self.record(MutationEvent::ChangedTerminator {
                 block: parent_block,
             });
         }
     }
 }
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: MutationSink> Rewriter<'_, L, S> {
     /// Record `stmt`'s replacement, and the change to its bodies if any.
     fn push_replaced(&mut self, stmt: Statement, bodies_changed: bool) {
-        self.events.push(MutationEvent::ReplacedStatement { stmt });
+        self.record(MutationEvent::ReplacedStatement { stmt });
         if bodies_changed {
-            self.events
-                .push(MutationEvent::ChangedBodyNesting { owner: stmt });
+            self.record(MutationEvent::ChangedBodyNesting { owner: stmt });
         }
     }
 }

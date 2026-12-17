@@ -7,7 +7,7 @@ use crate::{Body, DiGraph, DiGraphInfo, Dialect, SSAValue, Statement, Use};
 use crate::rewrite::rewriter::{MutationEvent, RewriteError, Rewriter, add_use, remove_use};
 
 /// Erasing and tombstoning `DiGraph` members, and editing yields.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// The `DiGraph` arm of [`Rewriter::erase_statement`]: `stmt` is a live
     /// member of `graph`.
     pub(in crate::rewrite) fn erase_digraph_member(
@@ -24,8 +24,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         }
         self.tombstone_statement(stmt, None);
 
-        self.events
-            .push(MutationEvent::ChangedDiGraphTopology { graph });
+        self.record(MutationEvent::ChangedDiGraphTopology { graph });
         Ok(())
     }
 
@@ -101,8 +100,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             }
         }
 
-        self.events
-            .push(MutationEvent::ChangedDiGraphTopology { graph });
+        self.record(MutationEvent::ChangedDiGraphTopology { graph });
         Ok(())
     }
 
@@ -167,8 +165,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         remove_use(self.stage, old, site);
         add_use(self.stage, value, site);
 
-        self.events
-            .push(MutationEvent::ChangedDiGraphYields { graph });
+        self.record(MutationEvent::ChangedDiGraphYields { graph });
         Ok(old)
     }
 
@@ -215,8 +212,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             .expect("graph is live in this stage")
             .set_yields(values);
 
-        self.events
-            .push(MutationEvent::ChangedDiGraphYields { graph });
+        self.record(MutationEvent::ChangedDiGraphYields { graph });
         Ok(())
     }
 

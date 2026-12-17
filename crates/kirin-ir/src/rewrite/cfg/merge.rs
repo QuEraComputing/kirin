@@ -4,7 +4,7 @@ use crate::{Block, Dialect, SSAValue};
 
 use crate::rewrite::rewriter::{MutationEvent, RewriteError, Rewriter, remove_predecessor};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Merge `succ` into `pred`: erase `pred`'s terminator, redirect every use
     /// of `succ`'s `i`-th argument to `arg_replacements[i]`, move `succ`'s
     /// statements and terminator to the end of `pred`, and tombstone `succ`.
@@ -93,8 +93,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let pred_tail = pred.expect_info(self.stage).statements.tail;
         self.link_and_record(succ_chain, pred, pred_tail, None);
         self.set_terminator(pred, succ_terminator);
-        self.events
-            .extend(succ_terminator.map(|stmt| MutationEvent::PlacedStatement { stmt }));
+        if let Some(stmt) = succ_terminator {
+            self.record(MutationEvent::PlacedStatement { stmt });
+        }
 
         // succ is now empty: tombstoning it only removes the block and its
         // (already redirected) arguments.
@@ -107,8 +108,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             remove_predecessor(self.stage, target, succ);
         }
 
-        self.events.push(MutationEvent::ChangedBlockList { cfg });
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.record(MutationEvent::ChangedBlockList { cfg });
+        self.record(MutationEvent::ChangedCfg { cfg });
         Ok(())
     }
 }

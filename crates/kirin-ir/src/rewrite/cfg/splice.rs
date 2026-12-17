@@ -4,7 +4,7 @@ use crate::{Block, BlockParent, CFG, Dialect, StatementParent};
 
 use crate::rewrite::rewriter::{MutationEvent, RewriteError, Rewriter};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Move every block of `source`, in order, into `anchor`'s CFG,
     /// immediately after `anchor`.
     ///
@@ -56,11 +56,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let next = anchor.expect_info(self.stage).node.next;
         self.link(chain, dest, Some(anchor), next);
 
-        self.events
-            .push(MutationEvent::ChangedBlockList { cfg: source });
-        self.events
-            .push(MutationEvent::ChangedBlockList { cfg: dest });
-        self.events.push(MutationEvent::SplicedCfg { source, dest });
+        self.record(MutationEvent::ChangedBlockList { cfg: source });
+        self.record(MutationEvent::ChangedBlockList { cfg: dest });
+        self.record(MutationEvent::SplicedCfg { source, dest });
         Ok(())
     }
 }

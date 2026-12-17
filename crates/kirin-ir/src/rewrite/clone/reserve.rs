@@ -7,7 +7,7 @@ use crate::rewrite::bodies::bodies_of;
 use crate::rewrite::rewriter::Rewriter;
 
 /// The first pass of a deep copy: allocate everything the copy needs.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// First pass for `stmt`: allocate its results, unbound, and its bodies.
     pub(super) fn reserve_statement(&mut self, stmt: Statement, map: &mut IRMap) {
         let definition = &stmt.expect_info(self.stage).definition;

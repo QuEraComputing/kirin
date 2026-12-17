@@ -63,7 +63,8 @@ pub use product::{HasProduct, Product};
 pub use program::Program;
 pub use project::{Project, ProjectError, TryProject, TryProjectTo};
 pub use rewrite::{
-    IRMap, InsertionPoint, MutationEvent, QuarantineCause, Quarantined, RewriteError, Rewriter,
+    IRMap, InsertionPoint, MutationEvent, MutationLog, MutationSink, NoEvents, QuarantineCause,
+    Quarantined, RewriteError, Rewriter,
 };
 pub use signature::{
     ExactSemantics, HasSignature, LatticeSemantics, ShapeSemantics, Signature, SignatureCmp,

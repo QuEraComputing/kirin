@@ -991,3 +991,25 @@ fn an_edge_statement_inserted_after_its_readers_connects_them() {
     assert_eq!(edges(rw.stage(), ug), HashMap::from([(w2, pair(a, b))]));
     verify_derived(rw.stage()).unwrap();
 }
+
+#[test]
+fn redirect_without_events_still_repairs_wires() {
+    let Fixture {
+        mut stage,
+        ug,
+        w,
+        v,
+        ..
+    } = fixture();
+    let mut rw = Rewriter::without_events(&mut stage);
+    let a = rw
+        .create(InsertionPoint::UnGraph(ug), BuilderDialect::Use(w))
+        .unwrap();
+    let b = rw
+        .create(InsertionPoint::UnGraph(ug), BuilderDialect::Use(v))
+        .unwrap();
+    assert_eq!(rw.replace_all_uses(w, v), Ok(1));
+    drop(rw);
+    assert_eq!(edges(&stage, ug), HashMap::from([(v, pair(a, b))]));
+    verify_derived(&stage).unwrap();
+}

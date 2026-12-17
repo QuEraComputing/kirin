@@ -25,7 +25,7 @@ pub(super) struct Copied {
 
 /// The second pass of a deep copy, filling what the first reserved, and the
 /// last step, recording uses and graph topology.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Second pass for `stmt`: allocate its copy under `parent` with every id
     /// mapped, then copy its bodies' contents. Every statement copied is
     /// pushed onto `copied`, for its operand uses to be recorded once all
@@ -79,8 +79,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         self.bind_results(copy, results);
         map.map_statement(stmt, copy);
         copied.statements.push(copy);
-        self.events
-            .push(MutationEvent::CreatedStatement { stmt: copy });
+        self.record(MutationEvent::CreatedStatement { stmt: copy });
         // The copy owns the copied bodies, reserved empty by the first pass.
         for body in bodies {
             self.adopt_body(body, copy);
