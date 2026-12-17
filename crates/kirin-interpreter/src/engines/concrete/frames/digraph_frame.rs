@@ -83,6 +83,7 @@ where
     type Completion = Completion<V>;
 
     /// Execute scheduled nodes until the graph suspends or completes.
+    #[inline(always)]
     fn step_into(mut self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
         let (mut schedule, yields) = match self.state {
             State::Pending { graph, args } => {

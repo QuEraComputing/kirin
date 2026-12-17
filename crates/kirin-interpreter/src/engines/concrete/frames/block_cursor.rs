@@ -46,6 +46,7 @@ impl<V: Clone> BlockCursor<V> {
     /// Run straight-line statements in place until the walker suspends or
     /// leaves this block. The enclosing frame supplies the parent via
     /// [`FrameEffect::map_next`] only at a suspension point.
+    #[inline(always)]
     pub(super) fn run<I, F>(
         &mut self,
         interp: &mut I,
