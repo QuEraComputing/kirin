@@ -167,12 +167,6 @@ impl<L: Dialect> BlockInfo<L> {
         &self.predecessors
     }
 
-    /// The predecessor list's storage, for inspecting whether it spilled
-    /// out of its inline capacity.
-    pub fn predecessor_list(&self) -> &SmallVec<[Block; 4]> {
-        &self.predecessors
-    }
-
     /// The head/tail/length summary of this block's non-terminator statements.
     ///
     /// A derived mirror of the `prev`/`next` links on those statements. To walk

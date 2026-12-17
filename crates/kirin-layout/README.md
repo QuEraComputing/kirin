@@ -13,18 +13,21 @@ println!("{:?} {} {variants:?}", layout.statement_slot, report.reserved_bytes())
 `StageReport::measure` accepts a finalized `StageInfo` or a `BuilderStageInfo`;
 measure each stage of a multi-stage program separately. It reports the slots
 of every arena the stage owns (statements, SSA values, blocks, CFGs, digraphs,
-ungraphs, staged functions, modules) and the two inline-capacity lists that
-can spill: SSA use lists and block predecessor lists. `Slots::measure` also
+ungraphs, staged functions, modules) and the storage kirin-ir reports
+(`ListStorage`) for SSA use lists and block predecessor lists. `Slots::measure` also
 works on an individual arena. Slot counts include tombstones and spare
 capacity. Nested buffers retained by deleted entries are outside the live
-spill counts. Reserved bytes exclude allocator rounding, the symbol intern
+list storage. Reserved bytes exclude allocator rounding, the symbol intern
 table, strings, other out-of-line fields and the report itself.
 
 `StageReport::variants` counts live statements by any closure returning an
 ordered key, such as an opcode or a dialect label; it runs once per live
 statement. `StageReport::variant_name` reads the key from `Debug` output and
-follows wrapped variants (`Arith(Add { .. })` becomes `Arith::Add`), so no
-hand-written classifier is needed.
+follows wrapped variants (`Arith(Add { .. })` becomes `Arith::Add`). It
+stops at a payload named like its variant (`Return(Return { .. })` is
+`Return`), at `Some`/`None` and at IR identifiers (`Ret(SSAValue(3))` is
+`Ret`). It is a `Debug` heuristic; pass a hand-written key when a payload
+struct would be misread as a variant.
 
 Run `cargo run --release -p kirin-layout --example layout` to compare
 compiled enum shapes and the statement slots they produce. Pass a

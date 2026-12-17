@@ -41,11 +41,21 @@ fn real_slots_and_live_use_spills() {
     assert_eq!(usage.statements.live, 4);
     let arith = StageReport::variants(stage, |op| matches!(op, Language::Arith(_)));
     assert_eq!(arith[&true], 2);
+    let names = StageReport::variants(stage, StageReport::variant_name);
+    let names: Vec<_> = names.into_iter().collect();
+    assert_eq!(
+        names,
+        [
+            ("Arith::Add".into(), 2),
+            ("Function".into(), 1),
+            ("Return".into(), 1)
+        ]
+    );
     assert_eq!(usage.ssa.slots.live, 4);
     assert_eq!(usage.ssa.unresolved, 0);
-    assert_eq!(usage.ssa.uses, 5);
-    assert_eq!(usage.ssa.spills.lists, 1);
-    assert!(usage.ssa.spills.bytes >= 3 * layout.use_edge.size());
+    assert_eq!(usage.ssa.uses.len, 5);
+    assert_eq!(usage.ssa.uses.spilled, 1);
+    assert!(usage.ssa.uses.heap_bytes >= 3 * layout.use_edge.size());
     assert_eq!(layout.statement_slot, usage.statements.slot);
     assert_eq!(layout.ssa_slot, usage.ssa.slots.slot);
     assert_eq!(layout.block_slot, usage.blocks.slot);
@@ -53,19 +63,21 @@ fn real_slots_and_live_use_spills() {
     assert_eq!(usage.cfgs.live, 1);
     assert_eq!(usage.staged_functions.live, 1);
     assert_eq!((usage.digraphs.live, usage.ungraphs.live), (0, 0));
-    assert_eq!(usage.predecessors.lists, 0);
+    assert_eq!(usage.predecessors.spilled, 0);
     assert_eq!(
         usage.ssa.slots.slot.size(),
         size_of_val(stage.ssa_arena().iter().next().unwrap())
     );
-    assert!(usage.reserved_bytes() >= usage.statements.reserved_bytes() + usage.ssa.spills.bytes);
+    assert!(
+        usage.reserved_bytes() >= usage.statements.reserved_bytes() + usage.ssa.uses.heap_bytes
+    );
     assert_eq!(layout.language.align(), align_of::<Language>());
     verify_derived(stage).unwrap();
 
     let builder = BuilderStageInfo::from(stage.clone());
     let built = StageReport::measure(&builder);
     assert_eq!(built.statements.live, usage.statements.live);
-    assert_eq!((built.ssa.slots.live, built.ssa.uses), (4, 5));
+    assert_eq!((built.ssa.slots.live, built.ssa.uses.len), (4, 5));
     assert_eq!(built.ssa.unresolved, 0);
 }
 
@@ -75,18 +87,32 @@ fn variant_names_follow_wrapped_variants() {
     #[allow(dead_code)]
     enum Inner {
         Add { lhs: u8 },
-        Raw(u8),
+        Raw(bool),
     }
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    struct Return {
+        value: u8,
+    }
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    struct SSAValue(usize);
     #[derive(Debug)]
     #[allow(dead_code)]
     enum Outer {
         Arith(Inner),
         Unit,
         Number(u8),
+        Return(Return),
+        Ret(SSAValue),
+        Maybe(Option<Inner>),
     }
     let name = StageReport::variant_name;
     assert_eq!(name(&Outer::Arith(Inner::Add { lhs: 1 })), "Arith::Add");
-    assert_eq!(name(&Outer::Arith(Inner::Raw(1))), "Arith::Raw");
+    assert_eq!(name(&Outer::Arith(Inner::Raw(true))), "Arith::Raw");
     assert_eq!(name(&Outer::Unit), "Unit");
     assert_eq!(name(&Outer::Number(3)), "Number");
+    assert_eq!(name(&Outer::Return(Return { value: 1 })), "Return");
+    assert_eq!(name(&Outer::Ret(SSAValue(3))), "Ret");
+    assert_eq!(name(&Outer::Maybe(Some(Inner::Raw(true)))), "Maybe");
 }

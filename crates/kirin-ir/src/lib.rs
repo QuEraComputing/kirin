@@ -66,9 +66,9 @@ pub use signature::{
     SignatureSemantics,
 };
 pub use stage::{
-    HasStageInfo, StageAction, StageActionMut, StageArenas, StageDispatch, StageDispatchMiss,
-    StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta, StagePassError,
-    StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
+    HasStageInfo, ListStorage, StageAction, StageActionMut, StageArenas, StageDispatch,
+    StageDispatchMiss, StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta,
+    StagePassError, StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
 };
 
 /// Re-exports of the most commonly used types for dialect authors.

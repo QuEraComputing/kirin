@@ -30,24 +30,3 @@ impl Slots {
         (self.live + self.deleted + self.spare) * self.slot.size()
     }
 }
-
-/// Live inline-capacity lists that moved their elements to a separate
-/// allocation. Inline elements are already counted in their owner's slot.
-/// Buffers retained by deleted slots are excluded.
-#[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
-pub struct Spills {
-    /// Number of live lists backed by an external allocation.
-    pub lists: usize,
-    /// Sum of those lists' external capacities in bytes.
-    pub bytes: usize,
-}
-
-impl Spills {
-    pub(crate) fn record<T>(&mut self, spilled: bool, capacity: usize) {
-        if spilled {
-            self.lists += 1;
-            self.bytes += capacity * size_of::<T>();
-        }
-    }
-}
