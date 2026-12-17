@@ -1,5 +1,13 @@
 use thiserror::Error;
 
+/// An error raised by array values and the array interpreter rules.
+///
+/// The `Display` message carries the offending index, extent, axis, or count.
+/// The conversion into [`kirin_interpreter::InterpreterError`] is lossy: that
+/// error holds only a static message, so the payload is dropped. A language
+/// that wants detailed messages should use an error type that wraps
+/// `ArrayError`, for example a `thiserror` enum with
+/// `#[error(transparent)] Array(#[from] ArrayError)`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ArrayError {
     #[error("expected an array value")]
@@ -24,8 +32,6 @@ pub enum ArrayError {
     },
     #[error("array element at flat index {index} does not match type {expected}")]
     ElementType { index: usize, expected: String },
-    #[error("snapshot element type {actual} does not match reference element type {expected}")]
-    SnapshotElementType { expected: String, actual: String },
     #[error("expected an integer index")]
     ExpectedIndex,
     #[error("expected a non-negative extent, got {0}")]
@@ -44,8 +50,6 @@ pub enum ArrayError {
     Size,
     #[error("slice step must be nonzero")]
     ZeroStep,
-    #[error("expected zero or one operand for a slice bound")]
-    SliceBound,
     #[error("window of size {size} at {start} is out of bounds for extent {extent}")]
     Window {
         start: i64,
@@ -54,10 +58,9 @@ pub enum ArrayError {
     },
 }
 
+/// Lossy: keeps a static description of the variant and drops its payload.
+/// Wrap [`ArrayError`] in a language error type to keep the full message.
 impl From<ArrayError> for kirin_interpreter::InterpreterError {
-    /// `InterpreterError::Custom` holds a static message, so the variant's
-    /// payload is dropped. Languages that need the full diagnostic should keep
-    /// `ArrayError` in their own error type.
     fn from(error: ArrayError) -> Self {
         Self::Custom(match error {
             ArrayError::ExpectedArray => "expected an array value",
@@ -75,9 +78,6 @@ impl From<ArrayError> for kirin_interpreter::InterpreterError {
             ArrayError::RefPoisoned => "array reference storage is poisoned",
             ArrayError::StaticExtent { .. } => "array extent does not match a static extent",
             ArrayError::ElementType { .. } => "array element does not match the element type",
-            ArrayError::SnapshotElementType { .. } => {
-                "snapshot element type does not match the reference element type"
-            }
             ArrayError::ExpectedIndex => "expected an integer index",
             ArrayError::InvalidExtent(_) => "expected a non-negative extent",
             ArrayError::Axis { .. } => "array axis is out of bounds",
@@ -87,7 +87,6 @@ impl From<ArrayError> for kirin_interpreter::InterpreterError {
             ArrayError::MissingBufferElement { .. } => "array buffer is missing an element",
             ArrayError::Size => "array size does not fit in memory",
             ArrayError::ZeroStep => "slice step must be nonzero",
-            ArrayError::SliceBound => "expected zero or one operand for a slice bound",
             ArrayError::Window { .. } => "array window is out of bounds",
         })
     }

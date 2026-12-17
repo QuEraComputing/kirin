@@ -1,46 +1,50 @@
 # Kirin arrays
 
-## CPU storage
+## Dense storage
 
-`DenseArray<V>` uses `ndarray::ArcArray<V, IxDyn>` behind the default `cpu`
-feature. `IxDyn` lets the same Rust value type represent any rank. The array's
-shape and strides describe a contiguous row-major buffer.
+`DenseArray<V>` stores its shape in an `Arc<[usize]>` and its row-major
+elements in an `Arc<Vec<V>>`. It does not depend on the `cpu` feature, so a
+language can use it as an IR constant payload (text, printing, serde) with any
+runtime.
 
 Shared ownership makes cloning a snapshot or constant independent of the element
-count. Reshape changes the shape and strides while retaining the buffer.
-`array.set` and the other updates are functional: they copy the buffer whenever
-another value shares it. In the interpreter, reading an operand clones the value
-out of its environment slot, so the slot always shares the buffer and every
-`array.set` costs O(n). A loop that writes n elements one at a time costs
-O(n^2). `ArrayRef` owns the shared identity of the mutable slot. Replacing the
-slot is visible to all its aliases, while an earlier snapshot keeps its old
-value.
+count, and a clone allocates nothing. Reshape changes the shape and retains the
+buffer. An update copies the elements before writing when another handle shares
+the buffer (`Arc::make_mut`). The forward evaluator reads its operand as a clone
+of the SSA binding, so `array.set` always copies the buffer; it never updates
+one in place. `ArrayRef` owns the shared identity of the mutable slot.
+Replacing the slot is visible to all its aliases, while an earlier snapshot
+keeps its old value.
 
-`ArrayD` is useful for constructing a buffer, but cloning it copies the elements.
-`ArrayView` and `ArrayViewMut` are useful as temporary kernel arguments because
-they borrow the owner's buffer. `CowArray` can borrow or uniquely own its data,
-so any borrowed array still has to keep its owner alive. `ArcArray` lets each
-snapshot own a share of the buffer independently.
+`ArrayType`, `ArrayRefType`, `DenseArray`, and the operations are available
+with the `cpu` feature disabled. A runtime supplies forward execution through
+`ArrayEval`. With `cpu` enabled, a value domain that implements `ArrayValue`
+gets the CPU evaluator; any other value domain can still implement `ArrayEval`
+generically, so enabling `cpu` elsewhere in the build does not conflict.
 
 `ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
 feature disabled. `Array` holds the value operations, which are pure, and
 `ArrayRefOps` holds `new_ref`, `snapshot`, and `replace`, which are not. A
-language registers each dialect it needs. A runtime supplies forward execution
-through `ArrayEval` for value operations and `ArrayRefEval` for reference
-operations. With the `cpu` feature, which is on by default, every value that
-implements `ArrayTypedValue<T>` (or `ArrayRefValue<T>`) gets the CPU
-implementation of these hooks for that `T`. Because Cargo unifies features, a
-different value domain should implement `ArrayEval<I, T>` for each concrete
-type `T` it does not connect through `ArrayTypedValue<T>`: an impl generic over
-`T` overlaps with the CPU one while `cpu` is enabled anywhere in the build.
+language registers each dialect it needs, and its IR type implements
+`HasArrayType` to project onto the array types it embeds. A runtime supplies
+forward execution through `ArrayEval` for value operations and `ArrayRefEval`
+for reference operations. With the `cpu` feature, which is on by default, every
+value that implements `ArrayTypedValue<E>` (or `ArrayRefValue<E>`) gets the CPU
+implementation of these hooks for every IR type whose element type is `E`.
+Because Cargo unifies features, a different value domain should implement
+`ArrayEval<I, T>` for each concrete type `T` it does not connect through
+`ArrayTypedValue`: an impl generic over `T` overlaps with the CPU one while
+`cpu` is enabled anywhere in the build.
 
-When executing `array.from_elements`, the CPU interpreter asks the declared
-result element type for an optional typed factory. The language can select
-`ArrayStorage::typed_factory::<T>()` using `TryFrom<Value>` for `T` and
-`From<T>` for `Value`. The `derive` feature exposes `ArrayElementType` for
-generating this mapping from `#[array(value = Value)]` on an enum and
-`#[array(native = T)]` on its typed variants. The factory gets the declared
-element type directly, including for empty arrays. The CPU runtime packs the
+When executing `array.from_elements`, the CPU interpreter first checks every
+element with `ArrayTypedValue::matches_element_type`, then asks the value domain
+for an optional typed factory through `ArrayTypedValue::array_factory`, given
+the declared result element type. The value domain chooses the factory, so the
+type enum does not depend on any interpreter value and one type can serve
+several value domains. It can select `ArrayStorage::typed_factory::<T>()` using
+`TryFrom<Value>` for `T` and `From<T>` for `Value`; `TryFrom` only converts the
+representation. The factory gets the declared element type directly, including
+for empty arrays. The CPU runtime packs the
 elements into the same `DenseArray<T>` used for constants. `ArrayStorage<'a, V, E>` gives the
 interpreter one handle for a concrete buffer whose Rust element type may be
 erased. It exposes the shape and declared element type and can carry borrows
@@ -51,11 +55,13 @@ An element type can also select a custom factory that returns an `ArrayStorage`
 created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
 reconstructs one value at a flat index. For example, a future record buffer can
 hold one child `ArrayStorage` per field and read those children with `get_flat`
-to reconstruct a single record. `ArrayValue` exposes shape and flat element
-reads to the evaluator so rank, dimension, length, and extraction can use
-specialized storage directly. Other operations and references convert the
-buffer to a new `DenseArray<Value>` each time and return that form. Nothing
-caches the converted copy.
+to reconstruct a single record. `ArrayValue` requires shape and flat element
+reads and writes, so rank, dimension, length, extraction, and
+`array.set` can use specialized storage directly. `ArrayStorage::set_flat` keeps
+a native buffer typed when the new element converts to `T`; otherwise the
+result stores values. Other operations and references convert the buffer to a
+new `DenseArray<Value>` each time and return that form. Nothing caches the
+converted copy.
 
 ## Constants in Kirin text
 

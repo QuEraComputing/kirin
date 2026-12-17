@@ -1,49 +1,71 @@
-use ndarray::{ArcArray, ArrayD, IxDyn};
+use std::sync::Arc;
 
 use crate::ArrayError;
 
-/// An immutable CPU array with contiguous, row-major storage.
-/// Clones share the backing elements, and updates preserve earlier snapshots.
+/// An immutable array with contiguous, row-major storage.
+/// Clones share the shape and the backing elements without allocating, and
+/// updates preserve earlier snapshots.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "DenseArrayParts<V>")
+)]
 pub struct DenseArray<V> {
-    data: ArcArray<V, IxDyn>,
+    shape: Arc<[usize]>,
+    elements: Arc<Vec<V>>,
+}
+
+/// The serialized fields of a `DenseArray`, checked before construction.
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct DenseArrayParts<V> {
+    shape: Box<[usize]>,
+    elements: Vec<V>,
+}
+
+#[cfg(feature = "serde")]
+impl<V> TryFrom<DenseArrayParts<V>> for DenseArray<V> {
+    type Error = ArrayError;
+
+    fn try_from(parts: DenseArrayParts<V>) -> Result<Self, Self::Error> {
+        Self::new(parts.shape, parts.elements)
+    }
 }
 
 impl<V> DenseArray<V> {
-    pub fn new(shape: impl Into<Box<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
+    pub fn new(shape: impl Into<Arc<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, elements.len())?;
-        let data = ArrayD::from_shape_vec(IxDyn(&shape), elements).map_err(|_| ArrayError::Size)?;
-        Ok(Self { data: data.into() })
+        Ok(Self {
+            shape,
+            elements: Arc::new(elements),
+        })
     }
 
     /// Change the shape while retaining the same shared element buffer.
-    pub fn reshape(self, shape: impl Into<Box<[usize]>>) -> Result<Self, ArrayError> {
+    pub fn reshape(mut self, shape: impl Into<Arc<[usize]>>) -> Result<Self, ArrayError> {
         let shape = shape.into();
-        Self::validate_element_count(&shape, self.data.len())?;
-        let data = self
-            .data
-            .into_shape_with_order(IxDyn(&shape))
-            .map_err(|_| ArrayError::Size)?;
-        Ok(Self { data })
+        Self::validate_element_count(&shape, self.elements.len())?;
+        self.shape = shape;
+        Ok(self)
     }
 
     pub fn shape(&self) -> &[usize] {
-        self.data.shape()
+        &self.shape
     }
 
     pub fn elements(&self) -> &[V] {
-        self.data.as_slice().expect("dense arrays are row-major")
+        &self.elements
     }
 
     /// Whether this handle uniquely owns the element buffer.
     pub fn is_unique(&self) -> bool {
-        self.data.is_unique()
+        Arc::strong_count(&self.elements) == 1
     }
 
     pub fn rank(&self) -> usize {
-        self.data.ndim()
+        self.shape.len()
     }
 
     pub fn dim(&self, axis: i64) -> Result<usize, ArrayError> {
@@ -135,11 +157,21 @@ impl<V> DenseArray<V> {
 }
 
 impl<V: Clone> DenseArray<V> {
-    pub fn set(mut self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
+    /// Update one element, in place only when no other handle shares the
+    /// buffer. An interpreter operand is always shared with its environment,
+    /// so `array.set` copies the buffer and costs O(n).
+    pub fn set(self, indices: &[i64], value: V) -> Result<Self, ArrayError> {
         let offset = Self::offset_in(self.shape(), indices)?;
-        self.data
-            .as_slice_mut()
-            .expect("dense arrays are row-major")[offset] = value;
+        self.set_flat(offset, value)
+    }
+
+    /// Replace the element at a row-major offset. The elements are copied first
+    /// when another handle shares the buffer.
+    pub fn set_flat(mut self, index: usize, value: V) -> Result<Self, ArrayError> {
+        if index >= self.elements.len() {
+            return Err(ArrayError::MissingBufferElement { index });
+        }
+        Arc::make_mut(&mut self.elements)[index] = value;
         Ok(self)
     }
 }

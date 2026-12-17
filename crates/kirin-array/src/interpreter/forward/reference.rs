@@ -2,14 +2,15 @@ use kirin::prelude::{CompileTimeValue, PrettyPrint};
 use kirin_interpreter::dialect::{SparseForwardEffect, SparseForwardInterp};
 
 use crate::interpreter::{ArrayRefEval, ArrayRefValue};
-use crate::{ArrayError, ArrayRef, ArrayRefOps};
+use crate::{ArrayError, ArrayRef, ArrayRefOps, HasArrayType};
 
 impl<I, T, V> ArrayRefEval<I, T> for V
 where
     I: SparseForwardInterp<Value = V>,
-    V: ArrayRefValue<T>,
+    V: ArrayRefValue<T::Element>,
     I::Error: From<ArrayError>,
-    T: CompileTimeValue + PrettyPrint,
+    T: CompileTimeValue + PrettyPrint + HasArrayType,
+    T::Element: CompileTimeValue,
 {
     fn eval_array_ref(op: &ArrayRefOps<T>, interp: &mut I) -> Result<I::Effect, I::Error> {
         let (result, value) = match op {
@@ -18,7 +19,9 @@ where
                 ty,
                 result,
             } => {
-                let ty = V::array_ref_type(ty).ok_or(ArrayError::ExpectedArrayRefType)?;
+                let ty = ty
+                    .as_array_ref_type()
+                    .ok_or(ArrayError::ExpectedArrayRefType)?;
                 let initial = interp.read(*initial)?.into_array()?;
                 let reference = ArrayRef::new(ty.clone(), initial, V::matches_element_type)?;
                 (result, V::from_array_ref(reference))
@@ -28,19 +31,17 @@ where
                 ty,
                 result,
             } => {
-                let ty = V::array_type(ty).ok_or(ArrayError::ExpectedArrayType)?;
+                let ty = ty.as_array_type().ok_or(ArrayError::ExpectedArrayType)?;
                 let reference = interp.read(*reference)?;
                 let reference = reference.as_array_ref()?;
-                let expected = reference.ty().contents().element();
-                if ty.element() != expected {
-                    return Err(ArrayError::SnapshotElementType {
-                        expected: expected.to_string(),
-                        actual: ty.element().to_string(),
-                    }
-                    .into());
-                }
                 let value = reference.snapshot()?;
-                ty.validate_shape(value.shape())?;
+                // The contents already satisfy the reference's element type,
+                // so only a different target element type needs an element scan.
+                if ty.element() == reference.ty().contents().element() {
+                    ty.validate_shape(value.shape())?;
+                } else {
+                    ty.validate(&value, V::matches_element_type)?;
+                }
                 (result, V::from_array(value))
             }
             ArrayRefOps::Replace {

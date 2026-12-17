@@ -6,6 +6,11 @@ use std::{
 use crate::{ArrayError, ArrayRefType, DenseArray};
 
 /// A stable identity holding a ranked array. Clones share the identity.
+///
+/// Identity is reference counted, so a reference stored, directly or
+/// indirectly, in its own contents forms a cycle that is never freed.
+/// Every replacement validates each new element against the element type,
+/// so it costs O(n).
 #[derive(Clone)]
 pub struct ArrayRef<V, T> {
     storage: Arc<Storage<V, T>>,
