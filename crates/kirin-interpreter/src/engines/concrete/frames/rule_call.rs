@@ -99,6 +99,7 @@ where
 {
     type Completion = Completion<V>;
 
+    #[inline(always)]
     fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
         let (call, child) = self.call.enter::<DefaultCallBodyTraversal, _, _>(interp)?;
         Ok(FrameEffect::Push {
