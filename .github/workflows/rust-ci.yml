@@ -40,10 +40,29 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
+      # sccache (pinned in mise.toml) caches every rustc invocation in the
+      # GitHub Actions cache; mise exports RUSTC_WRAPPER and the mise.ci.toml
+      # settings to the later steps.
+      - uses: jdx/mise-action@v5
+        with:
+          mise_env: ci
+          install_args: sccache
+      - name: Expose the Actions cache to sccache
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+      # Keeps the registry and git checkouts; sccache caches compiled output.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: "false"
       # The same command as the `cargo-clippy` hook in prek.toml.
       - name: Lint
         run: cargo "+$RUST_TOOLCHAIN" clippy --workspace --locked -- -D warnings
+      - name: sccache statistics
+        if: always()
+        run: sccache --show-stats
 
   test:
     name: Build and test
@@ -53,11 +72,30 @@ jobs:
       - name: Install Rust
         # Compile-fail snapshots include standard-library source excerpts.
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component rust-src
+      # sccache (pinned in mise.toml) caches every rustc invocation in the
+      # GitHub Actions cache; mise exports RUSTC_WRAPPER and the mise.ci.toml
+      # settings to the later steps.
+      - uses: jdx/mise-action@v5
+        with:
+          mise_env: ci
+          install_args: sccache
+      - name: Expose the Actions cache to sccache
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+      # Keeps the registry and git checkouts; sccache caches compiled output.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: "false"
       - name: Build workspace
         run: cargo "+$RUST_TOOLCHAIN" build --workspace --all-targets --locked
       - name: Test workspace (including doctests)
         run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
+      - name: sccache statistics
+        if: always()
+        run: sccache --show-stats
 
   # The one check to require in the branch ruleset: it passes only when every
   # job above passed, so jobs can be added without touching the ruleset.

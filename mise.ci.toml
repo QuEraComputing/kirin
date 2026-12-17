@@ -1,0 +1,7 @@
+# Loaded on top of mise.toml when MISE_ENV=ci (set by jdx/mise-action in CI).
+[env]
+# Store sccache entries in the GitHub Actions cache. The workflow exports the
+# ACTIONS_RESULTS_URL / ACTIONS_RUNTIME_TOKEN credentials this backend needs.
+SCCACHE_GHA_ENABLED = "true"
+# sccache cannot cache incremental compiles, and CI never reuses them.
+CARGO_INCREMENTAL = "0"
