@@ -474,9 +474,11 @@ language that owns additional continuations. Its single composition parameter
 and exposes its own domain-level wrapper; reusable members remain generic over
 `F` and require only the narrow `From<Child>` conversions they use.
 
-The core is a generic **frame-stack driver**: it pops the top stack item, calls
-`Frame::step_into`, and applies the returned `FrameEffect` (`Continue` / `Push`
-/ `Done` / `Complete`) — it owns *no* traversal logic itself. Traversal lives in
+The generic **frame-stack driver** pops one item per iteration. It steps a
+fresh frame or resumes a parent after `Done` or `Complete`. Each branch
+immediately applies its `FrameEffect`, placing any next frames on the stack.
+Only the next action and optional completion payload cross the loop. This
+keeps the pair of frames in a `Push` local to one branch. Traversal lives in
 member frames, organized along two independent axes:
 
 - **Body representation** (the closed `Body` vocabulary — an intentional IR
@@ -999,8 +1001,8 @@ stabilize before considering narrowly scoped code generation.
 forward value engine `Interp` — so the frame protocol is decoupled from forward
 value interpretation and reusable by other analyses. Every `Interp` is a
 `FrameEngine` by blanket impl. The engine owns a `Vec<F>` and calls
-`drive_frames`, which pops the top frame, `step_into`s it, and applies the
-returned `FrameEffect`. The forward component traits above are the richer
+`drive_frames`, which pops the top frame, steps or resumes it, and applies
+the returned `FrameEffect`. The forward component traits above are the richer
 capability surfaces the *forward* frames call; each forward frame bounds only the
 components it uses, and the concrete engine implements all of them (so it also
 gets `ForwardFrameEngine` by blanket impl). `Frame<I, F>` encodes the settled

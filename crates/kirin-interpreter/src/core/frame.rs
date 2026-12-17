@@ -172,36 +172,42 @@ where
     I::Error: From<InterpreterError>,
     F: Frame<I, F>,
 {
-    loop {
-        let frame = frames
-            .pop()
-            .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
-        let mut effect = frame.step_into(engine)?;
-        loop {
-            match effect {
-                FrameEffect::Continue(frame) => {
-                    frames.push(frame);
-                    break;
-                }
-                FrameEffect::Push { parent, child } => {
-                    frames.push(parent);
-                    frames.push(child);
-                    break;
-                }
-                FrameEffect::Done => {
-                    let parent = frames
-                        .pop()
-                        .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
-                    effect = parent.resume_done_into(engine)?;
-                }
-                FrameEffect::Complete(completion) => match frames.pop() {
-                    Some(parent) => {
-                        effect = parent.resume_into(completion, engine)?;
-                    }
-                    None => return Ok(completion),
-                },
+    // A push can carry two large frames. Consume each effect in the arm that
+    // produces it so only the next dispatch and any payload cross the loop.
+    enum Action<C> {
+        Step,
+        ResumeDone,
+        Resume(C),
+    }
+
+    #[inline(always)]
+    fn apply<F, C>(frames: &mut Vec<F>, effect: FrameEffect<F, C>) -> Action<C> {
+        match effect {
+            FrameEffect::Continue(next) => {
+                frames.push(next);
+                Action::Step
             }
+            FrameEffect::Push { parent, child } => {
+                frames.push(parent);
+                frames.push(child);
+                Action::Step
+            }
+            FrameEffect::Done => Action::ResumeDone,
+            FrameEffect::Complete(completion) => Action::Resume(completion),
         }
+    }
+
+    let mut action = Action::Step;
+    while let Some(frame) = frames.pop() {
+        action = match action {
+            Action::Step => apply(frames, frame.step_into(engine)?),
+            Action::ResumeDone => apply(frames, frame.resume_done_into(engine)?),
+            Action::Resume(completion) => apply(frames, frame.resume_into(completion, engine)?),
+        };
+    }
+    match action {
+        Action::Resume(completion) => Ok(completion),
+        _ => Err(I::Error::from(InterpreterError::EmptyFrameStack)),
     }
 }
 
@@ -464,3 +470,6 @@ pub trait ForwardDataflowFrameEngine:
     /// The per-fixpoint iteration cap (divergence guard).
     fn max_iterations(&self) -> usize;
 }
+
+#[cfg(test)]
+mod tests;
