@@ -16,7 +16,7 @@ kirin-types = { workspace = true, optional = true }
 
 [features]
 default = []
-parser = ["kirin-chumsky", "kirin-lexer"]
+parser = ["kirin-chumsky", "kirin-lexer", "kirin-types?/parser"]
 pretty = ["kirin-prettyless"]
 roundtrip = ["parser", "pretty"]
 types = ["kirin-types"]
