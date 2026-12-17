@@ -13,6 +13,7 @@ mod function;
 mod module;
 mod namespace;
 mod scf;
+mod structs;
 mod tuple;
 mod ungraph;
 

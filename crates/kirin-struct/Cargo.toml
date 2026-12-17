@@ -1,0 +1,21 @@
+[package]
+rust-version.workspace = true
+name = "kirin-struct"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { workspace = true, optional = true }
+chumsky = { workspace = true }
+kirin = { workspace = true }
+kirin-chumsky = { workspace = true }
+kirin-interpreter = { workspace = true }
+kirin-lexer = { workspace = true }
+kirin-prettyless = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1.0"
+
+[features]
+serde = ["dep:serde", "kirin/serde"]
