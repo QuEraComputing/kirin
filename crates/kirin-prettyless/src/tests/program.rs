@@ -28,7 +28,8 @@ fn test_program_function_print() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // --- Stage B: a different version with two constants ---
     let stage1_id = program
@@ -57,7 +58,8 @@ fn test_program_function_print() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // Print the function across both stages
     let output = PrintExt::sprint(&func, &program);
@@ -93,7 +95,8 @@ fn test_program_unnamed_stage() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // Should fall back to numeric symbol form: "stage @0"
     let output = PrintExt::sprint(&func, &program);
@@ -153,7 +156,8 @@ fn test_program_marks_a_poisoned_stage_instead_of_dropping_it() {
                 let body = ctx.cfg().add_block(block).new();
                 let fdef = SimpleLanguage::op_function(ctx, body, kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64));
                 ctx.specialize().staged_func(sf).definition(fdef).new().unwrap();
-            });
+            })
+        .expect("the session builds valid IR");
             stage_id
         };
 
