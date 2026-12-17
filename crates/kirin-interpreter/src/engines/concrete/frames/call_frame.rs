@@ -35,7 +35,7 @@ use super::{BodyFrameEntry, CallBodyTraversal, Completion, DefaultCallBodyTraver
 ///    a [`CallRequest::root`], so root and nested calls share this one
 ///    boundary implementation).
 pub struct CallFrame<V, T = DefaultCallBodyTraversal> {
-    state: CallState<V>,
+    call: CallRequest<V>,
     /// Which walkers enter the callee body. Selected explicitly by the
     /// composition root; the lifecycle above is unaffected.
     _traversal: std::marker::PhantomData<fn() -> T>,
@@ -48,23 +48,20 @@ pub struct CallFrame<V, T = DefaultCallBodyTraversal> {
 /// concrete engine configuration. Composition converts it into the configured
 /// [`CallFrame`].
 pub struct CallRequest<V> {
+    boundary: CallBoundary<V>,
+    dest: CallDest,
+}
+
+/// Shared by ordinary calls and rule continuations. Only ordinary calls
+/// need a destination, since a rule consumes its own returned product.
+pub(super) struct CallBoundary<V> {
+    pub(super) stage: CompileStage,
     state: CallState<V>,
 }
 
 enum CallState<V> {
-    /// Not yet dispatched: resolve the callee and enter its body.
-    Pending {
-        lookup_stage: CompileStage,
-        callee: Callee,
-        args: Product<V>,
-        dest: CallDest,
-    },
-    /// Dispatched: the callee frame is running. Holds the callee activation
-    /// so the boundary frees it exactly once on completion.
-    Awaiting {
-        callee_env: EnvIndex,
-        dest: CallDest,
-    },
+    Pending { callee: Callee, args: Product<V> },
+    Awaiting(EnvIndex),
 }
 
 /// Where a finished call delivers its returned values.
@@ -84,14 +81,14 @@ impl<V> CallRequest<V> {
     /// returned values land in `call.outputs` of the caller's activation.
     pub fn pending(scope_stage: CompileStage, caller_env: EnvIndex, call: CallEffect<V>) -> Self {
         Self {
-            state: CallState::Pending {
-                lookup_stage: call.stage.unwrap_or(scope_stage),
-                callee: call.callee,
-                args: call.inputs,
-                dest: CallDest::Caller {
-                    env: caller_env,
-                    results: call.outputs,
-                },
+            boundary: CallBoundary::new(
+                call.stage.unwrap_or(scope_stage),
+                call.callee,
+                call.inputs,
+            ),
+            dest: CallDest::Caller {
+                env: caller_env,
+                results: call.outputs,
             },
         }
     }
@@ -100,12 +97,8 @@ impl<V> CallRequest<V> {
     /// frame stack.
     pub fn root(stage: CompileStage, callee: Callee, args: Product<V>) -> Self {
         Self {
-            state: CallState::Pending {
-                lookup_stage: stage,
-                callee,
-                args,
-                dest: CallDest::Root,
-            },
+            boundary: CallBoundary::new(stage, callee, args),
+            dest: CallDest::Root,
         }
     }
 }
@@ -113,9 +106,89 @@ impl<V> CallRequest<V> {
 impl<V, T> From<CallRequest<V>> for CallFrame<V, T> {
     fn from(request: CallRequest<V>) -> Self {
         Self {
-            state: request.state,
+            call: request,
             _traversal: std::marker::PhantomData,
         }
+    }
+}
+
+impl<V> CallBoundary<V> {
+    pub(super) fn new(stage: CompileStage, callee: Callee, args: Product<V>) -> Self {
+        Self {
+            stage,
+            state: CallState::Pending { callee, args },
+        }
+    }
+
+    pub(super) fn enter<T, I, F>(self, interp: &mut I) -> Result<(Self, F), I::Error>
+    where
+        I: CallServices<Value = V>,
+        T: CallBodyTraversal<V, I::Error, F>,
+    {
+        let CallState::Pending { callee, args } = self.state else {
+            return Err(
+                InterpreterError::Custom("call frame stepped while awaiting a return").into(),
+            );
+        };
+        let target = interp.resolve_callee(self.stage, &callee)?;
+        let body = interp.discover_body(&target)?;
+        let index = interp.alloc_env();
+        let child = match body {
+            Body::CFG(cfg) => T::from_cfg(BodyFrameEntry {
+                stage: target.stage,
+                index,
+                body: cfg,
+                args,
+            })?,
+            Body::Block(block) => T::from_block(BodyFrameEntry {
+                stage: target.stage,
+                index,
+                body: block,
+                args,
+            })?,
+            Body::DiGraph(graph) => T::from_digraph(BodyFrameEntry {
+                stage: target.stage,
+                index,
+                body: graph,
+                args,
+            })?,
+            Body::UnGraph(graph) => T::from_ungraph(BodyFrameEntry {
+                stage: target.stage,
+                index,
+                body: graph,
+                args,
+            })?,
+        };
+
+        Ok((
+            Self {
+                state: CallState::Awaiting(index),
+                ..self
+            },
+            child,
+        ))
+    }
+
+    pub(super) fn finish<I: CallServices<Value = V>>(
+        self,
+        completion: Completion<V>,
+        interp: &mut I,
+    ) -> Result<Product<V>, I::Error> {
+        let CallState::Awaiting(callee_env) = self.state else {
+            return Err(InterpreterError::Custom("call frame resumed before dispatch").into());
+        };
+        let values = match completion {
+            // An explicit `Return`, or a graph body's natural completion
+            // (a callable DiGraph's outputs are the call's returned values).
+            Completion::Returned(values) | Completion::Finished(values) => values,
+            Completion::Yielded(_) => {
+                return Err(I::Error::from(InterpreterError::Custom(
+                    "structured yield reached a function-call boundary (a callable body must exit with return)",
+                )));
+            }
+        };
+        interp.free_env(callee_env)?;
+        Ok(values)
     }
 }
 
@@ -140,64 +213,17 @@ where
     type Completion = Completion<V>;
 
     fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        match self.state {
-            CallState::Pending {
-                lookup_stage,
-                callee,
-                args,
-                dest,
-            } => {
-                let target = interp.resolve_callee(lookup_stage, &callee)?;
-                let body = interp.discover_body(&target)?;
-                let index = interp.alloc_env();
-                // The closed `Body` enum is the framework's supported body
-                // vocabulary, so this match is intentionally exhaustive;
-                // only the `UnGraph` arm delegates to a language traversal.
-                // `Body` is a closed vocabulary, so this match stays
-                // exhaustive; only *which frame* each arm builds is
-                // configurable, via the `T` traversal. Activation ownership and
-                // completion handling deliberately stay out of the traversal.
-                let child = match body {
-                    Body::CFG(cfg) => T::from_cfg(BodyFrameEntry {
-                        stage: target.stage,
-                        index,
-                        body: cfg,
-                        args,
-                    })?,
-                    Body::Block(block) => T::from_block(BodyFrameEntry {
-                        stage: target.stage,
-                        index,
-                        body: block,
-                        args,
-                    })?,
-                    Body::DiGraph(graph) => T::from_digraph(BodyFrameEntry {
-                        stage: target.stage,
-                        index,
-                        body: graph,
-                        args,
-                    })?,
-                    Body::UnGraph(graph) => T::from_ungraph(BodyFrameEntry {
-                        stage: target.stage,
-                        index,
-                        body: graph,
-                        args,
-                    })?,
-                };
-                Ok(FrameEffect::Push {
-                    parent: CallFrame {
-                        state: CallState::Awaiting {
-                            callee_env: index,
-                            dest,
-                        },
-                        _traversal: std::marker::PhantomData,
-                    },
-                    child,
-                })
-            }
-            CallState::Awaiting { .. } => Err(E::from(InterpreterError::Custom(
-                "call frame stepped while awaiting a return",
-            ))),
-        }
+        let (boundary, child) = self.call.boundary.enter::<T, _, _>(interp)?;
+        Ok(FrameEffect::Push {
+            parent: Self {
+                call: CallRequest {
+                    boundary,
+                    ..self.call
+                },
+                _traversal: std::marker::PhantomData,
+            },
+            child,
+        })
     }
 
     fn resume_done_into(self, _interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
@@ -213,23 +239,8 @@ where
         completion: Completion<V>,
         interp: &mut I,
     ) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        let CallState::Awaiting { callee_env, dest } = self.state else {
-            return Err(E::from(InterpreterError::Custom(
-                "call frame resumed before dispatch",
-            )));
-        };
-        let values = match completion {
-            // An explicit `Return`, or a graph body's natural completion
-            // (a callable DiGraph's outputs are the call's returned values).
-            Completion::Returned(values) | Completion::Finished(values) => values,
-            Completion::Yielded(_) => {
-                return Err(E::from(InterpreterError::Custom(
-                    "structured yield reached a function-call boundary (a callable body must exit with return)",
-                )));
-            }
-        };
-        interp.free_env(callee_env)?;
-        match dest {
+        let values = self.call.boundary.finish(completion, interp)?;
+        match self.call.dest {
             CallDest::Caller { env, results } => {
                 interp.bind_values(env, results.as_slice(), values)?;
                 Ok(FrameEffect::Done)
