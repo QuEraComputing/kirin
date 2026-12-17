@@ -14,6 +14,8 @@ use super::{Collection, FieldCategory};
 pub struct SsaStorage {
     pub ty: Type,
     pub shape: StorageShape,
+    /// The IR element type name, `SSAValue` or `ResultValue`.
+    pub item: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,22 +57,25 @@ impl SsaStorage {
         }
     }
 
-    /// Generate a statically dispatched view, even if the type has an
-    /// unrelated inherent iterator or more than one AsRef implementation.
-    pub fn view(&self, field: &TokenStream, mutable: bool) -> TokenStream {
+    /// Generate a statically dispatched slice view. The element type is
+    /// named through `ir_path`, so the view stays unambiguous even if the
+    /// type has an unrelated inherent iterator or another slice `AsRef`.
+    pub fn view(&self, field: &TokenStream, mutable: bool, ir_path: &syn::Path) -> TokenStream {
+        let item = syn::Ident::new(self.item, proc_macro2::Span::call_site());
+        let elem = quote!(#ir_path::#item);
         match (&self.shape, mutable) {
             (StorageShape::BoxedSingle, true) => quote!(::core::slice::from_mut(&mut **#field)),
             (StorageShape::BoxedSingle, false) => quote!(::core::slice::from_ref(&**#field)),
             (StorageShape::BoxedArray(_), true) => quote!((&mut #field[..])),
             (StorageShape::BoxedArray(_), false) => quote!((&#field[..])),
             (StorageShape::BoxedCustom(_), true) => {
-                quote!(::core::convert::AsMut::<[_]>::as_mut(&mut **#field))
+                quote!(::core::convert::AsMut::<[#elem]>::as_mut(&mut **#field))
             }
             (StorageShape::BoxedCustom(_), false) => {
-                quote!(::core::convert::AsRef::<[_]>::as_ref(&**#field))
+                quote!(::core::convert::AsRef::<[#elem]>::as_ref(&**#field))
             }
-            (_, true) => quote!(::core::convert::AsMut::<[_]>::as_mut(#field)),
-            (_, false) => quote!(::core::convert::AsRef::<[_]>::as_ref(#field)),
+            (_, true) => quote!(::core::convert::AsMut::<[#elem]>::as_mut(#field)),
+            (_, false) => quote!(::core::convert::AsRef::<[#elem]>::as_ref(#field)),
         }
     }
 
@@ -135,6 +140,7 @@ impl SsaStorage {
             let storage = Self {
                 ty: ty.clone(),
                 shape,
+                item,
             };
             return Ok(Some((category, Collection::Storage(Box::new(storage)))));
         }
@@ -282,7 +288,10 @@ mod tests {
             storage.shape,
             StorageShape::BoxedCustom(parse_quote!(Inputs))
         );
-        let view = storage.view(&quote!(xs), false).to_string();
+        let view = storage
+            .view(&quote!(xs), false, &parse_quote!(ir))
+            .to_string();
         assert!(view.contains("as_ref (& * * xs)"), "{view}");
+        assert!(view.contains("AsRef :: < [ir :: SSAValue] >"), "{view}");
     }
 }

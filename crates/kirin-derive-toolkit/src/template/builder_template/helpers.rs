@@ -292,7 +292,7 @@ fn build_fn_arg_type_checks(
             };
             match &field.collection {
                 Collection::Storage(storage) => {
-                    let view = storage.view(&quote!((& #name)), false);
+                    let view = storage.view(&quote!((& #name)), false, crate_path);
                     Some(quote!(for &#name in #view { #check }))
                 }
                 _ => Some(check),

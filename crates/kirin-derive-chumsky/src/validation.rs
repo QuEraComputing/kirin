@@ -118,21 +118,37 @@ fn validate_optional_sections(
 
     let mut errors = Vec::new();
 
-    // Structural fields use Option or Vec. Attribute adapters supply their own absence rule.
+    // Structural fields use Option or a list that may be empty. Attribute
+    // adapters supply their own absence rule.
     for field_idx in &fields_in_optional {
-        if let Some(field) = collected
+        let Some(field) = collected
             .iter()
             .find(|f| f.index == *field_idx)
-            .filter(|f| f.category() != FieldCategory::Value && f.collection == Collection::Single)
-        {
-            errors.push(syn::Error::new(
+            .filter(|f| f.category() != FieldCategory::Value)
+        else {
+            continue;
+        };
+        match &field.collection {
+            Collection::Single => errors.push(syn::Error::new(
                 span,
                 format!(
                     "Field '{}' inside an optional section `[...]` must be `Option<T>` or `Vec<T>`, \
                      not a bare (non-collection) type. Wrap the field type in `Option<...>` or `Vec<...>`.",
                     field
                 ),
-            ));
+            )),
+            Collection::Storage(storage) if storage.fixed_len().is_some() => {
+                errors.push(syn::Error::new(
+                    span,
+                    format!(
+                        "Field '{}' inside an optional section `[...]` has a fixed length, so it can \
+                         never be absent. Use `Vec<T>`, `SmallVec` or a custom container for a list \
+                         that may be absent, or move the field out of `[...]`.",
+                        field
+                    ),
+                ))
+            }
+            _ => {}
         }
     }
 
@@ -665,7 +681,7 @@ mod tests {
     use super::*;
     use crate::attrs::{ChumskyFieldAttrs, ChumskyStatementAttrs};
     use kirin_derive_toolkit::ir::StatementOptions;
-    use kirin_derive_toolkit::ir::fields::{Collection, FieldData};
+    use kirin_derive_toolkit::ir::fields::{Collection, FieldData, SsaStorage, StorageShape};
 
     /// Helper to build a minimal Statement<ChumskyLayout> for tests.
     fn make_stmt(fields: Vec<FieldInfo<ChumskyLayout>>) -> Statement<ChumskyLayout> {
@@ -1115,6 +1131,28 @@ mod tests {
             "Error should mention Option or Vec: {}",
             err
         );
+    }
+
+    #[test]
+    fn validation_fixed_storage_inside_optional_is_invalid() {
+        for shape in [
+            StorageShape::Array(syn::parse_quote!(2)),
+            StorageShape::Array(syn::parse_quote!(N)),
+            StorageShape::BoxedArray(syn::parse_quote!(2)),
+            StorageShape::BoxedSingle,
+        ] {
+            let mut result = make_result(1, "outs");
+            result.collection = Collection::Storage(Box::new(SsaStorage {
+                ty: syn::parse_quote!(Outs),
+                shape: shape.clone(),
+                item: "ResultValue",
+            }));
+            let fields = vec![make_argument(0, "x"), result];
+            let stmt = make_stmt(fields.clone());
+            let format = Format::parse("$op {x}[ -> {outs:type}]", None).unwrap();
+            let err = validate_format(&stmt, &format, &fields).unwrap_err();
+            assert!(err.to_string().contains("fixed length"), "{shape:?}: {err}");
+        }
     }
 
     #[test]

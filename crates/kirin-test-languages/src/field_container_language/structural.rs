@@ -20,6 +20,20 @@ impl AsMut<[SSAValue]> for Inputs {
     }
 }
 
+// An unrelated second slice view: derived code must name the SSA element
+// type, or every `AsRef`/`AsMut` call on `Inputs` is ambiguous.
+impl AsRef<[u8]> for Inputs {
+    fn as_ref(&self) -> &[u8] {
+        &[]
+    }
+}
+
+impl AsMut<[u8]> for Inputs {
+    fn as_mut(&mut self) -> &mut [u8] {
+        &mut []
+    }
+}
+
 impl From<Vec<SSAValue>> for Inputs {
     fn from(values: Vec<SSAValue>) -> Self {
         Self(values)

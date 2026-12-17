@@ -115,10 +115,19 @@ impl FieldCollection {
         }
     }
 
-    fn iter_expr(&self, fields: &[FieldAccess], matching_item: &TokenStream) -> TokenStream {
+    fn iter_expr(
+        &self,
+        ctx: &DeriveContext<'_, StandardLayout>,
+        fields: &[FieldAccess],
+        matching_item: &TokenStream,
+    ) -> TokenStream {
+        let ir_path = ctx
+            .meta
+            .path_builder(&self.default_crate_path)
+            .full_crate_path();
         let mut expr = None;
         for field in fields {
-            let iter = field.iter_expr(self.mutable);
+            let iter = field.iter_expr(self.mutable, &ir_path);
             expr = Some(match expr {
                 Some(acc) => quote! { #acc.chain(#iter) },
                 None => iter,
@@ -162,7 +171,7 @@ impl FieldCollection {
             if matches!(self.field_kind, FieldIterKind::Symbols) {
                 let fields = self.fields_for_kind(stmt_ctx.stmt);
                 if !fields.is_empty() {
-                    let iter_expr = self.iter_expr(&fields, &matching_item);
+                    let iter_expr = self.iter_expr(ctx, &fields, &matching_item);
                     let iter_type = self.iter_type(ctx, &fields, &matching_item);
                     return (
                         quote! { #wrapper_expr.chain(#iter_expr) },
@@ -173,7 +182,7 @@ impl FieldCollection {
             (wrapper_expr, wrapper_type)
         } else {
             let fields = self.fields_for_kind(stmt_ctx.stmt);
-            let iter_expr = self.iter_expr(&fields, &matching_item);
+            let iter_expr = self.iter_expr(ctx, &fields, &matching_item);
             let inner_type = self.iter_type(ctx, &fields, &matching_item);
             (iter_expr, inner_type)
         }
@@ -311,12 +320,12 @@ impl FieldAccess {
     }
 
     /// Generate the iterator expression for this field (`once(f)`, `f.iter()`, or `f.iter_mut()`).
-    pub fn iter_expr(&self, mutable: bool) -> TokenStream {
+    pub fn iter_expr(&self, mutable: bool, ir_path: &syn::Path) -> TokenStream {
         let name = &self.name;
         match &self.collection {
             Collection::Single => quote! { std::iter::once(#name) },
             Collection::Storage(storage) => {
-                let slice = storage.view(name, mutable);
+                let slice = storage.view(name, mutable, ir_path);
                 if mutable {
                     quote!(#slice.iter_mut())
                 } else {
