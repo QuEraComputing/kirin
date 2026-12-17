@@ -3,7 +3,9 @@
 
 use kirin::parsers::{HasParser, parse_ast};
 use kirin::prelude::*;
-use kirin_test_types::{Marker, Scalar, Shape, SimpleType, Size, Slot, Tag, TypeName, Wrapper};
+use kirin_test_types::{
+    Marker, Scalar, Shape, SimpleType, Size, Slot, Tag, TokenFormat, TypeName, Wrapper,
+};
 use kirin_test_utils::roundtrip;
 
 fn assert_roundtrip<T>(value: T, text: &str)
@@ -36,6 +38,19 @@ fn every_variant_prints_the_text_it_parses() {
     for (value, text) in cases {
         assert_roundtrip(value, text);
     }
+}
+
+#[test]
+fn quoted_literals_keep_their_source_spelling() {
+    assert_roundtrip(TokenFormat::QuotedTag, r#""ta\"g""#);
+}
+
+#[test]
+fn numeric_dots_keep_their_token_boundaries() {
+    assert_roundtrip(TokenFormat::DottedLiteral, "1 . 2");
+    assert_roundtrip(TokenFormat::DottedPair(-12, 34), "-12 . 34");
+    assert_roundtrip(TokenFormat::DottedLeft(5), "left 3 . 5");
+    assert_roundtrip(TokenFormat::DottedRight(6), "right 6 . 4");
 }
 
 #[test]

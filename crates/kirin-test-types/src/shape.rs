@@ -36,6 +36,24 @@ pub enum Shape {
     Map { from: Size, to: Size },
 }
 
+/// Type-enum formats that exercise literal spelling and token boundaries.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, HasParser)]
+#[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
+#[chumsky(crate = kirin_chumsky)]
+#[cfg_attr(feature = "pretty", pretty(crate = kirin_prettyless))]
+pub enum TokenFormat {
+    #[chumsky(format = r#""ta\"g""#)]
+    QuotedTag,
+    #[chumsky(format = "1 . 2")]
+    DottedLiteral,
+    #[chumsky(format = "{0}.{1}")]
+    DottedPair(i64, i64),
+    #[chumsky(format = "left 3.{0}")]
+    DottedLeft(i64),
+    #[chumsky(format = "right {0}.4")]
+    DottedRight(i64),
+}
+
 /// A [`Shape`] wrapped in brackets, for nested type enums.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, HasParser)]
 #[cfg_attr(feature = "pretty", derive(kirin_derive_chumsky::PrettyPrint))]
