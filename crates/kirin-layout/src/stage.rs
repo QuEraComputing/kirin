@@ -26,9 +26,14 @@ impl<L: Dialect> MeasuredStage for BuilderStageInfo<L> {
     type Language = L;
 
     fn ssa_storage(&self) -> SsaStorage {
-        SsaStorage::scan(self.ssa_arena(), self.use_storage(), |info| {
+        let mut storage =
+            SsaStorage::scan(self.stage_ssa_arena(), self.use_storage(), Option::is_none);
+        let created = SsaStorage::scan(self.new_ssa_arena(), ListStorage::default(), |info| {
             matches!(info.builder_kind(), BuilderSSAKind::Unresolved(_))
-        })
+        });
+        storage.unresolved += created.unresolved;
+        storage.layer = Some(created.slots);
+        storage
     }
 }
 
@@ -36,7 +41,12 @@ impl<L: Dialect> MeasuredStage for BuilderStageInfo<L> {
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct SsaStorage {
+    /// The stage's SSA arena. In a builder stage, only the values the stage
+    /// had when the builder borrowed it.
     pub slots: Slots,
+    /// In a builder stage, the separate arena of values the builder created
+    /// since; `None` for a finalized stage.
+    pub layer: Option<Slots>,
     /// Live slots without metadata after unchecked finalization, or still
     /// unresolved placeholders in a builder stage.
     pub unresolved: usize,
@@ -57,6 +67,7 @@ impl SsaStorage {
         }
         Self {
             slots: Slots::with_live(arena, live),
+            layer: None,
             unresolved,
             uses,
         }
@@ -110,6 +121,7 @@ impl StageReport {
             self.modules,
         ]
         .into_iter()
+        .chain(self.ssa.layer)
         .map(Slots::reserved_bytes)
         .sum::<usize>()
             + self.ssa.uses.heap_bytes

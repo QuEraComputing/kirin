@@ -79,6 +79,8 @@ fn real_slots_and_live_use_spills() {
     assert_eq!(built.statements.live, usage.statements.live);
     assert_eq!((built.ssa.slots.live, built.ssa.uses.len), (4, 5));
     assert_eq!(built.ssa.unresolved, 0);
+    assert!(usage.ssa.layer.is_none());
+    assert_eq!(built.ssa.layer.map(|layer| layer.live), Some(0));
 }
 
 #[test]

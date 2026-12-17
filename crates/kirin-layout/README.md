@@ -15,7 +15,8 @@ measure each stage of a multi-stage program separately. It reports the slots
 of every arena the stage owns (statements, SSA values, blocks, CFGs, digraphs,
 ungraphs, staged functions, modules) and the storage kirin-ir reports
 (`ListStorage`) for SSA use lists and block predecessor lists. `Slots::measure` also
-works on an individual arena. Slot counts include tombstones and spare
+works on an individual arena. A builder stage keeps the SSA values it
+creates in a separate layer arena, reported as `SsaStorage::layer`. Slot counts include tombstones and spare
 capacity. Nested buffers retained by deleted entries are outside the live
 list storage. Reserved bytes exclude allocator rounding, the symbol intern
 table, strings, other out-of-line fields and the report itself.

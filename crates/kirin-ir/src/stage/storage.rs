@@ -1,7 +1,7 @@
 use smallvec::{Array, SmallVec};
 
 use super::{StageArenas, StageInfo};
-use crate::{BuilderStageInfo, Dialect};
+use crate::{Arena, BuilderSSAInfo, BuilderStageInfo, Dialect, SSAInfo, SSARef, SSAValue};
 
 /// Storage held by one family of a stage's variable-length lists, for
 /// diagnostics. How the lists are stored is private to kirin-ir; this summary
@@ -58,6 +58,21 @@ impl<L: Dialect> StageInfo<L> {
 impl<L: Dialect> BuilderStageInfo<L> {
     /// Storage of the live SSA values' use lists.
     pub fn use_storage(&self) -> ListStorage {
-        ListStorage::scan(self.ssas.iter().map(|info| &info.uses))
+        ListStorage::scan(self.ssas.iter().map(|info| match info {
+            SSARef::Finished(info) => info.uses(),
+            SSARef::New(info) => info.uses(),
+        }))
+    }
+
+    /// The arena of the SSA values the stage had when the builder borrowed
+    /// it, for diagnostics.
+    pub fn stage_ssa_arena(&self) -> &Arena<SSAValue, Option<SSAInfo<L>>> {
+        self.ssas.finished()
+    }
+
+    /// The arena of the SSA values the builder created, numbered after
+    /// [`stage_ssa_arena`](Self::stage_ssa_arena)'s, for diagnostics.
+    pub fn new_ssa_arena(&self) -> &Arena<SSAValue, BuilderSSAInfo<L>> {
+        self.ssas.layer()
     }
 }
