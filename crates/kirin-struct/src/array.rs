@@ -5,7 +5,7 @@ use std::fmt::Debug;
 use kirin::prelude::CompileTimeValue;
 use kirin_array::{
     ArrayError, DenseArray,
-    interpreter::{ArrayBuffer, ArrayFactory, ArrayRefValue, ArrayStorage, ArrayValue},
+    interpreter::{ArrayBuffer, ArrayFactory, ArrayStorage, ArrayTypedValue, ArrayValue},
 };
 
 use crate::{RecordRepr, StructType, StructValue};
@@ -27,11 +27,11 @@ pub struct StructBuffer<V, E> {
 
 impl<V, E> StructBuffer<V, E>
 where
-    V: ArrayRefValue<E> + RecordRepr<FieldType = E>,
+    V: ArrayTypedValue<E> + RecordRepr<FieldType = E>,
     E: CompileTimeValue,
 {
     /// Pack records of one schema. Each field uses the storage the value domain
-    /// selects through [`ArrayRefValue::array_factory`]; fields without a
+    /// selects through [`ArrayTypedValue::array_factory`]; fields without a
     /// factory use dense value storage.
     ///
     /// `values` holds one record per element of `shape` in row-major order, as
@@ -41,14 +41,24 @@ where
         shape: Box<[usize]>,
         values: Vec<V>,
     ) -> Result<Self, ArrayError> {
-        let len = values.len();
+        // A schema without fields builds no column to check the count.
+        let len = shape
+            .iter()
+            .try_fold(1usize, |count, &extent| count.checked_mul(extent))
+            .ok_or(ArrayError::Size)?;
+        if values.len() != len {
+            return Err(ArrayError::ElementCount {
+                expected: len,
+                actual: values.len(),
+            });
+        }
         let mut fields: Vec<_> = ty
             .fields()
             .iter()
             .map(|_| Vec::with_capacity(len))
             .collect();
-        // Records built from the same schema share it, so the comparison
-        // usually stops at the shared pointer.
+        // A record and the array type usually carry separately parsed copies
+        // of the schema, so this compares names and field types.
         for (index, value) in values.into_iter().enumerate() {
             let record = value
                 .into_struct()
@@ -123,7 +133,13 @@ where
         // `ArrayBuffer` contract.
         let mut fields = Vec::with_capacity(self.columns.len());
         for column in &self.columns {
-            fields.push(column.array_get_flat(index).ok()?);
+            match column.array_get_flat(index) {
+                Ok(field) => fields.push(field),
+                Err(error) => {
+                    debug_assert!(false, "field column broke its contract: {error}");
+                    return None;
+                }
+            }
         }
         Some(V::from_struct(StructValue::from_parts(
             self.ty.clone(),

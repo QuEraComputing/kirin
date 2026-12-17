@@ -145,3 +145,21 @@ fn factory_rejects_element_types_without_a_schema() {
         }
     );
 }
+
+#[test]
+fn rejects_a_record_count_that_does_not_match_the_shape() {
+    // Without fields there is no column to catch the mismatch.
+    let empty = schema("Empty", &[]);
+    let err = Buffer::pack(&empty, [5].into(), vec![]).unwrap_err();
+    assert_eq!(
+        err,
+        ArrayError::ElementCount {
+            expected: 5,
+            actual: 0
+        }
+    );
+    let rows = vec![record(&empty, vec![]), record(&empty, vec![])];
+    let buffer = Buffer::pack(&empty, [2].into(), rows).unwrap();
+    assert!(read(&buffer, 1).is_some());
+    assert!(read(&buffer, 2).is_none());
+}

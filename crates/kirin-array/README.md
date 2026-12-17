@@ -47,9 +47,11 @@ A value domain can also select a custom factory that returns an `ArrayStorage`
 created with `from_buffer`. An `ArrayBuffer` supplies its fixed shape and
 reconstructs one value at a flat index. For example, `kirin-struct`'s
 `StructBuffer` (feature `array`) holds one child array per field and reads those
-children with `get_flat` to reconstruct a single record;
-`StructBuffer::factory()` selects it for record element types. `ArrayValue` requires shape and flat element
-reads and writes, so rank, dimension, length, extraction, and
+children with `get_flat` to reconstruct a single record. A value domain opts in
+by returning `StructBuffer::factory()` from `array_factory` for record element
+types. A custom buffer cannot replace one element, so `array.set` on it stores
+the result as values. `ArrayValue` requires shape and flat element reads and
+writes, so rank, dimension, length, extraction, and
 `array.set` can use specialized storage directly. `ArrayStorage::set_flat` keeps
 a native buffer typed when the new element converts to `T`; otherwise the
 result stores values. Other operations and references convert the buffer to a
