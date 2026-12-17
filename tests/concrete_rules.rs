@@ -155,3 +155,26 @@ specialize @test fn @main(i64) -> i64 block ^body(%x: i64) {
         .unwrap();
     assert_eq!(result.as_slice(), &[0]);
 }
+
+#[test]
+#[ignore = "timing probe, run with --release -- --ignored --nocapture"]
+fn time_two_graph_activations_per_block_call() {
+    use std::{hint::black_box, time::Instant};
+
+    let mut program = Program::<StageInfo<Op>>::new();
+    ParseProgramText::parse(&mut program, TWICE).unwrap();
+    let mut trace = Vec::new();
+    let run = |trace: &mut Vec<i64>| {
+        trace.clear();
+        ConcreteInterpreter::new(&program)
+            .with_rules(&mut Counter(trace))
+            .call_by_name("test", "main", [black_box(3)])
+            .unwrap()
+    };
+    assert_eq!(run(&mut trace).as_slice(), &[15]);
+    let start = Instant::now();
+    for _ in 0..100_000 {
+        black_box(run(&mut trace));
+    }
+    eprintln!("{:?} per call", start.elapsed() / 100_000);
+}

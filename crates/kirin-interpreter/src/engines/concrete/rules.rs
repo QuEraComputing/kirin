@@ -71,6 +71,7 @@ where
     E: From<InterpreterError>,
     R: ConcreteRules<L, K, Value = V, Error = E>,
 {
+    #[inline(always)]
     fn run_statement(
         &mut self,
         stage: CompileStage,
@@ -82,10 +83,10 @@ where
             .stage(stage)
             .ok_or_else(|| E::from(InterpreterError::MissingStage(stage)))?;
         let op = statement.definition(info);
-        let args = op
-            .arguments()
-            .map(|v| self.env_read(index, *v))
-            .collect::<Result<_, _>>()?;
+        let mut args = Product::new();
+        for operand in op.arguments() {
+            args.0.push(self.env_read(index, *operand)?);
+        }
         match self.rules.evaluate(op, args)? {
             ConcreteStep::Values(values) => {
                 // Only suspended calls need to store a result-slot product.

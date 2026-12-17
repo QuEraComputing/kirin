@@ -1,6 +1,7 @@
-//! A suspended compiler rule. CallFrame owns the activation and the
+//! A suspended compiler rule stores its call boundary inline. CallFrame owns
+//! the activation, so the driver pushes only the callee's body walker. The
 //! surrounding body frame owns the instruction's SSA result slots.
-use super::{CallRequest, Completion};
+use super::{CallFrame, CallRequest, Completion};
 use crate::{
     ConcreteInterpreterCore, ConcreteRules, ConcreteStep, Frame, FrameEffect, FrameEngine,
     InterpreterError, SameStageLinker,
@@ -10,7 +11,7 @@ use std::convert::Infallible;
 
 pub(crate) struct RuleCall<V, K> {
     stage: CompileStage,
-    request: Option<CallRequest<V>>,
+    call: CallFrame<V>,
     continuation: K,
 }
 
@@ -23,7 +24,7 @@ impl<V, K> RuleCall<V, K> {
     ) -> Self {
         Self {
             stage,
-            request: Some(CallRequest::root(stage, symbol.into(), args)),
+            call: CallRequest::root(stage, symbol.into(), args).into(),
             continuation,
         }
     }
@@ -59,19 +60,15 @@ impl<I, F, V, K> Frame<I, F> for RuleCall<V, K>
 where
     I: Resume<V, K>,
     I::Error: From<InterpreterError>,
-    F: From<CallRequest<V>>,
+    CallFrame<V>: Frame<I, F, Completion = Completion<V>>,
 {
     type Completion = Completion<V>;
 
-    fn step_into(mut self, _: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
-        let request = self
-            .request
-            .take()
-            .ok_or(InterpreterError::Custom("missing rule call"))?;
-        Ok(FrameEffect::Push {
-            parent: self,
-            child: request.into(),
-        })
+    fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
+        Ok(self
+            .call
+            .step_into(interp)?
+            .map_next(|call| Self { call, ..self }))
     }
 
     fn resume_done_into(self, _: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
@@ -83,7 +80,9 @@ where
         completion: Completion<V>,
         interp: &mut I,
     ) -> Result<FrameEffect<Self, Completion<V>, F>, I::Error> {
-        let Completion::Returned(values) = completion else {
+        let FrameEffect::Complete(Completion::Returned(values)) =
+            self.call.resume_into(completion, interp)?
+        else {
             return Err(InterpreterError::Custom("expected call return").into());
         };
         match interp.resume(self.continuation, values)? {
