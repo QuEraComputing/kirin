@@ -127,6 +127,11 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
     where
         V: Clone,
     {
+        let extent = DenseArray::<V>::element_count(self.shape())?;
+        if index >= extent {
+            let index = i64::try_from(index).unwrap_or(i64::MAX);
+            return Err(ArrayError::Index { index, extent });
+        }
         match self.0 {
             Buffer::Values(buffer) => buffer.set_flat(index, value).map(Self::values),
             Buffer::Typed {

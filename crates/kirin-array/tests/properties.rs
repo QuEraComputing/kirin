@@ -1,5 +1,5 @@
 use kirin::ir::{IsPure, IsSpeculatable, TestSSAValue};
-use kirin_array::{Array, ArrayRefOps, DenseArray, interpreter::ArrayStorage};
+use kirin_array::{Array, ArrayError, ArrayRefOps, DenseArray, interpreter::ArrayStorage};
 use kirin_test_types::{ArrayTestType, ArrayTestValue as Value, SimpleType};
 
 #[test]
@@ -49,4 +49,24 @@ fn storage_equality_is_by_shape_and_values_and_transitive() {
         DenseArray::new([1, 2], vec![1i64, 2]).unwrap(),
     );
     assert_ne!(i64_typed, reshaped);
+}
+
+#[test]
+fn set_flat_rejects_an_out_of_range_index_in_either_form() {
+    let typed = ArrayStorage::<Value, SimpleType>::typed(
+        SimpleType::I64,
+        DenseArray::new([2], vec![1i64, 2]).unwrap(),
+    );
+    let values = ArrayStorage::<Value, SimpleType>::values(
+        DenseArray::new([2], vec![Value::Integer(1), Value::Integer(2)]).unwrap(),
+    );
+    for storage in [typed, values] {
+        assert_eq!(
+            storage.set_flat(2, Value::Integer(7)).unwrap_err(),
+            ArrayError::Index {
+                index: 2,
+                extent: 2
+            }
+        );
+    }
 }

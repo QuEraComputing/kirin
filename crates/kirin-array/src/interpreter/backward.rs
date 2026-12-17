@@ -16,9 +16,10 @@ where
     }
 }
 
-/// Backward demand: purity-aware neededness. Only `rank` is pure. The other
-/// operations check runtime indices and shapes or touch a shared reference, so
-/// they are roots that demand all of their operands.
+/// Backward demand: purity-aware neededness. Every value operation is pure, so
+/// it demands its operands only when one of its results is demanded; an unused
+/// operation is dead even if it would fail at runtime. Only `rank` cannot fail,
+/// so only it is speculatable.
 impl<I, T> Interpretable<I, StrongDemand> for Array<T>
 where
     I: DemandInterp,

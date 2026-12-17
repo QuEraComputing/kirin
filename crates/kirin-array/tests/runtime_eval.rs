@@ -18,7 +18,7 @@ where
 }
 
 /// The regression is the impl above compiling under default features. It relies
-/// on `ArrayRefValue<E>: ArrayValue`; without that supertrait the CPU
+/// on `ArrayTypedValue<E>: ArrayValue`; without that supertrait the CPU
 /// evaluator's blanket impl would overlap it (E0119).
 #[test]
 fn runtime_value_domain_supplies_its_own_array_eval() {

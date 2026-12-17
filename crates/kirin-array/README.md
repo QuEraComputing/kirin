@@ -17,24 +17,16 @@ Replacing the slot is visible to all its aliases, while an earlier snapshot
 keeps its old value.
 
 `ArrayType`, `ArrayRefType`, `DenseArray`, and the operations are available
-with the `cpu` feature disabled. A runtime supplies forward execution through
-`ArrayEval`. With `cpu` enabled, a value domain that implements `ArrayValue`
-gets the CPU evaluator; any other value domain can still implement `ArrayEval`
-generically, so enabling `cpu` elsewhere in the build does not conflict.
-
-`ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
-feature disabled. `Array` holds the value operations, which are pure, and
+with the `cpu` feature disabled. `Array` holds the value operations, which are pure, and
 `ArrayRefOps` holds `new_ref`, `snapshot`, and `replace`, which are not. A
 language registers each dialect it needs, and its IR type implements
 `HasArrayType` to project onto the array types it embeds. A runtime supplies
 forward execution through `ArrayEval` for value operations and `ArrayRefEval`
 for reference operations. With the `cpu` feature, which is on by default, every
 value that implements `ArrayTypedValue<E>` (or `ArrayRefValue<E>`) gets the CPU
-implementation of these hooks for every IR type whose element type is `E`.
-Because Cargo unifies features, a different value domain should implement
-`ArrayEval<I, T>` for each concrete type `T` it does not connect through
-`ArrayTypedValue`: an impl generic over `T` overlaps with the CPU one while
-`cpu` is enabled anywhere in the build.
+implementation of these hooks for every IR type whose element type is `E`. Any
+other value domain can still implement `ArrayEval` generically over `T`, so
+enabling `cpu` elsewhere in the build does not conflict.
 
 When executing `array.from_elements`, the CPU interpreter first checks every
 element with `ArrayTypedValue::matches_element_type`, then asks the value domain
