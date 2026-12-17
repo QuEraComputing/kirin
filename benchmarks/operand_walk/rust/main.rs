@@ -17,6 +17,25 @@ type IR = Program<StageInfo<BenchmarkLanguage>>;
 const FAMILIES: [&str; 4] = ["adds", "mixed", "mixed_cfg", "random"];
 const WALKS: [&str; 3] = ["typed", "for", "for_each"];
 
+/// A walk kernel, parsed from its name once, outside the timer.
+#[derive(Clone, Copy, Debug)]
+enum Walk {
+    Typed,
+    For,
+    ForEach,
+}
+
+impl Walk {
+    fn parse(name: &str) -> Self {
+        match name {
+            "typed" => Walk::Typed,
+            "for" => Walk::For,
+            "for_each" => Walk::ForEach,
+            _ => panic!("unknown walk {name}"),
+        }
+    }
+}
+
 const HEADER: &str = "stage @test fn @step(i64, i64) -> i64;\n\
 specialize @test fn @step(i64, i64) -> i64 cfg {\n\
 ^entry(%a: i64, %b: i64) { %r = add %a, %b -> i64; ret %r; }\n}\n\
@@ -110,35 +129,57 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn walk(&self, mode: &str) -> Counts {
+    fn walk(&self, walk: Walk) -> Counts {
+        match walk {
+            Walk::Typed => self.walk_typed(),
+            Walk::For => self.walk_for(),
+            Walk::ForEach => self.walk_for_each(),
+        }
+    }
+
+    /// Reads `add` operands from the fields; loops over `arguments()` otherwise.
+    #[inline(never)]
+    fn walk_typed(&self) -> Counts {
+        self.visit(|counts, definition| match definition {
+            BenchmarkLanguage::Arith(Arith::Add { lhs, rhs, .. }) => {
+                self.count(counts, *lhs);
+                self.count(counts, *rhs);
+            }
+            other => {
+                for &arg in other.arguments() {
+                    self.count(counts, arg);
+                }
+            }
+        })
+    }
+
+    #[inline(never)]
+    fn walk_for(&self) -> Counts {
+        self.visit(|counts, definition| {
+            for &arg in definition.arguments() {
+                self.count(counts, arg);
+            }
+        })
+    }
+
+    #[inline(never)]
+    fn walk_for_each(&self) -> Counts {
+        self.visit(|counts, definition| {
+            definition
+                .arguments()
+                .for_each(|&arg| self.count(counts, arg))
+        })
+    }
+
+    /// Runs `kernel` on every statement; inlined so each walk is its own function.
+    #[inline(always)]
+    fn visit(&self, mut kernel: impl FnMut(&mut Counts, &BenchmarkLanguage)) -> Counts {
         let mut counts = Counts::default();
         for body in &self.bodies {
             for block in body.blocks(self.stage) {
                 let mut cursor = block.first_statement(self.stage);
                 while let Some(stmt) = cursor {
-                    let definition = stmt.definition(self.stage);
-                    match mode {
-                        "typed" => match definition {
-                            BenchmarkLanguage::Arith(Arith::Add { lhs, rhs, .. }) => {
-                                self.count(&mut counts, *lhs);
-                                self.count(&mut counts, *rhs);
-                            }
-                            other => {
-                                for &arg in other.arguments() {
-                                    self.count(&mut counts, arg);
-                                }
-                            }
-                        },
-                        "for" => {
-                            for &arg in definition.arguments() {
-                                self.count(&mut counts, arg);
-                            }
-                        }
-                        "for_each" => definition
-                            .arguments()
-                            .for_each(|&arg| self.count(&mut counts, arg)),
-                        _ => panic!("unknown walk {mode}"),
-                    }
+                    kernel(&mut counts, stmt.definition(self.stage));
                     cursor = block.next_statement(self.stage, stmt);
                 }
             }
@@ -148,19 +189,19 @@ impl<'a> Walker<'a> {
 }
 
 /// Median microseconds per walk over `groups` groups of at least ~20 ms.
-fn time(walker: &Walker<'_>, mode: &str, groups: usize) -> f64 {
+fn time(walker: &Walker<'_>, walk: Walk, groups: usize) -> f64 {
     let start = Instant::now();
-    black_box(walker.walk(mode));
+    black_box(walker.walk(walk));
     let once = start.elapsed().as_secs_f64().max(1e-7);
     let reps = ((0.02 / once) as usize).max(1);
     for _ in 0..reps {
-        black_box(walker.walk(black_box(mode)));
+        black_box(walker.walk(black_box(walk)));
     }
     let mut samples: Vec<f64> = (0..groups)
         .map(|_| {
             let start = Instant::now();
             for _ in 0..reps {
-                black_box(walker.walk(black_box(mode)));
+                black_box(walker.walk(black_box(walk)));
             }
             start.elapsed().as_secs_f64() * 1e6 / reps as f64
         })
@@ -190,12 +231,13 @@ fn main() {
                 .expect("generated workload parses");
             let stage = ir.stages().next().expect("one stage");
             let walker = Walker::new(stage);
-            let expected = walker.walk("for");
-            for walk in &walks {
-                assert_eq!(walker.walk(walk), expected, "{walk} disagrees");
+            let expected = walker.walk(Walk::For);
+            for name in &walks {
+                let walk = Walk::parse(name);
+                assert_eq!(walker.walk(walk), expected, "{name} disagrees");
                 let us = time(&walker, walk, groups);
                 println!(
-                    "{{\"family\":\"{family}\",\"size\":{size},\"walk\":\"{walk}\",\"edges\":{},\"adds\":{},\"us_per_walk\":{us:.3}}}",
+                    "{{\"family\":\"{family}\",\"size\":{size},\"walk\":\"{name}\",\"edges\":{},\"adds\":{},\"us_per_walk\":{us:.3}}}",
                     expected.edges, expected.adds
                 );
             }

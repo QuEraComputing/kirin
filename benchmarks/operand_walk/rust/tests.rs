@@ -4,7 +4,10 @@ fn counts(family: &str, size: usize) -> Vec<Counts> {
     let mut ir = IR::new();
     ir.parse(&workload(family, size)).unwrap();
     let walker = Walker::new(ir.stages().next().unwrap());
-    WALKS.iter().map(|walk| walker.walk(walk)).collect()
+    WALKS
+        .iter()
+        .map(|walk| walker.walk(Walk::parse(walk)))
+        .collect()
 }
 
 #[test]

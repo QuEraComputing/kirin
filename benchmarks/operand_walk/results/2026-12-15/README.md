@@ -1,5 +1,8 @@
 # Operand-walk measurements — 15 December 2026
 
+Superseded for walk timings by [16 December](../2026-12-16/README.md), which
+uses the pinned Rust 1.98.0 and separate walk kernels.
+
 Revisions: baseline `a0f2ee974` (`rust` before the operand-iterator work),
 `488f8bf5b` (iterator inlining and `fold` for immutable `arguments()`, by-value
 Statement/SSA diagnostics), and `82a76a06e` (the same, with `fold`, `size_hint`
