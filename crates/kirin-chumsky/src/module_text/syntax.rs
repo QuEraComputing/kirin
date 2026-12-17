@@ -85,7 +85,7 @@ impl<'t> HasParser<'t> for ModuleText<'t> {
 #[cfg(test)]
 mod tests {
     use super::ModuleText;
-    use crate::traits::{SourceTokens, parse_regions};
+    use crate::traits::{parse_regions, source::SourceTokens};
 
     #[test]
     fn a_closer_of_the_wrong_kind_is_reported_where_it_stands() {

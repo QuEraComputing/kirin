@@ -99,7 +99,7 @@ pub fn generate(input: &DeriveInput) -> Result<TokenStream, syn::Error> {
 
             fn dispatch_module(
                 &mut self,
-                input: &str,
+                input: #chumsky_crate::__private::LexedInput<'_>,
             ) -> ::core::result::Result<
                 ::core::option::Option<#chumsky_crate::PendingModule>,
                 #chumsky_crate::ChumskyError,

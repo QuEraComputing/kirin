@@ -1851,7 +1851,7 @@ impl<'t> crate::HasParser<'t> for Nest {
 }
 
 fn parse_nest(text: &str, fold: bool) -> Result<Parsed<'_, Nest>, Vec<crate::ParseError>> {
-    let source = crate::traits::SourceTokens::new(text);
+    let source = crate::traits::source::SourceTokens::new(text);
     crate::traits::parse_regions::<Nest>(&source, text.len(), fold, &mut Default::default())
 }
 

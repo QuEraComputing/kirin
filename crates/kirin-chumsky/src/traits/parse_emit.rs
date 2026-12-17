@@ -84,6 +84,19 @@ pub trait ParseEmit<L: Dialect = Self>: Dialect {
     /// Parse input text and emit a single IR statement.
     fn parse_and_emit(input: &str, ctx: &mut EmitContext<'_, L>)
     -> Result<Statement, ChumskyError>;
+
+    /// Parse a statement the program reader already lexed with the rest of
+    /// the program, and emit it. The derive and the [`SimpleParseEmit`]
+    /// blanket impl reuse those tokens. This default lexes the statement's
+    /// text again with [`parse_and_emit`](Self::parse_and_emit), so a manual
+    /// implementation keeps working unchanged.
+    #[doc(hidden)]
+    fn parse_and_emit_lexed(
+        input: crate::__private::LexedInput<'_>,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Statement, ChumskyError> {
+        Self::parse_and_emit(input.text(), ctx)
+    }
 }
 
 /// Marker trait for dialects whose `HasParser::Output` directly implements `EmitIR`.
@@ -105,6 +118,14 @@ where
         ctx: &mut EmitContext<'_, L>,
     ) -> Result<Statement, ChumskyError> {
         let ast = parse_ast::<L>(input)?;
+        ast.emit(ctx).map_err(ChumskyError::Emit)
+    }
+
+    fn parse_and_emit_lexed(
+        input: crate::__private::LexedInput<'_>,
+        ctx: &mut EmitContext<'_, L>,
+    ) -> Result<Statement, ChumskyError> {
+        let ast = input.parse_ast::<L>()?;
         ast.emit(ctx).map_err(ChumskyError::Emit)
     }
 }

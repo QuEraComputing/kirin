@@ -13,6 +13,7 @@
 
 use kirin_ir::{CompileStage, Dialect, Module, StageInfo, StageMeta};
 
+use crate::__private::LexedInput;
 use crate::{ChumskyError, HasParser, ParseEmit, PendingModule};
 
 use super::error::FunctionParseError;
@@ -40,11 +41,14 @@ pub trait ParseDispatch: StageMeta {
         ctx: &mut SecondPassCtx<'_>,
     ) -> Result<Option<usize>, FunctionParseError>;
 
-    /// Parse `mod @name { ... }` and emit its members into this stage with
-    /// [`PendingModule::emit`], without creating the module. Returns the module
-    /// text API's error; the program parser reports it at the declaration's
-    /// position.
-    fn dispatch_module(&mut self, input: &str) -> Result<Option<PendingModule>, ChumskyError>;
+    /// Parse `mod @name { ... }` from the program's tokens and emit its
+    /// members into this stage with [`PendingModule::emit`], without creating
+    /// the module. Returns the module text API's error; the program parser
+    /// reports it at the declaration's position.
+    fn dispatch_module(
+        &mut self,
+        input: LexedInput<'_>,
+    ) -> Result<Option<PendingModule>, ChumskyError>;
 
     /// Create a module that [`dispatch_module`](Self::dispatch_module) emitted
     /// into this stage. The program parser calls it once the whole parse has
@@ -81,7 +85,10 @@ where
         second_pass_concrete::<L>(self, stage_id, ctx).map(Some)
     }
 
-    fn dispatch_module(&mut self, input: &str) -> Result<Option<PendingModule>, ChumskyError> {
+    fn dispatch_module(
+        &mut self,
+        input: LexedInput<'_>,
+    ) -> Result<Option<PendingModule>, ChumskyError> {
         PendingModule::emit(self, input).map(Some)
     }
 

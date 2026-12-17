@@ -112,6 +112,12 @@ mod traits;
 pub use chumsky;
 #[doc(hidden)]
 pub use derive_where as __derive_where;
+
+/// Items named by derive-generated code. Not part of the public API.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::traits::source::LexedInput;
+}
 pub use kirin_ir as ir;
 pub use kirin_lexer::Token;
 
