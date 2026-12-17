@@ -54,6 +54,7 @@ mod cfg_frame;
 mod default;
 mod digraph_frame;
 mod protocol;
+mod rule_call;
 
 pub use block_frame::BlockFrame;
 pub use call_frame::{CallFrame, CallRequest};
@@ -61,3 +62,4 @@ pub use cfg_frame::CFGFrame;
 pub(crate) use default::FrameStackItem;
 pub use digraph_frame::DiGraphFrame;
 pub use protocol::{BodyFrameEntry, CallBodyTraversal, Completion, DefaultCallBodyTraversal};
+pub(crate) use rule_call::RuleCall;

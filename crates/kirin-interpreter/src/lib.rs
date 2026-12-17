@@ -79,7 +79,8 @@ pub use self::core::{InterpDispatch, Interpretable};
 pub use self::core::{InterpreterError, StageQuery, TerminatorArgs};
 pub use engines::concrete::{
     BlockFrame, BodyFrameEntry, CFGFrame, CallBodyTraversal, CallFrame, CallRequest, Completion,
-    ConcreteInterpreter, ConcreteInterpreterCore, DefaultCallBodyTraversal, DiGraphFrame,
+    ConcreteInterpreter, ConcreteInterpreterCore, ConcreteRules, ConcreteStep,
+    DefaultCallBodyTraversal, DiGraphFrame,
 };
 pub use kirin_ir::Body;
 // Sparse forward engine (`Sem = ForwardEval`) + the abstract standard frames.
@@ -145,6 +146,8 @@ pub mod dialect {
 
 /// Everything a compiler author needs to run engines or customize traversal.
 pub mod engine {
+    pub use crate::{ConcreteRules, ConcreteStep};
+
     pub use crate::{
         AbstractBlockFrame, AbstractCallFrame, AbstractCompletion, AbstractDiGraphFrame,
         AbstractInterpreter, AnalysisResults, BlockFrame, BlockQueries, BodyFrameEntry, CFGFrame,
