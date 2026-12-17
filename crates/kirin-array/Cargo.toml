@@ -14,6 +14,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 kirin-constant.workspace = true
+kirin-demand.workspace = true
+kirin-liveness.workspace = true
 kirin-test-languages = { workspace = true, features = ["array-language"] }
 kirin-test-types = { workspace = true, features = ["array-language"] }
 

@@ -129,6 +129,8 @@ impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> Has
 
 #[cfg(test)]
 mod tests {
+    use kirin::parsers::chumsky::prelude::*;
+    use kirin::parsers::{BoxedParser, HasParser, TokenInput};
     use kirin::prelude::parse_ast;
     use kirin_test_types::SimpleType;
 
@@ -150,6 +152,47 @@ mod tests {
             ArrayRefType::new(ArrayType::new(SimpleType::F64, [Some(2), None]))
         );
         assert_eq!(reference.to_string(), "array_ref<2x?xf64>");
+    }
+
+    /// A shaped type outside this crate reuses the ranked parser and printer
+    /// under its own name, next to the crate's own `array`.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Shaped {
+        Array(ArrayType<SimpleType>),
+        Tensor(ArrayType<SimpleType>),
+    }
+
+    impl std::fmt::Display for Shaped {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Self::Array(array) => array.fmt(f),
+                Self::Tensor(tensor) => tensor.fmt_ranked(f, "tensor"),
+            }
+        }
+    }
+
+    impl<'t> HasParser<'t> for Shaped {
+        type Output = Self;
+
+        fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
+            choice((
+                ArrayType::ranked_parser("array").map(Shaped::Array),
+                ArrayType::ranked_parser("tensor").map(Shaped::Tensor),
+            ))
+            .boxed()
+        }
+    }
+
+    #[test]
+    fn other_ranked_names_reuse_the_parser_and_printer() {
+        let Shaped::Tensor(ty) = parse_ast::<Shaped>("tensor<4x?xf32>").unwrap().into_root() else {
+            panic!("expected a tensor type");
+        };
+        assert_eq!(ty, ArrayType::new(SimpleType::F32, [Some(4), None]));
+        for source in ["tensor<4x?xf32>", "array<4x?xf32>", "tensor<i64>"] {
+            let ty = parse_ast::<Shaped>(source).unwrap().into_root();
+            assert_eq!(ty.to_string(), source);
+        }
     }
 
     #[test]

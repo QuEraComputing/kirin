@@ -752,8 +752,10 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-constant",
+ "kirin-demand",
  "kirin-derive-array",
  "kirin-interpreter",
+ "kirin-liveness",
  "kirin-test-languages",
  "kirin-test-types",
  "ndarray",

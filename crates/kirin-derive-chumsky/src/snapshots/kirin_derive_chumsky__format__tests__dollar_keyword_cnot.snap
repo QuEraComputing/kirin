@@ -15,7 +15,9 @@ Format {
             tokens: [
                 Comma,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "tgt",
@@ -25,7 +27,9 @@ Format {
             tokens: [
                 Arrow,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "ctrl_out",
@@ -35,7 +39,9 @@ Format {
             tokens: [
                 Comma,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "tgt_out",
