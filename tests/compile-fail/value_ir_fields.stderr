@@ -1,11 +1,87 @@
-error: `arg: SSAValue` is an IR SSA value; use `NameofSSAValue<'t>` for an SSA name; a `#[chumsky(value)]` type holds parsed values only
- --> tests/compile-fail/value_ir_fields.rs:7:5
+error[E0277]: the trait bound `kirin::prelude::SSAValue: ParseField<'t, kirin::prelude::SSAValue>` is not satisfied
+ --> tests/compile-fail/value_ir_fields.rs:7:10
   |
 7 |     arg: SSAValue,
-  |     ^^^^^^^^^^^^^
+  |          ^^^^^^^^ the trait `HasParser<'_>` is not implemented for `kirin::prelude::SSAValue`
+  |
+  = help: the following other types implement trait `HasParser<'t>`:
+            &'t str
+            Function
+            ModuleSymbolRef
+            NameofSSAValue<'t>
+            Signature<T>
+            SpecializedFunction
+            String
+            SymbolName<'t>
+          and $N others
+  = note: required for `kirin::prelude::SSAValue` to implement `ParseField<'t, kirin::prelude::SSAValue>`
+note: required by a bound in `parse_required_field`
+ --> crates/kirin-chumsky/src/traits/parse_field.rs
+  |
+  | pub trait RequiredField<'t, T>: ParseField<'t, T> {
+  |                                 ^^^^^^^^^^^^^^^^^ required by this bound in `RequiredField::parse_required_field`
+  |     fn parse_required_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
+  |        -------------------- required by a bound in this associated function
 
-error: `name: Symbol` is an IR symbol; use `SymbolName<'t>` for a symbol name; a `#[chumsky(value)]` type holds parsed values only
- --> tests/compile-fail/value_ir_fields.rs:8:5
+error[E0277]: the trait bound `kirin::prelude::SSAValue: HasParser<'_>` is not satisfied
+ --> tests/compile-fail/value_ir_fields.rs:4:35
+  |
+4 | #[derive(Debug, Clone, PartialEq, HasParser)]
+  |                                   ^^^^^^^^^ the trait `HasParser<'_>` is not implemented for `kirin::prelude::SSAValue`
+  |
+  = help: the following other types implement trait `HasParser<'t>`:
+            &'t str
+            Function
+            ModuleSymbolRef
+            NameofSSAValue<'t>
+            Signature<T>
+            SpecializedFunction
+            String
+            SymbolName<'t>
+          and $N others
+  = note: required for `kirin::prelude::SSAValue` to implement `ParseField<'t, kirin::prelude::SSAValue>`
+  = note: this error originates in the derive macro `HasParser` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `kirin::prelude::Symbol: ParseField<'t, kirin::prelude::Symbol>` is not satisfied
+ --> tests/compile-fail/value_ir_fields.rs:8:11
   |
 8 |     name: Symbol,
-  |     ^^^^^^^^^^^^
+  |           ^^^^^^ the trait `HasParser<'_>` is not implemented for `kirin::prelude::Symbol`
+  |
+  = help: the following other types implement trait `HasParser<'t>`:
+            &'t str
+            Function
+            ModuleSymbolRef
+            NameofSSAValue<'t>
+            Signature<T>
+            SpecializedFunction
+            String
+            SymbolName<'t>
+          and $N others
+  = note: required for `kirin::prelude::Symbol` to implement `ParseField<'t, kirin::prelude::Symbol>`
+note: required by a bound in `parse_required_field`
+ --> crates/kirin-chumsky/src/traits/parse_field.rs
+  |
+  | pub trait RequiredField<'t, T>: ParseField<'t, T> {
+  |                                 ^^^^^^^^^^^^^^^^^ required by this bound in `RequiredField::parse_required_field`
+  |     fn parse_required_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
+  |        -------------------- required by a bound in this associated function
+
+error[E0277]: the trait bound `kirin::prelude::Symbol: HasParser<'_>` is not satisfied
+ --> tests/compile-fail/value_ir_fields.rs:4:35
+  |
+4 | #[derive(Debug, Clone, PartialEq, HasParser)]
+  |                                   ^^^^^^^^^ the trait `HasParser<'_>` is not implemented for `kirin::prelude::Symbol`
+  |
+  = help: the following other types implement trait `HasParser<'t>`:
+            &'t str
+            Function
+            ModuleSymbolRef
+            NameofSSAValue<'t>
+            Signature<T>
+            SpecializedFunction
+            String
+            SymbolName<'t>
+          and $N others
+  = note: required for `kirin::prelude::Symbol` to implement `ParseField<'t, kirin::prelude::Symbol>`
+  = note: this error originates in the derive macro `HasParser` (in Nightly builds, run with -Z macro-backtrace for more info)

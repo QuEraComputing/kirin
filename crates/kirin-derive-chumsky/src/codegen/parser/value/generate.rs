@@ -1,4 +1,4 @@
-use super::checks::{reject_ir_attributes, reject_ir_fields, rename_input_lifetime};
+use super::checks::{fields_as_values, reject_ir_attributes, rename_input_lifetime};
 use crate::{ChumskyLayout, codegen::Syntax};
 use kirin_derive_toolkit::ir::Input;
 use proc_macro2::TokenStream;
@@ -15,14 +15,15 @@ pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
     // shared input does not ask for it.
     let mut patched = ast.clone();
     patched.attrs.push(syn::parse_quote!(#[kirin(type = bool)]));
-    let input = Input::<ChumskyLayout>::from_derive_input(&patched).map_err(syn::Error::from)?;
+    let mut input =
+        Input::<ChumskyLayout>::from_derive_input(&patched).map_err(syn::Error::from)?;
     if input.extra_attrs.isolated {
         return Err(syn::Error::new(
             ast.ident.span(),
             "`isolated` applies to a statement's graph bodies; a `#[chumsky(value)]` type has none",
         ));
     }
-    reject_ir_fields(&ast, &input)?;
+    fields_as_values(&ast, &mut input)?;
     Ok(Syntax::new(&input)?.generate_value_parser(&input))
 }
 

@@ -78,8 +78,11 @@ impl Layout for PrettyPrintLayout {
 /// a format on each variant. Values implement `HasParser<Output = Self>`
 /// and can be nested in other formats. Fields must parse to their declared
 /// types; the derive adds those parser bounds to the impl, so a generic
-/// value needs none on its definition. A value holds parsed values only:
-/// IR fields, `#[kirin(...)]`, `#[wraps]` and `isolated` are rejected.
+/// value needs none on its definition. A value holds parsed values only,
+/// so every field is parsed as a value whatever its type is named, and an IR
+/// handle such as `SSAValue` fails the field parser bound. A field the format
+/// does not mention needs `#[kirin(default)]` or `#[kirin(default = expr)]`;
+/// other `#[kirin(...)]` options, `#[wraps]` and `isolated` are rejected.
 ///
 /// Fields borrowing source text use the type's lifetime. With several
 /// lifetimes, the one borrowing the source must be named `'t`.

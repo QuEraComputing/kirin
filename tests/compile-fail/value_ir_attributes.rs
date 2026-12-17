@@ -8,7 +8,7 @@ enum Note {
     Wrapped(u64),
     #[chumsky(format = "b {count}")]
     Counted {
-        #[kirin(default)]
+        #[kirin(into)]
         count: u64,
     },
 }

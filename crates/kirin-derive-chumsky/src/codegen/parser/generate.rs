@@ -179,7 +179,10 @@ impl Syntax<'_> {
             ast_name,
             variant,
             syntax,
-            stmt.is_tuple_style() && (!ir_input.extra_attrs.value || stmt.field_count() != 0),
+            (
+                stmt.is_tuple_style() && (!ir_input.extra_attrs.value || stmt.field_count() != 0),
+                ir_input.extra_attrs.value,
+            ),
             &occurrences,
             crate_path,
         );
