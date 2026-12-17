@@ -2,7 +2,8 @@ use std::collections::{HashSet, VecDeque};
 
 use kirin_ir::walk::WalkOrder;
 use kirin_ir::{
-    Dialect, GetInfo, MutationEvent, SSAKind, SSAValue, StageInfo, Statement, StatementParent, Use,
+    BlockParent, Dialect, GetInfo, MutationEvent, PortParent, SSAKind, SSAValue, StageInfo,
+    Statement, StatementParent, Use,
 };
 
 use crate::rule::producer;
@@ -185,7 +186,8 @@ impl Worklist {
     /// it) counts as newly placed, as a created one does; for any other it
     /// is a move. A move or splice adds nothing. A
     /// [`MutationEvent::ChangedType`] adds the statements that read the
-    /// value's type: its defining statement and its users.
+    /// value's type: its defining statement and its users, and with native
+    /// rules the owners of the bodies that declare or yield it.
     /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
     /// took statements out of the root's tree, and so is the placement of a
     /// newly placed statement with a body that lands outside the root: a
@@ -283,28 +285,67 @@ impl Worklist {
 
     /// Add the statements that read the type of `value`: the statement
     /// defining it, if it is a result, and the statements using it as an
-    /// operand, with native rules also their owners. A pattern rooted at
-    /// either may match on the type. Nothing if `value` is not live.
+    /// operand, with native rules also their owners, the statement owning
+    /// the block or graph that declares it, if it is a block argument or a
+    /// port, and the statement owning each graph that yields it. A pattern
+    /// rooted at a definer or user may match on the type; only a native rule
+    /// reads a body's arguments, ports or yields. As in
+    /// [`push_neighbors`](Self::push_neighbors), the root is never added as
+    /// an owner.
+    /// Nothing if `value` is not live.
     fn push_retyped<L: Dialect>(&mut self, stage: &StageInfo<L>, value: SSAValue) {
         let Some(info) = value.get_info(stage) else {
             return;
         };
-        let definer = match *info.kind() {
-            SSAKind::Result(stmt, _) => Some(stmt),
-            _ => None,
-        };
-        let users = info.uses().iter().filter_map(|site| match *site {
-            Use::StatementOperand { stmt, .. } => Some(stmt),
-            _ => None,
-        });
-        for stmt in definer.into_iter().chain(users) {
-            if self.native_rules_present
-                && let Some(owner) = stmt.owner(stage)
-                && Some(owner) != self.root
-            {
-                self.push(owner);
+        match *info.kind() {
+            SSAKind::Result(stmt, _) => self.push_reader(stage, stmt),
+            SSAKind::BlockArgument(block, _) => {
+                let owner = block
+                    .get_info(stage)
+                    .and_then(|b| b.parent())
+                    .and_then(|parent| match parent {
+                        BlockParent::CFG(cfg) => cfg.get_info(stage).and_then(|c| c.parent()),
+                        BlockParent::Statement(owner) => Some(owner),
+                    });
+                self.push_body_owner(owner);
             }
-            self.push(stmt);
+            SSAKind::Port(PortParent::DiGraph(graph), _) => {
+                self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+            }
+            SSAKind::Port(PortParent::UnGraph(graph), _) => {
+                self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+            }
+        }
+        for site in info.uses() {
+            match *site {
+                Use::StatementOperand { stmt, .. } => self.push_reader(stage, stmt),
+                Use::DiGraphYield { graph, .. } => {
+                    self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+                }
+            }
+        }
+    }
+
+    /// Add `stmt`, which reads a retyped value, and with native rules its
+    /// owner unless that is the root.
+    fn push_reader<L: Dialect>(&mut self, stage: &StageInfo<L>, stmt: Statement) {
+        if self.native_rules_present
+            && let Some(owner) = stmt.owner(stage)
+            && Some(owner) != self.root
+        {
+            self.push(owner);
+        }
+        self.push(stmt);
+    }
+
+    /// With native rules, add `owner`, the statement owning a body that
+    /// declares or yields a retyped value, unless it is the root.
+    fn push_body_owner(&mut self, owner: Option<Statement>) {
+        if self.native_rules_present
+            && let Some(owner) = owner
+            && Some(owner) != self.root
+        {
+            self.push(owner);
         }
     }
 
