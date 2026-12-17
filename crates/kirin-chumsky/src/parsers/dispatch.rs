@@ -5,6 +5,9 @@ use chumsky::{error::RichPattern, input::InputRef, label::LabelError, prelude::*
 
 use std::sync::OnceLock;
 
+/// The earlier alternatives whose rejection routing remembers.
+const MAX_SKIP: usize = 32;
+
 type Factory<'t, I, O> = fn(&[&'static str]) -> BoxedParser<'t, I, O>;
 
 /// What an alternative does with a statement head, or `None` if unknown.
@@ -48,20 +51,30 @@ pub fn routed_choice<'t, I: TokenInput<'t>, O: 't>(
         let head =
             read.map(|(results, len)| StatementHead::new(results, &words[..len], &namespace));
         let n = alternatives.len();
-        let selected = head.as_ref().and_then(|head| {
-            routes
-                .iter()
-                .enumerate()
-                .find_map(|(i, route)| match route(head) {
-                    Some(Admission::Admits { fail, erases }) => Some((i, fail, erases)),
-                    _ => None,
-                })
-        });
-        let skipped = |j: usize| match (selected, &head) {
-            (Some((_, fail, false)), Some(head)) => matches!(
-                routes[j](head),
-                Some(Admission::Rejects { fail: f, erases: false }) if f < fail
-            ),
+        // Evaluate each route once, up to the first that admits the head,
+        // and remember where each earlier non-erasing route rejects it.
+        // Positions are small; an earlier route past `MAX_SKIP` always runs.
+        let mut rejects_at = [u8::MAX; MAX_SKIP];
+        let mut selected = None;
+        if let Some(head) = &head {
+            for (i, route) in routes.iter().enumerate() {
+                match route(head) {
+                    Some(Admission::Admits { fail, erases }) => {
+                        selected = Some((i, fail, erases));
+                        break;
+                    }
+                    Some(Admission::Rejects {
+                        fail,
+                        erases: false,
+                    }) if i < MAX_SKIP => {
+                        rejects_at[i] = u8::try_from(fail).unwrap_or(u8::MAX);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let skipped = |j: usize| match selected {
+            Some((_, fail, false)) => rejects_at.get(j).is_some_and(|&f| usize::from(f) < fail),
             _ => false,
         };
         let first = selected.map_or(n, |(i, ..)| i);
