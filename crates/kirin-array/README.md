@@ -2,17 +2,19 @@
 
 ## Dense storage
 
-`DenseArray<V>` stores its shape in a `Box<[usize]>` and its row-major elements
-in an `Arc<Vec<V>>`. It does not depend on the `cpu` feature, so a language can
-use it as an IR constant payload (text, printing, serde) with any runtime.
+`DenseArray<V>` stores its shape in an `Arc<[usize]>` and its row-major
+elements in an `Arc<Vec<V>>`. It does not depend on the `cpu` feature, so a
+language can use it as an IR constant payload (text, printing, serde) with any
+runtime.
 
 Shared ownership makes cloning a snapshot or constant independent of the element
-count. Reshape changes the shape and retains the buffer. An update copies the
-elements before writing when another handle shares the buffer
-(`Arc::make_mut`). The forward evaluator reads its operand as a clone of the SSA
-binding, so `array.set` always copies the buffer; it never updates one in place.
-`ArrayRef` owns the shared identity of the mutable slot. Replacing the slot is
-visible to all its aliases, while an earlier snapshot keeps its old value.
+count, and a clone allocates nothing. Reshape changes the shape and retains the
+buffer. An update copies the elements before writing when another handle shares
+the buffer (`Arc::make_mut`). The forward evaluator reads its operand as a clone
+of the SSA binding, so `array.set` always copies the buffer; it never updates
+one in place. `ArrayRef` owns the shared identity of the mutable slot.
+Replacing the slot is visible to all its aliases, while an earlier snapshot
+keeps its old value.
 
 `ArrayType`, `ArrayRefType`, `DenseArray`, and the operations are available
 with the `cpu` feature disabled. A runtime supplies forward execution through

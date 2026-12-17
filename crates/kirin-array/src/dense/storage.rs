@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::ArrayError;
 
 /// An immutable array with contiguous, row-major storage.
-/// Clones share the backing elements, and updates preserve earlier snapshots.
+/// Clones share the shape and the backing elements without allocating, and
+/// updates preserve earlier snapshots.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -11,7 +12,7 @@ use crate::ArrayError;
     serde(try_from = "DenseArrayParts<V>")
 )]
 pub struct DenseArray<V> {
-    shape: Box<[usize]>,
+    shape: Arc<[usize]>,
     elements: Arc<Vec<V>>,
 }
 
@@ -33,7 +34,7 @@ impl<V> TryFrom<DenseArrayParts<V>> for DenseArray<V> {
 }
 
 impl<V> DenseArray<V> {
-    pub fn new(shape: impl Into<Box<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
+    pub fn new(shape: impl Into<Arc<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, elements.len())?;
         Ok(Self {
@@ -43,7 +44,7 @@ impl<V> DenseArray<V> {
     }
 
     /// Change the shape while retaining the same shared element buffer.
-    pub fn reshape(mut self, shape: impl Into<Box<[usize]>>) -> Result<Self, ArrayError> {
+    pub fn reshape(mut self, shape: impl Into<Arc<[usize]>>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, self.elements.len())?;
         self.shape = shape;
