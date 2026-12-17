@@ -67,11 +67,7 @@ fn callee_function<S: StageQuery>(
 ) -> Result<Callee, InterpreterError> {
     match *callee {
         Callee::Named(symbol) => {
-            let name = query::resolve_symbol_name(program, lookup_stage, symbol)?
-                .ok_or(InterpreterError::MissingCallSymbol(symbol))?;
-            let function = program
-                .lookup_function_by_name(&name)
-                .ok_or(InterpreterError::MissingFunctionName(name))?;
+            let function = query::resolve_named_function(program, lookup_stage, symbol)?;
             Ok(Callee::Function(function))
         }
         other => Ok(other),
