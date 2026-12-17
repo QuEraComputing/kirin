@@ -58,9 +58,9 @@ impl Typeof<ArrayTestType> for DenseArray<i64> {
         ArrayTestType::Array(ArrayType::new(SimpleType::I64, shape))
     }
 
-    fn resolve_annotation(&self, annotation: &ArrayTestType) -> Option<Self> {
+    fn resolve_annotation(self, annotation: &ArrayTestType) -> Result<Self, Self> {
         let ArrayTestType::Array(array) = annotation else {
-            return None;
+            return Err(self);
         };
         let compatible = array.element() == &SimpleType::I64
             && array.rank() == self.rank()
@@ -69,7 +69,7 @@ impl Typeof<ArrayTestType> for DenseArray<i64> {
                 .iter()
                 .zip(self.shape())
                 .all(|(expected, &actual)| expected.is_none_or(|extent| extent == actual));
-        compatible.then(|| self.clone())
+        if compatible { Ok(self) } else { Err(self) }
     }
 }
 

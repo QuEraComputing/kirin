@@ -1,10 +1,10 @@
-stage @test fn @matrix() -> i64;
-stage @test fn @scalar_and_empty() -> i64;
+stage @test fn @matrix() -> i64, i64, i64, array<2x3xi64>, array<2x2xi64>, array<2x1xi64>, array<2x2xi64>;
+stage @test fn @scalar_and_empty() -> i64, i64, array<0x2xi64>, array<2x0xi64>;
 stage @test fn @replace_matrix(array_ref<?x2xi64>, array_ref<?x2xi64>, array<?x?xi64>) -> array<?x2xi64>;
-stage @test fn @matrix_ref() -> array<?x2xi64>;
-stage @test fn @reshape_matrix(i64) -> array<?x2xi64>;
+stage @test fn @matrix_ref() -> array<1x2xi64>, array<?x2xi64>, array<?x2xi64>;
+stage @test fn @reshape_matrix(i64) -> array<2x3xi64>, array<?x2xi64>, array<?x?xi64>, i64, i64;
 
-specialize @test fn @matrix() -> i64 {
+specialize @test fn @matrix() -> i64, i64, i64, array<2x3xi64>, array<2x2xi64>, array<2x1xi64>, array<2x2xi64> {
   ^entry() {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
@@ -24,7 +24,7 @@ specialize @test fn @matrix() -> i64 {
   }
 }
 
-specialize @test fn @scalar_and_empty() -> i64 {
+specialize @test fn @scalar_and_empty() -> i64, i64, array<0x2xi64>, array<2x0xi64> {
   ^entry() {
     %one = constant 1 -> i64;
     %two = constant 2 -> i64;
@@ -46,7 +46,7 @@ specialize @test fn @replace_matrix(array_ref<?x2xi64>, array_ref<?x2xi64>, arra
   }
 }
 
-specialize @test fn @matrix_ref() -> array<?x2xi64> {
+specialize @test fn @matrix_ref() -> array<1x2xi64>, array<?x2xi64>, array<?x2xi64> {
   ^entry() {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
@@ -64,7 +64,7 @@ specialize @test fn @matrix_ref() -> array<?x2xi64> {
   }
 }
 
-specialize @test fn @reshape_matrix(i64) -> array<?x2xi64> {
+specialize @test fn @reshape_matrix(i64) -> array<2x3xi64>, array<?x2xi64>, array<?x?xi64>, i64, i64 {
   ^entry(%rows: i64) {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;

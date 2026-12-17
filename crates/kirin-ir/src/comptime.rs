@@ -59,18 +59,22 @@ pub trait Typeof<Ty> {
 
     /// Resolve this value against an explicit type annotation.
     ///
-    /// Returns the value to store under `annotation`, or `None` when the value
-    /// cannot have that type. A value may be converted, for example when an
-    /// untyped literal is read under a narrower numeric annotation, or kept
-    /// unchanged when the annotation is broader than [`Typeof::type_of`].
-    /// The default accepts the value unchanged only when its type equals the
-    /// annotation.
-    fn resolve_annotation(&self, annotation: &Ty) -> Option<Self>
+    /// Consumes the value and returns `Ok` with the value to store under
+    /// `annotation`, or gives the original back as `Err` when it cannot have
+    /// that type. A value may be converted, for example when an untyped
+    /// literal is read under a narrower numeric annotation, or kept unchanged
+    /// when the annotation is broader than [`Typeof::type_of`]. The default
+    /// accepts the value unchanged only when its type equals the annotation.
+    fn resolve_annotation(self, annotation: &Ty) -> Result<Self, Self>
     where
-        Self: Clone,
+        Self: Sized,
         Ty: PartialEq,
     {
-        (&self.type_of() == annotation).then(|| self.clone())
+        if &self.type_of() == annotation {
+            Ok(self)
+        } else {
+            Err(self)
+        }
     }
 }
 

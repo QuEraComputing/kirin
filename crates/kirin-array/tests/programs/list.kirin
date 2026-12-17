@@ -1,9 +1,9 @@
 stage @test fn @mutate(array_ref<?xi64>, array_ref<?xi64>) -> array<?xi64>;
-stage @test fn @list_example() -> array<?xi64>;
-stage @test fn @slice_bounds() -> array<?xi64>;
+stage @test fn @list_example() -> array<?xi64>, array<?xi64>, i64, array<6xi64>, array<?xi64>, array<3xi64>;
+stage @test fn @slice_bounds() -> array<?xi64>, array<?xi64>, array<0xi64>;
 stage @test fn @bad_index() -> i64;
 stage @test fn @bad_step() -> array<?xi64>;
-stage @test fn @extended_slice() -> array<?xi64>;
+stage @test fn @extended_slice() -> array<4xi64>, array<2xi64>, array<3xi64>;
 stage @test fn @bad_slice_assignment() -> array<?xi64>;
 stage @test fn @shallow_copy() -> i64;
 
@@ -20,7 +20,7 @@ specialize @test fn @mutate(array_ref<?xi64>, array_ref<?xi64>) -> array<?xi64> 
   }
 }
 
-specialize @test fn @list_example() -> array<?xi64> {
+specialize @test fn @list_example() -> array<?xi64>, array<?xi64>, i64, array<6xi64>, array<?xi64>, array<3xi64> {
   ^entry() {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
@@ -48,7 +48,7 @@ specialize @test fn @list_example() -> array<?xi64> {
   }
 }
 
-specialize @test fn @slice_bounds() -> array<?xi64> {
+specialize @test fn @slice_bounds() -> array<?xi64>, array<?xi64>, array<0xi64> {
   ^entry() {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;
@@ -83,7 +83,7 @@ specialize @test fn @bad_step() -> array<?xi64> {
   }
 }
 
-specialize @test fn @extended_slice() -> array<?xi64> {
+specialize @test fn @extended_slice() -> array<4xi64>, array<2xi64>, array<3xi64> {
   ^entry() {
     %one = constant 1 -> i64;
     %two = constant 2 -> i64;

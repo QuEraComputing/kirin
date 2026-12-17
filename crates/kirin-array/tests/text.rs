@@ -64,8 +64,8 @@ fn array(shape: impl Into<Box<[usize]>>, elements: &[i64]) -> Value {
 #[test]
 fn value_domain_without_references_runs_array_value_ops() {
     let source = r#"
-stage @test fn @pure() -> i64;
-specialize @test fn @pure() -> i64 {
+stage @test fn @pure() -> i64, i64, array<2xi64>;
+specialize @test fn @pure() -> i64, i64, array<2xi64> {
   ^entry() {
     %zero = constant 0 -> i64;
     %one = constant 1 -> i64;

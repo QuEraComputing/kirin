@@ -275,11 +275,11 @@ impl Typeof<ArithType> for ArithValue {
     /// integer converts to any integer type that holds it exactly; a float
     /// rounds to `f32` unless it overflows. Integers and floats never convert
     /// into each other.
-    fn resolve_annotation(&self, annotation: &ArithType) -> Option<Self> {
+    fn resolve_annotation(self, annotation: &ArithType) -> Result<Self, Self> {
         if self.type_of() == *annotation {
-            return Some(self.clone());
+            return Ok(self);
         }
-        match *self {
+        let resolved = match self {
             ArithValue::I64(value) => match annotation {
                 ArithType::I8 => i8::try_from(value).ok().map(ArithValue::I8),
                 ArithType::I16 => i16::try_from(value).ok().map(ArithValue::I16),
@@ -297,7 +297,8 @@ impl Typeof<ArithType> for ArithValue {
                 (narrowed.is_finite() || !value.is_finite()).then_some(ArithValue::F32(narrowed))
             }
             _ => None,
-        }
+        };
+        resolved.ok_or(self)
     }
 }
 

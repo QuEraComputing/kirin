@@ -62,15 +62,17 @@ where
         let value = output.value.emit(ctx)?;
         let (value, ty) = if let Some(annotation) = &output.result.ty {
             let annotation = annotation.emit(ctx)?;
-            let Some(resolved) = value.resolve_annotation(&annotation) else {
-                return Err(EmitError::Custom(format!(
-                    "constant %{} has type {}, incompatible with annotation {}",
-                    output.result.name.value,
-                    value.type_of(),
-                    annotation,
-                )));
-            };
-            (resolved, annotation)
+            match value.resolve_annotation(&annotation) {
+                Ok(resolved) => (resolved, annotation),
+                Err(value) => {
+                    return Err(EmitError::Custom(format!(
+                        "constant %{} has type {}, incompatible with annotation {}",
+                        output.result.name.value,
+                        value.type_of(),
+                        annotation,
+                    )));
+                }
+            }
         } else {
             let ty = value.type_of();
             (value, ty)
