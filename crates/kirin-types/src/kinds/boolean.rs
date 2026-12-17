@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{IndexKind, Kind, KindValue, StaticCon, StaticSig};
+use crate::{BaseKind, IndexKind, Kind, KindValue, StaticCon, StaticSig};
 
 /// Boolean static terms. `bool` is a built-in kind, so unlike `int` there is
 /// no base kind to contribute, only constructors.
@@ -18,7 +18,7 @@ pub enum BoolStaticCon<S> {
     /// `⇒ : (bool, bool) ⇒ bool`
     Implies,
     /// `= : (σ, σ) ⇒ bool`, equality at the kind `σ`: one constructor per kind.
-    Equal(Kind<S>),
+    Equal(BaseKind<S>),
     /// `bool : (bool) ⇒ type`, the singleton type of the boolean `B`: branching
     /// on its value establishes `B` in one arm and `¬B` in the other.
     BoolOf,
@@ -27,12 +27,17 @@ pub enum BoolStaticCon<S> {
 impl<S: IndexKind> StaticSig<S> for BoolStaticCon<S> {
     fn signature(&self) -> StaticCon<S> {
         let (args, result) = match *self {
-            Self::Not => (vec![Kind::Bool], Kind::Bool),
-            Self::And | Self::Or | Self::Implies => (vec![Kind::Bool, Kind::Bool], Kind::Bool),
-            Self::Equal(kind) => (vec![kind, kind], Kind::Bool),
-            Self::BoolOf => (vec![Kind::Bool], Kind::Type),
+            Self::Not => (vec![BaseKind::Bool], BaseKind::Bool),
+            Self::And | Self::Or | Self::Implies => {
+                (vec![BaseKind::Bool, BaseKind::Bool], BaseKind::Bool)
+            }
+            Self::Equal(kind) => (vec![kind, kind], BaseKind::Bool),
+            Self::BoolOf => (vec![BaseKind::Bool], BaseKind::Type),
         };
-        StaticCon { args, result }
+        StaticCon {
+            args: args.into_iter().map(Kind::Base).collect(),
+            result,
+        }
     }
 
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>> {

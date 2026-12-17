@@ -4,15 +4,24 @@ use std::fmt::{self, Display};
 
 use kirin_ir::Id;
 
-use crate::{IndexKind, Kind, KindValue, StaticTerm, StaticTermId, Statics};
+use crate::{BaseKind, IndexKind, Kind, KindValue, StaticTerm, StaticTermId, Statics};
 
-impl<B: IndexKind> Display for Kind<B> {
+impl<B: IndexKind> Display for BaseKind<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Type => "type",
             Self::Bool => "bool",
             Self::Index(base) => base.name(),
         })
+    }
+}
+
+impl<B: IndexKind> Display for Kind<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Base(base) => base.fmt(f),
+            Self::Seq(base) => write!(f, "[{base}]"),
+        }
     }
 }
 
@@ -100,10 +109,10 @@ impl<B: IndexKind, C: Display> Display for TermDisplay<'_, B, C> {
                 self.list(f, args, ", ")?;
                 f.write_str(")")?;
             }
-            StaticTerm::Product(components) => {
-                f.write_str("(")?;
-                self.list(f, components, " * ")?;
-                f.write_str(")")?;
+            StaticTerm::Seq(_, items) => {
+                f.write_str("[")?;
+                self.list(f, items, ", ")?;
+                f.write_str("]")?;
             }
             StaticTerm::Function(args, result) => {
                 f.write_str("(")?;

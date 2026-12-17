@@ -2,7 +2,7 @@
 
 use thiserror::Error;
 
-use crate::{Kind, StaticTermId};
+use crate::{BaseKind, Kind, StaticTermId};
 
 /// A static term that has no kind. `term` is where the error was found;
 /// `shown` renders it for the message.
@@ -21,12 +21,6 @@ pub enum KindError<B> {
         expected: usize,
         found: usize,
     },
-    #[error("a product needs at least 2 components, but `{shown}` has {found}")]
-    ShortProduct {
-        term: StaticTermId,
-        shown: String,
-        found: usize,
-    },
     #[error("`{shown}` has kind `{found}`, but `{expected}` was expected")]
     KindMismatch {
         term: StaticTermId,
@@ -40,7 +34,7 @@ pub enum KindError<B> {
     EvalKind {
         term: StaticTermId,
         shown: String,
-        expected: Kind<B>,
-        found: Kind<B>,
+        expected: BaseKind<B>,
+        found: BaseKind<B>,
     },
 }
