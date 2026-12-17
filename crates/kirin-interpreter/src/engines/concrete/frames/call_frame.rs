@@ -60,7 +60,14 @@ pub(super) struct CallBoundary<V> {
 }
 
 enum CallState<V> {
-    Pending { callee: Callee, args: Product<V> },
+    Pending {
+        callee: Callee,
+        args: Product<V>,
+    },
+    Linked {
+        target: crate::LinkTarget,
+        args: Product<V>,
+    },
     Awaiting(EnvIndex),
 }
 
@@ -120,17 +127,29 @@ impl<V> CallBoundary<V> {
         }
     }
 
+    pub(super) fn linked(target: crate::LinkTarget, args: Product<V>) -> Self {
+        Self {
+            stage: target.stage,
+            state: CallState::Linked { target, args },
+        }
+    }
+
     pub(super) fn enter<T, I, F>(self, interp: &mut I) -> Result<(Self, F), I::Error>
     where
         I: CallServices<Value = V>,
         T: CallBodyTraversal<V, I::Error, F>,
     {
-        let CallState::Pending { callee, args } = self.state else {
-            return Err(
-                InterpreterError::Custom("call frame stepped while awaiting a return").into(),
-            );
+        let (target, args) = match self.state {
+            CallState::Pending { callee, args } => {
+                (interp.resolve_callee(self.stage, &callee)?, args)
+            }
+            CallState::Linked { target, args } => (target, args),
+            CallState::Awaiting(_) => {
+                return Err(
+                    InterpreterError::Custom("call frame stepped while awaiting a return").into(),
+                );
+            }
         };
-        let target = interp.resolve_callee(self.stage, &callee)?;
         let body = interp.discover_body(&target)?;
         let index = interp.alloc_env();
         let child = match body {

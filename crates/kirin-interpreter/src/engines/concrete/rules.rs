@@ -104,7 +104,7 @@ where
                         statement,
                         index,
                     },
-                    symbol,
+                    self.rule_callee(stage, symbol)?,
                     args,
                     continuation,
                 )),
@@ -118,7 +118,29 @@ where
 
 impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R>
     ConcreteInterpreterCore<'_, StageInfo<L>, V, E, SameStageLinker, F, &mut R>
+where
+    StageInfo<L>: crate::StageQuery,
 {
+    // Only this SameStageLinker implementation reuses a successful resolution.
+    // The program is borrowed immutably, and symbols are local to their stage.
+    // Each invocation still discovers the body and creates fresh SSA bindings.
+    pub(super) fn rule_callee(
+        &mut self,
+        stage: CompileStage,
+        symbol: kirin_ir::Symbol,
+    ) -> Result<crate::LinkTarget, E> {
+        if let Some((cached_stage, cached_symbol, target)) = self.last_rule_target
+            && stage == cached_stage
+            && symbol == cached_symbol
+        {
+            return Ok(target);
+        }
+        let target =
+            crate::CallServices::resolve_callee(self, stage, &crate::Callee::Named(symbol))?;
+        self.last_rule_target = Some((stage, symbol, target));
+        Ok(target)
+    }
+
     #[inline(always)]
     pub(super) fn bind_results(
         &mut self,

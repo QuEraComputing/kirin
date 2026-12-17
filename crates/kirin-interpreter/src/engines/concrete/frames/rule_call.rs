@@ -6,7 +6,7 @@ use crate::{
     CallServices, ConcreteInterpreterCore, ConcreteRules, ConcreteStep, EnvIndex, Frame,
     FrameEffect, FrameEngine, InterpLocation, InterpreterError, SameStageLinker,
 };
-use kirin_ir::{Dialect, Product, StageInfo, StageMeta, Statement, Symbol};
+use kirin_ir::{Dialect, Product, StageInfo, StageMeta, Statement};
 use std::convert::Infallible;
 
 pub(crate) struct RuleCall<V, K> {
@@ -19,12 +19,12 @@ pub(crate) struct RuleCall<V, K> {
 impl<V, K> RuleCall<V, K> {
     pub(crate) fn new(
         site: InterpLocation,
-        symbol: Symbol,
+        target: crate::LinkTarget,
         args: Product<V>,
         continuation: K,
     ) -> Self {
         Self {
-            call: CallBoundary::new(site.stage, symbol.into(), args),
+            call: CallBoundary::linked(target, args),
             continuation,
             index: site.index,
             statement: site.statement,
@@ -59,6 +59,7 @@ impl<S: StageMeta, V: Clone, E: From<InterpreterError>, Lk, F> Resume<V, Infalli
 impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R, K> Resume<V, K>
     for ConcreteInterpreterCore<'_, StageInfo<L>, V, E, SameStageLinker, F, &mut R>
 where
+    StageInfo<L>: crate::StageQuery,
     R: ConcreteRules<L, K, Value = V, Error = E>,
 {
     fn resume<T>(
@@ -83,7 +84,7 @@ where
                 continuation,
             } => Ok(FrameEffect::Continue(RuleCall::new(
                 site,
-                symbol,
+                self.rule_callee(site.stage, symbol)?,
                 args,
                 continuation,
             ))),

@@ -181,3 +181,20 @@ fn time_two_graph_activations_per_block_call() {
     }
     eprintln!("{:?} per call", start.elapsed() / 100_000);
 }
+
+#[test]
+fn resolved_targets_follow_the_stage_across_root_calls() {
+    // The local name resolves to a different body in the second stage.
+    let other = TWICE
+        .replace("@test", "@other")
+        .replace("yield %y;", "yield %x;");
+    let mut program = Program::<StageInfo<Op>>::new();
+    ParseProgramText::parse(&mut program, &format!("{TWICE}\n{other}")).unwrap();
+    let mut trace = vec![];
+    let mut counter = Counter(&mut trace);
+    let mut engine = ConcreteInterpreter::new(&program).with_rules(&mut counter);
+    for (stage, expected) in [("test", 15), ("other", 6), ("test", 15)] {
+        let result = engine.call_by_name(stage, "main", [3]).unwrap();
+        assert_eq!(result.as_slice(), &[expected]);
+    }
+}
