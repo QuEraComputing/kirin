@@ -11,6 +11,7 @@ use kirin_test_types::StructTestType;
 #[kirin(type = StructTestType, crate = kirin_ir)]
 #[chumsky(crate = kirin_chumsky)]
 #[pretty(crate = kirin_prettyless)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum StructLanguage {
     Lexical(Lexical<StructTestType>),
     #[chumsky(format = "struct")]

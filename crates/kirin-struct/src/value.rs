@@ -1,10 +1,15 @@
+use std::sync::Arc;
+
 use crate::{StructError, StructType};
 
 /// An immutable runtime record whose values are stored in schema order.
+///
+/// The schema and the field values are both shared, so cloning a record, as
+/// reading it from an environment does, copies two references.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StructValue<V, E> {
     ty: StructType<E>,
-    fields: Vec<V>,
+    fields: Arc<[V]>,
 }
 
 impl<V, E> StructValue<V, E> {
@@ -26,7 +31,10 @@ impl<V, E> StructValue<V, E> {
                 });
             }
         }
-        Ok(Self { ty, fields })
+        Ok(Self {
+            ty,
+            fields: fields.into(),
+        })
     }
 
     pub fn ty(&self) -> &StructType<E> {
@@ -37,7 +45,8 @@ impl<V, E> StructValue<V, E> {
         &self.fields
     }
 
-    pub fn into_fields(self) -> Vec<V> {
+    /// The shared field values in schema order.
+    pub fn into_fields(self) -> Arc<[V]> {
         self.fields
     }
 

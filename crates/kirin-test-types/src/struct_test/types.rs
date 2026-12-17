@@ -10,6 +10,7 @@ use crate::SimpleType;
 
 /// IR types of the struct test language: scalars and inline record schemas.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum StructTestType {
     Scalar(SimpleType),
     Record(StructType<SimpleType>),
