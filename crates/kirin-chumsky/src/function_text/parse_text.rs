@@ -774,7 +774,7 @@ fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     stage
         .try_with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
-            L::parse_and_emit_lexed(input, &mut emit_ctx).map_err(|err| {
+            emit_ctx.parse_and_emit_lexed(input).map_err(|err| {
                 let (kind, message) = match &err {
                     crate::ChumskyError::Parse(errs) => (
                         FunctionParseErrorKind::DefinitionParseFailed,

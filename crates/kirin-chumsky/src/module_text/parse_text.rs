@@ -126,7 +126,7 @@ impl PendingModule {
                 error => error,
             };
             let mut ctx = EmitContext::new(stage);
-            let member = L::parse_and_emit_lexed(input.slice(span), &mut ctx).map_err(shift)?;
+            let member = ctx.parse_and_emit_lexed(input.slice(span)).map_err(shift)?;
             if let Some(name) = specialization {
                 bindings.push((member, name.span));
             }

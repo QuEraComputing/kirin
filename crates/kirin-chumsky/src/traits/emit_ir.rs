@@ -113,10 +113,29 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
     where
         L: ParseEmit<L>,
     {
+        self.undo_on_error(|ctx| L::parse_and_emit(input, ctx))
+    }
+
+    /// [`parse_and_emit`](Self::parse_and_emit) for a statement the program
+    /// reader already lexed, reusing its tokens.
+    pub(crate) fn parse_and_emit_lexed(
+        &mut self,
+        input: super::LexedInput<'_>,
+    ) -> Result<kirin_ir::Statement, ChumskyError>
+    where
+        L: ParseEmit<L>,
+    {
+        self.undo_on_error(|ctx| L::parse_and_emit_lexed(input, ctx))
+    }
+
+    fn undo_on_error(
+        &mut self,
+        emit: impl FnOnce(&mut Self) -> Result<kirin_ir::Statement, ChumskyError>,
+    ) -> Result<kirin_ir::Statement, ChumskyError> {
         let first_ssa = self.stage.next_ssa_id();
         let first_block = self.stage.block_arena().next_id();
         let savepoint = self.stage.savepoint();
-        let emitted = L::parse_and_emit(input, self);
+        let emitted = emit(self);
         match emitted {
             Ok(_) => self.stage.release(savepoint),
             Err(_) => {
