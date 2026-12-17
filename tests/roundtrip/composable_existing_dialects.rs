@@ -135,6 +135,16 @@ fn test_standalone_constant_numeric_width_roundtrip() {
 }
 
 #[test]
+fn test_standalone_constant_keeps_broader_annotation() {
+    // `i64` keeps the default `Typeof::resolve_annotation`, which trusts the
+    // annotation: a constant may be stored under its lattice's top type.
+    roundtrip::assert_statement_roundtrip::<Constant<i64, kirin_test_languages::SimpleType>>(
+        "%x = constant 1 -> any",
+        &[],
+    );
+}
+
+#[test]
 fn test_standalone_constant_rejects_out_of_range_width() {
     let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
     let error =

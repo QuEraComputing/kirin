@@ -27,7 +27,12 @@ feature disabled. `Array` holds the value operations, which are pure, and
 `ArrayRefOps` holds `new_ref`, `snapshot`, and `replace`, which are not. A
 language registers each dialect it needs. A runtime supplies forward execution
 through `ArrayEval` for value operations and `ArrayRefEval` for reference
-operations.
+operations. With the `cpu` feature, which is on by default, every value that
+implements `ArrayTypedValue<T>` (or `ArrayRefValue<T>`) gets the CPU
+implementation of these hooks for that `T`. Because Cargo unifies features, a
+different value domain should implement `ArrayEval<I, T>` for each concrete
+type `T` it does not connect through `ArrayTypedValue<T>`: an impl generic over
+`T` overlaps with the CPU one while `cpu` is enabled anywhere in the build.
 
 When executing `array.from_elements`, the CPU interpreter asks the declared
 result element type for an optional typed factory. The language can select
