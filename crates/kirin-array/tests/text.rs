@@ -108,10 +108,7 @@ fn dense_constant_records_its_shape_in_ssa() {
     let constant = Constant::<DenseArray<i64>, ArrayTestType>::new(&mut stage, (*value).clone());
     let ty = ArrayTestType::Array(ArrayType::new(SimpleType::I64, [Some(2), Some(1)]));
     assert_eq!(
-        stage
-            .ssa_arena()
-            .get(constant.result)
-            .and_then(|info| info.ty()),
+        stage.ssa_info(constant.result).and_then(|info| info.ty()),
         Some(&ty)
     );
 }
@@ -458,14 +455,14 @@ fn constructors_record_the_declared_result_type_in_ssa() {
     let source =
         Array::op_from_elements(&mut stage, vec![value, value], static_type.clone()).result;
     assert_eq!(
-        stage.ssa_arena().get(source).and_then(|info| info.ty()),
+        stage.ssa_info(source).and_then(|info| info.ty()),
         Some(&static_type)
     );
 
     let target_type = ArrayTestType::Array(ArrayType::new(SimpleType::I64, [None, Some(2)]));
     let reshaped = Array::op_reshape(&mut stage, source, vec![value], target_type.clone()).result;
     assert_eq!(
-        stage.ssa_arena().get(reshaped).and_then(|info| info.ty()),
+        stage.ssa_info(reshaped).and_then(|info| info.ty()),
         Some(&target_type)
     );
 }
