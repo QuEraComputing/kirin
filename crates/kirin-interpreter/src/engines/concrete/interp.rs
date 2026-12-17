@@ -35,6 +35,7 @@ pub struct ConcreteInterpreterCore<'ir, S: StageMeta, V, E, Lk, F, R = ()> {
     linker: Lk,
     env: ConcreteEnv<V>,
     frames: Vec<F>,
+    pub(super) last_rule_target: Option<(CompileStage, Symbol, LinkTarget)>,
     /// The statement location currently being dispatched, exposed to dialect
     /// rules through [`Interp::stage`]/[`Interp::statement`]/[`Interp::index`].
     location: Option<InterpLocation>,
@@ -85,6 +86,7 @@ impl<'ir, L: kirin_ir::Dialect, V, E> ConcreteInterpreter<'ir, kirin_ir::StageIn
                 linker: inner.linker,
                 env: inner.env,
                 frames: Vec::new(),
+                last_rule_target: None,
                 location: inner.location,
                 rules,
                 _marker: PhantomData,
@@ -115,6 +117,7 @@ impl<'ir, S: StageMeta, V, E, F> ConcreteInterpreterCore<'ir, S, V, E, SameStage
             rules: (),
             env: EnvStore::new(),
             frames: Vec::new(),
+            last_rule_target: None,
             location: None,
             _marker: PhantomData,
         }
@@ -130,6 +133,7 @@ impl<'ir, S: StageMeta, V, E, Lk, F, R> ConcreteInterpreterCore<'ir, S, V, E, Lk
             rules: self.rules,
             env: self.env,
             frames: self.frames,
+            last_rule_target: None,
             location: self.location,
             _marker: PhantomData,
         }

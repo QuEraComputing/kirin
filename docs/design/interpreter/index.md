@@ -399,6 +399,11 @@ nested and repeated calls run on the existing frame stack. The
 [tests](../../../tests/concrete_rules.rs) exercise a borrowed counter,
 two graph calls from one block instruction and deep recursion.
 
+The same-stage rule evaluator remembers the last successful lookup by
+stage and symbol while borrowing an immutable program. It retains only the
+link target. Every invocation still reads the body and creates a fresh
+activation. Custom linkers and ordinary calls continue to resolve each request.
+
 ### Linkers: calling conventions as components
 
 ```rust
