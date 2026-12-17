@@ -58,17 +58,18 @@ impl Typeof<ArrayTestType> for DenseArray<i64> {
         ArrayTestType::Array(ArrayType::new(SimpleType::I64, shape))
     }
 
-    fn is_type_compatible(&self, annotation: &ArrayTestType) -> bool {
+    fn resolve_annotation(&self, annotation: &ArrayTestType) -> Option<Self> {
         let ArrayTestType::Array(array) = annotation else {
-            return false;
+            return None;
         };
-        array.element() == &SimpleType::I64
+        let compatible = array.element() == &SimpleType::I64
             && array.rank() == self.rank()
             && array
                 .shape()
                 .iter()
                 .zip(self.shape())
-                .all(|(expected, &actual)| expected.is_none_or(|extent| extent == actual))
+                .all(|(expected, &actual)| expected.is_none_or(|extent| extent == actual));
+        compatible.then(|| self.clone())
     }
 }
 

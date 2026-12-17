@@ -57,12 +57,20 @@ pub trait TypeResolution {
 pub trait Typeof<Ty> {
     fn type_of(&self) -> Ty;
 
-    /// Whether this value can be used with an explicit type annotation.
-    fn is_type_compatible(&self, annotation: &Ty) -> bool
+    /// Resolve this value against an explicit type annotation.
+    ///
+    /// Returns the value to store under `annotation`, or `None` when the value
+    /// cannot have that type. A value may be converted, for example when an
+    /// untyped literal is read under a narrower numeric annotation, or kept
+    /// unchanged when the annotation is broader than [`Typeof::type_of`].
+    /// The default accepts the value unchanged only when its type equals the
+    /// annotation.
+    fn resolve_annotation(&self, annotation: &Ty) -> Option<Self>
     where
+        Self: Clone,
         Ty: PartialEq,
     {
-        &self.type_of() == annotation
+        (&self.type_of() == annotation).then(|| self.clone())
     }
 }
 

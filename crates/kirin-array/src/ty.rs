@@ -126,3 +126,53 @@ impl<'t, T: HasParser<'t, Output = T> + Clone + PartialEq + fmt::Debug + 't> Has
         ArrayType::ranked_parser("array_ref").map(Self::new).boxed()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use kirin::prelude::parse_ast;
+    use kirin_test_types::SimpleType;
+
+    use super::{ArrayRefType, ArrayType};
+
+    #[test]
+    fn ranked_types_parse_and_print_extents() {
+        let array = parse_ast::<ArrayType<SimpleType>>("array<?x4xi64>").unwrap();
+        assert_eq!(*array, ArrayType::new(SimpleType::I64, [None, Some(4)]));
+        assert_eq!(array.to_string(), "array<?x4xi64>");
+
+        let scalar = parse_ast::<ArrayType<SimpleType>>("array<i64>").unwrap();
+        assert_eq!(scalar.rank(), 0);
+        assert_eq!(scalar.to_string(), "array<i64>");
+
+        let reference = parse_ast::<ArrayRefType<SimpleType>>("array_ref<2x?xf64>").unwrap();
+        assert_eq!(
+            *reference,
+            ArrayRefType::new(ArrayType::new(SimpleType::F64, [Some(2), None]))
+        );
+        assert_eq!(reference.to_string(), "array_ref<2x?xf64>");
+    }
+
+    #[test]
+    fn malformed_dimensions_are_rejected() {
+        for source in [
+            "array<-1x4xi64>",
+            "array<4i64>",
+            "array<4x>",
+            "array<4x?>",
+            "array<>",
+            "array<4x4xi64",
+            "array_ref<4xi64>",
+        ] {
+            assert!(
+                parse_ast::<ArrayType<SimpleType>>(source).is_err(),
+                "{source} should not parse as an array type",
+            );
+        }
+        for source in ["array_ref<-1xi64>", "array_ref<4x>", "array<4xi64>"] {
+            assert!(
+                parse_ast::<ArrayRefType<SimpleType>>(source).is_err(),
+                "{source} should not parse as an array reference type",
+            );
+        }
+    }
+}

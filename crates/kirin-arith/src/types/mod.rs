@@ -29,6 +29,38 @@ mod tests {
     }
 
     #[test]
+    fn test_arith_value_resolves_numeric_annotations() {
+        let int = ArithValue::I64(200);
+        assert_eq!(
+            int.resolve_annotation(&ArithType::U8),
+            Some(ArithValue::U8(200))
+        );
+        assert_eq!(
+            int.resolve_annotation(&ArithType::I32),
+            Some(ArithValue::I32(200))
+        );
+        assert_eq!(int.resolve_annotation(&ArithType::I8), None);
+        assert_eq!(
+            ArithValue::I64(-1).resolve_annotation(&ArithType::U64),
+            None
+        );
+        assert_eq!(int.resolve_annotation(&ArithType::F32), None);
+        assert_eq!(
+            ArithValue::F64(1.5).resolve_annotation(&ArithType::F32),
+            Some(ArithValue::F32(1.5))
+        );
+        assert_eq!(
+            ArithValue::F64(1e300).resolve_annotation(&ArithType::F32),
+            None
+        );
+        assert_eq!(
+            ArithValue::F64(1.5).resolve_annotation(&ArithType::I64),
+            None
+        );
+        assert_eq!(ArithValue::I32(3).resolve_annotation(&ArithType::I64), None);
+    }
+
+    #[test]
     fn test_parse_arith_value_heuristics() {
         assert_eq!(parse_ast::<ArithValue>("42").unwrap(), ArithValue::I64(42));
         assert_eq!(parse_ast::<ArithValue>("-5").unwrap(), ArithValue::I64(-5));

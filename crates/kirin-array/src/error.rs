@@ -55,7 +55,64 @@ pub enum ArrayError {
 }
 
 impl From<ArrayError> for kirin_interpreter::InterpreterError {
-    fn from(_: ArrayError) -> Self {
-        Self::Custom("invalid array operation")
+    /// `InterpreterError::Custom` holds a static message, so the variant's
+    /// payload is dropped. Languages that need the full diagnostic should keep
+    /// `ArrayError` in their own error type.
+    fn from(error: ArrayError) -> Self {
+        Self::Custom(match error {
+            ArrayError::ExpectedArray => "expected an array value",
+            ArrayError::ExpectedArrayRef => "expected an array reference",
+            ArrayError::ExpectedArrayType => "expected an array result type",
+            ArrayError::ExpectedStaticShape => {
+                "array.from_elements requires a statically shaped result type"
+            }
+            ArrayError::DynamicExtentCount { .. } => {
+                "dynamic extent count does not match the result shape"
+            }
+            ArrayError::ExpectedArrayRefType => {
+                "expected an array reference type for the new reference result"
+            }
+            ArrayError::RefPoisoned => "array reference storage is poisoned",
+            ArrayError::StaticExtent { .. } => "array extent does not match a static extent",
+            ArrayError::ElementType { .. } => "array element does not match the element type",
+            ArrayError::SnapshotElementType { .. } => {
+                "snapshot element type does not match the reference element type"
+            }
+            ArrayError::ExpectedIndex => "expected an integer index",
+            ArrayError::InvalidExtent(_) => "expected a non-negative extent",
+            ArrayError::Axis { .. } => "array axis is out of bounds",
+            ArrayError::Rank { .. } => "array rank mismatch",
+            ArrayError::Index { .. } => "array index is out of bounds",
+            ArrayError::ElementCount { .. } => "array shape does not match the element count",
+            ArrayError::MissingBufferElement { .. } => "array buffer is missing an element",
+            ArrayError::Size => "array size does not fit in memory",
+            ArrayError::ZeroStep => "slice step must be nonzero",
+            ArrayError::SliceBound => "expected zero or one operand for a slice bound",
+            ArrayError::Window { .. } => "array window is out of bounds",
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kirin_interpreter::InterpreterError;
+
+    use super::ArrayError;
+
+    #[test]
+    fn interpreter_error_keeps_the_array_diagnostic_kind() {
+        let zero_step = InterpreterError::from(ArrayError::ZeroStep);
+        let index = InterpreterError::from(ArrayError::Index {
+            index: 3,
+            extent: 2,
+        });
+        assert_eq!(
+            zero_step,
+            InterpreterError::Custom("slice step must be nonzero")
+        );
+        assert_eq!(
+            index,
+            InterpreterError::Custom("array index is out of bounds")
+        );
     }
 }

@@ -124,6 +124,28 @@ fn test_standalone_constant_statement_roundtrip() {
 }
 
 #[test]
+fn test_standalone_constant_numeric_width_roundtrip() {
+    for source in [
+        "%x = constant 1 -> i32",
+        "%x = constant 200 -> u8",
+        "%x = constant 1.5 -> f32",
+    ] {
+        roundtrip::assert_statement_roundtrip::<Constant<ArithValue, ArithType>>(source, &[]);
+    }
+}
+
+#[test]
+fn test_standalone_constant_rejects_out_of_range_width() {
+    let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
+    let error =
+        ParseStatementTextExt::parse_statement(&mut stage, "%x = constant 300 -> i8").unwrap_err();
+    assert!(
+        matches!(error, ChumskyError::Emit(EmitError::Custom(message))
+        if message.contains("constant %x has type i64, incompatible with annotation i8"))
+    );
+}
+
+#[test]
 fn test_standalone_constant_rejects_incompatible_type() {
     let mut stage = StageInfo::<Constant<ArithValue, ArithType>>::default();
     let error =

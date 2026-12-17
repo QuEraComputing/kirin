@@ -71,8 +71,8 @@ or an element that fails its parser. The language supplies `Typeof<LangType>` fo
 the Rust builder and a conversion from the payload to its interpreter value.
 
 `Constant::new` and unannotated text both derive the SSA result type from
-`value.type_of()`. The parser validates an explicit type with
-`Typeof::is_type_compatible` and keeps the annotation when it is compatible.
+`value.type_of()`. The parser resolves the payload against an explicit type with
+`Typeof::resolve_annotation` and keeps the annotation when it is compatible.
 The array test language accepts dynamic extents such as `array<?x2xi64>` for
 the matrix above. It rejects a conflicting static extent, rank, or element type.
 Printing includes the resolved SSA type in either form.

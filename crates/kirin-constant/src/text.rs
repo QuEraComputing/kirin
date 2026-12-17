@@ -60,19 +60,20 @@ where
         Ty: EmitIR<L, Output = Ty>,
     {
         let value = output.value.emit(ctx)?;
-        let ty = if let Some(annotation) = &output.result.ty {
+        let (value, ty) = if let Some(annotation) = &output.result.ty {
             let annotation = annotation.emit(ctx)?;
-            if !value.is_type_compatible(&annotation) {
+            let Some(resolved) = value.resolve_annotation(&annotation) else {
                 return Err(EmitError::Custom(format!(
                     "constant %{} has type {}, incompatible with annotation {}",
                     output.result.name.value,
                     value.type_of(),
                     annotation,
                 )));
-            }
-            annotation
+            };
+            (resolved, annotation)
         } else {
-            value.type_of()
+            let ty = value.type_of();
+            (value, ty)
         };
         let result = output.result.emit_with_type(ctx, Some(ty))?;
         Ok(Self {
