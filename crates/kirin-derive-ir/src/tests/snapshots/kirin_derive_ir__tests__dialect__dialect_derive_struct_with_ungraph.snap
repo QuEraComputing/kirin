@@ -67,6 +67,40 @@ impl<'a> Iterator for ZxEvalArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for ZxEval {
+    type Iter = ZxEvalArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self {
+            boundary,
+            captures,
+            body,
+        } = self;
+        ZxEvalArgumentFieldsIter {
+            inner: std::iter::once(::kirin::ir::ValueField::Multiple(boundary.as_slice())).chain(
+                std::iter::once(::kirin::ir::ValueField::Multiple(captures.as_slice())),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ZxEvalArgumentFieldsIter<'a> {
+    inner: std::iter::Chain<
+        std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+        std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+    >,
+}
+#[automatically_derived]
+impl<'a> Iterator for ZxEvalArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ZxEval {
     type Iter = ZxEvalResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -117,6 +151,35 @@ pub struct ZxEvalResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxEvalResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for ZxEval {
+    type Iter = ZxEvalResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self {
+            boundary,
+            captures,
+            body,
+        } = self;
+        ZxEvalResultFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ZxEvalResultFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for ZxEvalResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }

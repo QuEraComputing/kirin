@@ -62,6 +62,8 @@ impl Placeholder for TestType {
 /// - `Define(sig)`: a function definition that declares `sig`; the only
 ///   variant usable as a specialization's definition
 /// - `OwnDiGraph(dg)` / `OwnUnGraph(ug)`: structurally owns one graph of a kind
+/// - `PanicsOnArguments`: panics when asked for its operands, as a faulty
+///   dialect might while a session's metadata is derived
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum BuilderDialect {
@@ -87,6 +89,7 @@ pub enum BuilderDialect {
     OwnDiGraph(DiGraph),
     OwnUnGraph(UnGraph),
     Define(Signature<TestType>),
+    PanicsOnArguments,
 }
 
 impl<'a> HasArguments<'a> for BuilderDialect {
@@ -99,6 +102,7 @@ impl<'a> HasArguments<'a> for BuilderDialect {
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
             BuilderDialect::Jump(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::PanicsOnArguments => panic!("PanicsOnArguments has no operands"),
             _ => vec![].into_iter(),
         }
     }
@@ -128,6 +132,39 @@ impl<'a> HasResults<'a> for BuilderDialect {
             | BuilderDialect::Compute(_, r)
             | BuilderDialect::ParamWire(_, r) => vec![r].into_iter(),
             BuilderDialect::Split(a, b) => vec![a, b].into_iter(),
+            _ => vec![].into_iter(),
+        }
+    }
+}
+
+impl<'a> HasArgumentFields<'a> for BuilderDialect {
+    type Iter = std::vec::IntoIter<ValueField<'a, SSAValue>>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            BuilderDialect::Add(a, b) | BuilderDialect::Gate(a, b) => {
+                vec![ValueField::Single(a), ValueField::Single(b)].into_iter()
+            }
+            BuilderDialect::Use(a)
+            | BuilderDialect::Yield(a)
+            | BuilderDialect::Compute(a, _)
+            | BuilderDialect::ParamWire(a, _) => vec![ValueField::Single(a)].into_iter(),
+            BuilderDialect::Jump(_, args) => vec![ValueField::Multiple(args)].into_iter(),
+            _ => vec![].into_iter(),
+        }
+    }
+}
+
+impl<'a> HasResultFields<'a> for BuilderDialect {
+    type Iter = std::vec::IntoIter<ValueField<'a, ResultValue>>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            BuilderDialect::Wire(r)
+            | BuilderDialect::Invoke(r)
+            | BuilderDialect::Compute(_, r)
+            | BuilderDialect::ParamWire(_, r) => vec![ValueField::Single(r)].into_iter(),
+            BuilderDialect::Split(a, b) => {
+                vec![ValueField::Single(a), ValueField::Single(b)].into_iter()
+            }
             _ => vec![].into_iter(),
         }
     }
@@ -353,12 +390,12 @@ impl Dialect for BuilderDialect {
 
 /// Create a Wire edge statement that produces a ResultValue.
 ///
-/// Uses `ssa_arena().next_id()` to peek at the next SSA id, creates the Wire
+/// Uses `next_ssa_id()` to peek at the next SSA id, creates the Wire
 /// statement with that id as its ResultValue, then allocates the SSA result
 /// via the public `ssa()` builder.
 #[allow(dead_code)]
 pub fn make_wire(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue) {
-    let result_id: ResultValue = stage.ssa_arena().next_id().into();
+    let result_id: ResultValue = stage.next_ssa_id().into();
     let stmt = stage
         .statement()
         .definition(BuilderDialect::Wire(result_id))
@@ -429,8 +466,12 @@ pub fn any_sig() -> Signature<TestType> {
 
 /// A definition statement declaring `sig`.
 #[allow(dead_code)]
-pub fn define(stage: &mut BuilderStageInfo<BuilderDialect>, sig: Signature<TestType>) -> Statement {
+pub fn define(
+    stage: &mut impl AsBuildStage<BuilderDialect>,
+    sig: Signature<TestType>,
+) -> Statement {
     stage
+        .as_build_stage()
         .statement()
         .definition(BuilderDialect::Define(sig))
         .new()

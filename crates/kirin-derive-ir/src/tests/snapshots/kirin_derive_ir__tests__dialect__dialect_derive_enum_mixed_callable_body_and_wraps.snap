@@ -89,6 +89,50 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for CallableLanguage {
+    type Iter = CallableLanguageArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Function { body } => {
+                CallableLanguageArgumentFieldsIter::Function(std::iter::empty::<
+                    ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>,
+                >())
+            }
+            Self::Nop { value } => CallableLanguageArgumentFieldsIter::Nop(std::iter::empty::<
+                ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>,
+            >()),
+            Self::Lambda(field_0) => CallableLanguageArgumentFieldsIter::Lambda(
+                <LambdaOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum CallableLanguageArgumentFieldsIter<'a> {
+    Function(std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>),
+    Nop(std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>),
+    Lambda(<LambdaOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for CallableLanguageArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.next(),
+            Self::Nop(inner) => inner.next(),
+            Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for CallableLanguage {
     type Iter = CallableLanguageResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -159,6 +203,50 @@ pub enum CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.next(),
+            Self::Nop(inner) => inner.next(),
+            Self::Lambda(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Function(inner) => inner.nth(n),
+            Self::Nop(inner) => inner.nth(n),
+            Self::Lambda(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for CallableLanguage {
+    type Iter = CallableLanguageResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Function { body } => {
+                CallableLanguageResultFieldsIter::Function(std::iter::empty::<
+                    ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>,
+                >())
+            }
+            Self::Nop { value } => CallableLanguageResultFieldsIter::Nop(std::iter::empty::<
+                ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>,
+            >()),
+            Self::Lambda(field_0) => CallableLanguageResultFieldsIter::Lambda(
+                <LambdaOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum CallableLanguageResultFieldsIter<'a> {
+    Function(std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>),
+    Nop(std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>),
+    Lambda(<LambdaOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for CallableLanguageResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Function(inner) => inner.next(),

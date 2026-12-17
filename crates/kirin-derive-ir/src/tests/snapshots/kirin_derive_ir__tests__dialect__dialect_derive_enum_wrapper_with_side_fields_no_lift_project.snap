@@ -75,6 +75,42 @@ impl<'a> Iterator for MixedWrapsArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for MixedWraps {
+    type Iter = MixedWrapsArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Simple(field_0) => MixedWrapsArgumentFieldsIter::Simple(
+                <SimpleOp as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+            Self::Wrapped { inner, tag } => MixedWrapsArgumentFieldsIter::Wrapped(
+                <InnerOp as ::kirin::ir::HasArgumentFields>::argument_fields(inner),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum MixedWrapsArgumentFieldsIter<'a> {
+    Simple(<SimpleOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+    Wrapped(<InnerOp as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for MixedWrapsArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.next(),
+            Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for MixedWraps {
     type Iter = MixedWrapsResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -133,6 +169,42 @@ pub enum MixedWrapsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.next(),
+            Self::Wrapped(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Simple(inner) => inner.nth(n),
+            Self::Wrapped(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for MixedWraps {
+    type Iter = MixedWrapsResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Simple(field_0) => MixedWrapsResultFieldsIter::Simple(
+                <SimpleOp as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+            Self::Wrapped { inner, tag } => MixedWrapsResultFieldsIter::Wrapped(
+                <InnerOp as ::kirin::ir::HasResultFields>::result_fields(inner),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum MixedWrapsResultFieldsIter<'a> {
+    Simple(<SimpleOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+    Wrapped(<InnerOp as ::kirin::ir::HasResultFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a> Iterator for MixedWrapsResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),

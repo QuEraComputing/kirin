@@ -247,6 +247,9 @@ fn invalid_members_leave_stage_retryable() {
         assert!(err.to_string().contains(message), "{err}");
         let stage = program.stage(id).unwrap();
         assert_eq!(stage.module_arena().iter().count(), 0);
+        // The failed parse keeps none of the members it emitted.
+        assert_eq!(stage.statement_arena().len(), 0);
+        assert_eq!(stage.ssa_arena().len(), 0);
     }
     program.parse_module(id, "mod @retry { decl @x; }").unwrap();
 }
@@ -352,7 +355,9 @@ fn program_text_keeps_specialization_definition_as_module_member() {
     };
     let definition = *function.expect_info(stage).specializations()[0].definition();
     let module = stage.module_arena().iter().next().unwrap().id();
-    stage.with_builder(|builder| builder.add_module_member(module, definition));
+    stage
+        .with_builder(|builder| builder.add_module_member(module, definition))
+        .expect("the session builds valid IR");
 
     let standalone = PrintExt::sprint(&program.lookup_function_by_name("f").unwrap(), &program);
     assert!(standalone.contains("ret %x;"), "{standalone}");

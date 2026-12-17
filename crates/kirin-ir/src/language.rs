@@ -255,7 +255,9 @@ pub trait BranchOp {
 pub trait Dialect:
     crate::HasModuleSymbols
     + for<'a> HasArguments<'a>
+    + for<'a> crate::HasArgumentFields<'a>
     + for<'a> HasResults<'a>
+    + for<'a> crate::HasResultFields<'a>
     + for<'a> HasArgumentsMut<'a>
     + for<'a> HasResultsMut<'a>
     + for<'a> HasSymbols<'a>

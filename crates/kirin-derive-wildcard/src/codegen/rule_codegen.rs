@@ -35,7 +35,7 @@ impl RuleCodegen {
         let pattern_id = syn::Ident::new("pattern", Span::mixed_site());
         quote! {
             #signature {
-                let #stage = #ir::AsBuildStage::as_build_stage(#stage);
+                let #stage = &mut #ir::AsBuildStage::as_build_stage(#stage);
                 #pattern
                 #krate::PatternRule::<#language>::new(#pattern_id) #natives
             }
@@ -99,7 +99,8 @@ impl RuleCodegen {
     }
 
     /// The generated function's parameter, and later a local variable holding
-    /// the stage the pattern is built in, a `&mut BuilderStageInfo`.
+    /// the stage the pattern is built in: a `&mut impl AsBuildStage`, then a
+    /// `&mut Builder`.
     pub(super) fn stage_ident(&self) -> syn::Ident {
         syn::Ident::new("stage", Span::mixed_site())
     }

@@ -3,6 +3,7 @@ mod body;
 mod builder;
 mod comptime;
 mod derived;
+mod fields;
 mod intern;
 mod language;
 mod lattice;
@@ -30,12 +31,16 @@ pub use builder::error::{
     DuplicateSpecialization, InterfaceMismatch, ProgramError, ProgramStagedError, SpecializeError,
     StagedFunctionConflictKind, StagedFunctionError, UnknownSpecialization,
 };
-pub use builder::{AsBuildStage, BuilderStageInfo, FinalizeError};
+pub use builder::{
+    AsBuildStage, Builder, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint,
+    SymbolTableMut,
+};
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
 pub use derived::{
     BlockBody, ChainDefect, ChainFinding, DanglingParent, DeriveError, Finding, Mismatch,
     VerifyError, verify_derived,
 };
+pub use fields::{HasArgumentFields, HasResultFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
     BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
@@ -65,6 +70,8 @@ pub use signature::{
     ExactSemantics, HasSignature, LatticeSemantics, ShapeSemantics, Signature, SignatureCmp,
     SignatureSemantics,
 };
+#[doc(hidden)]
+pub use smallvec::smallvec as __smallvec;
 pub use stage::{
     HasStageInfo, StageAction, StageActionMut, StageArenas, StageDispatch, StageDispatchMiss,
     StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta, StagePassError,
@@ -74,9 +81,9 @@ pub use stage::{
 /// Re-exports of the most commonly used types for dialect authors.
 pub mod prelude {
     pub use crate::{
-        Block, Body, BranchOp, BuilderStageInfo, CFG, CompileStage, Dialect, Function, GetInfo,
-        HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue, Signature,
-        SignatureSemantics, StageInfo, StageMeta, Statement,
+        Block, Body, BranchOp, Builder, BuilderStageInfo, CFG, CompileStage, Dialect, Function,
+        GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue,
+        Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
     };
     pub use crate::{
         CompileTimeValue, HasProduct, Placeholder, Product, Project, ProjectError, TryProject,
@@ -86,8 +93,9 @@ pub mod prelude {
 
 #[cfg(feature = "derive")]
 pub use kirin_derive_ir::{
-    Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
-    HasDigraphs, HasDigraphsMut, HasModuleSymbols, HasResults, HasResultsMut, HasSuccessors,
-    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge,
-    IsPure, IsSpeculatable, IsTerminator, LiftProject, ParseDispatch, StageMeta,
+    Dialect, HasArgumentFields, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG,
+    HasCFGMut, HasDigraphs, HasDigraphsMut, HasModuleSymbols, HasResultFields, HasResults,
+    HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs,
+    HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable, IsTerminator, LiftProject,
+    ParseDispatch, StageMeta,
 };

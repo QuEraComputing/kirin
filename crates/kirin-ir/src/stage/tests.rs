@@ -2,12 +2,13 @@ use std::convert::Infallible;
 
 use super::*;
 use crate::{
-    Block, BranchOp, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArguments,
-    HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut,
-    HasResults, HasResultsMut, HasStageInfo, HasSuccessors, HasSuccessorsMut, HasSymbols,
-    HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant, IsEdge, IsPure, IsSpeculatable,
-    IsTerminator, Program, ResultValue, SSAValue, StageInfo, StageMeta, StagedNamePolicy,
-    Successor, SuccessorOperandEdit, SuccessorOperandEditError, Symbol, UnGraph,
+    Block, BranchOp, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArgumentFields,
+    HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs,
+    HasDigraphsMut, HasResultFields, HasResults, HasResultsMut, HasStageInfo, HasSuccessors,
+    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant,
+    IsEdge, IsPure, IsSpeculatable, IsTerminator, Program, ResultValue, SSAValue, StageInfo,
+    StageMeta, StagedNamePolicy, Successor, SuccessorOperandEdit, SuccessorOperandEditError,
+    Symbol, UnGraph, ValueField,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -38,6 +39,22 @@ macro_rules! impl_empty_dialect_traits {
             type IterMut = std::iter::Empty<&'a mut SSAValue>;
 
             fn arguments_mut(&'a mut self) -> Self::IterMut {
+                std::iter::empty()
+            }
+        }
+
+        impl<'a> HasArgumentFields<'a> for $dialect {
+            type Iter = std::iter::Empty<ValueField<'a, SSAValue>>;
+
+            fn argument_fields(&'a self) -> Self::Iter {
+                std::iter::empty()
+            }
+        }
+
+        impl<'a> HasResultFields<'a> for $dialect {
+            type Iter = std::iter::Empty<ValueField<'a, ResultValue>>;
+
+            fn result_fields(&'a self) -> Self::Iter {
                 std::iter::empty()
             }
         }
@@ -488,7 +505,7 @@ fn dispatch_stage_runs_matching_language_action() {
     assert_eq!(program.dispatch_stage(a, &mut action).unwrap(), Some("A"));
     assert_eq!(program.dispatch_stage(b, &mut action).unwrap(), Some("B"));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.dispatch_stage(missing, &mut action).unwrap(), None);
 }
 
@@ -528,7 +545,7 @@ fn dispatch_stage_mut_runs_matching_language_action() {
     assert_eq!(a_policy, StagedNamePolicy::MultipleDispatch);
     assert_eq!(b_policy, StagedNamePolicy::MultipleDispatch);
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut(missing, &mut action).unwrap(),
         None
@@ -559,7 +576,7 @@ fn dispatch_stage_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -590,7 +607,7 @@ fn dispatch_stage_mut_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -620,7 +637,7 @@ fn dispatch_stage_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -652,7 +669,7 @@ fn dispatch_stage_mut_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_mut_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -842,7 +859,7 @@ fn run_pass_restores_the_stage_when_the_dialect_does_not_match() {
 #[test]
 fn run_pass_refuses_an_unknown_position() {
     let (mut program, _) = lang_a_program();
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
 
     let error = program
         .run_pass::<LangA, _, (), RewriteError>(missing, |_| Ok(()))
@@ -895,7 +912,7 @@ fn stage_status_names_all_three_states() {
     let _ = program.run_pass::<LangA, _, (), _>(id, |_| Err(RewriteError::UnexpectedTerminator));
     assert_eq!(program.stage_status(id), Some(StageStatus::Poisoned));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.stage_status(missing), None);
 }
 
@@ -925,7 +942,7 @@ fn dispatch_distinguishes_a_poisoned_position_from_a_missing_one() {
         ))
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -956,16 +973,271 @@ fn stage_names_lists_every_position_including_poisoned_ones() {
 }
 
 // ---------------------------------------------------------------------------
+// `StageInfo::with_builder` checks what the session created
+// ---------------------------------------------------------------------------
+
+mod session_check {
+    use crate::arena::GetInfo;
+    use crate::testing::dialect::{TestLang, TestType, new_stage};
+    use crate::{BuilderSSAKind, FinalizeError, SSAValue, StageInfo};
+
+    /// A finalized stage with one block reading its argument.
+    fn stage_with_a_value() -> (StageInfo<TestLang>, SSAValue) {
+        let mut stage = new_stage();
+        let x = stage.block_argument().index(0);
+        let reader = stage.statement().definition(TestLang::Use(x)).new();
+        let block = stage.block().argument(TestType::I32).stmt(reader).new();
+        let stage = stage.finalize().expect("valid IR");
+        let x = SSAValue::from(stage.nodes.blocks[block].arguments[0]);
+        (stage, x)
+    }
+
+    #[test]
+    fn an_untyped_value_is_reported_by_name() {
+        let (mut stage, x) = stage_with_a_value();
+        let mut untyped = None;
+        let err = stage
+            .with_builder(|b| {
+                let reader = b.statement().definition(TestLang::Use(x)).new();
+                untyped = Some(
+                    b.untyped_ssa()
+                        .kind(BuilderSSAKind::Result(reader, 0))
+                        .new(),
+                );
+            })
+            .expect_err("a value without a type cannot be finalized");
+        let untyped = untyped.expect("the session ran");
+        assert_eq!(err, FinalizeError::MissingType(untyped));
+        // The session is undone: what it built is gone.
+        assert_eq!(stage.statement_arena().len(), 1);
+        assert_eq!(stage.ssa_arena().len(), crate::Id::from(untyped).raw());
+        assert!(x.get_info(&stage).is_some());
+        // Later sessions work as usual.
+        stage
+            .with_builder(|b| {
+                b.statement().definition(TestLang::Use(x)).new();
+            })
+            .expect("the session builds valid IR");
+    }
+
+    #[test]
+    fn an_unresolved_value_is_reported_by_name() {
+        let (mut stage, _) = stage_with_a_value();
+        let mut placeholder = None;
+        let err = stage
+            .with_builder(|b| placeholder = Some(b.block_argument().index(0)))
+            .expect_err("an unresolved placeholder cannot be finalized");
+        assert_eq!(
+            err,
+            FinalizeError::UnresolvedSSA(placeholder.expect("the session ran"))
+        );
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum SessionError {
+        Emission,
+        Finalize(FinalizeError),
+    }
+
+    impl From<FinalizeError> for SessionError {
+        fn from(error: FinalizeError) -> Self {
+            SessionError::Finalize(error)
+        }
+    }
+
+    #[test]
+    fn a_failing_session_reports_its_own_error_first() {
+        let (mut stage, _) = stage_with_a_value();
+        let failed: Result<(), SessionError> = stage.try_with_builder(|b| {
+            b.block_argument().index(0);
+            Err(SessionError::Emission)
+        });
+        assert_eq!(failed, Err(SessionError::Emission));
+        let mut placeholder = None;
+        let unresolved: Result<(), SessionError> = stage.try_with_builder(|b| {
+            placeholder = Some(b.block_argument().index(0));
+            Ok(())
+        });
+        assert_eq!(
+            unresolved,
+            Err(SessionError::Finalize(FinalizeError::UnresolvedSSA(
+                placeholder.expect("the session ran")
+            )))
+        );
+    }
+
+    #[test]
+    fn a_rolled_back_savepoint_leaves_nothing_to_report() {
+        let (mut stage, x) = stage_with_a_value();
+        let mut kept = None;
+        let mut discarded = None;
+        let lengths = |s: &StageInfo<TestLang>| {
+            (
+                s.ssa_arena().len(),
+                s.statement_arena().len(),
+                s.block_arena().len(),
+            )
+        };
+        let before = lengths(&stage);
+        stage
+            .with_builder(|b| {
+                kept = Some(b.statement().definition(TestLang::Use(x)).new());
+                let savepoint = b.savepoint();
+                // A reader of a placeholder that is never resolved would
+                // fail the end-of-session check.
+                let placeholder = b.block_argument().index(0);
+                let reader = b.statement().definition(TestLang::Use(placeholder)).new();
+                let block = b.block().new();
+                // Older items written after the savepoint are restored.
+                b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
+                b.inner.nodes.statements[kept.expect("built")].definition =
+                    TestLang::Use(placeholder);
+                discarded = Some((placeholder, reader, block));
+                b.rollback_to(savepoint);
+                assert_eq!(b.next_ssa_id(), placeholder, "ids are reused");
+            })
+            .expect("nothing rolled back is checked");
+        let (placeholder, reader, block) = discarded.expect("the session ran");
+        assert!(placeholder.get_info(&stage).is_none());
+        assert!(stage.statement_arena().get(reader).is_none());
+        assert!(stage.block_arena().get(block).is_none());
+        assert_eq!(lengths(&stage), (before.0, before.1 + 1, before.2));
+        let kept = kept.expect("the session ran");
+        assert_eq!(stage.statement_arena()[kept].definition, TestLang::Use(x));
+        assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+        assert_eq!(x.get_info(&stage).map(|info| info.uses().len()), Some(2));
+        crate::verify_derived(&stage).expect("mirrors match the IR");
+        stage
+            .with_builder(|_| ())
+            .expect("a later session finds nothing to report");
+    }
+
+    #[test]
+    fn a_released_savepoint_is_undone_with_its_failed_session() {
+        let (mut stage, x) = stage_with_a_value();
+        let before = format!("{:?}", (&stage.nodes.statements, &stage.ssas));
+        stage
+            .with_builder(|b| {
+                let savepoint = b.savepoint();
+                b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
+                b.statement().definition(TestLang::Use(x)).new();
+                b.release(savepoint);
+                b.block_argument().index(0);
+            })
+            .expect_err("the placeholder is never resolved");
+        assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+        assert_eq!(
+            format!("{:?}", (&stage.nodes.statements, &stage.ssas)),
+            before
+        );
+    }
+
+    // Outside this crate a session cannot replace the builder it is lent:
+    // the `Builder` handle gives out no `&mut BuilderStageInfo`. The
+    // end-of-session check backs that up; these tests reach the builder
+    // through the handle's crate-private field to exercise it.
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_session_that_takes_its_builder_panics() {
+        let (mut stage, x) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            b.statement().definition(TestLang::Use(x)).new();
+            drop(std::mem::take(b.inner));
+        });
+    }
+
+    #[test]
+    fn a_builder_assigned_over_before_a_panic_resumes_that_panic() {
+        let (mut stage, _) = stage_with_a_value();
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = stage.with_builder(|b| {
+                *b.inner = crate::BuilderStageInfo::default();
+                panic!("construction failed halfway");
+            });
+        }));
+        let payload = caught.expect_err("the panic must not be swallowed");
+        assert_eq!(
+            payload.downcast_ref::<&'static str>(),
+            Some(&"construction failed halfway"),
+            "the original panic resumes, not a second one"
+        );
+        // The original IR left with the replaced builder: the stage is empty.
+        assert_eq!(stage.statement_arena().len(), 0);
+        assert_eq!(stage.ssa_arena().len(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_failing_session_that_assigns_over_its_builder_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _: Result<(), FinalizeError> = stage.try_with_builder(|b| {
+            *b.inner = crate::BuilderStageInfo::default();
+            Err(FinalizeError::MalformedIR(Vec::new()))
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_the_builders_of_two_nested_sessions_panics() {
+        let (mut first, _) = stage_with_a_value();
+        let (mut second, _) = stage_with_a_value();
+        let _ = first.with_builder(|a| {
+            let _ = second.with_builder(|b| std::mem::swap(a.inner, b.inner));
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_in_a_builder_made_outside_the_session_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let mut outside = crate::BuilderStageInfo::from(stage.clone());
+        let _ = stage.with_builder(|b| std::mem::swap(b.inner, &mut outside));
+    }
+
+    /// A clone of the builder's arenas carries none of its open frames.
+    /// Put in place of the builder, it must not pass for the builder the
+    /// session lent, or the session would commit without the original SSA
+    /// arena.
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_clone_of_the_builders_arenas_put_in_its_place_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            let mut copy = StageInfo::default();
+            *copy = b.inner.nodes.clone();
+            *b.inner = crate::BuilderStageInfo::from(copy);
+        });
+    }
+
+    #[test]
+    fn only_a_new_value_can_hold_a_placeholder() {
+        let (mut stage, x) = stage_with_a_value();
+        stage
+            .with_builder(|b| {
+                assert!(b.new_ssa_mut(x).is_none(), "{x} is the stage's own value");
+                let placeholder = b.block_argument().index(0);
+                assert!(b.new_ssa_mut(placeholder).is_some());
+                let reader = b.statement().definition(TestLang::Use(placeholder)).new();
+                b.block().argument(TestType::I32).stmt(reader).new();
+            })
+            .expect("the session builds valid IR");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // `StageInfo::with_builder` panic safety
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_panic_inside_with_builder_keeps_what_was_built() {
+fn a_panic_inside_with_builder_undoes_the_session() {
     let mut stage: StageInfo<LangA> = StageInfo::default();
-    stage.with_builder(|b| {
-        b.statement().definition(LangA).new();
-        b.statement().definition(LangA).new();
-    });
+    stage
+        .with_builder(|b| {
+            b.statement().definition(LangA).new();
+            b.statement().definition(LangA).new();
+        })
+        .expect("the session builds valid IR");
     assert_eq!(stage.statement_arena().len(), 2);
 
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -984,11 +1256,11 @@ fn a_panic_inside_with_builder_keeps_what_was_built() {
 
     // The outward conversion leaves a `Default` behind. Keeping it would make
     // the stage look like a program that compiled to nothing. Instead the
-    // builder's contents are reverted.
+    // stage is put back as it was before the session.
     assert_eq!(
         stage.statement_arena().len(),
-        3,
-        "a panic must not empty the stage"
+        2,
+        "a panic must neither empty the stage nor keep a partial session"
     );
 }
 

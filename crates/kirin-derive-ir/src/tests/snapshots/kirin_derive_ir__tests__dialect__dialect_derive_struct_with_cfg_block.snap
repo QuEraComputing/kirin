@@ -63,6 +63,36 @@ impl<'a> Iterator for IfOpArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for IfOp {
+    type Iter = IfOpArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self {
+            condition,
+            then_block,
+            else_block,
+            body,
+        } = self;
+        IfOpArgumentFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct IfOpArgumentFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for IfOpArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for IfOp {
     type Iter = IfOpResultsIter<'a>;
     fn results(&'a self) -> Self::Iter {
@@ -115,6 +145,36 @@ pub struct IfOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for IfOpResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for IfOp {
+    type Iter = IfOpResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self {
+            condition,
+            then_block,
+            else_block,
+            body,
+        } = self;
+        IfOpResultFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct IfOpResultFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for IfOpResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
