@@ -776,3 +776,90 @@ fn a_body_owned_by_a_never_allocated_statement_is_rejected() {
     );
     assert_matches_full_derivation(&stage, 0);
 }
+
+/// `entry(x: i32) { use x; return }`, finalized, with `x`.
+fn stage_reading_its_argument() -> (StageInfo<BuilderDialect>, SSAValue) {
+    let mut stage = new_stage();
+    let x = stage.block_argument().index(0);
+    let reader = stage.statement().definition(BuilderDialect::Use(x)).new();
+    let ret = stage.statement().definition(BuilderDialect::Return).new();
+    let entry = stage
+        .block()
+        .argument(TestType::I32)
+        .stmt(reader)
+        .terminator(ret)
+        .new();
+    let stage = stage.finalize().expect("valid IR");
+    let x = SSAValue::from(entry.expect_info(&stage).arguments()[0]);
+    (stage, x)
+}
+
+/// The node arenas of another stage, put in through `DerefMut`, were sealed
+/// by a different derivation than the stage's SSA arena: an empty session
+/// derives everything again rather than keeping the old uses.
+#[test]
+fn arenas_from_another_stage_are_derived_again() {
+    let (mut stage, _) = stage_reading_its_argument();
+    let mut other = new_stage();
+    let y = other.block_argument().index(0);
+    let nop = other.statement().definition(BuilderDialect::Nop).new();
+    let ret = other.statement().definition(BuilderDialect::Yield(y)).new();
+    other
+        .block()
+        .argument(TestType::I32)
+        .stmt(nop)
+        .terminator(ret)
+        .new();
+    let other = other.finalize().expect("valid IR");
+    *stage = (*other).clone();
+    stage
+        .with_builder(|_| ())
+        .expect("an empty session succeeds");
+    verify_derived(&stage).expect("mirrors match the IR");
+}
+
+/// Putting back a copy of the stage's own node arenas taken before a session
+/// mixes two derivations as well.
+#[test]
+fn an_older_copy_of_the_arenas_is_derived_again() {
+    let (mut stage, x) = stage_reading_its_argument();
+    let older = (*stage).clone();
+    stage
+        .with_builder(|b| {
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.block().stmt(reader).new();
+        })
+        .expect("the session builds valid IR");
+    *stage = older;
+    stage
+        .with_builder(|_| ())
+        .expect("an empty session succeeds");
+    verify_derived(&stage).expect("mirrors match the IR");
+}
+
+/// Swapping the node arenas of two copies of one stage, each grown by its
+/// own session, mixes derivations too.
+#[test]
+fn swapped_arenas_of_two_copies_are_derived_again() {
+    let (mut first, x) = stage_reading_its_argument();
+    let mut second = first.clone();
+    first
+        .with_builder(|b| {
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.block().stmt(reader).new();
+        })
+        .expect("the session builds valid IR");
+    second
+        .with_builder(|b| {
+            let ret = b.statement().definition(BuilderDialect::Return).new();
+            b.block().terminator(ret).new();
+        })
+        .expect("the session builds valid IR");
+    std::mem::swap(&mut *first, &mut *second);
+    for stage in [&mut first, &mut second] {
+        stage
+            .with_builder(|_| ())
+            .expect("an empty session succeeds");
+        verify_derived(stage).expect("mirrors match the IR");
+    }
+}

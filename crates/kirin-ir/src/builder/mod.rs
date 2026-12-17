@@ -28,7 +28,7 @@ pub mod error;
 mod graph_common;
 mod module;
 mod redefine;
-mod session;
+pub(crate) mod session;
 mod specialization;
 mod ssas;
 mod stage_fields;

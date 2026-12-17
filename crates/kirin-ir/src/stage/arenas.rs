@@ -43,7 +43,11 @@ pub struct Arenas<L: Dialect> {
     pub(crate) modules: Modules,
     pub(crate) symbols: InternTable<String, Symbol>,
     /// Each open builder-session frame, innermost last: its serial and the
-    /// name, stage id and name policy when it began.
+    /// name, stage id and name policy when it began. A clone carries none:
+    /// it is a copy of the current state, so a failed session on it cannot
+    /// undo what was done before the copy, a savepoint taken before the copy
+    /// is not open on it, and a copy put in place of a lent builder fails
+    /// that builder's check.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) frames: Vec<(u64, StageScalars)>,
 }
@@ -91,7 +95,7 @@ where
             ungraphs: self.ungraphs.clone(),
             modules: self.modules.clone(),
             symbols: self.symbols.clone(),
-            frames: self.clone_frames(),
+            frames: Vec::new(),
         }
     }
 }

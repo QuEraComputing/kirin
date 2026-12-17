@@ -2,7 +2,7 @@ use super::id::{Id, Identifier};
 use super::item::Item;
 use super::journal::Frame;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -22,11 +22,34 @@ pub struct Arena<I: Identifier, T> {
     /// other than through [`get_mut_unmirrored`](Self::get_mut_unmirrored).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) written: bool,
+    /// The derivation that last sealed the arena. One derivation stamps the
+    /// same process-unique number on every arena it seals, so arenas that
+    /// carry different numbers were sealed by different derivations and
+    /// their seals cannot be trusted together. Zero if never sealed.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) derivation: u64,
     /// The open builder-session frames, innermost last, which can undo what
     /// was done since each began. See [`begin_frame`](Self::begin_frame).
+    /// A clone does not carry them.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) frames: Vec<Frame<T>>,
     marker: std::marker::PhantomData<I>,
+}
+
+/// A copy of the arena as it is now: its items, seal and derivation, but
+/// none of the open frames. The copy is a separate arena that no session has
+/// begun on, so nothing done before the copy can be undone on it.
+impl<I: Identifier, T: Clone> Clone for Arena<I, T> {
+    fn clone(&self) -> Self {
+        Self {
+            items: self.items.clone(),
+            sealed: self.sealed,
+            written: self.written,
+            derivation: self.derivation,
+            frames: Vec::new(),
+            marker: std::marker::PhantomData,
+        }
+    }
 }
 
 impl<I: Identifier, T> Default for Arena<I, T> {
@@ -41,17 +64,25 @@ impl<I: Identifier, T> Arena<I, T> {
             items,
             sealed: 0,
             written: false,
+            derivation: 0,
             frames: Vec::new(),
             marker: std::marker::PhantomData,
         }
     }
 
-    /// Seal every slot allocated so far: the stage's derived metadata now
-    /// covers them. Any later mutable borrow of a sealed slot is recorded,
-    /// so derivation can tell whether only slots allocated since need it.
-    pub(crate) fn seal(&mut self) {
+    /// Seal every slot allocated so far: the stage's derived metadata, from
+    /// the derivation numbered `derivation`, now covers them. Any later
+    /// mutable borrow of a sealed slot is recorded, so derivation can tell
+    /// whether only slots allocated since need it.
+    pub(crate) fn seal(&mut self, derivation: u64) {
         self.sealed = self.items.len();
         self.written = false;
+        self.derivation = derivation;
+    }
+
+    /// The derivation that last sealed the arena, zero if none.
+    pub(crate) fn derivation(&self) -> u64 {
+        self.derivation
     }
 
     /// The number of sealed slots, or `None` if a sealed slot has been

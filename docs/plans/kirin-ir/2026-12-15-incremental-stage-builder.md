@@ -41,10 +41,17 @@ a made-up kind, without saying so.
    after the one that emitted its members, and stays incremental. Likewise
    no mirror reads a value's type, so `ssa_mut(v).set_ty(..)` on an older
    value leaves the seal unwritten; `set_kind` marks it written, since graph
-   topology reads which statement a value is a result of.
+   topology reads which statement a value is a result of. Sealing also
+   stamps all six mirrored arenas (SSA values, statements, blocks, CFGs,
+   digraphs, ungraphs) with one process-unique derivation number. A clone
+   keeps its arena's number, so a clone of a whole stage stays incremental;
+   arenas put together from different stages, or from copies taken at
+   different times (`*stage = other_arenas` through `DerefMut`, or
+   `mem::swap` of two stages' `StageArenas`), carry different numbers.
 4. **Incremental derivation.** `Since::incremental` decides where the
-   end-of-session derivation starts. It starts past the sealed slots when none
-   of the six mirrored arenas was written below its seal, every new statement
+   end-of-session derivation starts. It starts past the sealed slots when one
+   derivation sealed all six mirrored arenas, none of them was written below
+   its seal, every new statement
    sits in a new block or graph (or a module, or nowhere), and every new block
    sits in a new CFG (or a statement, or nowhere). Otherwise it starts at
    zero: a full derivation. Each mirror scans only the new slots, and an older
@@ -77,8 +84,10 @@ a made-up kind, without saying so.
    while the enclosing frame can still undo it. Each frame has a serial
    unique within the process (from a static counter, which each thread
    draws from in blocks, so the parser's per-statement savepoints rarely
-   touch it; an unrelated builder never shares one, and cloning a stage
-   gives the clone's open frames new serials), and a `Savepoint` carries its
+   touch it; an unrelated builder never shares one, and
+   a clone of an arena, the symbol table, the module index or a whole stage
+   carries no open frames: it is a fresh copy of the current state, so a
+   failed session on it undoes only itself), and a `Savepoint` carries its
    frame's, so one that was closed, or taken in another session or on
    another builder, is rejected rather than
    undoing whatever frame is open at its depth. Since the frames live
@@ -89,7 +98,8 @@ a made-up kind, without saying so.
    whole (`mem::take(b)`, `*b = ..`, `mem::swap(b, ..)`), taking the IR and
    its frames with the old value. The session's outermost frame is a
    savepoint, so ending the session checks in constant time that it is
-   still open at depth one on the builder it finds; if not, it panics, or,
+   still open at its depth on the builder it finds (ending a session closes
+   only that frame and the frames opened inside it); if not, it panics, or,
    if the closure was already panicking, resumes that panic, and the stage
    is left empty, since nothing can restore it. The parsers wrap each
    statement emission in a savepoint, so a failed emission leaves no

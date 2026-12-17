@@ -425,7 +425,28 @@ fn a_savepoint_is_rejected_by_a_builder_cloned_from_its_arenas() {
     clone.rollback_to(savepoint);
 }
 
-/// A clone of the builder's arenas carries copies of its open frames. Put in
+/// A copy of a builder's arenas is the builder's current state, without its
+/// open frames: a failing session on a stage holding the copy undoes only
+/// itself, not what the source did after its savepoint.
+#[test]
+fn a_failing_session_on_a_copy_of_a_builder_keeps_the_copied_statements() {
+    let mut builder = BuilderStageInfo::from(new_stage().finalize().expect("valid IR"));
+    let _savepoint = builder.savepoint();
+    builder.statement().definition(BuilderDialect::Nop).new();
+    let mut copy = StageInfo::default();
+    *copy = (*builder).clone();
+    let before = snapshot(&copy);
+    assert_eq!(copy.statement_arena().len(), 1);
+    let failed: Result<(), FinalizeError> =
+        copy.try_with_builder(|_| Err(FinalizeError::MalformedIR(Vec::new())));
+    failed.expect_err("the session fails");
+    assert_eq!(snapshot(&copy), before);
+    copy.with_builder(|_| ())
+        .expect("an empty session succeeds");
+    assert_eq!(snapshot(&copy), before);
+}
+
+/// A clone of the builder's arenas carries none of its open frames. Put in
 /// place of the builder, it must not pass for the builder the session lent,
 /// or the session would commit without the original SSA arena.
 #[test]

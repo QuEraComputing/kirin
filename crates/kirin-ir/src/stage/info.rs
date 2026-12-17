@@ -360,7 +360,7 @@ impl<L: Dialect> StageInfo<L> {
         }
         let keep = result.as_ref().is_ok_and(keep);
         // Puts the stage back even if deriving panics.
-        let checked = builder.finish_session(keep, self);
+        let checked = builder.finish_session(&session, keep, self);
 
         match result {
             Ok(value) => (value, checked),
