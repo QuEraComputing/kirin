@@ -362,10 +362,14 @@ impl BranchOp for BuilderDialect {
         }
     }
 
-    fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError> {
         match (self, index) {
-            (BuilderDialect::Jump(_, args), 0) => Some(args),
-            _ => None,
+            (BuilderDialect::Jump(_, args), 0) => edit.apply_to_vec(args),
+            _ => Err(SuccessorOperandEditError::NoOperands),
         }
     }
 }

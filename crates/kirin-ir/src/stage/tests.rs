@@ -7,7 +7,8 @@ use crate::{
     HasDigraphsMut, HasResultFields, HasResults, HasResultsMut, HasStageInfo, HasSuccessors,
     HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant,
     IsEdge, IsPure, IsSpeculatable, IsTerminator, Program, ResultValue, SSAValue, StageInfo,
-    StageMeta, StagedNamePolicy, Successor, Symbol, UnGraph, ValueField,
+    StageMeta, StagedNamePolicy, Successor, SuccessorOperandEdit, SuccessorOperandEditError,
+    Symbol, UnGraph, ValueField,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -200,8 +201,12 @@ macro_rules! impl_empty_dialect_traits {
             fn successor_operands(&self, _index: usize) -> Option<&[SSAValue]> {
                 None
             }
-            fn successor_operands_mut(&mut self, _index: usize) -> Option<&mut Vec<SSAValue>> {
-                None
+            fn edit_successor_operands(
+                &mut self,
+                _index: usize,
+                _edit: SuccessorOperandEdit,
+            ) -> Result<(), SuccessorOperandEditError> {
+                Err(SuccessorOperandEditError::NoOperands)
             }
         }
     };

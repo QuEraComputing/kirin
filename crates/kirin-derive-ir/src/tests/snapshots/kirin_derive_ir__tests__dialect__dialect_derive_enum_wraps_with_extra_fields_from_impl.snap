@@ -793,16 +793,17 @@ impl ::kirin::ir::BranchOp for MixedWraps {
             }
         }
     }
-    fn successor_operands_mut(
+    fn edit_successor_operands(
         &mut self,
         index: usize,
-    ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::result::Result<(), ::kirin::ir::SuccessorOperandEditError> {
         match self {
             Self::Simple(field_0) => {
-                <SimpleOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <SimpleOp as ::kirin::ir::BranchOp>::edit_successor_operands(field_0, index, edit)
             }
             Self::Wrapped { inner, tag } => {
-                <InnerOp as ::kirin::ir::BranchOp>::successor_operands_mut(inner, index)
+                <InnerOp as ::kirin::ir::BranchOp>::edit_successor_operands(inner, index, edit)
             }
         }
     }

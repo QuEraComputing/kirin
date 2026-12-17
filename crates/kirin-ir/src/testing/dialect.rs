@@ -13,7 +13,8 @@ use crate::{
     HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut,
     HasResultFields, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols,
     HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable,
-    IsTerminator, Placeholder, ResultValue, SSAValue, Successor, Symbol, UnGraph, ValueField,
+    IsTerminator, Placeholder, ResultValue, SSAValue, Successor, SuccessorOperandEdit,
+    SuccessorOperandEditError, Symbol, UnGraph, ValueField,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -230,8 +231,12 @@ macro_rules! empty_impls {
             fn successor_operands(&self, _index: usize) -> Option<&[SSAValue]> {
                 None
             }
-            fn successor_operands_mut(&mut self, _index: usize) -> Option<&mut Vec<SSAValue>> {
-                None
+            fn edit_successor_operands(
+                &mut self,
+                _index: usize,
+                _edit: SuccessorOperandEdit,
+            ) -> Result<(), SuccessorOperandEditError> {
+                Err(SuccessorOperandEditError::NoOperands)
             }
         }
     };

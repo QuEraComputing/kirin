@@ -1,6 +1,7 @@
 use kirin::ir::{
     Block, BranchOp, HasArguments, HasBlocks, HasCFG, HasResults, HasSuccessors, IsConstant,
-    IsPure, IsSpeculatable, IsTerminator, Successor, TestSSAValue,
+    IsPure, IsSpeculatable, IsTerminator, Successor, SuccessorOperandEdit,
+    SuccessorOperandEditError, TestSSAValue,
 };
 use kirin_test_types::UnitType;
 
@@ -186,8 +187,13 @@ fn branch_forwards_its_args_to_its_only_successor() {
     assert_eq!(br.successor_operands(0), Some(expected.as_slice()));
     assert_eq!(br.successor_operands(1), None);
 
-    // Edits through the mutable view land in `args`.
-    br.successor_operands_mut(0).unwrap().remove(0);
+    // Edits land in `args`.
+    br.edit_successor_operands(0, SuccessorOperandEdit::Remove { at: 0 })
+        .unwrap();
+    assert_eq!(
+        br.edit_successor_operands(1, SuccessorOperandEdit::Remove { at: 0 }),
+        Err(SuccessorOperandEditError::NoOperands)
+    );
     assert_eq!(br.successor_operands(0), Some(&expected[1..]));
 }
 
@@ -210,8 +216,13 @@ fn cond_branch_forwards_each_side_and_never_the_condition() {
 fn branch_without_args_still_has_an_editable_operand_list() {
     let mut br = make_branch_no_args();
     assert_eq!(br.successor_operands(0), Some(&[][..]));
-    br.successor_operands_mut(0)
-        .unwrap()
-        .push(TestSSAValue(5).into());
+    br.edit_successor_operands(
+        0,
+        SuccessorOperandEdit::Insert {
+            at: 0,
+            value: TestSSAValue(5).into(),
+        },
+    )
+    .unwrap();
     assert_eq!(br.successor_operands(0).map(<[_]>::len), Some(1));
 }

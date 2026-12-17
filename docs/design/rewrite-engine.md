@@ -1915,7 +1915,7 @@ stage remains valid.
 | `splice_cfg_after` | Move every block of `source`, in order, into `anchor`'s `Cfg` right after `anchor`; ids, arguments, statements, terminators and the edges between them are unchanged. `source` is left empty and not erased. | `ChangedBlockList` for `source`, then for the destination, then `SplicedCfg` | `source` live; `anchor` a live block of a `Cfg` list, not in `source` and not nested in its blocks; an empty `source` moves nothing |
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, one `PlacedStatement` per statement moved from `succ` (the terminator last), `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
-| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchOp`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
+| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchOp`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an operand list (`NoSuccessorOperands` otherwise) whose storage accepts the edit (`SuccessorOperandEditRejected` otherwise) |
 
 Built on these operations, outside `kirin-ir`: `kirin_function::inline::inline_calls`
 inlines one level of calls in a CFG to specialized functions in the same stage,
@@ -2104,8 +2104,9 @@ axis — hence the column.
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
 | `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
-| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
+| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchOp` forwards no operand list on that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
+| `SuccessorOperandEditRejected { stmt, successor, edit }` | guard | an incoming edge forwards an operand list, but its storage refuses `edit` (e.g. a full fixed-capacity slot) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
 | `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body; for `erase_digraph_members`, outside the erased statements); replace those uses first | `erase_statement`, `erase_body`, `erase_digraph_members` |
@@ -2872,11 +2873,21 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   `InsertionPoint::Terminator` closes a block that has none.
 - [x] Add the grouped operation-owned `HasCfgEdges` view that preserves each
   successor together with its forwarded arguments. Landed as the `BranchOp`
-  trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
-  `successor_operands(index)` / `successor_operands_mut(index)` give the
-  operands forwarded to each successor. `#[derive(Dialect)]` generates it
-  (forwarding through `#[wraps]`, `None` otherwise); branch dialects opt out
-  with `#[kirin(branch_op)]` and implement it by hand, as `kirin-cf` does.
+  trait, a `Dialect` supertrait modeled on MLIR's `BranchOpInterface`.
+  Read the forwarded slice with `successor_operands(index)`. The only
+  mutation path is the required `edit_successor_operands(index, edit)`,
+  which the rewriter calls on a cloned definition for each insertion or
+  removal, so a forwarding wrapper cannot forward half of the mutation API.
+  It returns `Result<(), SuccessorOperandEditError>`: `NoOperands` (no list
+  on that successor), `IndexOutOfRange`, or `Unsupported` (the storage
+  refuses the edit, e.g. a full fixed-capacity slot), which the rewriter
+  reports as `NoSuccessorOperands`, `SuccessorOperandIndexOutOfRange` and
+  `SuccessorOperandEditRejected` respectively. `Vec`-backed dialects such
+  as `kirin-cf` delegate to `SuccessorOperandEdit::apply_to_vec`. An edit
+  failure discards all prepared replacements and leaves the original CFG
+  and use lists intact. `#[derive(Dialect)]` forwards both methods through
+  `#[wraps]`; implement them by hand on the owning dialect with
+  `#[kirin(branch_op)]`.
 - [x] **`Cfg` block-list surgery**: append/insert/erase/split/merge blocks,
   retarget successors, insert/erase block arguments across incoming edges.
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability

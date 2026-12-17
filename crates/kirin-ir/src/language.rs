@@ -124,21 +124,120 @@ pub trait IsEdge {
     fn is_edge(&self) -> bool;
 }
 
+/// A length-changing edit to one successor's forwarded values.
+/// Existing slots can be rewritten through [`HasArgumentsMut`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuccessorOperandEdit {
+    /// Insert before `at`, or append at the current length.
+    Insert { at: usize, value: crate::SSAValue },
+    /// Delete the operand at `at` and shift the following values left.
+    Remove { at: usize },
+}
+
+impl SuccessorOperandEdit {
+    /// Apply the edit to a `Vec`-backed operand list, the storage most
+    /// branch dialects use. On error the list is unchanged.
+    pub fn apply_to_vec(
+        self,
+        list: &mut Vec<crate::SSAValue>,
+    ) -> Result<(), SuccessorOperandEditError> {
+        self.apply_to(list)
+    }
+
+    /// Apply the edit to a `SmallVec`-backed operand list. On error the list
+    /// is unchanged.
+    pub fn apply_to_smallvec<A: smallvec::Array<Item = crate::SSAValue>>(
+        self,
+        list: &mut smallvec::SmallVec<A>,
+    ) -> Result<(), SuccessorOperandEditError> {
+        self.apply_to(list)
+    }
+
+    /// The one bounds check shared by every growable storage.
+    fn apply_to(self, list: &mut impl GrowableOperands) -> Result<(), SuccessorOperandEditError> {
+        match self {
+            SuccessorOperandEdit::Insert { at, value } if at <= list.len() => {
+                list.insert(at, value)
+            }
+            SuccessorOperandEdit::Remove { at } if at < list.len() => list.remove(at),
+            _ => return Err(SuccessorOperandEditError::IndexOutOfRange),
+        }
+        Ok(())
+    }
+}
+
+/// Growable operand storage the shared edit helpers accept.
+trait GrowableOperands {
+    fn len(&self) -> usize;
+    fn insert(&mut self, at: usize, value: crate::SSAValue);
+    fn remove(&mut self, at: usize);
+}
+
+impl GrowableOperands for Vec<crate::SSAValue> {
+    fn len(&self) -> usize {
+        Vec::len(self)
+    }
+    fn insert(&mut self, at: usize, value: crate::SSAValue) {
+        Vec::insert(self, at, value);
+    }
+    fn remove(&mut self, at: usize) {
+        Vec::remove(self, at);
+    }
+}
+
+impl<A: smallvec::Array<Item = crate::SSAValue>> GrowableOperands for smallvec::SmallVec<A> {
+    fn len(&self) -> usize {
+        smallvec::SmallVec::len(self)
+    }
+    fn insert(&mut self, at: usize, value: crate::SSAValue) {
+        smallvec::SmallVec::insert(self, at, value);
+    }
+    fn remove(&mut self, at: usize) {
+        smallvec::SmallVec::remove(self, at);
+    }
+}
+
+/// Why [`BranchOp::edit_successor_operands`] left a definition unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuccessorOperandEditError {
+    /// The statement forwards no operand list on that successor: it is not a
+    /// branch, the successor index is out of range, or the edge carries none.
+    NoOperands,
+    /// The list has no position `at` (for insertion, `at` is past its end).
+    IndexOutOfRange,
+    /// The list exists but its storage cannot take this edit, e.g. a
+    /// fixed-capacity slot that is already full.
+    Unsupported,
+}
+
 /// The operands a branch-like statement forwards to each successor's block
 /// arguments, after MLIR's `BranchOpInterface`.
 ///
 /// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Both methods return `None` when the statement forwards nothing to that
-/// successor in an editable list: it is not a branch, `index` is out of
-/// range, or the edge carries no operand list.
+/// [`Self::successor_operands`] returns `None` when the statement forwards
+/// no operand list to that successor; a present empty list is distinct from
+/// a missing one. [`Self::edit_successor_operands`] is the only mutation
+/// path, so any storage (a `Vec`, an inline slot, ...) can take part in CFG
+/// rewrites.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
-/// `#[wraps]` variants and returns `None` otherwise. A dialect whose
+/// `#[wraps]` variants and forwards nothing otherwise. A dialect whose
 /// operations forward operands marks itself `#[kirin(branch_op)]` and
 /// implements this trait by hand.
 pub trait BranchOp {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
-    fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
+
+    /// Apply one edit to the operand list forwarded on successor `index`,
+    /// preserving operand order. On error the definition must be unchanged.
+    /// A `Vec` or `SmallVec` list can delegate to
+    /// [`SuccessorOperandEdit::apply_to_vec`] or
+    /// [`SuccessorOperandEdit::apply_to_smallvec`].
+    /// The rewriter stages all edge edits on clones before committing any.
+    fn edit_successor_operands(
+        &mut self,
+        index: usize,
+        edit: SuccessorOperandEdit,
+    ) -> Result<(), SuccessorOperandEditError>;
 }
 
 /// The base trait that all dialects must implement.
@@ -193,4 +292,33 @@ pub trait Dialect:
     /// order on types. A dialect whose types form a lattice opts in to
     /// [`LatticeSemantics`](crate::LatticeSemantics).
     type Signatures: crate::signature::SignatureSemantics<Self::Type>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SuccessorOperandEdit, SuccessorOperandEditError};
+    use crate::{SSAValue, TestSSAValue};
+
+    #[test]
+    fn smallvec_edits_share_the_vec_bounds_checks() {
+        let v = |n| SSAValue::from(TestSSAValue(n));
+        let mut list: smallvec::SmallVec<[SSAValue; 2]> = smallvec::smallvec![v(0)];
+        SuccessorOperandEdit::Insert { at: 1, value: v(1) }
+            .apply_to_smallvec(&mut list)
+            .unwrap();
+        assert_eq!(list.as_slice(), [v(0), v(1)]);
+        assert_eq!(
+            SuccessorOperandEdit::Insert { at: 3, value: v(2) }.apply_to_smallvec(&mut list),
+            Err(SuccessorOperandEditError::IndexOutOfRange)
+        );
+        assert_eq!(
+            SuccessorOperandEdit::Remove { at: 2 }.apply_to_smallvec(&mut list),
+            Err(SuccessorOperandEditError::IndexOutOfRange)
+        );
+        assert_eq!(list.as_slice(), [v(0), v(1)]);
+        SuccessorOperandEdit::Remove { at: 0 }
+            .apply_to_smallvec(&mut list)
+            .unwrap();
+        assert_eq!(list.as_slice(), [v(1)]);
+    }
 }

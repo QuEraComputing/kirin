@@ -3,6 +3,7 @@ use smallvec::SmallVec;
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
     Block, BlockArgument, Dialect, SSAKind, SSAValue, Statement, StatementParent, Successor,
+    SuccessorOperandEdit, SuccessorOperandEditError,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
@@ -72,9 +73,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Reads only the predecessors' terminators, not the rest of their blocks.
     ///
     /// Rejects, leaving the stage untouched, if `index` is past the end of the
-    /// argument list, an incoming edge has no editable operand list
+    /// argument list, an incoming edge forwards no operand list
     /// ([`RewriteError::NoSuccessorOperands`]), an edge's operand list is
-    /// shorter than `index`, or a forwarded value is not live.
+    /// shorter than `index`, an edge's storage refuses the insertion
+    /// ([`RewriteError::SuccessorOperandEditRejected`]), or a forwarded value
+    /// is not live.
     ///
     /// Records, per rewritten terminator, [`MutationEvent::ReplacedStatement`]
     /// then [`MutationEvent::ChangedTerminator`] for its block, then
@@ -98,8 +101,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     index,
                 });
             }
-            operands.insert(index, forwarded(stmt, successor));
-            Ok(())
+            Ok(SuccessorOperandEdit::Insert {
+                at: index,
+                value: forwarded(stmt, successor),
+            })
         })?;
 
         let arg = self.alloc_block_argument(block, index, ty);
@@ -118,8 +123,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// [`BranchOp`](crate::BranchOp)). The argument must have no uses.
     ///
     /// Rejects, leaving the stage untouched, if `index` is out of range, the
-    /// argument is still used, an incoming edge has no editable operand list,
-    /// or an edge's operand list has no operand at `index`.
+    /// argument is still used, an incoming edge forwards no operand list, an
+    /// edge's operand list has no operand at `index`, or an edge's storage
+    /// refuses the removal ([`RewriteError::SuccessorOperandEditRejected`]).
     ///
     /// Reads only the predecessors' terminators, not the rest of their blocks.
     ///
@@ -149,8 +155,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     index,
                 });
             }
-            operands.remove(index);
-            Ok(())
+            Ok(SuccessorOperandEdit::Remove { at: index })
         })?;
 
         if let Some(info) = block.get_info_mut(self.stage) {
@@ -174,7 +179,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     fn prepare_incoming_edges(
         &self,
         block: Block,
-        mut edit: impl FnMut(Statement, usize, &mut Vec<SSAValue>) -> Result<(), RewriteError>,
+        mut edit: impl FnMut(
+            Statement,
+            usize,
+            &[SSAValue],
+        ) -> Result<SuccessorOperandEdit, RewriteError>,
     ) -> Result<Vec<(Statement, PreparedReplacement, L)>, RewriteError> {
         let mut edges = Vec::new();
         for &pred in &self.live_block(block)?.predecessors {
@@ -194,9 +203,32 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             let mut definition = definition.clone();
             for successor in positions {
                 let operands = definition
-                    .successor_operands_mut(successor)
+                    .successor_operands(successor)
                     .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
-                edit(stmt, successor, operands)?;
+                let change = edit(stmt, successor, operands)?;
+                definition
+                    .edit_successor_operands(successor, change)
+                    .map_err(|error| match error {
+                        SuccessorOperandEditError::NoOperands => {
+                            RewriteError::NoSuccessorOperands { stmt, successor }
+                        }
+                        SuccessorOperandEditError::IndexOutOfRange => {
+                            let (SuccessorOperandEdit::Insert { at: index, .. }
+                            | SuccessorOperandEdit::Remove { at: index }) = change;
+                            RewriteError::SuccessorOperandIndexOutOfRange {
+                                stmt,
+                                successor,
+                                index,
+                            }
+                        }
+                        SuccessorOperandEditError::Unsupported => {
+                            RewriteError::SuccessorOperandEditRejected {
+                                stmt,
+                                successor,
+                                edit: change,
+                            }
+                        }
+                    })?;
             }
             let prepared = self.prepare_replacement(stmt, &definition)?;
             edges.push((stmt, prepared, definition));

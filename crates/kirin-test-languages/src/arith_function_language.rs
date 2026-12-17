@@ -80,7 +80,7 @@ mod interpreter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kirin_ir::{Block, BranchOp, Id, SSAValue, Successor, TestSSAValue};
+    use kirin_ir::{Block, BranchOp, Id, SSAValue, Successor, SuccessorOperandEdit, TestSSAValue};
 
     /// The derive-generated `BranchOp` forwards a `#[wraps]` variant to the
     /// wrapped dialect's hand-written implementation.
@@ -94,7 +94,8 @@ mod tests {
         assert_eq!(op.successor_operands(0), Some(args.as_slice()));
         assert_eq!(op.successor_operands(1), None);
 
-        op.successor_operands_mut(0).unwrap().pop();
+        op.edit_successor_operands(0, SuccessorOperandEdit::Remove { at: 1 })
+            .unwrap();
         assert_eq!(op.successor_operands(0), Some(&args[..1]));
     }
 }

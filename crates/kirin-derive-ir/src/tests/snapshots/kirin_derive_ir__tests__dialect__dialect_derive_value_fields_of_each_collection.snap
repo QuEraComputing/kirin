@@ -950,10 +950,11 @@ impl ::kirin::ir::BranchOp for ValueFieldsOp {
             }
         }
     }
-    fn successor_operands_mut(
+    fn edit_successor_operands(
         &mut self,
         index: usize,
-    ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
+        edit: ::kirin::ir::SuccessorOperandEdit,
+    ) -> ::core::result::Result<(), ::kirin::ir::SuccessorOperandEditError> {
         match self {
             Self::Named {
                 lhs,
@@ -962,12 +963,12 @@ impl ::kirin::ir::BranchOp for ValueFieldsOp {
                 out,
                 outs,
             } => {
-                let _ = index;
-                ::core::option::Option::None
+                let _ = (index, edit);
+                ::core::result::Result::Err(::kirin::ir::SuccessorOperandEditError::NoOperands)
             }
             Self::Tuple(field_0, field_1) => {
-                let _ = index;
-                ::core::option::Option::None
+                let _ = (index, edit);
+                ::core::result::Result::Err(::kirin::ir::SuccessorOperandEditError::NoOperands)
             }
         }
     }
