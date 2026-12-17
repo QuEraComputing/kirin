@@ -388,7 +388,7 @@ fn create_forward_ref<L: Dialect>(
     name: &str,
 ) -> kirin_ir::SSAValue {
     stage
-        .ssa()
+        .untyped_ssa()
         .name(name.to_string())
         .kind(BuilderSSAKind::Unresolved(
             kirin_ir::ResolutionInfo::Result(0),

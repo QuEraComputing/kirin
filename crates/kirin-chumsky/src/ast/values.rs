@@ -119,15 +119,12 @@ where
         // Create a new SSA value with the parsed name and type. Without a
         // type annotation it has no type yet; ending the session reports it
         // if nothing sets one.
-        let ssa = ctx
-            .stage
-            .ssa()
-            .name(self.name.value.to_string())
-            .maybe_ty(ty)
-            .kind(BuilderSSAKind::Unresolved(
-                kirin_ir::ResolutionInfo::Result(result_index),
-            ))
-            .new();
+        let name = self.name.value.to_string();
+        let kind = BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index));
+        let ssa = match ty {
+            Some(ty) => ctx.stage.ssa().name(name).ty(ty).kind(kind).new(),
+            None => ctx.stage.untyped_ssa().name(name).kind(kind).new(),
+        };
 
         // Register the SSA in the symbol table for later reference
         ctx.register_ssa(self.name.value.to_string(), ssa)?;
