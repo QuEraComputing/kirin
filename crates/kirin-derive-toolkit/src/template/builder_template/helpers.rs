@@ -276,7 +276,7 @@ fn build_fn_arg_type_checks(
             let name = field.name_ident(info.name.span());
             let label = format!("{}::{}", info.name, field);
             Some(quote! {
-                if let Some(__actual) = stage.ssa_arena().get(#name).and_then(|i| i.ty()) {
+                if let Some(__actual) = stage.ssa_info(#name).and_then(|i| i.ty()) {
                     if #crate_path::TypeResolution::is_resolved(__actual) {
                         let __expected = Lang::Type::from(#expected);
                         if #crate_path::TypeResolution::is_resolved(&__expected) {
@@ -498,7 +498,7 @@ pub(super) fn build_fn_for_statement(
             #placeholder_bound
             #resolution_bound
         {
-            let stage = stage.as_build_stage();
+            let stage = &mut stage.as_build_stage();
             #body
         }
 

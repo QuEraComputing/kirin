@@ -50,7 +50,7 @@ impl kirin_chumsky::ParseDispatch for SimpleStage {
     fn dispatch_attach_module(
         &mut self,
         pending: kirin_chumsky::PendingModule,
-    ) -> kirin_ir::Module {
+    ) -> ::core::result::Result<kirin_ir::Module, kirin_ir::FinalizeError> {
         match self {
             SimpleStage::Arith(stage_info) => pending.attach(stage_info),
         }

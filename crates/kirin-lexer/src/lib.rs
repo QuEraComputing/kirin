@@ -1,7 +1,9 @@
 pub use logos::Logos;
 
+mod ranked_dimension;
 mod string_literal;
 
+use ranked_dimension::RankedDimension;
 pub use string_literal::{escape_string_literal, unescape_string_literal};
 
 /// Format the name after a `%`, `@` or `^` sigil. Bare names borrow the input.
@@ -159,26 +161,48 @@ impl std::fmt::Display for Token<'_> {
     }
 }
 
-/// Tokenize source text with byte spans. Doubled delimiters are escapes in
-/// derive format strings, and ordinary adjacent delimiters in source files.
+/// Tokenize source text with byte spans. Doubled delimiters are ordinary
+/// adjacent delimiters in source files, so each is split into two tokens;
+/// otherwise this is [`lex_format`].
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
-    Token::lexer(input).spanned().flat_map(|(token, span)| {
+    lex_format(input).flat_map(|(token, span)| {
         let delimiter = match token {
-            Ok(Token::EscapedLBrace) => Some(Token::LBrace),
-            Ok(Token::EscapedRBrace) => Some(Token::RBrace),
-            Ok(Token::EscapedLBracket) => Some(Token::LBracket),
-            Ok(Token::EscapedRBracket) => Some(Token::RBracket),
-            _ => None,
+            Token::EscapedLBrace => Token::LBrace,
+            Token::EscapedRBrace => Token::RBrace,
+            Token::EscapedLBracket => Token::LBracket,
+            Token::EscapedRBracket => Token::RBracket,
+            token => return [Some((token, span)), None].into_iter().flatten(),
         };
-        match delimiter {
-            Some(delimiter) => [
-                Some((delimiter.clone(), span.start..span.start + 1)),
-                Some((delimiter, span.start + 1..span.end)),
-            ],
-            None => [Some((token.unwrap_or(Token::Error), span)), None],
-        }
+        [
+            Some((delimiter.clone(), span.start..span.start + 1)),
+            Some((delimiter, span.start + 1..span.end)),
+        ]
         .into_iter()
         .flatten()
+    })
+}
+
+/// Tokenize a derive format string with byte spans. Doubled delimiters stay
+/// escape tokens. After `<` that follows an identifier, a leading dimension
+/// list such as `4x?x` in `tensor<4x?xf32>` is split into extents and `x`
+/// separators, so a ranked type parser can read its shape before the element
+/// type. [`lex_source`] shares this splitting, so a literal in a format string
+/// tokenizes the same way as the source text it matches.
+pub fn lex_format(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
+    let mut lexer = Token::lexer(input);
+    let mut pending = std::collections::VecDeque::new();
+    let mut after_identifier = false;
+    std::iter::from_fn(move || {
+        if let Some(token) = pending.pop_front() {
+            return Some(token);
+        }
+        let token = lexer.next()?.unwrap_or(Token::Error);
+        let span = lexer.span();
+        if after_identifier && token == Token::LAngle {
+            pending.extend(RankedDimension::lex(&mut lexer));
+        }
+        after_identifier = matches!(token, Token::Identifier(_));
+        Some((token, span))
     })
 }
 
