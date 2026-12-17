@@ -4,7 +4,8 @@ use crate::derived::chain::ChainFinding;
 use crate::derived::mirrors::block_body::BlockBody;
 use crate::node::ssa::Use;
 use crate::{
-    Block, CFG, DiGraph, LinkedList, MemberRole, SSAValue, Statement, StatementParent, UnGraph,
+    Block, CFG, DiGraph, LinkedList, MemberRole, SSAKind, SSAValue, Statement, StatementParent,
+    UnGraph,
 };
 
 /// A membership pointer naming a container that is not live.
@@ -19,6 +20,14 @@ pub enum DanglingParent {
         stmt: Statement,
         parent: StatementParent,
     },
+    /// `block` is a body of a statement that is not live.
+    BlockOfStatement { block: Block, parent: Statement },
+    /// `cfg` is a body of a statement that is not live.
+    CFGOfStatement { cfg: CFG, parent: Statement },
+    /// `graph` is a body of a statement that is not live.
+    DiGraphOfStatement { graph: DiGraph, parent: Statement },
+    /// `graph` is a body of a statement that is not live.
+    UnGraphOfStatement { graph: UnGraph, parent: Statement },
 }
 
 impl fmt::Display for DanglingParent {
@@ -36,6 +45,18 @@ impl fmt::Display for DanglingParent {
                 f,
                 "{stmt:?} claims membership of {parent:?}, which is not live"
             ),
+            DanglingParent::BlockOfStatement { block, parent } => {
+                write!(f, "{block} is a body of {parent:?}, which is not live")
+            }
+            DanglingParent::CFGOfStatement { cfg, parent } => {
+                write!(f, "{cfg:?} is a body of {parent:?}, which is not live")
+            }
+            DanglingParent::DiGraphOfStatement { graph, parent } => {
+                write!(f, "{graph:?} is a body of {parent:?}, which is not live")
+            }
+            DanglingParent::UnGraphOfStatement { graph, parent } => {
+                write!(f, "{graph:?} is a body of {parent:?}, which is not live")
+            }
         }
     }
 }
@@ -73,6 +94,9 @@ pub enum Finding {
     },
     /// A membership pointer names a container that is not live.
     DanglingParent(DanglingParent),
+    /// The kind of `value` names a defining statement, block or graph that
+    /// is not live.
+    DanglingOwner { value: SSAValue, kind: SSAKind },
     /// The wire `value` of `graph` is read by more than two node operand
     /// slots, each listed as `(node, operand_index)`; an undirected edge
     /// joins at most two.
@@ -112,6 +136,9 @@ impl fmt::Display for Finding {
                 terminators.len()
             ),
             Finding::DanglingParent(finding) => write!(f, "{finding}"),
+            Finding::DanglingOwner { value, kind } => {
+                write!(f, "{value} is defined as {kind:?}, whose owner is not live")
+            }
             Finding::UnGraphDegreeExceeded {
                 graph,
                 value,
