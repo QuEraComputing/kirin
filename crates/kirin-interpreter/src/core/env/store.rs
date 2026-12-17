@@ -113,7 +113,11 @@ where
     ///
     /// Every call returns a distinct handle to a distinct, empty environment.
     pub fn alloc(&mut self) -> EnvIndex {
-        self.alloc_with(None)
+        self.alloc_with_capacity(0)
+    }
+
+    pub(crate) fn alloc_with_capacity(&mut self, capacity: usize) -> EnvIndex {
+        self.alloc_with(None, capacity)
     }
 
     /// Inspect the facts of a live environment.
@@ -165,10 +169,10 @@ where
         })
     }
 
-    fn alloc_with(&mut self, key: Option<K>) -> EnvIndex {
+    fn alloc_with(&mut self, key: Option<K>, capacity: usize) -> EnvIndex {
         self.environments.alloc(Some(Environment {
             key,
-            facts: FactStore::new(),
+            facts: FactStore::with_capacity(capacity),
         }))
     }
 
@@ -216,7 +220,7 @@ where
         if let Some(index) = self.context_env(&key) {
             return index;
         }
-        let index = self.alloc_with(Some(key.clone()));
+        let index = self.alloc_with(Some(key.clone()), 0);
         self.context_indices.insert(key, index);
         index
     }

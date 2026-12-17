@@ -35,8 +35,12 @@ impl<A: LatticeAnchor, F> Default for FactStore<A, F> {
 
 impl<A: LatticeAnchor, F> FactStore<A, F> {
     pub fn new() -> Self {
+        Self::with_capacity(0)
+    }
+
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
         Self {
-            facts: FxHashMap::default(),
+            facts: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
         }
     }
 
