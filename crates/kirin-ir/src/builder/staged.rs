@@ -56,16 +56,39 @@ impl<'a, L: Dialect> PlaceholderBuilder<'a, L> {
 
 #[bon::bon]
 impl<L: Dialect> BuilderStageInfo<L> {
-    /// Create a new SSA value with a kind and, usually, a type.
+    /// Create a new SSA value with a type and kind.
     ///
     /// Usually created implicitly by block/graph builders. Direct use is for
-    /// test SSAs, forward references, or pre-allocated results before their
-    /// parent statement exists. A value left without a type when the session
-    /// ends fails finalization.
+    /// test SSAs or pre-allocated results before their parent statement exists.
     #[builder(finish_fn = new)]
     pub fn ssa(
         &mut self,
         #[builder(into)] name: Option<String>,
+        ty: L::Type,
+        kind: BuilderSSAKind,
+    ) -> SSAValue {
+        self.alloc_ssa(name, Some(ty), kind)
+    }
+
+    /// Create a new SSA value whose type is not known yet, such as a forward
+    /// reference or a result whose definition sets its type later.
+    ///
+    /// Set its type through [`new_ssa_mut`](Self::new_ssa_mut) before the
+    /// session ends: a value still untyped then fails finalization with
+    /// [`FinalizeError::MissingType`](crate::FinalizeError::MissingType).
+    /// Prefer [`ssa`](Self::ssa) whenever the type is known.
+    #[builder(finish_fn = new)]
+    pub fn untyped_ssa(
+        &mut self,
+        #[builder(into)] name: Option<String>,
+        kind: BuilderSSAKind,
+    ) -> SSAValue {
+        self.alloc_ssa(name, None, kind)
+    }
+
+    fn alloc_ssa(
+        &mut self,
+        name: Option<String>,
         ty: Option<L::Type>,
         kind: BuilderSSAKind,
     ) -> SSAValue {

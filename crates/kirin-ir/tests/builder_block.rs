@@ -608,7 +608,10 @@ fn finalize_rejects_missing_type() {
     let stmt = stage.statement().definition(BuilderDialect::Nop).new();
 
     // Create an SSA with no type
-    let _ = stage.ssa().kind(BuilderSSAKind::Result(stmt, 0)).new();
+    let _ = stage
+        .untyped_ssa()
+        .kind(BuilderSSAKind::Result(stmt, 0))
+        .new();
 
     let err = stage.finalize().expect_err("should reject missing type");
     assert!(matches!(err, FinalizeError::MissingType(_)));

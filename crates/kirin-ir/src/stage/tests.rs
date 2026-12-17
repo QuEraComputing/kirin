@@ -978,7 +978,11 @@ mod session_check {
         let err = stage
             .with_builder(|b| {
                 let reader = b.statement().definition(TestLang::Use(x)).new();
-                untyped = Some(b.ssa().kind(BuilderSSAKind::Result(reader, 0)).new());
+                untyped = Some(
+                    b.untyped_ssa()
+                        .kind(BuilderSSAKind::Result(reader, 0))
+                        .new(),
+                );
             })
             .expect_err("a value without a type cannot be finalized");
         let untyped = untyped.expect("the session ran");

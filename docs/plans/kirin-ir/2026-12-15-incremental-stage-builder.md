@@ -172,9 +172,10 @@ are ids), and each slot is recorded at most once per frame.
 - `BuilderStageInfo::ssa_arena()` and `ssa_arena_mut()` are gone. Use
   `ssa_info(id)`, `ssa_infos()`, `ssa_mut(id)`, `new_ssa_mut(id)` and
   `next_ssa_id()`.
-- `BuilderStageInfo::ssa()` takes the type as optional (`maybe_ty`), so a
-  value can be created without one; ending the session reports it if it is
-  still untyped.
+- `BuilderStageInfo::untyped_ssa()` creates a value without a type (a
+  forward reference, or a result whose definition sets its type later);
+  ending the session reports it if it is still untyped. `ssa()` still
+  requires the type.
 - `PendingModule::attach` returns `Result<Module, FinalizeError>`, and
   `ProgramStagedError` gains a `Finalize` variant (and converts from
   `FinalizeError`).

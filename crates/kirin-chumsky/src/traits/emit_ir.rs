@@ -387,7 +387,7 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 /// sets one.
 fn create_forward_ref<L: Dialect>(stage: &mut Builder<'_, L>, name: &str) -> kirin_ir::SSAValue {
     stage
-        .ssa()
+        .untyped_ssa()
         .name(name.to_string())
         .kind(BuilderSSAKind::Unresolved(
             kirin_ir::ResolutionInfo::Result(0),
