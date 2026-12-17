@@ -14,7 +14,8 @@ use super::ssas::SSAMut;
 use super::stage_fields::SymbolTableMut;
 use super::staged::{
     BuilderStageInfoSpecializeBuilder, BuilderStageInfoSsaBuilder,
-    BuilderStageInfoStagedFunctionBuilder, BuilderStageInfoStatementBuilder, PlaceholderBuilder,
+    BuilderStageInfoStagedFunctionBuilder, BuilderStageInfoStatementBuilder,
+    BuilderStageInfoUntypedSsaBuilder, PlaceholderBuilder,
 };
 use super::ungraph::UnGraphBuilder;
 use crate::node::function::CompileStage;
@@ -31,6 +32,11 @@ impl<L: Dialect> Builder<'_, L> {
     /// See [`BuilderStageInfo::ssa`](crate::BuilderStageInfo::ssa).
     pub fn ssa(&mut self) -> BuilderStageInfoSsaBuilder<'_, L> {
         self.inner.ssa()
+    }
+
+    /// See [`BuilderStageInfo::untyped_ssa`](crate::BuilderStageInfo::untyped_ssa).
+    pub fn untyped_ssa(&mut self) -> BuilderStageInfoUntypedSsaBuilder<'_, L> {
+        self.inner.untyped_ssa()
     }
 
     /// See [`BuilderStageInfo::block_argument`](crate::BuilderStageInfo::block_argument).
