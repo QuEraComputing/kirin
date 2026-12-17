@@ -44,6 +44,15 @@ impl SSAScopes {
         self.pending.pop();
     }
 
+    /// Forget every binding, defined or pending, of a value numbered
+    /// `first` or later, as after the IR that created them is undone. Costs
+    /// the number of names bound.
+    pub(super) fn forget_from(&mut self, first: SSAValue) {
+        for names in self.names.iter_mut().chain(&mut self.pending) {
+            names.retain(|_, ssa| *ssa < first);
+        }
+    }
+
     /// Search from the innermost scope out to scope `from`. Inlined, like
     /// the generic `EmitContext` methods that call it.
     #[inline]
@@ -173,6 +182,21 @@ mod tests {
         scopes.close(None).unwrap();
         scopes.pop();
         assert_eq!(scopes.lookup(0, "x"), Some(ssa(0)));
+    }
+
+    #[test]
+    fn forgetting_drops_only_later_values() {
+        let mut scopes = SSAScopes::default();
+        scopes.register("old".into(), ssa(0)).unwrap();
+        scopes.push();
+        scopes.register("new".into(), ssa(1)).unwrap();
+        scopes.record_forward_reference(0, "later", ssa(2));
+        scopes.forget_from(ssa(1));
+        assert_eq!(scopes.lookup(0, "old"), Some(ssa(0)));
+        assert_eq!(scopes.lookup(0, "new"), None);
+        assert_eq!(scopes.lookup(0, "later"), None);
+        scopes.pop();
+        scopes.close(None).unwrap();
     }
 
     #[test]
