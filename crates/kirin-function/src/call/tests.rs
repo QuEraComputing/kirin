@@ -90,7 +90,7 @@ fn arguments_matches_args() {
 
 #[test]
 fn returns_types_results_from_callee_signature() {
-    use kirin::ir::{BuilderStageInfo, SSAValue, Signature};
+    use kirin::ir::{BuilderStageInfo, Signature};
     use kirin_test_types::SimpleType;
 
     let sig = Signature::new().returns_each([SimpleType::I32, SimpleType::F64]);
@@ -102,7 +102,7 @@ fn returns_types_results_from_callee_signature() {
     let types: Vec<_> = call
         .results
         .iter()
-        .map(|&r| stage.ssa_arena()[SSAValue::from(r)].ty().cloned())
+        .map(|&r| stage.ssa_info(r).expect("live result").ty().cloned())
         .collect();
     assert_eq!(types, vec![Some(SimpleType::I32), Some(SimpleType::F64)]);
 }

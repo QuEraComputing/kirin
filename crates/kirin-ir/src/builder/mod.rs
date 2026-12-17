@@ -19,6 +19,14 @@
 //! ```
 //!
 //! See [`BuilderStageInfo`] for detailed usage examples.
+//!
+//! [`StageInfo::with_builder`](crate::StageInfo::with_builder) lends its
+//! closure a [`Builder`], a handle to a builder that has the same methods but
+//! never gives out the `BuilderStageInfo` it borrows, so the session's own
+//! builder cannot be taken, assigned over or swapped, and the session can
+//! always be undone. An owned `BuilderStageInfo` lends one with
+//! [`builder`](BuilderStageInfo::builder), and both implement
+//! [`AsBuildStage`] for code that takes either.
 
 mod block;
 mod cfg;
@@ -26,14 +34,23 @@ mod context;
 pub mod digraph;
 pub mod error;
 mod graph_common;
+mod handle;
+mod handle_methods;
 mod module;
 mod redefine;
+pub(crate) mod session;
 mod specialization;
+mod ssas;
+mod stage_fields;
 mod stage_info;
 mod staged;
 pub mod ungraph;
 
-pub use stage_info::{AsBuildStage, BuilderStageInfo, FinalizeError};
+pub use handle::{AsBuildStage, Builder};
+pub use session::Savepoint;
+pub use ssas::{SSAMut, SSARef};
+pub use stage_fields::SymbolTableMut;
+pub use stage_info::{BuilderStageInfo, FinalizeError};
 
 use std::collections::HashMap;
 

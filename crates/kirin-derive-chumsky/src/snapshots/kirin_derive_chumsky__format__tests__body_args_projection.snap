@@ -10,7 +10,9 @@ Format {
                     "fn",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Context(
             Name,
@@ -19,7 +21,9 @@ Format {
             tokens: [
                 LParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "body",
@@ -31,7 +35,9 @@ Format {
             tokens: [
                 RParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
     ],
 }

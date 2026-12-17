@@ -1806,11 +1806,17 @@ enum Nest {
     Set(Vec<i32>),
 }
 
+thread_local! {
+    /// How many `Nest` parsers have been built.
+    static NEST_PARSERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl<'t> crate::HasParser<'t> for Nest {
     type Output = Self;
 
     fn parser<I: crate::TokenInput<'t>>() -> crate::BoxedParser<'t, I, Self> {
         use kirin_lexer::Token;
+        NEST_PARSERS.with(|n| n.set(n.get() + 1));
         let keyword = |name| just(Token::Identifier(name));
         choice((
             keyword("leaf").to(Nest::Leaf),
@@ -1846,7 +1852,7 @@ impl<'t> crate::HasParser<'t> for Nest {
 
 fn parse_nest(text: &str, fold: bool) -> Result<Parsed<'_, Nest>, Vec<crate::ParseError>> {
     let source = crate::traits::SourceTokens::new(text);
-    crate::traits::parse_regions::<Nest>(&source, text.len(), fold)
+    crate::traits::parse_regions::<Nest>(&source, text.len(), fold, &mut Default::default())
 }
 
 #[test]
@@ -1854,6 +1860,21 @@ fn folded_parse_keeps_every_body() {
     let text = "graph { cfg { ^a { fn { block ^b { graph { leaf; }; } }; } ^c { } }; leaf; }";
     let folded = parse_nest(text, true).expect("every folded group is a body");
     assert_eq!(folded, parse_nest(text, false).unwrap());
+}
+
+#[test]
+fn one_parser_serves_every_body_and_both_passes() {
+    let bodies = "graph { leaf; graph { leaf; }; }; ".repeat(50);
+    let cases = [
+        format!("graph {{ {bodies}cfg {{ ^a {{ fn {{ block ^b {{ leaf; }} }}; }} }}; }}"),
+        // The set's braces fail the folded pass, so the exact pass runs too.
+        format!("graph {{ {bodies}set {{ 1, 2 }}; }}"),
+    ];
+    for text in cases {
+        NEST_PARSERS.with(|n| n.set(0));
+        crate::parse_ast::<Nest>(&text).unwrap();
+        assert_eq!(NEST_PARSERS.with(std::cell::Cell::get), 1, "{text}");
+    }
 }
 
 #[test]
