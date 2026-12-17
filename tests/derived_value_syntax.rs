@@ -177,6 +177,8 @@ enum Setting<'t> {
     Pair { a: u64, b: u64 },
     #[chumsky(format = "$header {header}")]
     Header { header: Header<'t> },
+    #[chumsky(format = "$group {{ {n} }}")]
+    Group { n: u64 },
     #[chumsky(format = "{name} = {value}")]
     Assign {
         name: NameofSSAValue<'t>,
@@ -207,11 +209,19 @@ fn wide_value_enum_dispatches_by_keyword() {
         parse("header a v1 @m memory 8").unwrap(),
         Setting::Header { header } if header.bytes == Some(8)
     ));
+    assert_eq!(parse("group { 6 }").unwrap(), Setting::Group { n: 6 });
     assert!(matches!(
         parse("%x = 5").unwrap(),
         Setting::Assign { value: 5, .. }
     ));
-    for invalid in ["of", "limit", "limit.hard 3", "pair 1", "%x = @f"] {
+    for invalid in [
+        "of",
+        "limit",
+        "limit.hard 3",
+        "pair 1",
+        "%x = @f",
+        "group { 6",
+    ] {
         assert!(parse(invalid).is_err(), "{invalid}");
     }
 }

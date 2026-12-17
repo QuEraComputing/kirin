@@ -1,0 +1,5 @@
+error: a value record's `{{` and `}}` must pair up, and those in an optional section must pair up inside it: the record may be a field of a statement in a body, whose end is found by counting braces
+ --> tests/compile-fail/value_unpaired_brace.rs:5:8
+  |
+5 | struct Header {
+  |        ^^^^^^

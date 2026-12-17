@@ -97,7 +97,7 @@ impl Syntax<'_> {
             }
         }
 
-        let variant_parsers = self.keyword_groups(data, variant_parsers);
+        let variant_parsers = self.keyword_groups(ir_input, data, variant_parsers);
 
         // A left fold of `.or()` nests one type per variant, eventually
         // overflowing rustc's layout query depth. Chumsky tries a choice
