@@ -109,6 +109,12 @@ impl<I: Identifier, T> Arena<I, T> {
         I::from(Id::from_raw(self.items.len()))
     }
 
+    /// The slot that the next allocation would use, or `None` once the arena
+    /// holds [`Id::MAX_SLOTS`] slots. Deleted slots still count.
+    pub fn try_next_id(&self) -> Option<I> {
+        Id::try_from_raw(self.items.len()).map(I::from)
+    }
+
     /// Returns the total number of slots (including deleted tombstones).
     /// Use `iter()` to get only live items.
     pub fn len(&self) -> usize {
@@ -140,6 +146,17 @@ impl<I: Identifier, T> Arena<I, T> {
         } else {
             self.items.append(&mut items);
         }
+    }
+
+    /// Allocate a new item, or return `None` without inserting it once the
+    /// arena is full. For arenas whose allocation count is driven by a
+    /// long-running computation rather than by IR size, where running out of
+    /// slots must surface as an error instead of a panic.
+    #[must_use]
+    pub fn try_alloc(&mut self, item: T) -> Option<I> {
+        let id = self.try_next_id()?;
+        self.items.push(Item::new(item));
+        Some(id)
     }
 
     /// Construct an item with its assigned identifier. Panics before calling
@@ -227,6 +244,24 @@ impl<I: Identifier, T> Arena<I, T> {
 
     pub fn iter(&self) -> impl Iterator<Item = &Item<T>> {
         self.items.iter().filter(|arena_item| !arena_item.deleted)
+    }
+
+    /// Live items with their identifiers, in slot order.
+    ///
+    /// Every slot was allocated through [`Self::next_id`], which checked the
+    /// slot bound, so the identifiers are rebuilt without checking it again.
+    pub(crate) fn enumerate(&self) -> impl Iterator<Item = (I, &Item<T>)> {
+        self.enumerate_since(0)
+    }
+
+    /// Live items with their identifiers from slot `start` on, in slot order.
+    pub(crate) fn enumerate_since(&self, start: usize) -> impl Iterator<Item = (I, &Item<T>)> {
+        self.items
+            .iter()
+            .enumerate()
+            .skip(start)
+            .filter(|(_, arena_item)| !arena_item.deleted)
+            .map(|(raw, arena_item)| (I::from(Id::from_allocated(raw)), arena_item))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {

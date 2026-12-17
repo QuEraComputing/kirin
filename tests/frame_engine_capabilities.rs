@@ -162,7 +162,7 @@ impl Env for CallOnlyEngine {
 }
 
 impl CallServices for CallOnlyEngine {
-    fn alloc_env(&mut self) -> EnvIndex {
+    fn alloc_env(&mut self) -> Result<EnvIndex, InterpreterError> {
         unimplemented!("compile-time capability test")
     }
     fn free_env(&mut self, _index: EnvIndex) -> Result<(), InterpreterError> {

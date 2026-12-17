@@ -365,7 +365,10 @@ pub trait DiGraphQueries: Interp {
 /// [`ForwardDataflowFrameEngine`] requires [`Env`] and not this trait.
 pub trait CallServices: Interp {
     /// Allocate a fresh SSA activation record.
-    fn alloc_env(&mut self) -> EnvIndex;
+    ///
+    /// Fails, rather than panicking, once the engine's environment store has
+    /// handed out every index ([`InterpreterError::EnvironmentsExhausted`](crate::InterpreterError::EnvironmentsExhausted)).
+    fn alloc_env(&mut self) -> Result<EnvIndex, Self::Error>;
     /// Free an activation record.
     fn free_env(&mut self, index: EnvIndex) -> Result<(), Self::Error>;
     /// Resolve a callee to the stage and specialization selected by the linker.

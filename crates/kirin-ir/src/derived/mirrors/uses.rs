@@ -2,7 +2,7 @@ use smallvec::SmallVec;
 
 use crate::arena::Id;
 use crate::node::ssa::Use;
-use crate::{DiGraph, Dialect, SSAValue, StageInfo, Statement};
+use crate::{Dialect, SSAValue, StageInfo};
 
 use crate::derived::compare::multiset_eq;
 use crate::derived::error::{Finding, Mismatch};
@@ -31,13 +31,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     };
 
     // Collect the statement arguments as uses
-    let statements = stage.nodes.statements.items.iter().enumerate();
-    for (raw, item) in statements.skip(since.statements) {
-        if item.deleted() {
-            continue;
-        }
-
-        let stmt = Statement::from(Id::from_raw(raw));
+    for (stmt, item) in stage.nodes.statements.enumerate_since(since.statements) {
         for (arg_index, &value) in item.definition.arguments().enumerate() {
             let used = Use::StatementOperand {
                 stmt,
@@ -54,13 +48,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     }
 
     // Collect the digraph yields as uses
-    let digraphs = stage.nodes.digraphs.items.iter().enumerate();
-    for (raw, item) in digraphs.skip(since.digraphs) {
-        if item.deleted() {
-            continue;
-        }
-
-        let digraph = DiGraph::from(Id::from_raw(raw));
+    for (digraph, item) in stage.nodes.digraphs.enumerate_since(since.digraphs) {
         for (yield_index, &value) in item.yields().iter().enumerate() {
             let used = Use::DiGraphYield {
                 graph: digraph,
@@ -155,7 +143,7 @@ impl UseMap {
             let Some(info) = item.data.as_ref() else {
                 continue;
             };
-            let value = SSAValue::from(Id::from_raw(raw));
+            let value = SSAValue::from(Id::from_allocated(raw));
             let derived: &[Use] = self.lists.get(value).map_or(&[], |uses| uses.as_slice());
             if !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {

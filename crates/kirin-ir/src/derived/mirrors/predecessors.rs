@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use smallvec::SmallVec;
 
 use crate::arena::Id;
-use crate::{Block, Dialect, StageInfo, Statement, StatementParent};
+use crate::{Block, Dialect, StageInfo, StatementParent};
 
 use crate::derived::compare::multiset_eq;
 use crate::derived::error::{Finding, Mismatch};
@@ -38,12 +38,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     // `(source, target)` pair recorded here was recorded before.
     let mut seen: HashSet<(Block, Block)> = HashSet::new();
 
-    let statements = stage.nodes.statements.items.iter().enumerate();
-    for (raw, item) in statements.skip(since.statements) {
-        if item.deleted() {
-            continue;
-        }
-        let stmt = Statement::from(Id::from_raw(raw));
+    for (stmt, item) in stage.nodes.statements.enumerate_since(since.statements) {
         let Some(StatementParent::Block(source)) = item.parent else {
             // Outside a block a successor contributes no edge, but it must
             // still name a live block.
@@ -109,11 +104,7 @@ impl PredecessorMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.blocks.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let block = Block::from(Id::from_raw(raw));
+        for (block, item) in stage.nodes.blocks.enumerate() {
             let derived: &[Block] = self
                 .lists
                 .get(block)

@@ -5,6 +5,7 @@ expression: rustfmt(tokens.to_string())
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for Lambda {
     type Iter = LambdaCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self { body } = self;
         LambdaCFGIter {
@@ -20,9 +21,11 @@ pub struct LambdaCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for LambdaCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

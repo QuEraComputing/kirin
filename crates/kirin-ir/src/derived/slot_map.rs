@@ -64,7 +64,7 @@ impl<I: Identifier, T> SlotMap<I, T> {
         self.slots
             .iter()
             .enumerate()
-            .map(|(raw, value)| (I::from(Id::from_raw(self.base + raw)), value))
+            .map(|(raw, value)| (I::from(Id::from_allocated(self.base + raw)), value))
     }
 
     /// The first covered slot.

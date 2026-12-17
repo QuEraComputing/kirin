@@ -51,6 +51,7 @@ impl_ssa_display!(DeletedSSAValue);
 
 /// Represents a test SSA value. Used in tests only.
 /// This SSAValue may not exist in the SSA database.
+/// Conversion to an arena handle panics for indices above `u32::MAX`.
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct TestSSAValue(pub usize);

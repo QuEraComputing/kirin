@@ -5,6 +5,7 @@ expression: rustfmt(tokens.to_string())
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for BinaryOp {
     type Iter = BinaryOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self { result, lhs, rhs } = self;
         BinaryOpArgumentsIter {
@@ -20,9 +21,11 @@ pub struct BinaryOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BinaryOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

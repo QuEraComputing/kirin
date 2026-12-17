@@ -12,6 +12,11 @@ use crate::EnvIndex;
 pub enum InterpreterError {
     #[error("invalid environment index {0:?}")]
     InvalidEnvIndex(EnvIndex),
+    /// An [`EnvStore`](crate::EnvStore) never reuses indices, so it can hand
+    /// out at most [`Id::MAX_SLOTS`](kirin_ir::Id::MAX_SLOTS) environments over
+    /// its lifetime, freed ones included.
+    #[error("environment store exhausted: every environment index has been allocated")]
+    EnvironmentsExhausted,
     #[error("unbound SSA value {value} in environment {index:?}")]
     UnboundValue { index: EnvIndex, value: SSAValue },
     #[error("frame stack is empty")]

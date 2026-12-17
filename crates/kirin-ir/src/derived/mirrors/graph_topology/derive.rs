@@ -2,7 +2,6 @@ use indexmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 use smallvec::SmallVec;
 
-use crate::arena::Id;
 use crate::derived::error::{DanglingParent, Finding};
 use crate::derived::{Since, SlotMap};
 use crate::{
@@ -42,14 +41,8 @@ pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
     let mut wires: SlotMap<UnGraph, Wires> = SlotMap::like(&table);
 
     // Boundary wires: the first `edge_count` ports of each graph.
-    let ungraphs = stage.nodes.ungraphs.items.iter().enumerate();
-    for (raw, item) in ungraphs.skip(since.ungraphs) {
-        if item.deleted() {
-            continue;
-        }
-        let graph_wires = wires
-            .get_mut(UnGraph::from(Id::from_raw(raw)))
-            .expect("sized like the ungraph arena");
+    for (graph, item) in stage.nodes.ungraphs.enumerate_since(since.ungraphs) {
+        let graph_wires = wires.get_mut(graph).expect("sized like the ungraph arena");
         for &port in item.edge_ports() {
             graph_wires.insert(port.into(), SmallVec::new());
         }
@@ -127,18 +120,13 @@ fn members_of<'s, L: Dialect, G: Copy>(
 ) -> Vec<(Statement, &'s StatementInfo<L>, G)> {
     let mut members = Vec::new();
     // Older statements are never members of the graphs derivation covers.
-    let statements = stage.nodes.statements.items.iter().enumerate();
-    for (raw, item) in statements.skip(since.statements) {
-        if item.deleted() {
-            continue;
-        }
+    for (stmt, item) in stage.nodes.statements.enumerate_since(since.statements) {
         let Some(parent) = item.parent else {
             continue;
         };
         let Some(graph) = graph_of(parent) else {
             continue;
         };
-        let stmt = Statement::from(Id::from_raw(raw));
         if is_live(stage, graph) {
             members.push((stmt, &**item, graph));
         } else {

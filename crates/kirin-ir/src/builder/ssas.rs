@@ -152,7 +152,7 @@ impl<L: Dialect> BuilderSSAs<L> {
     /// Where `ssa` is in the layer, if it is in the layer at all.
     fn layer_slot(&self, ssa: SSAValue) -> Option<SSAValue> {
         let raw = Id::from(ssa).raw().checked_sub(self.finished.len())?;
-        Some(SSAValue::from(Id::from_raw(raw)))
+        Some(SSAValue::from(Id::from_allocated(raw)))
     }
 
     pub(crate) fn get(&self, ssa: SSAValue) -> Option<SSARef<'_, L>> {

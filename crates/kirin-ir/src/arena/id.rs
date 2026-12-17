@@ -12,9 +12,10 @@ use std::num::NonZeroU32;
 pub struct Id(#[cfg_attr(feature = "serde", serde(with = "wire"))] NonZeroU32);
 
 impl Id {
-    pub(crate) const MAX_SLOTS: usize = u32::MAX as usize;
+    /// The largest number of slots an arena can hold.
+    pub const MAX_SLOTS: usize = u32::MAX as usize;
 
-    fn try_from_raw(raw: usize) -> Option<Self> {
+    pub(crate) fn try_from_raw(raw: usize) -> Option<Self> {
         let index = u32::try_from(raw).ok()?;
         NonZeroU32::new(index.checked_add(1)?).map(Self)
     }
@@ -23,7 +24,16 @@ impl Id {
         Self::try_from_raw(raw).expect("arena exhausted its 32-bit ID space")
     }
 
+    /// The slot at `raw` of a slot vector whose every slot was allocated
+    /// through [`Self::from_raw`], so the bound was already checked. Skips the
+    /// release-mode check; an out-of-range index saturates instead of wrapping.
+    pub(crate) fn from_allocated(raw: usize) -> Self {
+        debug_assert!(raw < Self::MAX_SLOTS, "arena exhausted its 32-bit ID space");
+        Self(NonZeroU32::MIN.saturating_add(raw as u32))
+    }
+
     /// Return the zero-based index for this slot.
+    #[inline]
     pub fn raw(self) -> usize {
         (self.0.get() - 1) as usize
     }
@@ -138,6 +148,14 @@ mod tests {
         assert_eq!(last.raw(), Id::MAX_SLOTS - 1);
         assert_eq!(Id::try_from_raw(Id::MAX_SLOTS), None);
         assert_eq!(Id::try_from_raw(usize::MAX), None);
+    }
+
+    #[test]
+    fn allocated_slots_skip_the_bound_check_but_agree() {
+        assert_eq!(size_of::<Option<Id>>(), 4);
+        for i in [0, 1, Id::MAX_SLOTS - 1] {
+            assert_eq!(Id::from_allocated(i), Id::from_raw(i));
+        }
     }
 
     #[test]

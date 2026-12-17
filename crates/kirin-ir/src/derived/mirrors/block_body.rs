@@ -1,4 +1,3 @@
-use crate::arena::Id;
 use crate::derived::Since;
 use crate::derived::chain::{ChainScan, derive_chains};
 use crate::{
@@ -34,17 +33,11 @@ pub(in crate::derived) fn derive<L: Dialect>(
         since.statements..stage.nodes.statements.len(),
         since.blocks..blocks.len(),
     );
-    let statements = stage.nodes.statements.items.iter().enumerate();
-    for (raw, item) in statements.skip(since.statements) {
-        if item.deleted() {
-            continue;
-        }
-
+    for (stmt, item) in stage.nodes.statements.enumerate_since(since.statements) {
         // Statements not inside blocks do not interest us
         let Some(StatementParent::Block(parent)) = item.parent else {
             continue;
         };
-        let stmt = Statement::from(Id::from_raw(raw));
 
         // Checked once, before the terminator split: both branches record
         // membership, so both would otherwise file the statement under a block
@@ -131,12 +124,7 @@ impl BlockBodyMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.blocks.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let block = Block::from(Id::from_raw(raw));
-
+        for (block, item) in stage.nodes.blocks.enumerate() {
             // A block whose body could not be derived has nothing to compare
             // against; the defect was already reported as a `Finding`.
             let Some(derived) = self.get(block).and_then(Option::as_ref) else {

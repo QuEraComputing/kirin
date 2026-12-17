@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for FuncOp {
     type Iter = FuncOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -23,9 +24,11 @@ pub struct FuncOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -33,6 +36,7 @@ impl<'a> Iterator for FuncOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for FuncOp {
     type IterMut = FuncOpArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -51,9 +55,11 @@ pub struct FuncOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -61,6 +67,7 @@ impl<'a> Iterator for FuncOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for FuncOp {
     type Iter = FuncOpArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -79,9 +86,11 @@ pub struct FuncOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -89,6 +98,7 @@ impl<'a> Iterator for FuncOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for FuncOp {
     type Iter = FuncOpResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -107,9 +117,11 @@ pub struct FuncOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -117,6 +129,7 @@ impl<'a> Iterator for FuncOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for FuncOp {
     type IterMut = FuncOpResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -135,9 +148,11 @@ pub struct FuncOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -145,6 +160,7 @@ impl<'a> Iterator for FuncOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for FuncOp {
     type Iter = FuncOpResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -163,9 +179,11 @@ pub struct FuncOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -173,6 +191,7 @@ impl<'a> Iterator for FuncOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for FuncOp {
     type Iter = FuncOpBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -191,9 +210,11 @@ pub struct FuncOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -201,6 +222,7 @@ impl<'a> Iterator for FuncOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for FuncOp {
     type IterMut = FuncOpBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -219,9 +241,11 @@ pub struct FuncOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -229,6 +253,7 @@ impl<'a> Iterator for FuncOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for FuncOp {
     type Iter = FuncOpSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -247,9 +272,11 @@ pub struct FuncOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -257,6 +284,7 @@ impl<'a> Iterator for FuncOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for FuncOp {
     type IterMut = FuncOpSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -275,9 +303,11 @@ pub struct FuncOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -285,6 +315,7 @@ impl<'a> Iterator for FuncOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for FuncOp {
     type Iter = FuncOpCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -303,9 +334,11 @@ pub struct FuncOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -313,6 +346,7 @@ impl<'a> Iterator for FuncOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for FuncOp {
     type IterMut = FuncOpCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -331,9 +365,11 @@ pub struct FuncOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -341,6 +377,7 @@ impl<'a> Iterator for FuncOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for FuncOp {
     type Iter = FuncOpDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -359,9 +396,11 @@ pub struct FuncOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -369,6 +408,7 @@ impl<'a> Iterator for FuncOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for FuncOp {
     type IterMut = FuncOpDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -387,9 +427,11 @@ pub struct FuncOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -397,6 +439,7 @@ impl<'a> Iterator for FuncOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for FuncOp {
     type Iter = FuncOpUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -415,9 +458,11 @@ pub struct FuncOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -425,6 +470,7 @@ impl<'a> Iterator for FuncOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for FuncOp {
     type IterMut = FuncOpUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -443,9 +489,11 @@ pub struct FuncOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -453,6 +501,7 @@ impl<'a> Iterator for FuncOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for FuncOp {
     type Iter = FuncOpSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         let Self {
             auxiliary,
@@ -471,9 +520,11 @@ pub struct FuncOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }
@@ -481,6 +532,7 @@ impl<'a> Iterator for FuncOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for FuncOp {
     type IterMut = FuncOpSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         let Self {
             auxiliary,
@@ -499,9 +551,11 @@ pub struct FuncOpSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for FuncOpSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         self.inner.nth(n)
     }

@@ -32,7 +32,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
             SSAKind::Port(PortParent::UnGraph(graph), _) => nodes.ungraphs.get(graph).is_some(),
         };
         if !live {
-            let value = SSAValue::from(Id::from_raw(raw));
+            let value = SSAValue::from(Id::from_allocated(raw));
             findings.push(Finding::DanglingOwner { value, kind });
         }
     }
@@ -42,7 +42,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
         if let (false, Some(BlockParent::Statement(parent))) = (item.deleted(), item.parent)
             && !statement_live(parent)
         {
-            let block = Block::from(Id::from_raw(raw));
+            let block = Block::from(Id::from_allocated(raw));
             dangling(DanglingParent::BlockOfStatement { block, parent });
         }
     }
@@ -50,7 +50,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
         if let (false, Some(parent)) = (item.deleted(), item.parent)
             && !statement_live(parent)
         {
-            let cfg = CFG::from(Id::from_raw(raw));
+            let cfg = CFG::from(Id::from_allocated(raw));
             dangling(DanglingParent::CFGOfStatement { cfg, parent });
         }
     }
@@ -58,7 +58,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
         if let (false, Some(parent)) = (item.deleted(), item.parent)
             && !statement_live(parent)
         {
-            let graph = DiGraph::from(Id::from_raw(raw));
+            let graph = DiGraph::from(Id::from_allocated(raw));
             dangling(DanglingParent::DiGraphOfStatement { graph, parent });
         }
     }
@@ -66,7 +66,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
         if let (false, Some(parent)) = (item.deleted(), item.parent)
             && !statement_live(parent)
         {
-            let graph = UnGraph::from(Id::from_raw(raw));
+            let graph = UnGraph::from(Id::from_allocated(raw));
             dangling(DanglingParent::UnGraphOfStatement { graph, parent });
         }
     }

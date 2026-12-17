@@ -112,7 +112,11 @@ where
     /// Allocate a fresh environment with no context association.
     ///
     /// Every call returns a distinct handle to a distinct, empty environment.
-    pub fn alloc(&mut self) -> EnvIndex {
+    ///
+    /// # Errors
+    /// [`InterpreterError::EnvironmentsExhausted`] once the store has handed
+    /// out every index; freed indices are never reused, so they still count.
+    pub fn alloc(&mut self) -> Result<EnvIndex, InterpreterError> {
         self.alloc_with(None)
     }
 
@@ -165,11 +169,13 @@ where
         })
     }
 
-    fn alloc_with(&mut self, key: Option<K>) -> EnvIndex {
-        self.environments.alloc(Some(Environment {
-            key,
-            facts: FactStore::new(),
-        }))
+    fn alloc_with(&mut self, key: Option<K>) -> Result<EnvIndex, InterpreterError> {
+        self.environments
+            .try_alloc(Some(Environment {
+                key,
+                facts: FactStore::new(),
+            }))
+            .ok_or(InterpreterError::EnvironmentsExhausted)
     }
 
     fn environment_mut(
@@ -212,13 +218,17 @@ where
     ///
     /// Equal keys share one environment for as long as it stays live; distinct
     /// keys are isolated.
-    pub fn get_or_allocate(&mut self, key: K) -> EnvIndex {
+    ///
+    /// # Errors
+    /// [`InterpreterError::EnvironmentsExhausted`] as for
+    /// [`alloc`](Self::alloc), when `key` has no live environment.
+    pub fn get_or_allocate(&mut self, key: K) -> Result<EnvIndex, InterpreterError> {
         if let Some(index) = self.context_env(&key) {
-            return index;
+            return Ok(index);
         }
-        let index = self.alloc_with(Some(key.clone()));
+        let index = self.alloc_with(Some(key.clone()))?;
         self.context_indices.insert(key, index);
-        index
+        Ok(index)
     }
 
     /// Every keyed context and its environment, each once, in no particular

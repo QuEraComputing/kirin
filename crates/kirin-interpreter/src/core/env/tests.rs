@@ -19,22 +19,22 @@ fn ssa(index: usize) -> SSAValue {
 #[test]
 fn alloc_is_always_fresh_but_equal_keys_reuse_one_environment() {
     let mut env = Anonymous::new();
-    assert_ne!(env.alloc(), env.alloc());
+    assert_ne!(env.alloc().unwrap(), env.alloc().unwrap());
 
     let mut env = Keyed::new();
-    let first = env.get_or_allocate(1);
-    assert_eq!(env.get_or_allocate(1), first);
+    let first = env.get_or_allocate(1).unwrap();
+    assert_eq!(env.get_or_allocate(1).unwrap(), first);
     assert_eq!(env.context_env(&1), Some(first));
     // An unkeyed allocation is never handed out for a key, and vice versa.
-    assert_ne!(env.alloc(), first);
-    assert_ne!(env.get_or_allocate(2), first);
+    assert_ne!(env.alloc().unwrap(), first);
+    assert_ne!(env.get_or_allocate(2).unwrap(), first);
 }
 
 #[test]
 fn distinct_contexts_isolate_the_same_anchor() {
     let mut env = Keyed::new();
-    let first = env.get_or_allocate(1);
-    let second = env.get_or_allocate(2);
+    let first = env.get_or_allocate(1).unwrap();
+    let second = env.get_or_allocate(2).unwrap();
     let value = ssa(0);
 
     env.write(first, value, 2).unwrap();
@@ -47,7 +47,7 @@ fn distinct_contexts_isolate_the_same_anchor() {
 #[test]
 fn assignment_replaces_the_stored_value() {
     let mut env = Keyed::new();
-    let index = env.get_or_allocate(1);
+    let index = env.get_or_allocate(1).unwrap();
     let value = ssa(0);
 
     env.write(index, value, 2).unwrap();
@@ -61,14 +61,14 @@ fn assignment_replaces_the_stored_value() {
 #[test]
 fn freeing_a_key_releases_it_for_a_fresh_environment() {
     let mut env = Keyed::new();
-    let first = env.get_or_allocate(1);
+    let first = env.get_or_allocate(1).unwrap();
     let value = ssa(0);
     env.write(first, value, 7).unwrap();
 
     env.free(first).unwrap();
 
     assert_eq!(env.context_env(&1), None);
-    let second = env.get_or_allocate(1);
+    let second = env.get_or_allocate(1).unwrap();
     assert_ne!(second, first);
     // Freed indices are not reused, so the old facts cannot leak into the new
     // environment.
@@ -78,7 +78,7 @@ fn freeing_a_key_releases_it_for_a_fresh_environment() {
 #[test]
 fn freed_environments_stay_invalid() {
     let mut env = Keyed::new();
-    let index = env.get_or_allocate(1);
+    let index = env.get_or_allocate(1).unwrap();
 
     env.free(index).unwrap();
 
@@ -99,7 +99,7 @@ fn freed_environments_stay_invalid() {
 #[test]
 fn an_invalid_handle_is_distinguishable_from_an_absent_anchor() {
     let mut env = Keyed::new();
-    let index = env.get_or_allocate(1);
+    let index = env.get_or_allocate(1).unwrap();
     let missing = ssa(0);
 
     // Live environment, nothing stored: absent, not an error. The engine — not

@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -39,12 +40,14 @@ pub enum ValueFieldsOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -55,6 +58,7 @@ impl<'a> Iterator for ValueFieldsOpArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -91,12 +95,14 @@ pub enum ValueFieldsOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -107,6 +113,7 @@ impl<'a> Iterator for ValueFieldsOpArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -147,12 +154,14 @@ pub enum ValueFieldsOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -163,6 +172,7 @@ impl<'a> Iterator for ValueFieldsOpArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -192,12 +202,14 @@ pub enum ValueFieldsOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -208,6 +220,7 @@ impl<'a> Iterator for ValueFieldsOpResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -237,12 +250,14 @@ pub enum ValueFieldsOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -253,6 +268,7 @@ impl<'a> Iterator for ValueFieldsOpResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -286,12 +302,14 @@ pub enum ValueFieldsOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -302,6 +320,7 @@ impl<'a> Iterator for ValueFieldsOpResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -326,12 +345,14 @@ pub enum ValueFieldsOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -342,6 +363,7 @@ impl<'a> Iterator for ValueFieldsOpBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -368,12 +390,14 @@ pub enum ValueFieldsOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -384,6 +408,7 @@ impl<'a> Iterator for ValueFieldsOpBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -410,12 +435,14 @@ pub enum ValueFieldsOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -426,6 +453,7 @@ impl<'a> Iterator for ValueFieldsOpSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -454,12 +482,14 @@ pub enum ValueFieldsOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -470,6 +500,7 @@ impl<'a> Iterator for ValueFieldsOpSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -494,12 +525,14 @@ pub enum ValueFieldsOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -510,6 +543,7 @@ impl<'a> Iterator for ValueFieldsOpCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -534,12 +568,14 @@ pub enum ValueFieldsOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -550,6 +586,7 @@ impl<'a> Iterator for ValueFieldsOpCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -574,12 +611,14 @@ pub enum ValueFieldsOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -590,6 +629,7 @@ impl<'a> Iterator for ValueFieldsOpDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -616,12 +656,14 @@ pub enum ValueFieldsOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -632,6 +674,7 @@ impl<'a> Iterator for ValueFieldsOpDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -656,12 +699,14 @@ pub enum ValueFieldsOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -672,6 +717,7 @@ impl<'a> Iterator for ValueFieldsOpUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -698,12 +744,14 @@ pub enum ValueFieldsOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -714,6 +762,7 @@ impl<'a> Iterator for ValueFieldsOpUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ValueFieldsOp {
     type Iter = ValueFieldsOpSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Named {
@@ -738,12 +787,14 @@ pub enum ValueFieldsOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),
@@ -754,6 +805,7 @@ impl<'a> Iterator for ValueFieldsOpSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ValueFieldsOp {
     type IterMut = ValueFieldsOpSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Named {
@@ -780,12 +832,14 @@ pub enum ValueFieldsOpSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ValueFieldsOpSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.next(),
             Self::Tuple(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Named(inner) => inner.nth(n),

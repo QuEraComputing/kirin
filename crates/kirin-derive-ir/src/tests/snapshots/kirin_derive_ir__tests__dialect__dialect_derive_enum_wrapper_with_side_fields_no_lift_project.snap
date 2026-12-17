@@ -5,6 +5,7 @@ expression: code
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for MixedWraps {
     type Iter = MixedWrapsArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsArgumentsIter::Simple(
@@ -25,12 +26,14 @@ pub enum MixedWrapsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -41,6 +44,7 @@ impl<'a> Iterator for MixedWrapsArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsArgumentsMutIter::Simple(
@@ -61,12 +65,14 @@ pub enum MixedWrapsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -77,6 +83,7 @@ impl<'a> Iterator for MixedWrapsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for MixedWraps {
     type Iter = MixedWrapsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsArgumentFieldsIter::Simple(
@@ -97,12 +104,14 @@ pub enum MixedWrapsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -113,6 +122,7 @@ impl<'a> Iterator for MixedWrapsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for MixedWraps {
     type Iter = MixedWrapsResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsResultsIter::Simple(
@@ -133,12 +143,14 @@ pub enum MixedWrapsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -149,6 +161,7 @@ impl<'a> Iterator for MixedWrapsResultsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsResultsMutIter::Simple(
@@ -169,12 +182,14 @@ pub enum MixedWrapsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -185,6 +200,7 @@ impl<'a> Iterator for MixedWrapsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for MixedWraps {
     type Iter = MixedWrapsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsResultFieldsIter::Simple(
@@ -205,12 +221,14 @@ pub enum MixedWrapsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -221,6 +239,7 @@ impl<'a> Iterator for MixedWrapsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for MixedWraps {
     type Iter = MixedWrapsBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => {
@@ -241,12 +260,14 @@ pub enum MixedWrapsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -257,6 +278,7 @@ impl<'a> Iterator for MixedWrapsBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for MixedWraps {
     type IterMut = MixedWrapsBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsBlocksMutIter::Simple(
@@ -277,12 +299,14 @@ pub enum MixedWrapsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -293,6 +317,7 @@ impl<'a> Iterator for MixedWrapsBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for MixedWraps {
     type Iter = MixedWrapsSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsSuccessorsIter::Simple(
@@ -313,12 +338,14 @@ pub enum MixedWrapsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -329,6 +356,7 @@ impl<'a> Iterator for MixedWrapsSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsSuccessorsMutIter::Simple(
@@ -349,12 +377,14 @@ pub enum MixedWrapsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -365,6 +395,7 @@ impl<'a> Iterator for MixedWrapsSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for MixedWraps {
     type Iter = MixedWrapsCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => {
@@ -385,12 +416,14 @@ pub enum MixedWrapsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -401,6 +434,7 @@ impl<'a> Iterator for MixedWrapsCFGIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for MixedWraps {
     type IterMut = MixedWrapsCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsCFGMutIter::Simple(
@@ -421,12 +455,14 @@ pub enum MixedWrapsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -437,6 +473,7 @@ impl<'a> Iterator for MixedWrapsCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for MixedWraps {
     type Iter = MixedWrapsDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsDigraphsIter::Simple(
@@ -457,12 +494,14 @@ pub enum MixedWrapsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -473,6 +512,7 @@ impl<'a> Iterator for MixedWrapsDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsDigraphsMutIter::Simple(
@@ -493,12 +533,14 @@ pub enum MixedWrapsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -509,6 +551,7 @@ impl<'a> Iterator for MixedWrapsDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for MixedWraps {
     type Iter = MixedWrapsUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsUngraphsIter::Simple(
@@ -529,12 +572,14 @@ pub enum MixedWrapsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -545,6 +590,7 @@ impl<'a> Iterator for MixedWrapsUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsUngraphsMutIter::Simple(
@@ -565,12 +611,14 @@ pub enum MixedWrapsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -581,6 +629,7 @@ impl<'a> Iterator for MixedWrapsUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for MixedWraps {
     type Iter = MixedWrapsSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsSymbolsIter::Simple(
@@ -601,12 +650,14 @@ pub enum MixedWrapsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),
@@ -617,6 +668,7 @@ impl<'a> Iterator for MixedWrapsSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for MixedWraps {
     type IterMut = MixedWrapsSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Simple(field_0) => MixedWrapsSymbolsMutIter::Simple(
@@ -637,12 +689,14 @@ pub enum MixedWrapsSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.next(),
             Self::Wrapped(inner) => inner.next(),
         }
     }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
             Self::Simple(inner) => inner.nth(n),

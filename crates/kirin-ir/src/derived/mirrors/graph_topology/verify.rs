@@ -4,7 +4,7 @@ use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use crate::arena::Id;
 use crate::derived::compare::multiset_eq;
 use crate::derived::error::Mismatch;
-use crate::{DiGraph, Dialect, GraphInfo, GraphMember, StageInfo, StatementParent, UnGraph};
+use crate::{Dialect, GraphInfo, GraphMember, StageInfo, StatementParent};
 
 use super::table::{DiGraphTopologyMap, GraphEdge, GraphTopology, UnGraphTopologyMap};
 
@@ -16,11 +16,7 @@ impl DiGraphTopologyMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.digraphs.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let graph = DiGraph::from(Id::from_raw(raw));
+        for (graph, item) in stage.nodes.digraphs.enumerate() {
             let derived = self.get(graph).expect("sized like the digraph arena");
             verify_graph(StatementParent::DiGraph(graph), item, derived, out);
         }
@@ -35,11 +31,7 @@ impl UnGraphTopologyMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.nodes.ungraphs.items.iter().enumerate() {
-            if item.deleted() {
-                continue;
-            }
-            let graph = UnGraph::from(Id::from_raw(raw));
+        for (graph, item) in stage.nodes.ungraphs.enumerate() {
             let derived = self.get(graph).expect("sized like the ungraph arena");
             verify_graph(StatementParent::UnGraph(graph), item, derived, out);
         }
