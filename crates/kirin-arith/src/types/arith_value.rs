@@ -267,6 +267,39 @@ impl Typeof<ArithType> for ArithValue {
             ArithValue::F64(_) => ArithType::F64,
         }
     }
+
+    /// Read a parsed literal under a numeric annotation.
+    ///
+    /// Integer literals parse as `I64` and float literals as `F64`, so an
+    /// annotation selects the width: `constant 1 -> i32` stores `I32(1)`. An
+    /// integer converts to any integer type that holds it exactly; a float
+    /// rounds to `f32` unless it overflows. Integers and floats never convert
+    /// into each other.
+    fn resolve_annotation(self, annotation: &ArithType) -> Result<Self, Self> {
+        if self.type_of() == *annotation {
+            return Ok(self);
+        }
+        let resolved = match self {
+            ArithValue::I64(value) => match annotation {
+                ArithType::I8 => i8::try_from(value).ok().map(ArithValue::I8),
+                ArithType::I16 => i16::try_from(value).ok().map(ArithValue::I16),
+                ArithType::I32 => i32::try_from(value).ok().map(ArithValue::I32),
+                ArithType::I128 => Some(ArithValue::I128(value.into())),
+                ArithType::U8 => u8::try_from(value).ok().map(ArithValue::U8),
+                ArithType::U16 => u16::try_from(value).ok().map(ArithValue::U16),
+                ArithType::U32 => u32::try_from(value).ok().map(ArithValue::U32),
+                ArithType::U64 => u64::try_from(value).ok().map(ArithValue::U64),
+                ArithType::U128 => u128::try_from(value).ok().map(ArithValue::U128),
+                _ => None,
+            },
+            ArithValue::F64(value) if *annotation == ArithType::F32 => {
+                let narrowed = value as f32;
+                (narrowed.is_finite() || !value.is_finite()).then_some(ArithValue::F32(narrowed))
+            }
+            _ => None,
+        };
+        resolved.ok_or(self)
+    }
 }
 
 impl DirectlyParsable for ArithValue {}

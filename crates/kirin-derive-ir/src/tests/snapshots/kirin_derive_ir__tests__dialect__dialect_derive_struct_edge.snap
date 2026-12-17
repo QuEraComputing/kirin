@@ -81,6 +81,31 @@ impl<'a> Iterator for ZxWireArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> ::kirin::ir::HasArgumentFields<'a> for ZxWire {
+    type Iter = ZxWireArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        let Self { res } = self;
+        ZxWireArgumentFieldsIter {
+            inner: std::iter::empty::<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ZxWireArgumentFieldsIter<'a> {
+    inner: std::iter::Empty<::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for ZxWireArgumentFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ZxWire {
     type Iter = ZxWireResultsIter<'a>;
     #[inline]
@@ -156,6 +181,31 @@ impl<'a> Iterator for ZxWireResultsMutIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         ::core::iter::Iterator::fold(self.inner, init, f)
+    }
+}
+#[automatically_derived]
+impl<'a> ::kirin::ir::HasResultFields<'a> for ZxWire {
+    type Iter = ZxWireResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        let Self { res } = self;
+        ZxWireResultFieldsIter {
+            inner: std::iter::once(::kirin::ir::ValueField::Single(res)),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct ZxWireResultFieldsIter<'a> {
+    inner: std::iter::Once<::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for ZxWireResultFieldsIter<'a> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]

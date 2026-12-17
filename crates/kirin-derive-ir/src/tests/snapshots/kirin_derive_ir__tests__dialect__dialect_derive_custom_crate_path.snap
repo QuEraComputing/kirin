@@ -79,6 +79,30 @@ impl<'a> Iterator for NopArgumentsMutIter<'a> {
     }
 }
 #[automatically_derived]
+impl<'a> kirin_ir::HasArgumentFields<'a> for Nop {
+    type Iter = NopArgumentFieldsIter<'a>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        NopArgumentFieldsIter {
+            inner: std::iter::empty::<kirin_ir::ValueField<'a, kirin_ir::SSAValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct NopArgumentFieldsIter<'a> {
+    inner: std::iter::Empty<kirin_ir::ValueField<'a, kirin_ir::SSAValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for NopArgumentFieldsIter<'a> {
+    type Item = kirin_ir::ValueField<'a, kirin_ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
+    }
+}
+#[automatically_derived]
 impl<'a> kirin_ir::HasResults<'a> for Nop {
     type Iter = NopResultsIter<'a>;
     #[inline]
@@ -152,6 +176,30 @@ impl<'a> Iterator for NopResultsMutIter<'a> {
         __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
     {
         ::core::iter::Iterator::fold(self.inner, init, f)
+    }
+}
+#[automatically_derived]
+impl<'a> kirin_ir::HasResultFields<'a> for Nop {
+    type Iter = NopResultFieldsIter<'a>;
+    fn result_fields(&'a self) -> Self::Iter {
+        NopResultFieldsIter {
+            inner: std::iter::empty::<kirin_ir::ValueField<'a, kirin_ir::ResultValue>>(),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub struct NopResultFieldsIter<'a> {
+    inner: std::iter::Empty<kirin_ir::ValueField<'a, kirin_ir::ResultValue>>,
+}
+#[automatically_derived]
+impl<'a> Iterator for NopResultFieldsIter<'a> {
+    type Item = kirin_ir::ValueField<'a, kirin_ir::ResultValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.inner.nth(n)
     }
 }
 #[automatically_derived]
