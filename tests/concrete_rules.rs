@@ -1,10 +1,13 @@
 //! A compiler can supply borrowed state for another crate's dialect.
-//! Calls enter the ordinary CallFrame, including when a rule suspends twice.
+//! Calls use the ordinary call boundary, including when a rule suspends twice.
 use kirin::prelude::*;
 use kirin_arith::Arith;
 use kirin_function::{Call, CallLike};
 use kirin_interpreter::{ConcreteInterpreter, ConcreteRules, ConcreteStep, InterpreterError};
 use kirin_test_languages::GraphFunctionLanguage as Op;
+
+#[path = "concrete_rules/resume.rs"]
+mod resume;
 
 type Step = ConcreteStep<i64, Option<Symbol>>;
 
