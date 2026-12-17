@@ -1498,7 +1498,8 @@ layout in its own job; `benchmarks/reverse_uses` compares the two layouts.
 
 The feature changes storage only, not API. `SSAInfo` has no `uses()`
 accessor in either layout, and its equality, debug output and serialization
-cover only its id, name, type and kind. Stage serialization writes each
+cover only its id, name, type and kind. `Mismatch::UseListLiveness` exists in
+both layouts, though only this one reports it. Stage serialization writes each
 SSA record with its uses in both layouts, so the wire shape and use order do
 not depend on the feature; reading a stage temporarily holds the decoded
 records while separating their lists.
