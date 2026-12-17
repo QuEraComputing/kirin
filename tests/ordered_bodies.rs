@@ -405,3 +405,87 @@ fn operand_and_result_list_errors_list_every_continuation() {
         assert_eq!(errors[0].span.into_range(), span, "{source}");
     }
 }
+
+/// A graph body's undefined name becomes a forward reference that is never
+/// defined. The emission fails, and what it created is discarded, so no
+/// statement is left reading the reference and later sessions on the stage
+/// do not report it.
+#[test]
+fn a_failed_graph_emission_leaves_the_stage_usable() {
+    let valid = "wrap digraph ^h(%q: f64) { %c = copy %q; yield %c; }";
+    for broken in [
+        "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }",
+        "wrap digraph ^g(%p: f64) { %a = copy %p; yield %zz; }",
+        "wrap digraph ^g(%p: f64) { %a = copy %p; wrap digraph ^i(%r: f64) { %b = copy %zz; yield %b; }; yield %a; }",
+    ] {
+        let mut stage = StageInfo::<Ordered>::default();
+        let err = ParseStatementTextExt::parse_statement(&mut stage, broken)
+            .expect_err("`%zz` is never defined");
+        assert!(
+            matches!(err, ChumskyError::Emit(EmitError::UndefinedSSA(ref name)) if name == "zz"),
+            "{broken}: {err:?}"
+        );
+        assert_eq!(stage.statement_arena().iter().count(), 0, "{broken}");
+        ParseStatementTextExt::parse_statement(&mut stage, valid)
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        stage
+            .with_builder(|_| ())
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        kirin::ir::verify_derived(&stage).unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+
+        // A builder that is not a session is finalized clean as well.
+        let mut builder = BuilderStageInfo::<Ordered>::default();
+        let err = ParseStatementTextExt::parse_statement(&mut builder, broken)
+            .expect_err("`%zz` is never defined");
+        assert!(matches!(err, ChumskyError::Emit(_)), "{broken}: {err:?}");
+        ParseStatementTextExt::parse_statement(&mut builder, valid)
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+        builder
+            .finalize()
+            .unwrap_or_else(|err| panic!("after {broken}: {err:?}"));
+    }
+}
+
+/// A failed parse is undone entirely: the stage has the same arenas, and so
+/// gives the same ids, as a copy that never saw the failed text.
+#[test]
+fn a_failed_parse_restores_arena_lengths_and_ids() {
+    let valid = "wrap digraph ^h(%q: f64) { %c = copy %q; yield %c; }";
+    let broken = "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }";
+    let lengths = |stage: &StageInfo<Ordered>| {
+        [
+            stage.ssa_arena().len(),
+            stage.statement_arena().len(),
+            stage.block_arena().len(),
+            stage.digraph_arena().len(),
+        ]
+    };
+    let mut stage = StageInfo::<Ordered>::default();
+    ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
+    let mut clone = stage.clone();
+    let before = lengths(&stage);
+    let _ = ParseStatementTextExt::parse_statement(&mut stage, broken)
+        .expect_err("`%zz` is never defined");
+    assert_eq!(lengths(&stage), before);
+    let next = ParseStatementTextExt::parse_statement(&mut stage, valid).expect("valid text");
+    let expected = ParseStatementTextExt::parse_statement(&mut clone, valid).expect("valid text");
+    assert_eq!(next, expected);
+    assert_eq!(lengths(&stage), lengths(&clone));
+    let dump = |stage: &StageInfo<Ordered>| {
+        let ssas = stage.ssa_arena().iter().map(|i| format!("{:?}", **i));
+        let stmts = stage.statement_arena().iter().map(|i| format!("{:?}", **i));
+        ssas.chain(stmts).collect::<Vec<_>>()
+    };
+    assert_eq!(dump(&stage), dump(&clone));
+
+    // The same holds on a builder that is not in a session.
+    let mut builder = BuilderStageInfo::<Ordered>::default();
+    ParseStatementTextExt::parse_statement(&mut builder, valid).expect("valid text");
+    let before = (builder.next_ssa_id(), builder.statement_arena().next_id());
+    let _ = ParseStatementTextExt::parse_statement(&mut builder, broken)
+        .expect_err("`%zz` is never defined");
+    assert_eq!(
+        (builder.next_ssa_id(), builder.statement_arena().next_id()),
+        before
+    );
+}

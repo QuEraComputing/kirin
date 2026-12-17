@@ -105,7 +105,7 @@ impl<'a, L: Dialect> DiGraphBuilder<'a, L> {
         );
         super::graph_common::resolve_and_replace(self.stage, &self.nodes, &allocated, "digraph");
 
-        let name_symbol = self.name.map(|n| self.stage.symbols.intern(n));
+        let name_symbol = self.name.map(|n| self.stage.nodes.symbols.intern(n));
         let info = DiGraphInfo::from_parts(
             id,
             self.parent,
@@ -114,7 +114,7 @@ impl<'a, L: Dialect> DiGraphBuilder<'a, L> {
             allocated.edge_count,
             self.yields,
         );
-        let _ = self.stage.digraphs.alloc(info);
+        let _ = self.stage.nodes.digraphs.alloc(info);
         self.stage
             .add_graph_members(StatementParent::DiGraph(id), &self.nodes);
         id

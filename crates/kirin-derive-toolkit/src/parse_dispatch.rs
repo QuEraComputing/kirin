@@ -112,7 +112,7 @@ pub fn generate(input: &DeriveInput) -> Result<TokenStream, syn::Error> {
             fn dispatch_attach_module(
                 &mut self,
                 pending: #chumsky_crate::PendingModule,
-            ) -> #ir_crate::Module {
+            ) -> ::core::result::Result<#ir_crate::Module, #ir_crate::FinalizeError> {
                 match self {
                     #attach_arms
                 }
