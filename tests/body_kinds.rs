@@ -265,6 +265,42 @@ fn digraph_runs_in_topological_order() {
     assert_eq!(run(&program, "main", &[]).unwrap(), 24);
 }
 
+#[test]
+fn digraph_step_runs_until_completion_or_first_error() {
+    let program = parse(
+        r#"
+stage @test fn @g(i64) -> i64;
+
+specialize @test fn @g(i64) -> i64 digraph ^body(%x: i64) {
+  %a = constant 12 -> i64;
+  %b = div %a, %x -> i64;
+  %c = add %b, %x -> i64;
+  yield %c;
+}
+"#,
+    );
+    let stage = program.stage_by_name("test").unwrap();
+    let function = program.lookup_function_by_name("g").unwrap();
+    let step = |x| {
+        type Stack = FrameStackItem<i64, TestError>;
+        let mut interp = ConcreteInterpreterCore::new(&program);
+        let call = Stack::from(CallRequest::root(
+            stage,
+            Callee::Function(function),
+            [x].into_iter().collect(),
+        ));
+        let FrameEffect::Push { child, .. } = call.step_into(&mut interp).unwrap() else {
+            panic!("expected a graph body");
+        };
+        child.step_into(&mut interp)
+    };
+    assert!(matches!(
+        step(3),
+        Ok(FrameEffect::Complete(Completion::Finished(values))) if values.as_slice() == [7]
+    ));
+    assert!(matches!(step(0), Err(TestError::DivisionByZero)));
+}
+
 // ===========================================================================
 // An scf-composed language for tests 5 and 6: structured operations enter
 // nested Blocks through dialect frames (ScfIfFrame/ScfForFrame → BlockFrame).

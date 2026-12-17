@@ -1,8 +1,8 @@
 use kirin_ir::{Block, CompileStage, Product};
 
 use crate::{
-    BlockQueries, EnvIndex, Frame, FrameEffect, InterpreterError, SparseForwardEffect,
-    SparseForwardInterp, StatementDispatch,
+    BlockQueries, EnvIndex, Frame, FrameEffect, InterpreterError, SparseForwardInterp,
+    StatementDispatch,
 };
 
 use super::block_cursor::BlockCursor;
@@ -51,44 +51,9 @@ where
 {
     type Completion = Completion<V>;
 
-    /// Execute the next statement and translate its [`SparseForwardEffect`]
-    /// into a [`FrameEffect`] over this walker and the configured child type.
+    /// Execute straight-line statements until a suspension or block exit.
     fn step_into(mut self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        if self.cursor.bind_entry(interp)? {
-            return Ok(FrameEffect::Continue(self));
-        }
-        let Some(statement) = self.cursor.advance(interp)? else {
-            return Err(E::from(InterpreterError::BlockFellThrough(
-                self.cursor.block,
-            )));
-        };
-
-        match interp.run_statement(self.cursor.stage, statement, self.cursor.index)? {
-            SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
-            SparseForwardEffect::Jump(_) | SparseForwardEffect::Branch(_) => {
-                Err(E::from(InterpreterError::CFGControlFlowInStructuredBody))
-            }
-            SparseForwardEffect::Push { frame, results } => {
-                self.cursor.expect_results(results);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: frame,
-                })
-            }
-            SparseForwardEffect::Call(call) => {
-                let pending = CallRequest::pending(self.cursor.stage, self.cursor.index, call);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: pending.into(),
-                })
-            }
-            SparseForwardEffect::Yield(values) => {
-                Ok(FrameEffect::Complete(Completion::Yielded(values)))
-            }
-            SparseForwardEffect::Return(values) => {
-                Ok(FrameEffect::Complete(Completion::Returned(values)))
-            }
-        }
+        Ok(self.cursor.run(interp, false)?.map_next(|()| self))
     }
 
     /// A child finished without a payload (its results are already in the
