@@ -1,8 +1,8 @@
 use std::fmt;
 
 use kirin_array::{
-    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray,
-    interpreter::{ArrayElementType, ArrayRefValue, ArrayStorage, ArrayTypedValue, ArrayValue},
+    ArrayError, ArrayRef, ArrayRefType, ArrayType, DenseArray, HasArrayType,
+    interpreter::{ArrayFactory, ArrayRefValue, ArrayStorage, ArrayTypedValue, ArrayValue},
 };
 use kirin_chumsky::chumsky::prelude::*;
 use kirin_chumsky::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
@@ -117,7 +117,7 @@ impl From<ArrayStorage<'static, Self, SimpleType>> for ArrayTestValue {
 
 impl<T> TryFrom<DenseArray<T>> for ArrayTestValue
 where
-    T: Clone + fmt::Debug + Send + Sync + 'static,
+    T: TryFrom<Self> + Clone + fmt::Debug + Send + Sync + 'static,
     DenseArray<T>: Typeof<ArrayTestType>,
     Self: From<T>,
 {
@@ -159,6 +159,13 @@ impl ArrayValue for ArrayTestValue {
         }
     }
 
+    fn array_set_flat(self, index: usize, value: Self) -> Result<Self, ArrayError> {
+        match self {
+            Self::Array(array) => array.set_flat(index, value).map(Self::Array),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
     fn as_index(&self) -> Result<i64, ArrayError> {
         match self {
             Self::Integer(value) => Ok(*value),
@@ -171,26 +178,35 @@ impl ArrayValue for ArrayTestValue {
     }
 }
 
-fn array_type(ty: &ArrayTestType) -> Option<&ArrayType<SimpleType>> {
-    match ty {
-        ArrayTestType::Array(ty) => Some(ty),
-        _ => None,
+impl HasArrayType for ArrayTestType {
+    type Element = SimpleType;
+
+    fn as_array_type(&self) -> Option<&ArrayType<SimpleType>> {
+        match self {
+            Self::Array(ty) => Some(ty),
+            _ => None,
+        }
+    }
+
+    fn as_array_ref_type(&self) -> Option<&ArrayRefType<SimpleType>> {
+        match self {
+            Self::ArrayRef(ty) => Some(ty),
+            _ => None,
+        }
     }
 }
 
-impl ArrayTypedValue<ArrayTestType> for ArrayTestValue {
-    type Element = SimpleType;
-
-    fn array_type(ty: &ArrayTestType) -> Option<&ArrayType<SimpleType>> {
-        array_type(ty)
-    }
-
+impl ArrayTypedValue<SimpleType> for ArrayTestValue {
     fn matches_element_type(&self, ty: &SimpleType) -> bool {
         matches!(ty, SimpleType::Any) || matches!((self, ty), (Self::Integer(_), SimpleType::I64))
     }
+
+    fn array_factory(element: &SimpleType) -> Option<ArrayFactory<Self, SimpleType>> {
+        matches!(element, SimpleType::I64).then(ArrayStorage::typed_factory::<i64>)
+    }
 }
 
-impl ArrayRefValue<ArrayTestType> for ArrayTestValue {
+impl ArrayRefValue<SimpleType> for ArrayTestValue {
     fn as_array_ref(&self) -> Result<&ArrayRef<Self, SimpleType>, ArrayError> {
         match self {
             Self::ArrayRef(reference) => Ok(reference),
@@ -200,13 +216,6 @@ impl ArrayRefValue<ArrayTestType> for ArrayTestValue {
 
     fn from_array_ref(reference: ArrayRef<Self, SimpleType>) -> Self {
         Self::ArrayRef(reference)
-    }
-
-    fn array_ref_type(ty: &ArrayTestType) -> Option<&ArrayRefType<SimpleType>> {
-        match ty {
-            ArrayTestType::ArrayRef(ty) => Some(ty),
-            _ => None,
-        }
     }
 }
 
@@ -254,6 +263,13 @@ impl ArrayValue for ArrayPureValue {
         }
     }
 
+    fn array_set_flat(self, index: usize, value: Self) -> Result<Self, ArrayError> {
+        match self {
+            Self::Array(array) => array.set_flat(index, value).map(Self::Array),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
     fn as_index(&self) -> Result<i64, ArrayError> {
         match self {
             Self::Integer(value) => Ok(*value),
@@ -266,16 +282,7 @@ impl ArrayValue for ArrayPureValue {
     }
 }
 
-/// Every element uses `DenseArray<ArrayPureValue>` storage.
-impl ArrayElementType<ArrayPureValue> for SimpleType {}
-
-impl ArrayTypedValue<ArrayTestType> for ArrayPureValue {
-    type Element = SimpleType;
-
-    fn array_type(ty: &ArrayTestType) -> Option<&ArrayType<SimpleType>> {
-        array_type(ty)
-    }
-
+impl ArrayTypedValue<SimpleType> for ArrayPureValue {
     fn matches_element_type(&self, ty: &SimpleType) -> bool {
         matches!(ty, SimpleType::Any) || matches!((self, ty), (Self::Integer(_), SimpleType::I64))
     }

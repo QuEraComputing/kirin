@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, sync::Arc};
 
 use crate::{ArrayError, DenseArray};
 
@@ -10,11 +10,25 @@ pub trait ArrayBuffer<V>: Debug + Send + Sync {
     fn get_flat(&self, index: usize) -> Option<V>;
 }
 
-pub(super) trait TypedBuffer<V>: ArrayBuffer<V> {
+/// The shared buffer behind typed `ArrayStorage`.
+pub(super) trait TypedBuffer<'a, V>: ArrayBuffer<V> {
     fn len(&self) -> usize;
-    /// Build a `DenseArray<V>` copy. Nothing is cached, so the buffer never holds
-    /// a second copy of its elements.
-    fn to_values(&self) -> Result<DenseArray<V>, ArrayError>;
+
+    /// Copy this buffer with one element replaced, keeping its representation.
+    /// Returns the value when this buffer cannot hold it.
+    fn with_flat(&self, index: usize, value: V) -> Result<Arc<dyn TypedBuffer<'a, V> + 'a>, V>;
+
+    /// Build a temporary `DenseArray<V>` with every element of this buffer.
+    fn materialize(&self) -> Result<DenseArray<V>, ArrayError> {
+        let mut values = DenseArray::reserve(self.len())?;
+        for index in 0..self.len() {
+            values.push(
+                self.get_flat(index)
+                    .ok_or(ArrayError::MissingBufferElement { index })?,
+            );
+        }
+        DenseArray::new(self.shape(), values)
+    }
 }
 
 #[derive(Debug)]
@@ -34,14 +48,34 @@ where
     }
 }
 
-/// A buffer with its element count, so reads past the shape return `None`.
+impl<'a, T, V> TypedBuffer<'a, V> for NativeBuffer<T>
+where
+    T: TryFrom<V> + Clone + Debug + Send + Sync + 'a,
+    V: From<T> + Clone,
+{
+    fn len(&self) -> usize {
+        self.0.elements().len()
+    }
+
+    fn with_flat(&self, index: usize, value: V) -> Result<Arc<dyn TypedBuffer<'a, V> + 'a>, V> {
+        let Ok(element) = T::try_from(value.clone()) else {
+            return Err(value);
+        };
+        match self.0.clone().set_flat(index, element) {
+            Ok(buffer) => Ok(Arc::new(Self(buffer))),
+            Err(_) => Err(value),
+        }
+    }
+}
+
+/// A buffer supplied through `ArrayStorage::from_buffer`, with its element count.
 #[derive(Debug)]
-pub(super) struct SizedBuffer<B> {
+pub(super) struct CustomBuffer<B> {
     pub(super) buffer: B,
     pub(super) len: usize,
 }
 
-impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> ArrayBuffer<V> for SizedBuffer<B> {
+impl<V, B: ArrayBuffer<V>> ArrayBuffer<V> for CustomBuffer<B> {
     fn shape(&self) -> &[usize] {
         self.buffer.shape()
     }
@@ -55,19 +89,12 @@ impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> ArrayBuffer<V> for SizedBuffer<B
     }
 }
 
-impl<V: Debug + Send + Sync, B: ArrayBuffer<V>> TypedBuffer<V> for SizedBuffer<B> {
+impl<'a, V, B: ArrayBuffer<V> + 'a> TypedBuffer<'a, V> for CustomBuffer<B> {
     fn len(&self) -> usize {
         self.len
     }
 
-    fn to_values(&self) -> Result<DenseArray<V>, ArrayError> {
-        let mut values = DenseArray::reserve(self.len)?;
-        for index in 0..self.len {
-            values.push(
-                self.get_flat(index)
-                    .ok_or(ArrayError::MissingBufferElement { index })?,
-            );
-        }
-        DenseArray::new(self.shape(), values)
+    fn with_flat(&self, _index: usize, value: V) -> Result<Arc<dyn TypedBuffer<'a, V> + 'a>, V> {
+        Err(value)
     }
 }
