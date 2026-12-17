@@ -76,6 +76,13 @@ impl ArrayValue for PointArrayValue {
         }
     }
 
+    fn array_set_flat(self, index: usize, value: Self) -> Result<Self, ArrayError> {
+        match self {
+            Self::Array(array) => array.set_flat(index, value).map(Self::Array),
+            _ => Err(ArrayError::ExpectedArray),
+        }
+    }
+
     fn as_index(&self) -> Result<i64, ArrayError> {
         match self {
             Self::Integer(index) => Ok(*index),

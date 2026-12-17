@@ -5,6 +5,12 @@ use super::{ArrayEval, ArrayRefValue, ArrayValue};
 use crate::{Array, ArrayError, ArrayRef, DenseArray, HasArrayType};
 
 /// Concrete execution only; see the [module docs](super).
+///
+/// Implementing [`ArrayValue`] opts a value domain into this evaluator.
+/// `ArrayRefValue<E>` requires the non-generic `ArrayValue`, which only the
+/// value domain's own crate can implement, so a value domain without it can
+/// still write a generic `ArrayEval` impl while `cpu` is enabled
+/// (`tests/runtime_eval.rs`). Keep that supertrait.
 impl<I, T, V> ArrayEval<I, T> for V
 where
     I: SparseForwardInterp<Value = V>,

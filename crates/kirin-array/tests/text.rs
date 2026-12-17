@@ -51,7 +51,7 @@ fn run_with_args(
     interpreter.call_by_name("test", function, args)
 }
 
-fn array(shape: impl Into<Box<[usize]>>, elements: &[i64]) -> Value {
+fn array(shape: impl Into<std::sync::Arc<[usize]>>, elements: &[i64]) -> Value {
     Value::from_array(
         DenseArray::new(
             shape,

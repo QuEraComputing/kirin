@@ -58,8 +58,9 @@ where
                     index,
                     expected: ty.to_string(),
                 })?;
-            for (column, field) in fields.iter_mut().zip(record.into_fields()) {
-                column.push(field);
+            // Record fields are shared, so each column takes a clone.
+            for (column, field) in fields.iter_mut().zip(record.fields()) {
+                column.push(field.clone());
             }
         }
         let columns = ty

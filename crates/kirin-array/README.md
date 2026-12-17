@@ -1,27 +1,26 @@
 # Kirin arrays
 
-## CPU storage
+## Dense storage
 
-`DenseArray<V>` uses `ndarray::ArcArray<V, IxDyn>` behind the default `cpu`
-feature. `IxDyn` lets the same Rust value type represent any rank. The array's
-shape and strides describe a contiguous row-major buffer.
+`DenseArray<V>` stores its shape in an `Arc<[usize]>` and its row-major
+elements in an `Arc<Vec<V>>`. It does not depend on the `cpu` feature, so a
+language can use it as an IR constant payload (text, printing, serde) with any
+runtime.
 
 Shared ownership makes cloning a snapshot or constant independent of the element
-count. Reshape changes the shape and strides while retaining the buffer. An
-update copies the elements before writing when another handle shares the
-buffer. The forward evaluator reads its operand as a clone of the SSA binding,
-so `array.set` always copies the buffer; it never updates one in place.
-`ArrayRef` owns the shared identity of the mutable slot. Replacing the slot is visible to all its
-aliases, while an earlier snapshot keeps its old value.
+count, and a clone allocates nothing. Reshape changes the shape and retains the
+buffer. An update copies the elements before writing when another handle shares
+the buffer (`Arc::make_mut`). The forward evaluator reads its operand as a clone
+of the SSA binding, so `array.set` always copies the buffer; it never updates
+one in place. `ArrayRef` owns the shared identity of the mutable slot.
+Replacing the slot is visible to all its aliases, while an earlier snapshot
+keeps its old value.
 
-`ArrayD` is useful for constructing a buffer, but cloning it copies the elements.
-`ArrayView` and `ArrayViewMut` are useful as temporary kernel arguments because
-they borrow the owner's buffer. `CowArray` can borrow or uniquely own its data,
-so any borrowed array still has to keep its owner alive. `ArcArray` lets each
-snapshot own a share of the buffer independently.
-
-`ArrayType`, `ArrayRefType`, and the operations are available with the `cpu`
-feature disabled. A runtime supplies forward execution through `ArrayEval`.
+`ArrayType`, `ArrayRefType`, `DenseArray`, and the operations are available
+with the `cpu` feature disabled. A runtime supplies forward execution through
+`ArrayEval`. With `cpu` enabled, a value domain that implements `ArrayValue`
+gets the CPU evaluator; any other value domain can still implement `ArrayEval`
+generically, so enabling `cpu` elsewhere in the build does not conflict.
 
 When executing `array.from_elements`, the CPU interpreter first checks every
 element with `ArrayRefValue::matches_element_type`, then asks the value domain
@@ -45,11 +44,11 @@ reconstructs one value at a flat index. For example, `kirin-struct`'s
 children with `get_flat` to reconstruct a single record; a value domain returns
 `StructBuffer::factory()` from `array_factory` for record element types, and
 each field's column uses the factory the domain selects for the field type.
-`ArrayValue` exposes shape and flat element reads and writes to the evaluator
-so rank, dimension, length, extraction, and `array.set` can use specialized
-storage directly. `ArrayStorage::set_flat` keeps a native buffer typed when the
-new element converts to `T`; otherwise the result stores values. Other
-operations and references use the `DenseArray<Value>` compatibility path.
+`ArrayValue` requires shape and flat element reads and writes, so rank,
+dimension, length, extraction, and `array.set` can use specialized storage
+directly. `ArrayStorage::set_flat` keeps a native buffer typed when the new
+element converts to `T`; otherwise the result stores values. Other operations
+and references use the `DenseArray<Value>` compatibility path.
 `ArrayValue::as_array` returns a `Cow`, so that path builds a temporary copy of
 a typed buffer and does not keep it.
 
