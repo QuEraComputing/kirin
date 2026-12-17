@@ -60,6 +60,10 @@ impl ImplBounds {
     /// `IrType: HasParser<'lt, Output = IrType> + 'lt`, plus `Placeholder`
     /// when a statement may omit its result types.
     ///
+    /// The `Placeholder` bound follows the format alone (an optional
+    /// variadic `:type` clause), not `HasParser::INFER_RESULT_TYPES`: the
+    /// flag is read at parse time, so the bound must hold for every IR type.
+    ///
     /// The `Output = IrType` constraint is required for Signature fields
     /// (which store `Signature<T>` directly rather than `Signature<T::Output>`)
     /// and is always satisfied by type lattices.

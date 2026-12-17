@@ -71,21 +71,19 @@ impl Syntax<'_> {
                     suffix,
                     results,
                 } = head.as_ref().unwrap();
-                let earlier = || {
+                // Earlier variants with this keyword but a dotted suffix may
+                // fail after this one stops; they run first. Other earlier
+                // variants fail at the keyword, before this one can stop.
+                let shadowed = suffix.is_none()
+                    && run[..i].iter().any(|(h, _)| {
+                        let h = h.as_ref().unwrap();
+                        h.keyword == *keyword && h.suffix.is_some()
+                    });
+                let before: Vec<usize> = if shadowed {
                     run[..i]
                         .iter()
-                        .map(|(h, _)| h.as_ref().unwrap())
                         .enumerate()
-                };
-                let shadowed = suffix.is_none()
-                    && earlier().any(|(_, h)| h.keyword == *keyword && h.suffix.is_some());
-                // Result arity checks use try_map_with, so failures keep
-                // earlier errors and are recorded after the parsed syntax.
-                let before: Vec<usize> = if shadowed {
-                    // Other earlier variants fail at the keyword, before
-                    // this one can stop.
-                    earlier()
-                        .filter(|(_, h)| h.keyword == *keyword)
+                        .filter(|(_, (h, _))| h.as_ref().unwrap().keyword == *keyword)
                         .map(|(j, _)| j)
                         .collect()
                 } else {

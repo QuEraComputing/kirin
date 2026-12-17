@@ -18,9 +18,6 @@ where
         use kirin_chumsky::chumsky::prelude::*;
         {
             use kirin_chumsky::Token;
-            const __ARITY: &str = "result names and result types have different lengths";
-            const __INFER: &str = "result types are required: the IR type does not set \
-                                               `HasParser::INFER_RESULT_TYPES`";
             kirin_chumsky::result_name_list()
                 .or_not()
                 .map(::core::option::Option::unwrap_or_default)
@@ -43,7 +40,8 @@ where
                             if !<SimpleType as kirin_chumsky::HasParser<'t>>::INFER_RESULT_TYPES {
                                 return Err(kirin_chumsky::chumsky::error::Rich::custom(
                                     extra.span(),
-                                    __INFER,
+                                    "result types are required: the IR type does not set \
+                                     `HasParser::INFER_RESULT_TYPES`",
                                 ));
                             }
                             Some(<SimpleType as ::kirin::ir::Placeholder>::placeholder())
@@ -56,7 +54,7 @@ where
                     {
                         return Err(kirin_chumsky::chumsky::error::Rich::custom(
                             extra.span(),
-                            __ARITY,
+                            "result names and result types have different lengths",
                         ));
                     }
                     Ok(ManyAST {
@@ -74,14 +72,6 @@ where
                             })
                             .collect::<::std::vec::Vec<_>>(),
                     })
-                })
-                .map_err_with_state(|error, span, _| match error.reason() {
-                    kirin_chumsky::chumsky::error::RichReason::Custom(message)
-                        if message == __ARITY || message == __INFER =>
-                    {
-                        kirin_chumsky::chumsky::error::Rich::custom(span, message.clone())
-                    }
-                    _ => error,
                 })
         }
         .boxed()

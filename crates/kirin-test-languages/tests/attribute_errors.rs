@@ -1,5 +1,6 @@
-//! A failed variadic result parser must preserve earlier attribute errors,
-//! and a result arity mismatch must keep its own message and span.
+//! A variadic result parser must preserve earlier alternatives' errors
+//! whether it fails or succeeds, and a result arity mismatch must keep its
+//! own message.
 #![cfg(all(feature = "parser", feature = "simple-language"))]
 use kirin_chumsky::prelude::*;
 use kirin_ir::{Dialect, Placeholder, ResultValue, SSAValue};
@@ -77,8 +78,10 @@ fn attribute_error_survives_later_alternatives() {
     }
 }
 
+// The arity error is recorded where the statement ends. Chumsky merges it
+// with the error the type list records there and keeps that error's span.
 #[test]
-fn result_arity_mismatch_points_at_statement() {
+fn result_arity_mismatch_points_at_statement_end() {
     // `rotate` precedes later variadic alternatives; `other` sits between them.
     for input in ["%a, %b = other(%x) -> i64", "%a, %b = rotate 1(%x) -> i64"] {
         let errors = parse_ast::<Language>(input).unwrap_err();
@@ -87,7 +90,7 @@ fn result_arity_mismatch_points_at_statement() {
             errors[0].message,
             "result names and result types have different lengths"
         );
-        assert_eq!(errors[0].span.into_range(), 0..input.len());
+        assert_eq!(errors[0].span.into_range(), input.len()..input.len());
     }
 }
 
@@ -135,5 +138,24 @@ fn result_arity_mismatch_backtracks_to_shared_keyword_overload() {
         errors[0].message,
         "result types are required: the IR type does not set `HasParser::INFER_RESULT_TYPES`"
     );
-    assert_eq!(errors[0].span.into_range(), 0..input.len());
+    assert_eq!(errors[0].span.into_range(), input.len()..input.len());
+}
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+enum Longest {
+    #[chumsky(format = "$a {x} {y} {z}")]
+    Three { x: u32, y: u32, z: u32 },
+    #[chumsky(format = "$a {x}[ -> {results:type}]")]
+    One { x: u32, results: Vec<ResultValue> },
+}
+
+#[test]
+fn successful_variadic_alternative_keeps_earlier_errors() {
+    // `One` parses `a 1` and the statement then fails at `2`; `Three`
+    // reached further, so its error is reported.
+    let errors = parse_ast::<Longest>("a 1 2 x").unwrap_err();
+    assert_eq!(errors[0].message, "found 'x' expected u32");
+    assert_eq!(errors[0].span.into_range(), 6..7);
 }
