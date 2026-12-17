@@ -212,3 +212,57 @@ fn wide_value_enum_dispatches_by_keyword() {
         assert!(parse(invalid).is_err(), "{invalid}");
     }
 }
+
+/// A value is classified as a value whatever its type is named, so records
+/// named like IR handles nest, directly or qualified.
+mod named_like_ir {
+    use kirin::parsers::HasParser;
+
+    #[derive(Debug, Clone, PartialEq, HasParser)]
+    #[chumsky(value, format = "sym {id}")]
+    pub struct Symbol {
+        pub id: u64,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "fn {sig} at {at}[ or {alt}] in {all}")]
+struct Func<'t> {
+    sig: Signature<'t, Stage>,
+    at: named_like_ir::Symbol,
+    alt: Option<named_like_ir::Symbol>,
+    all: Vec<named_like_ir::Symbol>,
+}
+
+#[test]
+fn records_named_like_ir_handles_nest() {
+    let func = parse_ast::<Func>("fn (%x: a) -> (b) at sym 1 in sym 2, sym 3").unwrap();
+    assert_eq!(func.sig.args[0].name.name, "x");
+    assert_eq!(func.at, named_like_ir::Symbol { id: 1 });
+    assert_eq!(func.alt, None);
+    assert_eq!(func.all.len(), 2);
+}
+
+/// A field outside the format takes its default.
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "<{x}>")]
+struct Defaulted {
+    x: u64,
+    #[kirin(default)]
+    cache: Vec<u8>,
+    #[kirin(default = 7)]
+    seven: u64,
+}
+
+#[test]
+fn record_fields_outside_the_format_take_defaults() {
+    let value = parse_ast::<Defaulted>("<3>").unwrap();
+    assert_eq!(
+        value,
+        Defaulted {
+            x: 3,
+            cache: Vec::new(),
+            seven: 7
+        }
+    );
+}

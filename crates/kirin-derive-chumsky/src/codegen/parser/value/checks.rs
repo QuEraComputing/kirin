@@ -1,9 +1,12 @@
 //! What a value may not contain, and its input lifetime.
-use crate::ChumskyLayout;
-use kirin_derive_toolkit::ir::{Data, Input, fields::FieldCategory};
+use crate::{ChumskyLayout, attrs::ChumskyFieldAttrs};
+use kirin_derive_toolkit::ir::{
+    Data, Input, KirinFieldOptions,
+    fields::{Collection, FieldCategory, FieldData},
+};
+use kirin_derive_toolkit::prelude::darling::FromField;
 use proc_macro2::{Ident, TokenStream, TokenTree};
 use quote::ToTokens;
-use syn::spanned::Spanned;
 
 /// Rename the type's lifetime to `'t`, the input lifetime the generated
 /// parser code is written against. Renaming is invisible outside the derive.
@@ -69,7 +72,9 @@ fn rename_lifetime(tokens: TokenStream, from: &Ident) -> TokenStream {
         .collect()
 }
 
-/// `#[kirin(...)]` and `#[wraps]` configure IR statements, which a value is not.
+/// `#[kirin(...)]` and `#[wraps]` configure IR statements, which a value is
+/// not. The one exception is `#[kirin(default)]` / `#[kirin(default = expr)]`
+/// on a field, which fills a field the format does not mention.
 pub(super) fn reject_ir_attributes(ast: &syn::DeriveInput) -> syn::Result<()> {
     let mut attrs: Vec<&syn::Attribute> = ast.attrs.iter().collect();
     let fields: Vec<&syn::Field> = match &ast.data {
@@ -85,8 +90,17 @@ pub(super) fn reject_ir_attributes(ast: &syn::DeriveInput) -> syn::Result<()> {
             ));
         }
     };
-    attrs.extend(fields.iter().flat_map(|field| &field.attrs));
-    combine(attrs.into_iter().filter_map(|attr| {
+    let field_attrs = fields.iter().flat_map(|field| &field.attrs);
+    let field_errors = field_attrs
+        .filter(|attr| attr.path().is_ident("kirin") && !is_field_default(attr))
+        .map(|attr| {
+            syn::Error::new_spanned(
+                attr,
+                "a `#[chumsky(value)]` field takes only `#[kirin(default)]` or \
+                 `#[kirin(default = expr)]`; other `#[kirin(...)]` options configure IR statements",
+            )
+        });
+    let item_errors = attrs.into_iter().filter_map(|attr| {
         let message = if attr.path().is_ident("kirin") {
             "`#[kirin(...)]` configures IR statements; a `#[chumsky(value)]` type is a plain value \
              and takes no IR options"
@@ -96,19 +110,48 @@ pub(super) fn reject_ir_attributes(ast: &syn::DeriveInput) -> syn::Result<()> {
             return None;
         };
         Some(syn::Error::new_spanned(attr, message))
-    }))
+    });
+    let wraps_on_fields = fields
+        .iter()
+        .flat_map(|field| &field.attrs)
+        .filter(|attr| attr.path().is_ident("wraps"))
+        .map(|attr| {
+            syn::Error::new_spanned(
+                attr,
+                "`#[wraps]` delegates to a dialect; a `#[chumsky(value)]` type parses its own format",
+            )
+        });
+    combine(item_errors.chain(wraps_on_fields).chain(field_errors))
 }
 
-/// A value holds parsed values only, never IR handles or bodies.
-pub(super) fn reject_ir_fields(
+/// Whether `attr` is `#[kirin(default)]` or `#[kirin(default = expr)]`.
+fn is_field_default(attr: &syn::Attribute) -> bool {
+    attr.parse_nested_meta(|meta| {
+        if !meta.path.is_ident("default") {
+            return Err(meta.error("not `default`"));
+        }
+        if meta.input.peek(syn::Token![=]) {
+            meta.value()?.parse::<syn::Expr>()?;
+        }
+        Ok(())
+    })
+    .is_ok()
+}
+
+/// A value holds parsed values only, so every field is a plain value.
+///
+/// The shared input classifies fields by the last segment of their type's
+/// path, which would mistake a user value named `Signature` or `Symbol` for
+/// an IR handle. An actual IR handle has no `HasParser<Output = Self>`, so
+/// the field parser bound on the impl rejects it.
+pub(super) fn fields_as_values(
     ast: &syn::DeriveInput,
-    input: &Input<ChumskyLayout>,
+    input: &mut Input<ChumskyLayout>,
 ) -> syn::Result<()> {
-    let items = match &input.data {
-        Data::Struct(data) => std::slice::from_ref(&data.0),
-        Data::Enum(data) => data.variants.as_slice(),
+    let items = match &mut input.data {
+        Data::Struct(data) => std::slice::from_mut(&mut data.0),
+        Data::Enum(data) => data.variants.as_mut_slice(),
     };
-    let mut errors = Vec::new();
     for stmt in items {
         let fields = match &ast.data {
             syn::Data::Struct(data) => &data.fields,
@@ -118,35 +161,22 @@ pub(super) fn reject_ir_fields(
             }
             syn::Data::Union(_) => unreachable!("rejected with the attributes"),
         };
-        for field in &stmt.fields {
-            let advice = match field.category() {
-                FieldCategory::Value => continue,
-                FieldCategory::Argument | FieldCategory::Result => {
-                    "is an IR SSA value; use `NameofSSAValue<'t>` for an SSA name"
-                }
-                FieldCategory::Symbol => "is an IR symbol; use `SymbolName<'t>` for a symbol name",
-                FieldCategory::Block | FieldCategory::Successor => "is an IR block reference",
-                FieldCategory::Signature => "is an IR signature",
-                FieldCategory::CFG | FieldCategory::DiGraph | FieldCategory::UnGraph => {
-                    "is an IR body"
-                }
-            };
+        for field in &mut stmt.fields {
+            if field.category() == FieldCategory::Value {
+                continue;
+            }
             let syn_field = fields.iter().nth(field.index).expect("field index");
-            let name = syn_field
-                .ident
-                .as_ref()
-                .map_or_else(|| field.index.to_string(), ToString::to_string);
-            let ty = &syn_field.ty;
-            errors.push(syn::Error::new_spanned(
-                syn_field,
-                format!(
-                    "`{name}: {}` {advice}; a `#[chumsky(value)]` type holds parsed values only",
-                    ty.to_token_stream()
-                ),
-            ));
+            let options = KirinFieldOptions::from_field(syn_field)?;
+            field.collection = Collection::Single;
+            field.data = FieldData::Value {
+                ty: syn_field.ty.clone(),
+                default: options.default,
+                into: false,
+                extra: ChumskyFieldAttrs::from_field(syn_field)?,
+            };
         }
     }
-    combine(errors)
+    Ok(())
 }
 
 /// Report every error at once.
