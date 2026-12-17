@@ -72,7 +72,7 @@ fn use_positions_toggle_keeps_use_lists_exact_across_watermarks() {
     // The setting survives `Clone` and `with_builder`.
     let mut copy = stage.clone();
     assert!(copy.use_positions());
-    copy.with_builder(|_| ());
+    copy.with_builder(|_| ()).unwrap();
     assert!(copy.use_positions());
     let mut rw = Rewriter::new(&mut copy);
     for &stmt in &stmts[20..] {
@@ -110,7 +110,7 @@ fn long_lists_and_unbound_results_rebuild_after_deserialization() {
         wire["ssas"]["items"][kirin::ir::Id::from(x).raw()]["data"]["uses"].take()
     };
     for bad in [
-        serde_json::json!({"StatementOperand": {"stmt": usize::MAX, "index": 1}}),
+        serde_json::json!({"StatementOperand": {"stmt": 1_000_000, "index": 1}}),
         serde_json::json!({"DiGraphYield": {"graph": 0, "index": 0}}),
     ] {
         let mut wire = wire.clone();

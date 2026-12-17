@@ -38,12 +38,14 @@ impl OperandStage {
     pub(super) fn grow_to(&mut self, count: usize) {
         let x = self.x();
         let n = x.expect_info(&self.stage).uses().len();
-        self.stage.with_builder(|b| {
-            for _ in n..count {
-                let stmt = b.statement().definition(TestLang::Use(x)).new();
-                b.block().stmt(stmt).new();
-            }
-        });
+        self.stage
+            .with_builder(|b| {
+                for _ in n..count {
+                    let stmt = b.statement().definition(TestLang::Use(x)).new();
+                    b.block().stmt(stmt).new();
+                }
+            })
+            .unwrap();
     }
 }
 
