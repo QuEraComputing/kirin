@@ -198,10 +198,16 @@ fn test_roundtrip_function() {
     // The function format "$function {2} {0}" doesn't include a type
     // annotation, so the emit path leaves the function result SSA untyped.
     // Set missing types before finalize.
-    for ssa in stage.ssa_arena_mut().iter_mut() {
-        if ssa.ty().is_none() {
-            ssa.set_ty(SimpleType::F64);
-        }
+    let untyped: Vec<_> = stage
+        .ssa_infos()
+        .filter(|ssa| ssa.ty().is_none())
+        .map(|ssa| ssa.id())
+        .collect();
+    for ssa in untyped {
+        stage
+            .ssa_mut(ssa)
+            .expect("live value")
+            .set_ty(SimpleType::F64);
     }
 
     // Pretty print using Document method with 4-space indentation to match input
@@ -246,10 +252,16 @@ fn test_roundtrip_function_multiple_blocks() {
 
     // The function format doesn't include a type annotation for the result,
     // so the emit path leaves the function result SSA untyped. Set missing types.
-    for ssa in stage.ssa_arena_mut().iter_mut() {
-        if ssa.ty().is_none() {
-            ssa.set_ty(SimpleType::F64);
-        }
+    let untyped: Vec<_> = stage
+        .ssa_infos()
+        .filter(|ssa| ssa.ty().is_none())
+        .map(|ssa| ssa.id())
+        .collect();
+    for ssa in untyped {
+        stage
+            .ssa_mut(ssa)
+            .expect("live value")
+            .set_ty(SimpleType::F64);
     }
 
     // Pretty print using Document method with 4-space indentation to match input

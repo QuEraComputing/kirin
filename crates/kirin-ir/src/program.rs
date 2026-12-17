@@ -454,8 +454,9 @@ impl<S> Program<S> {
     /// # Errors
     ///
     /// Returns [`ProgramStagedError::Program`] if `func` or `stage` refers
-    /// to an unknown ID, or [`ProgramStagedError::StagedFunction`] if the
-    /// stage-level staged-function creation conflicts.
+    /// to an unknown ID, [`ProgramStagedError::StagedFunction`] if the
+    /// stage-level staged-function creation conflicts, or
+    /// [`ProgramStagedError::Finalize`] if the stage holds malformed IR.
     ///
     /// # Examples
     ///
@@ -494,12 +495,13 @@ impl<S> Program<S> {
             .ok_or(ProgramError::UnknownFunction(func))?;
 
         // Delegate to BuilderStageInfo::staged_function via with_builder.
-        let sf = stage_info.with_builder(|b| {
+        let sf = stage_info.try_with_builder(|b| {
             b.staged_function()
                 .maybe_name(name)
                 .signature(signature)
                 .maybe_backedges(backedges)
                 .new()
+                .map_err(ProgramStagedError::from)
         })?;
 
         // Auto-link the staged function to the abstract Function.
@@ -577,8 +579,13 @@ impl<S> Program<S> {
             .and_then(|s| HasStageInfo::<L>::try_stage_info_mut(s))
             .ok_or(ProgramError::UnknownFunction(func))?;
 
-        let spec = stage_info
-            .with_builder(|b| b.specialize().staged_func(sf).definition(definition).new())?;
+        let spec = stage_info.try_with_builder(|b| {
+            b.specialize()
+                .staged_func(sf)
+                .definition(definition)
+                .new()
+                .map_err(ProgramStagedError::from)
+        })?;
 
         Ok((func, sf, spec))
     }

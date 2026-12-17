@@ -5,6 +5,8 @@
 //! `id` and `name` are never handed out mutably, and invalidation (the only
 //! edit that changes a declaration's lookup visibility) goes through
 //! [`StagedFunctions::invalidate`], which drops the entry from its bucket.
+//! While a builder-session frame is open, each index edit is logged so that
+//! rolling the frame back undoes it along with the arena.
 use std::ops::Deref;
 
 use rustc_hash::FxHashMap;
@@ -16,6 +18,15 @@ use crate::{Dialect, GlobalSymbol, SpecializedFunction, StagedFunction, StagedFu
 
 type NameIndex = FxHashMap<GlobalSymbol, SmallVec<[StagedFunction; 1]>>;
 
+/// One edit of the name index, as an open frame logs it to undo it.
+#[derive(Clone, Copy, Debug)]
+enum NameEdit {
+    /// A declaration was appended to this name's bucket.
+    Added(GlobalSymbol),
+    /// This declaration was removed from this position of its name's bucket.
+    Removed(GlobalSymbol, usize, StagedFunction),
+}
+
 /// Staged declarations plus an index of each name's live interfaces.
 ///
 /// Reads go through `Deref` to the arena. There is no mutable access to a
@@ -25,12 +36,21 @@ pub(crate) struct StagedFunctions<L: Dialect> {
     arena: Arena<StagedFunction, StagedFunctionInfo<L>>,
     /// Live (not invalidated) declarations per name, in declaration order.
     names: NameIndex,
+    /// The index edits made while a builder-session frame is open.
+    edits: Vec<NameEdit>,
+    /// The length of `edits` when each open frame began, innermost last.
+    frames: Vec<usize>,
 }
 
 impl<L: Dialect> StagedFunctions<L> {
     fn from_arena(arena: Arena<StagedFunction, StagedFunctionInfo<L>>) -> Self {
         let names = Self::index(&arena);
-        Self { arena, names }
+        Self {
+            arena,
+            names,
+            edits: Vec::new(),
+            frames: Vec::new(),
+        }
     }
 
     fn index(arena: &Arena<StagedFunction, StagedFunctionInfo<L>>) -> NameIndex {
@@ -53,8 +73,15 @@ impl<L: Dialect> StagedFunctions<L> {
         debug_assert_eq!(info.id, self.arena.next_id());
         if let (Some(name), false) = (info.name, info.invalidated) {
             self.names.entry(name).or_default().push(info.id);
+            self.log(NameEdit::Added(name));
         }
         self.arena.alloc(info)
+    }
+
+    fn log(&mut self, edit: NameEdit) {
+        if !self.frames.is_empty() {
+            self.edits.push(edit);
+        }
     }
 
     /// The live declarations named `name`, in declaration order.
@@ -71,11 +98,52 @@ impl<L: Dialect> StagedFunctions<L> {
         info.invalidate();
         if let Some(name) = info.name
             && let Some(ids) = self.names.get_mut(&name)
+            && let Some(position) = ids.iter().position(|live| *live == id)
         {
-            ids.retain(|live| *live != id);
+            ids.remove(position);
             if ids.is_empty() {
                 self.names.remove(&name);
             }
+            self.log(NameEdit::Removed(name, position, id));
+        }
+    }
+
+    /// Open a builder-session frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.arena.begin_frame();
+        self.frames.push(self.edits.len());
+    }
+
+    /// Close the innermost frame, undoing what was done since it began: the
+    /// index edits are reverted, newest first, and the arena is rolled back.
+    /// Costs what the frame did.
+    pub(crate) fn rollback_frame(&mut self) {
+        let Some(mark) = self.frames.pop() else {
+            return;
+        };
+        for edit in self.edits.drain(mark..).rev() {
+            match edit {
+                NameEdit::Added(name) => {
+                    if let Some(ids) = self.names.get_mut(&name) {
+                        ids.pop();
+                        if ids.is_empty() {
+                            self.names.remove(&name);
+                        }
+                    }
+                }
+                NameEdit::Removed(name, position, id) => {
+                    self.names.entry(name).or_default().insert(position, id);
+                }
+            }
+        }
+        self.arena.rollback_frame();
+    }
+
+    /// Close the innermost frame, keeping what was done since it began.
+    pub(crate) fn commit_frame(&mut self) {
+        self.arena.commit_frame();
+        if self.frames.pop().is_some() && self.frames.is_empty() {
+            self.edits.clear();
         }
     }
 
@@ -115,6 +183,7 @@ impl<L: Dialect> Default for StagedFunctions<L> {
     }
 }
 
+/// A copy of the declarations and index as they are now, without open frames.
 impl<L: Dialect> Clone for StagedFunctions<L>
 where
     StagedFunctionInfo<L>: Clone,
@@ -123,6 +192,8 @@ where
         Self {
             arena: self.arena.clone(),
             names: self.names.clone(),
+            edits: Vec::new(),
+            frames: Vec::new(),
         }
     }
 }

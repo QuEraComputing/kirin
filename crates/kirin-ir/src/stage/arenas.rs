@@ -15,7 +15,10 @@ use crate::{Dialect, InternTable, node::*};
 /// lives here.
 ///
 /// Accessor methods defined on `Arenas` are available on both stage-info
-/// types via `Deref`/`DerefMut`.
+/// types via `Deref`. Only `StageInfo` dereferences to it mutably: a builder
+/// session's undo frames live inside the arenas, so `BuilderStageInfo` offers
+/// its own setters and an append-only
+/// [`symbol_table_mut`](crate::BuilderStageInfo::symbol_table_mut) instead.
 ///
 /// Re-exported at the crate root as [`StageArenas`](crate::StageArenas).
 #[derive(Debug)]
@@ -40,7 +43,18 @@ pub struct Arenas<L: Dialect> {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) modules: Modules,
     pub(crate) symbols: InternTable<String, Symbol>,
+    /// Each open builder-session frame, innermost last: its serial and the
+    /// name, stage id and name policy when it began. A clone carries none:
+    /// it is a copy of the current state, so a failed session on it cannot
+    /// undo what was done before the copy, a savepoint taken before the copy
+    /// is not open on it, and a copy put in place of a lent builder fails
+    /// that builder's check.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) frames: Vec<(u64, StageScalars)>,
 }
+
+/// The fields of [`Arenas`] that are not arenas, as a frame saves them.
+pub(crate) type StageScalars = (Option<GlobalSymbol>, Option<CompileStage>, StagedNamePolicy);
 
 impl<L> Default for Arenas<L>
 where
@@ -59,6 +73,7 @@ where
             ungraphs: Arena::default(),
             modules: Modules::default(),
             symbols: InternTable::default(),
+            frames: Vec::new(),
         }
     }
 }
@@ -81,6 +96,7 @@ where
             ungraphs: self.ungraphs.clone(),
             modules: self.modules.clone(),
             symbols: self.symbols.clone(),
+            frames: Vec::new(),
         }
     }
 }

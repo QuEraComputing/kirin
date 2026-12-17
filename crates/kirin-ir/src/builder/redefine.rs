@@ -37,6 +37,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             Err(error) => return Err(error),
         };
         let specializations = self
+            .nodes
             .staged_functions
             .specializations_mut(error.staged_function)
             .expect("a duplicate specialization names a live staged function");
@@ -69,7 +70,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     pub fn redefine_staged_function(&mut self, error: StagedFunctionError<L>) -> StagedFunction {
         // Invalidate all conflicting staged functions
         for &conflict in &error.conflicting {
-            self.staged_functions.invalidate(conflict);
+            self.nodes.staged_functions.invalidate(conflict);
         }
 
         // Allocate the new staged function
@@ -82,7 +83,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: error.backedges,
             invalidated: false,
         };
-        self.staged_functions.alloc(staged_function);
+        self.nodes.staged_functions.alloc(staged_function);
         id
     }
 }

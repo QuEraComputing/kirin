@@ -41,7 +41,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
         &mut self,
         specialization: SpecializedFunction,
     ) -> Result<&mut SpecializedFunctionInfo, UnknownSpecialization> {
-        self.staged_functions
+        self.nodes
+            .staged_functions
             .specialization_mut(specialization)
             .ok_or(UnknownSpecialization(specialization))
     }

@@ -5,10 +5,24 @@ pub trait InternKey:
 
 impl InternKey for usize {}
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct InternTable<T: Clone + Eq + std::hash::Hash, Key: InternKey = usize> {
     items: Vec<T>,
     item_map: rustc_hash::FxHashMap<T, Key>,
+    /// The table's length when each open builder-session frame began,
+    /// innermost last. A clone does not carry them.
+    frames: Vec<usize>,
+}
+
+/// A copy of the table as it is now, without its open frames.
+impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> Clone for InternTable<T, Key> {
+    fn clone(&self) -> Self {
+        Self {
+            items: self.items.clone(),
+            item_map: self.item_map.clone(),
+            frames: Vec::new(),
+        }
+    }
 }
 
 impl<T, K> Default for InternTable<T, K>
@@ -20,6 +34,7 @@ where
         Self {
             items: Vec::new(),
             item_map: rustc_hash::FxHashMap::default(),
+            frames: Vec::new(),
         }
     }
 }
@@ -29,6 +44,7 @@ impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> InternTable<T, Key> {
         Self {
             items: Vec::new(),
             item_map: rustc_hash::FxHashMap::default(),
+            frames: Vec::new(),
         }
     }
 
@@ -65,6 +81,27 @@ impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> InternTable<T, Key> {
         Q: Eq + std::hash::Hash + ?Sized,
     {
         self.item_map.get(item).copied()
+    }
+
+    /// Open a builder-session frame.
+    pub(crate) fn begin_frame(&mut self) {
+        self.frames.push(self.items.len());
+    }
+
+    /// Close the innermost frame, forgetting every item interned since it
+    /// began. Costs the number of those items.
+    pub(crate) fn rollback_frame(&mut self) {
+        let Some(len) = self.frames.pop() else {
+            return;
+        };
+        for item in self.items.drain(len..) {
+            self.item_map.remove(&item);
+        }
+    }
+
+    /// Close the innermost frame, keeping what was interned since it began.
+    pub(crate) fn commit_frame(&mut self) {
+        self.frames.pop();
     }
 }
 

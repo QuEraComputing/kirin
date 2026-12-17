@@ -37,7 +37,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let nodes = &mut self.nodes;
         nodes.staged_functions.reserve(staged_functions);
         nodes.statements.items.reserve(statements);
-        self.ssas.items.reserve(ssas);
+        self.ssas.reserve(ssas);
         nodes.blocks.items.reserve(blocks);
         nodes.cfgs.items.reserve(cfgs);
         nodes.digraphs.items.reserve(digraphs);

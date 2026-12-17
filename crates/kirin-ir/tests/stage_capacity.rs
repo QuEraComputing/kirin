@@ -55,6 +55,7 @@ fn reservation_preserves_names_and_live_stage_metadata() {
                 .new()
                 .unwrap_err();
             assert_eq!(err.conflicting, [decl]);
-        });
+        })
+        .unwrap();
     }
 }

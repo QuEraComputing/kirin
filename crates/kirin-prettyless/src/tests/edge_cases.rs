@@ -316,7 +316,8 @@ fn test_staged_function_unnamed() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     let output = PrintExt::sprint(&func, &program);
     // Should contain "unnamed" since no name was set
@@ -401,7 +402,8 @@ fn test_program_render_builder_write_to() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     let mut output = Vec::new();
     program.render().write_to(&mut output).unwrap();
@@ -441,7 +443,8 @@ fn test_function_render_builder_write_to() {
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     let mut output = Vec::new();
     PrintExt::render(&func, &program)
