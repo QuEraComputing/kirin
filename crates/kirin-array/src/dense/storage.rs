@@ -3,15 +3,16 @@ use std::sync::Arc;
 use crate::ArrayError;
 
 /// A reference implementation of array values with row-major storage.
-/// Clones share the backing elements, and updates preserve earlier snapshots.
+/// Clones share the shape and the backing elements without allocating, and
+/// updates preserve earlier snapshots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DenseArray<V> {
-    pub(super) shape: Box<[usize]>,
+    pub(super) shape: Arc<[usize]>,
     pub(super) elements: Arc<Vec<V>>,
 }
 
 impl<V> DenseArray<V> {
-    pub fn new(shape: impl Into<Box<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
+    pub fn new(shape: impl Into<Arc<[usize]>>, elements: Vec<V>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, elements.len())?;
         Ok(Self {
@@ -21,7 +22,7 @@ impl<V> DenseArray<V> {
     }
 
     /// Change the shape while retaining the same shared element buffer.
-    pub fn reshape(mut self, shape: impl Into<Box<[usize]>>) -> Result<Self, ArrayError> {
+    pub fn reshape(mut self, shape: impl Into<Arc<[usize]>>) -> Result<Self, ArrayError> {
         let shape = shape.into();
         Self::validate_element_count(&shape, self.elements.len())?;
         self.shape = shape;

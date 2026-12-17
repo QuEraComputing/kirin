@@ -1,5 +1,13 @@
 use thiserror::Error;
 
+/// An error raised by array values and the array interpreter rules.
+///
+/// The `Display` message carries the offending index, extent, axis, or count.
+/// The conversion into [`kirin_interpreter::InterpreterError`] is lossy: that
+/// error holds only a static message, so the payload is dropped. A language
+/// that wants detailed messages should use an error type that wraps
+/// `ArrayError`, for example a `thiserror` enum with
+/// `#[error(transparent)] Array(#[from] ArrayError)`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ArrayError {
     #[error("expected an array value")]
@@ -48,6 +56,8 @@ pub enum ArrayError {
     },
 }
 
+/// Lossy: keeps a static description of the variant and drops its payload.
+/// Wrap [`ArrayError`] in a language error type to keep the full message.
 impl From<ArrayError> for kirin_interpreter::InterpreterError {
     fn from(error: ArrayError) -> Self {
         Self::Custom(match error {

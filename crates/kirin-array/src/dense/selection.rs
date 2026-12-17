@@ -78,7 +78,7 @@ impl<V: Clone> DenseArray<V> {
         extent: usize,
         positions: impl Iterator<Item = usize> + Clone,
     ) -> Result<Self, ArrayError> {
-        let mut shape = self.shape.clone();
+        let mut shape = self.shape.to_vec();
         shape[axis] = extent;
         let count = Self::element_count(&shape)?;
         let mut elements = Self::reserve(count)?;
