@@ -25,13 +25,18 @@ calibrates a common repetition count so that every sample takes at least
 Output reports the median of eight process medians per side, their ratio,
 the number of processes where the subject was faster, and a verdict.
 
-`inputs_aa` and `container_aa` time a handwritten kernel against an
-identical copy. Their largest per-process deviation from 1 sets the noise
-band for each size, printed before the rows. A row is `noise` when its
-ratio is within that band or the subject neither won nor lost all eight
-processes. Do not report a `noise` row as a difference. The band measures
-only one kernel's layout, so treat ratios just outside it with care. `cargo test` runs
-`rust/tests.rs`, which checks that every pair computes the same result.
+`inputs_aa` and `container_aa` time a handwritten kernel against a copy
+with the same instructions that compiles to a separate function, so the
+pair also captures code-placement effects. The benchmark refuses to run if
+the compiler merged the two into one symbol. The largest per-process
+deviation from 1 of `inputs_aa` sets the noise band of the graph walks,
+and that of `container_aa` the band of the container reads; both are
+printed before the rows. A row is `noise` when its ratio is within its
+band or the subject neither won nor lost all eight processes. Do not
+report a `noise` row as a difference. Each band measures only one
+kernel's layout, so treat ratios just outside it with care. `cargo test`
+runs `rust/tests.rs`, which checks that every pair computes the same
+result.
 
 ## Comparisons
 

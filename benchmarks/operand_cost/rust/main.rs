@@ -5,7 +5,6 @@ mod kernels;
 
 use fixture::Body;
 use kernels::{Bundle, GENERATED, HAND_ITER, HAND_ITER_COPY, WALKS};
-use kirin::prelude::*;
 use std::{hint::black_box, time::Instant};
 
 #[inline(never)]
@@ -33,6 +32,20 @@ fn pair<T>(name: &str, batch: usize, subject: impl Fn() -> T, control: impl Fn()
         };
         println!("{name},{batch},{sample},{count},{s},{c}");
     }
+}
+
+/// Fails if an A/A pair's two kernels are one function. Identical code is
+/// merged into one symbol, and the pair would then time one address twice
+/// and miss the code-layout noise it exists to measure.
+fn check_aa_distinct() {
+    for (name, subject, control) in WALKS {
+        if name.ends_with("_aa") {
+            assert_ne!(subject as usize, control as usize, "{name}: one function");
+        }
+    }
+    let read: fn(&[Bundle]) -> usize = Bundle::read_all::<HAND_ITER>;
+    let copy: fn(&[Bundle]) -> usize = Bundle::read_all::<HAND_ITER_COPY>;
+    assert_ne!(read as usize, copy as usize, "container_aa: one function");
 }
 
 fn main() {
@@ -65,6 +78,7 @@ fn main() {
         black_box(&body);
         std::process::exit(0);
     }
+    check_aa_distinct();
     println!("case,kernel,batch,sample,repeats,subject_ns,control_ns");
     let cases = ["chain", "mixed", "cfg", "dag"];
     for i in 0..cases.len() {

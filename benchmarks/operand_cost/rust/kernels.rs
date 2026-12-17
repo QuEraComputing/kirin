@@ -8,9 +8,19 @@ pub const GENERATED: u8 = 0;
 pub const HAND_ITER: u8 = 1;
 /// A handwritten callback, which the compiler can inline into the caller.
 pub const HAND_CALLBACK: u8 = 2;
-/// A second instance of `HAND_ITER` with identical code, timed against it
-/// as an A/A control: any gap between the two is layout or machine noise.
+/// A second instance of `HAND_ITER`, timed against it as an A/A control:
+/// any gap between the two is layout or machine noise. Kernels end with
+/// [`distinct`] so that the copy compiles to its own function instead of
+/// an alias that `MergeFunctions` folds into `HAND_ITER`.
 pub const HAND_ITER_COPY: u8 = 3;
+
+/// Zero, computed from an opaque `PATH`. Each path's kernel then holds a
+/// different constant, so two otherwise identical instances keep separate
+/// code at separate addresses. It costs one operation per kernel call, the
+/// same on every path.
+fn distinct<const PATH: u8>() -> usize {
+    std::hint::black_box(usize::from(PATH)) ^ usize::from(PATH)
+}
 
 /// Handwritten operand iterator: one flat enum over every operand layout
 /// in `Op`, with the same `Iterator<Item = &SSAValue>` shape as
@@ -215,6 +225,7 @@ impl Body {
                 _ => op.inputs(f),
             }
         });
+        score.1 ^= distinct::<PATH>();
         score
     }
 
@@ -374,6 +385,6 @@ impl Bundle {
     }
 
     pub fn read_all<const PATH: u8>(bundles: &[Bundle]) -> usize {
-        bundles.iter().map(Bundle::read::<PATH>).sum()
+        bundles.iter().map(Bundle::read::<PATH>).sum::<usize>() ^ distinct::<PATH>()
     }
 }

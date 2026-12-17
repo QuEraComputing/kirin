@@ -9,9 +9,17 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Rows ending in this suffix time a kernel against an identical copy of itself.
-# Their worst per-process deviation from 1 sets the noise band of each size.
+# Rows ending in this suffix time a kernel against a copy of itself compiled
+# to a separate function. Their worst per-process deviation from 1 sets the
+# noise band of their family at each size.
 AA = "_aa"
+
+
+def family(kernel):
+    """Container rows time a short loop whose speed depends on where it sits
+    in the binary, so they get their own band rather than sharing the band of
+    the graph walks."""
+    return "container" if kernel.startswith("container") else "graph"
 
 
 def executable():
@@ -85,14 +93,19 @@ def timings(exe, size, path):
             for key, pairs in samples.items():
                 assert len(pairs) == 7
                 times[key].append(tuple(map(statistics.median, zip(*pairs))))
-    band = max(abs(s / c - 1) for (_, kernel), pairs in times.items()
-               if kernel.endswith(AA) for s, c in pairs)
-    print(f"# size {size}: noise band {band:.3f} from A/A rows", flush=True)
+    band = defaultdict(float)
+    for (_, kernel), pairs in times.items():
+        if kernel.endswith(AA):
+            band[family(kernel)] = max([band[family(kernel)]]
+                                       + [abs(s / c - 1) for s, c in pairs])
+    bands = ", ".join(f"{k} {v:.3f}" for k, v in sorted(band.items()))
+    print(f"# size {size}: noise bands from A/A rows: {bands}", flush=True)
     for (case, kernel), pairs in sorted(times.items()):
         assert len(pairs) == 8
         s, c = map(statistics.median, zip(*pairs))
         wins = sum(a < b for a, b in pairs)
-        label = "a/a control" if kernel.endswith(AA) else verdict(s / c, wins, band)
+        label = ("a/a control" if kernel.endswith(AA)
+                 else verdict(s / c, wins, band[family(kernel)]))
         print(f"{size},{case},{kernel},{s:.2f},{c:.2f},{s / c:.3f},{wins},{label}",
               flush=True)
 
