@@ -1,45 +1,57 @@
 //! A suspended compiler rule stores its call boundary inline. CallBoundary owns
 //! the activation, so the driver pushes only the callee's body walker. The
-//! surrounding body frame owns the instruction's SSA result slots.
+//! suspended rule remembers the original statement to bind its results.
 use super::{CallBodyTraversal, Completion, DefaultCallBodyTraversal, call_frame::CallBoundary};
 use crate::{
-    CallServices, ConcreteInterpreterCore, ConcreteRules, ConcreteStep, Frame, FrameEffect,
-    FrameEngine, InterpreterError, SameStageLinker,
+    CallServices, ConcreteInterpreterCore, ConcreteRules, ConcreteStep, EnvIndex, Frame,
+    FrameEffect, FrameEngine, InterpLocation, InterpreterError, SameStageLinker,
 };
-use kirin_ir::{CompileStage, Dialect, Product, StageInfo, StageMeta, Symbol};
+use kirin_ir::{Dialect, Product, StageInfo, StageMeta, Statement, Symbol};
 use std::convert::Infallible;
 
 pub(crate) struct RuleCall<V, K> {
     call: CallBoundary<V>,
     continuation: K,
+    index: EnvIndex,
+    statement: Statement,
 }
 
 impl<V, K> RuleCall<V, K> {
     pub(crate) fn new(
-        stage: CompileStage,
+        site: InterpLocation,
         symbol: Symbol,
         args: Product<V>,
         continuation: K,
     ) -> Self {
         Self {
-            call: CallBoundary::new(stage, symbol.into(), args),
+            call: CallBoundary::new(site.stage, symbol.into(), args),
             continuation,
+            index: site.index,
+            statement: site.statement,
         }
     }
 }
 
+type RuleEffect<V, K, F> = FrameEffect<RuleCall<V, K>, Completion<V>, F>;
+
 trait Resume<V, K>: FrameEngine {
-    fn resume(
+    fn resume<F>(
         &mut self,
+        site: InterpLocation,
         continuation: K,
         values: Product<V>,
-    ) -> Result<ConcreteStep<V, K>, Self::Error>;
+    ) -> Result<RuleEffect<V, K, F>, Self::Error>;
 }
 
 impl<S: StageMeta, V: Clone, E: From<InterpreterError>, Lk, F> Resume<V, Infallible>
     for ConcreteInterpreterCore<'_, S, V, E, Lk, F>
 {
-    fn resume(&mut self, never: Infallible, _: Product<V>) -> Result<ConcreteStep<V>, E> {
+    fn resume<T>(
+        &mut self,
+        _: InterpLocation,
+        never: Infallible,
+        _: Product<V>,
+    ) -> Result<RuleEffect<V, Infallible, T>, E> {
         match never {}
     }
 }
@@ -49,8 +61,33 @@ impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R, K> Resume<V, K>
 where
     R: ConcreteRules<L, K, Value = V, Error = E>,
 {
-    fn resume(&mut self, continuation: K, values: Product<V>) -> Result<ConcreteStep<V, K>, E> {
-        self.rules.resume(continuation, values)
+    fn resume<T>(
+        &mut self,
+        site: InterpLocation,
+        continuation: K,
+        values: Product<V>,
+    ) -> Result<RuleEffect<V, K, T>, E> {
+        match self.rules.resume(continuation, values)? {
+            ConcreteStep::Values(values) => {
+                let info = self
+                    .program()
+                    .stage(site.stage)
+                    .ok_or_else(|| E::from(InterpreterError::MissingStage(site.stage)))?;
+                self.bind_results(site.index, site.statement.definition(info), values)?;
+                Ok(FrameEffect::Done)
+            }
+            ConcreteStep::Return(values) => Ok(FrameEffect::Complete(Completion::Returned(values))),
+            ConcreteStep::Call {
+                symbol,
+                args,
+                continuation,
+            } => Ok(FrameEffect::Continue(RuleCall::new(
+                site,
+                symbol,
+                args,
+                continuation,
+            ))),
+        }
     }
 }
 
@@ -79,22 +116,13 @@ where
         completion: Completion<V>,
         interp: &mut I,
     ) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        let stage = self.call.stage;
+        let site = InterpLocation {
+            stage: self.call.stage,
+            index: self.index,
+            statement: self.statement,
+        };
         let values = self.call.finish(completion, interp)?;
-        match interp.resume(self.continuation, values)? {
-            ConcreteStep::Values(values) => Ok(FrameEffect::Complete(Completion::Finished(values))),
-            ConcreteStep::Return(values) => Ok(FrameEffect::Complete(Completion::Returned(values))),
-            ConcreteStep::Call {
-                symbol,
-                args,
-                continuation,
-            } => Ok(FrameEffect::Continue(Self::new(
-                stage,
-                symbol,
-                args,
-                continuation,
-            ))),
-        }
+        interp.resume(site, self.continuation, values)
     }
 }
 
@@ -106,7 +134,7 @@ mod tests {
     #[test]
     fn rule_continuation_fits_in_an_ordinary_call_frame() {
         // Representative inline values and continuation. A rule consumes its
-        // own return product and never needs the caller's SSA destination.
+        // own return product and remembers only the caller and statement.
         type Payload = [u64; 3];
         assert!(size_of::<RuleCall<Payload, Payload>>() <= size_of::<CallFrame<Payload>>());
     }

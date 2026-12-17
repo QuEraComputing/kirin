@@ -1,8 +1,8 @@
 //! Single-language statement dispatch for a compiler-owned evaluator.
 use super::frames::{FrameStackItem, RuleCall};
 use crate::{
-    ConcreteInterpreterCore, Env, EnvIndex, InterpreterError, SameStageLinker, SparseForwardEffect,
-    StageQuery, StatementDispatch,
+    ConcreteInterpreterCore, Env, EnvIndex, InterpLocation, InterpreterError, SameStageLinker,
+    SparseForwardEffect, StageQuery, StatementDispatch,
 };
 use kirin_ir::{CompileStage, Dialect, Product, StageInfo, Statement, Symbol};
 use std::convert::Infallible;
@@ -89,19 +89,7 @@ where
         }
         match self.rules.evaluate(op, args)? {
             ConcreteStep::Values(values) => {
-                // Only suspended calls need to store a result-slot product.
-                // Check arity before making any writes, including for wide ops.
-                let expected = op.results().count();
-                if values.len() != expected {
-                    return Err(InterpreterError::ProductArityMismatch {
-                        expected,
-                        actual: values.len(),
-                    }
-                    .into());
-                }
-                for (slot, value) in op.results().zip(values) {
-                    self.env_write(index, (*slot).into(), value)?;
-                }
+                self.bind_results(index, op, values)?;
                 Ok(SparseForwardEffect::Next)
             }
             ConcreteStep::Return(values) => Ok(SparseForwardEffect::Return(values)),
@@ -110,9 +98,46 @@ where
                 args,
                 continuation,
             } => Ok(SparseForwardEffect::Push {
-                frame: FrameStackItem::Rule(RuleCall::new(stage, symbol, args, continuation)),
-                results: op.results().copied().map(Into::into).collect(),
+                frame: FrameStackItem::Rule(RuleCall::new(
+                    InterpLocation {
+                        stage,
+                        statement,
+                        index,
+                    },
+                    symbol,
+                    args,
+                    continuation,
+                )),
+                // RuleCall writes back at the original statement and resumes
+                // the walker with Done, just like an ordinary function call.
+                results: Product::new(),
             }),
         }
+    }
+}
+
+impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R>
+    ConcreteInterpreterCore<'_, StageInfo<L>, V, E, SameStageLinker, F, &mut R>
+{
+    #[inline(always)]
+    pub(super) fn bind_results(
+        &mut self,
+        index: EnvIndex,
+        op: &L,
+        values: Product<V>,
+    ) -> Result<(), E> {
+        // Check arity before making any writes, including for wide ops.
+        let expected = op.results().count();
+        if values.len() != expected {
+            return Err(InterpreterError::ProductArityMismatch {
+                expected,
+                actual: values.len(),
+            }
+            .into());
+        }
+        for (slot, value) in op.results().zip(values) {
+            self.env_write(index, (*slot).into(), value)?;
+        }
+        Ok(())
     }
 }

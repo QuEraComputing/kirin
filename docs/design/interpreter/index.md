@@ -388,10 +388,13 @@ CFG branches and custom linkers.
 
 To suspend a rule across a call, implement `ConcreteRules<L, K>` with a
 continuation type `K` and emit `ConcreteStep::Call { symbol, args, continuation }`.
-The body walker saves the result slots. A `RuleCall` frame pushes an ordinary
-`CallFrame`, then passes the returned product and continuation to `resume`.
-By default `resume` forwards the product to the original result slots. A
-custom implementation can transform it or request another call. Both
+A `RuleCall` frame enters the callee body through the same call boundary
+as `CallFrame`. It remembers the caller's activation and statement across
+repeated calls. After the callee returns, `resume` can transform its product,
+request another call or return from the caller. By default `resume` forwards
+the product unchanged. The rule binds its final values directly at the
+original statement, using the same arity check as an immediate result,
+then signals `Done` to the body walker. Both
 nested and repeated calls run on the existing frame stack. The
 [tests](../../../tests/concrete_rules.rs) exercise a borrowed counter,
 two graph calls from one block instruction and deep recursion.
