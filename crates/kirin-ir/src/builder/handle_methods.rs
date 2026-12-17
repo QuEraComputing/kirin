@@ -2,6 +2,7 @@
 //! name on the [`BuilderStageInfo`] it borrows.
 
 use super::block::BlockBuilder;
+use super::capacity::StageCapacity;
 use super::cfg::CFGBuilder;
 use super::digraph::DiGraphBuilder;
 use super::error::{
@@ -172,6 +173,11 @@ impl<L: Dialect> Builder<'_, L> {
     /// See [`BuilderStageInfo::set_stage_id`](crate::BuilderStageInfo::set_stage_id).
     pub fn set_stage_id(&mut self, id: Option<CompileStage>) {
         self.inner.set_stage_id(id)
+    }
+
+    /// See [`BuilderStageInfo::reserve`](crate::BuilderStageInfo::reserve).
+    pub fn reserve(&mut self, additional: StageCapacity) {
+        self.inner.reserve(additional)
     }
 
     /// See [`BuilderStageInfo::set_staged_name_policy`](crate::BuilderStageInfo::set_staged_name_policy).

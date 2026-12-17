@@ -221,16 +221,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ) -> Result<StagedFunction, StagedFunctionError<L>> {
         let sig = signature;
 
-        if name.is_some() {
-            let same_name: Vec<_> = self
-                .staged_functions
-                .iter()
-                .filter(|item| {
-                    let info: &StagedFunctionInfo<L> = item;
-                    !info.invalidated && info.name == name
-                })
-                .map(|item| item.id)
-                .collect();
+        if let Some(symbol) = name {
+            let same_name = self.staged_functions.named(symbol);
 
             let duplicate_signature: Vec<_> = same_name
                 .iter()
@@ -250,7 +242,8 @@ impl<L: Dialect> BuilderStageInfo<L> {
 
             if self.staged_name_policy == StagedNamePolicy::SingleInterface {
                 let signature_mismatch: Vec<_> = same_name
-                    .into_iter()
+                    .iter()
+                    .copied()
                     .filter(|id| self.staged_functions[*id].signature() != &sig)
                     .collect();
 
@@ -276,7 +269,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             backedges: backedges.unwrap_or_default(),
             invalidated: false,
         };
-        let _ = self.nodes.staged_functions.alloc(staged_function);
+        self.nodes.staged_functions.alloc(staged_function);
         Ok(id)
     }
 
@@ -362,17 +355,19 @@ impl<L: Dialect> BuilderStageInfo<L> {
             }));
         }
 
-        let staged_function_info = &mut self.nodes.staged_functions[func];
-        let id = SpecializedFunction(func, staged_function_info.specializations.len());
+        let specializations = self
+            .nodes
+            .staged_functions
+            .specializations_mut(func)
+            .expect("checked above that the staged function exists");
+        let id = SpecializedFunction(func, specializations.len());
 
         let specialized_function = SpecializedFunctionInfo::builder()
             .id(id)
             .definition(definition)
             .maybe_backedges(backedges)
             .new();
-        staged_function_info
-            .specializations
-            .push(specialized_function);
+        specializations.push(specialized_function);
         Ok(id)
     }
 }

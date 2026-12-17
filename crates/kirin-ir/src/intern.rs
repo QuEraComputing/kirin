@@ -48,6 +48,12 @@ impl<T: Clone + Eq + std::hash::Hash, Key: InternKey> InternTable<T, Key> {
         }
     }
 
+    /// Reserve space for at least this many additional distinct symbols.
+    pub fn reserve(&mut self, additional: usize) {
+        self.items.reserve(additional);
+        self.item_map.reserve(additional);
+    }
+
     pub fn intern(&mut self, item: T) -> Key {
         if let Some(&idx) = self.item_map.get(&item) {
             return idx;

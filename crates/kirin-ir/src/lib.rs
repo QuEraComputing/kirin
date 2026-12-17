@@ -33,7 +33,7 @@ pub use builder::error::{
 };
 pub use builder::{
     AsBuildStage, Builder, BuilderStageInfo, FinalizeError, SSAMut, SSARef, Savepoint,
-    SymbolTableMut,
+    StageCapacity, SymbolTableMut,
 };
 pub use comptime::{CompileTimeValue, Placeholder, TypeResolution, Typeof};
 pub use derived::{

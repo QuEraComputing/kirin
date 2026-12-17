@@ -32,6 +32,13 @@ impl<L: Dialect> From<Arena<SSAValue, Option<SSAInfo<L>>>> for BuilderSSAs<L> {
     }
 }
 
+impl<L: Dialect> BuilderSSAs<L> {
+    /// Reserve room for this many more new values.
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.layer.items.reserve(additional);
+    }
+}
+
 /// A builder's SSA value: one the stage already had, or one the builder
 /// created, which may still lack a type or have a placeholder kind.
 #[derive(Debug)]

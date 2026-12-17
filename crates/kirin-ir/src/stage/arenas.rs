@@ -1,3 +1,4 @@
+use super::staged_functions::StagedFunctions;
 use crate::arena::Arena;
 use crate::node::cfg::CFGInfo;
 use crate::node::digraph::{DiGraph, DiGraphInfo};
@@ -32,7 +33,7 @@ use crate::{Dialect, InternTable, node::*};
 pub struct Arenas<L: Dialect> {
     pub(crate) name: Option<GlobalSymbol>,
     pub(crate) stage_id: Option<CompileStage>,
-    pub(crate) staged_functions: Arena<StagedFunction, StagedFunctionInfo<L>>,
+    pub(crate) staged_functions: StagedFunctions<L>,
     pub(crate) staged_name_policy: StagedNamePolicy,
     pub(crate) cfgs: Arena<CFG, CFGInfo<L>>,
     pub(crate) blocks: Arena<Block, BlockInfo<L>>,
@@ -63,7 +64,7 @@ where
         Self {
             name: None,
             stage_id: None,
-            staged_functions: Arena::default(),
+            staged_functions: StagedFunctions::default(),
             staged_name_policy: StagedNamePolicy::default(),
             cfgs: Arena::default(),
             blocks: Arena::default(),
@@ -143,7 +144,7 @@ impl<L: Dialect> Arenas<L> {
 
     /// Get a reference to the staged functions arena.
     pub fn staged_function_arena(&self) -> &Arena<StagedFunction, StagedFunctionInfo<L>> {
-        &self.staged_functions
+        self.staged_functions.arena()
     }
 
     /// Get the policy controlling staged-function name/signature compatibility.

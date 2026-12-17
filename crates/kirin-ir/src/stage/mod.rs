@@ -7,6 +7,7 @@ pub(crate) mod info;
 mod meta;
 mod program_impl;
 mod slot;
+pub(crate) mod staged_functions;
 
 pub use action::{StageAction, StageActionMut};
 pub use arenas::Arenas as StageArenas;

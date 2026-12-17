@@ -133,10 +133,6 @@ impl<L: Dialect> GetInfo<L> for SpecializedFunction {
 
 impl<L: Dialect> GetInfoMut<L> for SpecializedFunction {
     fn get_info_mut<'a>(&self, stage: &'a mut crate::StageInfo<L>) -> Option<&'a mut Self::Info> {
-        let (staged_func, idx) = self.id();
-        stage
-            .staged_functions
-            .get_mut(staged_func)
-            .and_then(|f| f.specializations.get_mut(idx))
+        stage.staged_functions.specialization_mut(*self)
     }
 }

@@ -29,6 +29,7 @@
 //! [`AsBuildStage`] for code that takes either.
 
 mod block;
+mod capacity;
 mod cfg;
 mod context;
 pub mod digraph;
@@ -46,6 +47,7 @@ mod stage_info;
 mod staged;
 pub mod ungraph;
 
+pub use capacity::StageCapacity;
 pub use handle::{AsBuildStage, Builder};
 pub use session::Savepoint;
 pub use ssas::{SSAMut, SSARef};
