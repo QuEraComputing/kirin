@@ -62,7 +62,7 @@ impl kirin_chumsky::ParseDispatch for MixedStage {
     fn dispatch_attach_module(
         &mut self,
         pending: kirin_chumsky::PendingModule,
-    ) -> kirin_ir::Module {
+    ) -> ::core::result::Result<kirin_ir::Module, kirin_ir::FinalizeError> {
         match self {
             MixedStage::StageA(stage_info) => pending.attach(stage_info),
             MixedStage::StageB(stage_info) => pending.attach(stage_info),

@@ -35,6 +35,14 @@ pub(crate) const HAS_ARGUMENTS_MUT: FieldIterConfig = FieldIterConfig {
     trait_method: "arguments_mut",
     trait_type_iter: "IterMut",
 };
+pub(crate) const HAS_ARGUMENT_FIELDS: FieldIterConfig = FieldIterConfig {
+    kind: FieldIterKind::ArgumentFields,
+    mutable: false,
+    trait_name: "HasArgumentFields",
+    matching_type: "SSAValue",
+    trait_method: "argument_fields",
+    trait_type_iter: "Iter",
+};
 pub(crate) const HAS_RESULTS: FieldIterConfig = FieldIterConfig {
     kind: FieldIterKind::Results,
     mutable: false,
@@ -50,6 +58,14 @@ pub(crate) const HAS_RESULTS_MUT: FieldIterConfig = FieldIterConfig {
     matching_type: "ResultValue",
     trait_method: "results_mut",
     trait_type_iter: "IterMut",
+};
+pub(crate) const HAS_RESULT_FIELDS: FieldIterConfig = FieldIterConfig {
+    kind: FieldIterKind::ResultFields,
+    mutable: false,
+    trait_name: "HasResultFields",
+    matching_type: "ResultValue",
+    trait_method: "result_fields",
+    trait_type_iter: "Iter",
 };
 pub(crate) const HAS_BLOCKS: FieldIterConfig = FieldIterConfig {
     kind: FieldIterKind::Blocks,
@@ -149,11 +165,13 @@ pub(crate) const HAS_SYMBOLS_MUT: FieldIterConfig = FieldIterConfig {
     trait_type_iter: "IterMut",
 };
 
-pub(crate) const FIELD_ITER_CONFIGS: [FieldIterConfig; 16] = [
+pub(crate) const FIELD_ITER_CONFIGS: [FieldIterConfig; 18] = [
     HAS_ARGUMENTS,
     HAS_ARGUMENTS_MUT,
+    HAS_ARGUMENT_FIELDS,
     HAS_RESULTS,
     HAS_RESULTS_MUT,
+    HAS_RESULT_FIELDS,
     HAS_BLOCKS,
     HAS_BLOCKS_MUT,
     HAS_SUCCESSORS,
