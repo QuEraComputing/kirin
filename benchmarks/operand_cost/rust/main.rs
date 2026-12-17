@@ -58,7 +58,9 @@ fn main() {
     assert!(n > 0 && n % 16 == 0);
     if let Some(mode) = args.get(2) {
         // Exit with the fixture alive for a separate allocator snapshot.
-        // `auto` runs every generated kernel, `hand` every handwritten one.
+        // `auto` runs the generated kernels and `hand` their handwritten
+        // controls, skipping the callback and A/A rows that time two
+        // handwritten kernels, so both modes do the same work.
         let case = &args[3];
         let body = match mode.as_str() {
             "base" => std::process::exit(0),
@@ -68,11 +70,11 @@ fn main() {
         };
         for _ in 0..args[4].parse::<usize>().unwrap() {
             for (name, subject, control) in WALKS {
-                if mode == "hand" {
-                    black_box(control(black_box(&body)));
-                } else if !name.ends_with("_callback") && !name.ends_with("_aa") {
-                    black_box(subject(black_box(&body)));
+                if name.ends_with("_callback") || name.ends_with("_aa") {
+                    continue;
                 }
+                let kernel = if mode == "hand" { control } else { subject };
+                black_box(kernel(black_box(&body)));
             }
         }
         black_box(&body);

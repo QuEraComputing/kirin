@@ -42,8 +42,8 @@ size,case,kernel,subject_ns,control_ns,ratio,subject_wins_of_8,verdict
 4096,mixed,inputs_for_each,29550.55,11351.59,2.603,0,subject slower
 4096,mixed,outputs,10814.09,10730.03,1.008,0,noise
 4096,vec0,container,1704.22,1706.37,0.999,5,noise
-4096,vec1,container,4487.94,3376.96,1.329,0,subject slower
-4096,vec16,container,11325.41,9179.55,1.234,0,subject slower
+4096,vec1,container,4487.94,3376.96,1.329,0,inconclusive
+4096,vec16,container,11325.41,9179.55,1.234,0,inconclusive
 4096,vec4,container,5730.76,5620.09,1.020,1,noise
 4096,vec4,container_aa,5632.12,6735.37,0.836,8,a/a control
 # size 32000: noise bands from A/A rows: container 0.167, graph 0.027
@@ -89,7 +89,7 @@ size,case,kernel,subject_ns,control_ns,ratio,subject_wins_of_8,verdict
 32000,mixed,inputs_for_each,234121.88,89757.69,2.608,0,subject slower
 32000,mixed,outputs,85586.50,84890.88,1.008,0,noise
 32000,vec0,container,1704.08,1703.36,1.000,1,noise
-32000,vec1,container,4488.88,3382.64,1.327,0,subject slower
-32000,vec16,container,11334.80,9238.15,1.227,0,subject slower
+32000,vec1,container,4488.88,3382.64,1.327,0,inconclusive
+32000,vec16,container,11334.80,9238.15,1.227,0,inconclusive
 32000,vec4,container,5718.10,5630.41,1.016,0,noise
 32000,vec4,container_aa,5638.49,6738.53,0.837,8,a/a control

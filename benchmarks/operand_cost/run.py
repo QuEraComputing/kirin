@@ -14,6 +14,11 @@ from pathlib import Path
 # noise band of their family at each size.
 AA = "_aa"
 
+# A band wider than this means code placement dominates the family: one A/A
+# layout cannot bound it, so rows outside the band are inconclusive rather
+# than a difference.
+PLACEMENT_LIMIT = 0.10
+
 
 def family(kernel):
     """Container rows time a short loop whose speed depends on where it sits
@@ -76,6 +81,8 @@ def heap(exe, size, path, jemalloc):
 def verdict(ratio, wins, band):
     if abs(ratio - 1) <= band or 0 < wins < 8:
         return "noise"
+    if band > PLACEMENT_LIMIT:
+        return "inconclusive"
     return "subject slower" if ratio > 1 else "subject faster"
 
 

@@ -53,8 +53,9 @@ slower than the slice iterator by 1.33× at length 1 and 1.23× at
 length 16, just outside that band. Lengths 0 and 4 are noise. The
 previous build of this benchmark, which lacked the separate A/A copy and
 the one constant operation per call that keeps it separate, measured 1.32× at length 0, 1.12× at length 1 and 1.03× at length 16, so
-these container ratios do not reproduce across builds. Treat them as
-showing no stable difference.
+these container ratios do not reproduce across builds. The runner labels
+the container rows outside the band `inconclusive`, because the band is
+wider than 10%; treat them as showing no stable difference.
 
 ## Allocations
 

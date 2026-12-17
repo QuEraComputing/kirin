@@ -32,8 +32,10 @@ the compiler merged the two into one symbol. The largest per-process
 deviation from 1 of `inputs_aa` sets the noise band of the graph walks,
 and that of `container_aa` the band of the container reads; both are
 printed before the rows. A row is `noise` when its ratio is within its
-band or the subject neither won nor lost all eight processes. Do not
-report a `noise` row as a difference. Each band measures only one
+band or the subject neither won nor lost all eight processes. A band
+wider than 10% means placement dominates the family, so its rows outside
+the band are `inconclusive`. Do not report a `noise` or `inconclusive`
+row as a difference. Each band measures only one
 kernel's layout, so treat ratios just outside it with care. `cargo test`
 runs `rust/tests.rs`, which checks that every pair computes the same
 result.
@@ -88,8 +90,9 @@ variant reaches it.
   checksum. Parsing and validation stay outside walk timers.
 
 With JEMALLOC set, separate untimed processes compare an empty process,
-a live fixture, and the same fixture after eight repetitions of every
-generated (`auto`) or handwritten (`hand`) kernel. They read allocated
+a live fixture, and the same fixture after eight repetitions of the
+generated (`auto`) kernels or their handwritten (`hand`) controls; both
+skip the callback and A/A rows. They read allocated
 bytes and cumulative allocation counts at exit, with thread caches disabled
 and one arena. These are allocator-specific retained bytes, excluding peak
 usage.
