@@ -1,3 +1,5 @@
+#![cfg(feature = "unstable-ssa-kind-index")]
+
 mod common;
 
 use common::{BuilderDialect, TestType, make_split, new_stage};

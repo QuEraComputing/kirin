@@ -1,4 +1,5 @@
 #![cfg(feature = "serde")]
+// The `unstable-ssa-kind-index` feature comes from the kirin-ir dev-dependency.
 
 use kirin::ir::{BuilderStageInfo, GetInfo, StageInfo, verify_derived};
 use kirin_arith::ArithType;

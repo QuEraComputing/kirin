@@ -2,9 +2,10 @@ use crate::{Dialect, GetInfo, Id, PortParent, SSAKind, SSAValue, StageInfo};
 
 /// A read-only index for repeated SSA kind lookups within one stage.
 ///
-/// Unstable and hidden from the docs: no in-tree pass uses it yet, and it may
-/// be replaced by an owned table that an analysis database can cache and
-/// invalidate after edits.
+/// Unstable: it exists only with the `unstable-ssa-kind-index` feature and is
+/// hidden from the docs. No in-tree pass uses it yet, and it may be replaced
+/// by an owned table that an analysis database can cache and invalidate after
+/// edits.
 ///
 /// The index owns a dense copy of the kinds, leaving names, types, and use
 /// lists in the stage. Its shared borrow prevents edits while queries are
