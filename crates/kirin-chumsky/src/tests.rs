@@ -343,7 +343,7 @@ fn test_function_type_no_args() {
 
 #[test]
 fn test_function_type_multi_return() {
-    let result = test_parse!("( 1 ) -> ( 2 , 3 )", function_type::<_, i32>());
+    let result = test_parse!("( 1 ) -> 2 , 3", function_type::<_, i32>());
     assert!(result.is_ok());
     let ft = result.unwrap();
     assert_eq!(ft.value.input_types.len(), 1);
@@ -435,6 +435,23 @@ fn test_emit_context_ssa_duplicate_errors() {
     );
     // First registration is kept
     assert_eq!(ctx.lookup_ssa("x"), Some(ssa1));
+}
+
+#[test]
+fn test_emit_context_forward_reference_below_isolation_replaces_outer_binding() {
+    let mut stage: kirin_ir::BuilderStageInfo<TestDialect> = kirin_ir::BuilderStageInfo::default();
+    let original = kirin_ir::SSAValue::from(stage.block_argument().index(0));
+
+    let mut ctx = crate::traits::EmitContext::new(&mut stage);
+    ctx.register_ssa("x".to_string(), original).unwrap();
+    // Forward references go to the root scope, which the isolated scope
+    // hides, so resolving `x` there records a new placeholder in the root.
+    ctx.set_relaxed_dominance(true);
+    ctx.push_isolated_scope();
+    let placeholder = ctx.resolve_ssa("x").unwrap();
+    assert_ne!(placeholder, original);
+    ctx.pop_scope();
+    assert_eq!(ctx.lookup_ssa("x"), Some(placeholder));
 }
 
 // === parse_ast Tests ===
@@ -986,13 +1003,26 @@ fn test_emit_context_multiple_distinct_names() {
 // === Function type edge cases ===
 
 #[test]
-fn test_function_type_no_args_no_return() {
-    // Just an arrow with no return type should give empty outputs
-    let result = test_parse!("->", function_type::<_, i32>());
+fn test_function_type_no_return_has_no_arrow() {
+    // No outputs is written with no arrow, as in a signature.
+    let result = test_parse!("( 1 )", function_type::<_, i32>());
     assert!(result.is_ok());
     let ft = result.unwrap();
-    assert!(ft.value.input_types.is_empty());
+    assert_eq!(ft.value.input_types.len(), 1);
     assert!(ft.value.output_types.is_empty());
+}
+
+#[test]
+fn test_function_type_arrow_without_return_fails() {
+    let result = test_parse!("->", function_type::<_, i32>());
+    assert!(result.is_err(), "an arrow must be followed by a type");
+}
+
+#[test]
+fn test_function_type_parenthesized_outputs_are_not_a_list() {
+    // `( 3 , 4 )` is not an `i32`, and the output list is never parenthesized.
+    let result = test_parse!("( 1 , 2 ) -> ( 3 , 4 )", function_type::<_, i32>());
+    assert!(result.is_err());
 }
 
 #[test]
@@ -1020,8 +1050,8 @@ fn test_function_type_trailing_comma_input() {
 }
 
 #[test]
-fn test_function_type_multi_return_parens() {
-    let result = test_parse!("( 1 , 2 ) -> ( 3 , 4 )", function_type::<_, i32>());
+fn test_function_type_multi_args_multi_return() {
+    let result = test_parse!("( 1 , 2 ) -> 3 , 4", function_type::<_, i32>());
     assert!(result.is_ok());
     let ft = result.unwrap();
     assert_eq!(ft.value.input_types.len(), 2);
@@ -1287,6 +1317,20 @@ fn test_parse_ast_string_quoted() {
     let result = crate::traits::parse_ast::<String>("\"world\"");
     assert!(result.is_ok());
     assert_eq!(*result.unwrap(), "world");
+}
+
+#[test]
+fn test_parse_ast_string_invalid_literal_reports_its_own_error() {
+    // These lex as string literals but do not unescape to a `String`. The
+    // literal's own error is reported, not an expected-string mismatch.
+    for (src, end) in [("\"\\u{D800}\"", 10), ("\"\\u{110000}\"", 12)] {
+        let errors = crate::traits::parse_ast::<String>(src).unwrap_err();
+        let errors: Vec<_> = errors
+            .iter()
+            .map(|e| (e.message.as_str(), e.span.into_range()))
+            .collect();
+        assert_eq!(errors, vec![("invalid string literal", 0..end)], "{src}");
+    }
 }
 
 // === nameof_ssa empty input ===
@@ -1762,11 +1806,17 @@ enum Nest {
     Set(Vec<i32>),
 }
 
+thread_local! {
+    /// How many `Nest` parsers have been built.
+    static NEST_PARSERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl<'t> crate::HasParser<'t> for Nest {
     type Output = Self;
 
     fn parser<I: crate::TokenInput<'t>>() -> crate::BoxedParser<'t, I, Self> {
         use kirin_lexer::Token;
+        NEST_PARSERS.with(|n| n.set(n.get() + 1));
         let keyword = |name| just(Token::Identifier(name));
         choice((
             keyword("leaf").to(Nest::Leaf),
@@ -1802,7 +1852,7 @@ impl<'t> crate::HasParser<'t> for Nest {
 
 fn parse_nest(text: &str, fold: bool) -> Result<Parsed<'_, Nest>, Vec<crate::ParseError>> {
     let source = crate::traits::SourceTokens::new(text);
-    crate::traits::parse_regions::<Nest>(&source, text.len(), fold)
+    crate::traits::parse_regions::<Nest>(&source, text.len(), fold, &mut Default::default())
 }
 
 #[test]
@@ -1810,6 +1860,21 @@ fn folded_parse_keeps_every_body() {
     let text = "graph { cfg { ^a { fn { block ^b { graph { leaf; }; } }; } ^c { } }; leaf; }";
     let folded = parse_nest(text, true).expect("every folded group is a body");
     assert_eq!(folded, parse_nest(text, false).unwrap());
+}
+
+#[test]
+fn one_parser_serves_every_body_and_both_passes() {
+    let bodies = "graph { leaf; graph { leaf; }; }; ".repeat(50);
+    let cases = [
+        format!("graph {{ {bodies}cfg {{ ^a {{ fn {{ block ^b {{ leaf; }} }}; }} }}; }}"),
+        // The set's braces fail the folded pass, so the exact pass runs too.
+        format!("graph {{ {bodies}set {{ 1, 2 }}; }}"),
+    ];
+    for text in cases {
+        NEST_PARSERS.with(|n| n.set(0));
+        crate::parse_ast::<Nest>(&text).unwrap();
+        assert_eq!(NEST_PARSERS.with(std::cell::Cell::get), 1, "{text}");
+    }
 }
 
 #[test]

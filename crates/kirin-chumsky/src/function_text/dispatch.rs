@@ -48,8 +48,11 @@ pub trait ParseDispatch: StageMeta {
 
     /// Create a module that [`dispatch_module`](Self::dispatch_module) emitted
     /// into this stage. The program parser calls it once the whole parse has
-    /// succeeded.
-    fn dispatch_attach_module(&mut self, pending: PendingModule) -> Module;
+    /// succeeded. Returns the end-of-session check.
+    fn dispatch_attach_module(
+        &mut self,
+        pending: PendingModule,
+    ) -> Result<Module, kirin_ir::FinalizeError>;
 }
 
 /// Blanket impl for single-dialect programs (`Program<StageInfo<L>>`).
@@ -59,7 +62,6 @@ pub trait ParseDispatch: StageMeta {
 impl<L> ParseDispatch for StageInfo<L>
 where
     L: Dialect + ParseEmit<L> + kirin_ir::HasSignature<L>,
-    L::Type: kirin_ir::Placeholder, // Still needed for staged_function() on StageInfo
     for<'t> L: HasParser<'t>,
     for<'t> L::Type: HasParser<'t, Output = L::Type>,
 {
@@ -83,7 +85,10 @@ where
         PendingModule::emit(self, input).map(Some)
     }
 
-    fn dispatch_attach_module(&mut self, pending: PendingModule) -> Module {
+    fn dispatch_attach_module(
+        &mut self,
+        pending: PendingModule,
+    ) -> Result<Module, kirin_ir::FinalizeError> {
         pending.attach(self)
     }
 }

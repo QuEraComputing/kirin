@@ -232,7 +232,7 @@ pub fn first_pass_concrete<'t, L>(
 ) -> Result<FirstPassDispatchResult, FunctionParseError>
 where
     L: Dialect + HasParser<'t>,
-    L::Type: kirin_ir::Placeholder + HasParser<'t, Output = L::Type>,
+    L::Type: HasParser<'t, Output = L::Type>,
 {
     let (declaration, consumed_span) = parse_one_declaration::<L>(&ctx.tokens[ctx.start_index..])
         .map_err(parse_error_from_chumsky)?;
@@ -283,7 +283,7 @@ pub fn second_pass_concrete<'t, L>(
 ) -> Result<usize, FunctionParseError>
 where
     L: Dialect + ParseEmit<L> + HasParser<'t> + kirin_ir::HasSignature<L>,
-    L::Type: kirin_ir::Placeholder + HasParser<'t, Output = L::Type>,
+    L::Type: HasParser<'t, Output = L::Type>,
 {
     if let Some(member) = ctx.member {
         let span = ctx.tokens[ctx.start_index].1;
@@ -484,7 +484,7 @@ where
         for (stage_id, pending) in pending_modules {
             self.stage_mut(stage_id)
                 .expect("a module's stage stays available during parsing")
-                .dispatch_attach_module(pending);
+                .dispatch_attach_module(pending)?;
         }
 
         Ok(state.touched_functions)
@@ -729,7 +729,6 @@ fn apply_stage_declaration<'src, L>(
 ) -> Result<Option<StagedFunction>, FunctionParseError>
 where
     L: Dialect,
-    L::Type: kirin_ir::Placeholder,
 {
     state.record(function);
 
@@ -743,19 +742,23 @@ where
     }
 
     let staged_function = stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .staged_function()
                 .name(function_symbol)
                 .signature(header.signature.clone())
                 .new()
+                .map_err(|err| {
+                    FunctionParseError::new(
+                        FunctionParseErrorKind::EmitFailed,
+                        Some(header.span),
+                        err.to_string(),
+                    )
+                })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(header.span),
-                err.to_string(),
-            )
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(header.span)),
+            ..err
         })?;
     staged_lookup.insert(key, staged_function);
 
@@ -768,9 +771,9 @@ fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
     span: SimpleSpan,
 ) -> Result<Statement, FunctionParseError> {
     stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             let mut emit_ctx = EmitContext::new(builder);
-            L::parse_and_emit(definition_text, &mut emit_ctx).map_err(|err| {
+            emit_ctx.parse_and_emit(definition_text).map_err(|err| {
                 let (kind, message) = match &err {
                     crate::ChumskyError::Parse(errs) => (
                         FunctionParseErrorKind::DefinitionParseFailed,
@@ -786,12 +789,11 @@ fn emit_inline_definition<L: Dialect + ParseEmit<L>>(
                 FunctionParseError::new(kind, Some(span), message)
             })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                err.to_string(),
-            )
+        // A finalization failure arrives without a span; keep its kind and
+        // source.
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(span)),
+            ..err
         })
 }
 
@@ -801,14 +803,21 @@ fn register_specialization<L: Dialect + kirin_ir::HasSignature<L>>(
     ctx: &mut SecondPassCtx<'_>,
     definition: Statement,
     span: SimpleSpan,
-) -> Result<(Function, StagedFunction), FunctionParseError>
-where
-    L::Type: kirin_ir::Placeholder,
-{
+) -> Result<(Function, StagedFunction), FunctionParseError> {
     let signature = definition
         .definition(stage)
         .signature()
-        .unwrap_or_else(Signature::placeholder);
+        .cloned()
+        .ok_or_else(|| {
+            FunctionParseError::new(
+                FunctionParseErrorKind::MissingSignature,
+                Some(span),
+                format!(
+                    "definition of function '@{}' declares no signature: its statement type needs a `Signature` field in its format",
+                    ctx.function_name
+                ),
+            )
+        })?;
     let function_name = SymbolName {
         name: ctx.function_name,
         span,
@@ -827,11 +836,10 @@ where
 
     // Construct the specialization
     stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .specialize()
                 .staged_func(staged_function)
-                .signature(signature.clone())
                 .definition(definition)
                 .new()
                 .map_err(|err| {
@@ -842,12 +850,9 @@ where
                     )
                 })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                err.to_string(),
-            )
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(span)),
+            ..err
         })?;
 
     ctx.state.record(function);
@@ -866,7 +871,6 @@ fn resolve_or_create_specialize_target<L>(
 ) -> Result<(Function, StagedFunction), FunctionParseError>
 where
     L: Dialect,
-    L::Type: kirin_ir::Placeholder,
 {
     // Look up existing function
     let function = function_lookup
@@ -896,19 +900,23 @@ where
     // Auto-create staged function from extracted signature.
     // This supports `specialize` without a preceding `stage` declaration.
     let staged_function = stage
-        .with_builder(|builder| {
+        .try_with_builder(|builder| {
             builder
                 .staged_function()
                 .name(function_symbol)
                 .signature(signature.clone())
                 .new()
+                .map_err(|err| {
+                    FunctionParseError::new(
+                        FunctionParseErrorKind::EmitFailed,
+                        Some(span),
+                        format!("failed to auto-create staged function: {}", err),
+                    )
+                })
         })
-        .map_err(|err| {
-            FunctionParseError::new(
-                FunctionParseErrorKind::EmitFailed,
-                Some(span),
-                format!("failed to auto-create staged function: {}", err),
-            )
+        .map_err(|err| FunctionParseError {
+            span: err.span.or(Some(span)),
+            ..err
         })?;
 
     staged_lookup.insert(key, staged_function);

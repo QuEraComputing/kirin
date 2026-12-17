@@ -3,6 +3,7 @@
 mod emit_collections;
 mod emit_ir;
 mod emit_parsed;
+mod emit_scope;
 mod has_dialect_emit_ir;
 mod has_parser;
 mod has_parser_emit_ir;

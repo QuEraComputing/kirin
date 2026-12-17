@@ -75,6 +75,42 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
     }
 }
 #[automatically_derived]
+impl<'a, L: Dialect> ::kirin::ir::HasArgumentFields<'a> for PatternOps<L> {
+    type Iter = PatternOpsArgumentFieldsIter<'a, L>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Op(field_0) => PatternOpsArgumentFieldsIter::Op(
+                <L as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+            Self::Hole(field_0) => PatternOpsArgumentFieldsIter::Hole(
+                <HoleOp<L::Type> as ::kirin::ir::HasArgumentFields>::argument_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum PatternOpsArgumentFieldsIter<'a, L: Dialect> {
+    Op(<L as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+    Hole(<HoleOp<L::Type> as ::kirin::ir::HasArgumentFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a, L: Dialect> Iterator for PatternOpsArgumentFieldsIter<'a, L> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Op(inner) => inner.next(),
+            Self::Hole(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Op(inner) => inner.nth(n),
+            Self::Hole(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasResults<'a> for PatternOps<L> {
     type Iter = PatternOpsResultsIter<'a, L>;
     fn results(&'a self) -> Self::Iter {
@@ -133,6 +169,42 @@ pub enum PatternOpsResultsMutIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsResultsMutIter<'a, L> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Op(inner) => inner.next(),
+            Self::Hole(inner) => inner.next(),
+        }
+    }
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Op(inner) => inner.nth(n),
+            Self::Hole(inner) => inner.nth(n),
+        }
+    }
+}
+#[automatically_derived]
+impl<'a, L: Dialect> ::kirin::ir::HasResultFields<'a> for PatternOps<L> {
+    type Iter = PatternOpsResultFieldsIter<'a, L>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            Self::Op(field_0) => PatternOpsResultFieldsIter::Op(
+                <L as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+            Self::Hole(field_0) => PatternOpsResultFieldsIter::Hole(
+                <HoleOp<L::Type> as ::kirin::ir::HasResultFields>::result_fields(field_0),
+            ),
+        }
+    }
+}
+#[automatically_derived]
+#[doc(hidden)]
+pub enum PatternOpsResultFieldsIter<'a, L: Dialect> {
+    Op(<L as ::kirin::ir::HasResultFields<'a>>::Iter),
+    Hole(<HoleOp<L::Type> as ::kirin::ir::HasResultFields<'a>>::Iter),
+}
+#[automatically_derived]
+impl<'a, L: Dialect> Iterator for PatternOpsResultFieldsIter<'a, L> {
+    type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Op(inner) => inner.next(),
@@ -630,6 +702,7 @@ impl<L: Dialect> ::kirin::ir::IsEdge for PatternOps<L> {
 #[automatically_derived]
 impl<L: Dialect> ::kirin::ir::Dialect for PatternOps<L> {
     type Type = L::Type;
+    type Signatures = ::kirin::ir::ShapeSemantics;
 }
 #[automatically_derived]
 impl<L: Dialect> ::kirin::ir::HasModuleSymbols for PatternOps<L> {
@@ -659,7 +732,7 @@ impl<L: Dialect> ::kirin::ir::HasSignature<Self> for PatternOps<L>
 where
     L: ::kirin::ir::HasSignature<L>,
 {
-    fn signature(&self) -> Option<::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
+    fn signature(&self) -> Option<&::kirin::ir::Signature<<Self as ::kirin::ir::Dialect>::Type>> {
         match self {
             Self::Op(field_0) => <L as ::kirin::ir::HasSignature<L>>::signature(field_0),
             Self::Hole(field_0) => {

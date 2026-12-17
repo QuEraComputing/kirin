@@ -38,14 +38,15 @@ impl<'t> HasParser<'t> for String {
     where
         I: TokenInput<'t>,
     {
-        let quoted = select! { Token::StringLit(s) => s }.try_map(|literal, span| {
-            unescape_string_literal(&literal)
-                .ok_or_else(|| Rich::custom(span, "invalid string literal"))
-        });
-        quoted
-            .or(select! { Token::Identifier(id) => id.to_string() })
-            .labelled("string")
-            .boxed()
+        select! {
+            Token::StringLit(s) => unescape_string_literal(&s),
+            Token::Identifier(id) => Some(id.to_string()),
+        }
+        .try_map_with(|text, extra| {
+            text.ok_or_else(|| Rich::custom(extra.span(), "invalid string literal"))
+        })
+        .labelled("string")
+        .boxed()
     }
 }
 

@@ -180,7 +180,7 @@ fn test_roundtrip_return() {
 fn test_roundtrip_function() {
     let mut stage: BuilderStageInfo<SimpleLanguage> = BuilderStageInfo::default();
 
-    let input = r#"%f = function cfg {
+    let input = r#"%f = function (f64) -> f64 cfg {
     ^entry(%x: f64) {
         %y = add %x, %x -> f64;
         %z = constant 42 -> f64;
@@ -195,13 +195,19 @@ fn test_roundtrip_function() {
     let mut emit_ctx = EmitContext::new(&mut stage);
     let statement = SimpleLanguage::emit_parsed(&ast, &mut emit_ctx).expect("emit failed");
 
-    // The function format "$function {0}" doesn't include a type
+    // The function format "$function {2} {0}" doesn't include a type
     // annotation, so the emit path leaves the function result SSA untyped.
     // Set missing types before finalize.
-    for ssa in stage.ssa_arena_mut().iter_mut() {
-        if ssa.ty().is_none() {
-            ssa.set_ty(SimpleType::F64);
-        }
+    let untyped: Vec<_> = stage
+        .ssa_infos()
+        .filter(|ssa| ssa.ty().is_none())
+        .map(|ssa| ssa.id())
+        .collect();
+    for ssa in untyped {
+        stage
+            .ssa_mut(ssa)
+            .expect("live value")
+            .set_ty(SimpleType::F64);
     }
 
     // Pretty print using Document method with 4-space indentation to match input
@@ -227,7 +233,7 @@ fn test_roundtrip_function() {
 fn test_roundtrip_function_multiple_blocks() {
     let mut stage: BuilderStageInfo<SimpleLanguage> = BuilderStageInfo::default();
 
-    let input = r#"%f = function cfg {
+    let input = r#"%f = function (f64) -> f64 cfg {
     ^entry(%x: f64) {
         %y = add %x, %x -> f64;
         return %y;
@@ -246,10 +252,16 @@ fn test_roundtrip_function_multiple_blocks() {
 
     // The function format doesn't include a type annotation for the result,
     // so the emit path leaves the function result SSA untyped. Set missing types.
-    for ssa in stage.ssa_arena_mut().iter_mut() {
-        if ssa.ty().is_none() {
-            ssa.set_ty(SimpleType::F64);
-        }
+    let untyped: Vec<_> = stage
+        .ssa_infos()
+        .filter(|ssa| ssa.ty().is_none())
+        .map(|ssa| ssa.id())
+        .collect();
+    for ssa in untyped {
+        stage
+            .ssa_mut(ssa)
+            .expect("live value")
+            .set_ty(SimpleType::F64);
     }
 
     // Pretty print using Document method with 4-space indentation to match input

@@ -9,11 +9,11 @@
 //! public API.
 
 use crate::{
-    Block, BranchOp, BuilderStageInfo, CFG, DiGraph, Dialect, HasArguments, HasArgumentsMut,
-    HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut, HasResults,
-    HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs,
-    HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable, IsTerminator, Placeholder,
-    ResultValue, SSAValue, Successor, Symbol, UnGraph,
+    Block, BranchOp, BuilderStageInfo, CFG, DiGraph, Dialect, HasArgumentFields, HasArguments,
+    HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut,
+    HasResultFields, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut, HasSymbols,
+    HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure, IsSpeculatable,
+    IsTerminator, Placeholder, ResultValue, SSAValue, Successor, Symbol, UnGraph, ValueField,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -77,6 +77,16 @@ impl<'a> HasArgumentsMut<'a> for TestLang {
     }
 }
 
+impl<'a> HasArgumentFields<'a> for TestLang {
+    type Iter = std::vec::IntoIter<ValueField<'a, SSAValue>>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        self.arguments()
+            .map(ValueField::Single)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
+
 impl<'a> HasSymbols<'a> for TestLang {
     type Iter = std::iter::Empty<&'a Symbol>;
     fn symbols(&'a self) -> Self::Iter {
@@ -120,6 +130,13 @@ impl<'a> HasResultsMut<'a> for TestLang {
             TestLang::Def(r) | TestLang::Wire(r) => Some(r).into_iter(),
             _ => None.into_iter(),
         }
+    }
+}
+
+impl<'a> HasResultFields<'a> for TestLang {
+    type Iter = std::option::IntoIter<ValueField<'a, ResultValue>>;
+    fn result_fields(&'a self) -> Self::Iter {
+        self.results().next().map(ValueField::Single).into_iter()
     }
 }
 
@@ -224,6 +241,7 @@ empty_impls!(TestLang);
 
 impl Dialect for TestLang {
     type Type = TestType;
+    type Signatures = crate::ShapeSemantics;
 }
 
 /// An empty builder stage over [`TestLang`].

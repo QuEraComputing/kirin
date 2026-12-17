@@ -64,7 +64,20 @@ where
     L: HasParser<'t>,
     L::Output: 't,
 {
-    let statement = L::parser().map_with(|statement, e| RegionStatement {
+    statement_content(L::parser(), kind)
+}
+
+/// Parse a region's content with a statement parser that was built once, so
+/// one parser serves every body of a parse.
+pub(crate) fn statement_content<'t, I, O>(
+    statement: BoxedParser<'t, I, O>,
+    kind: RegionKind,
+) -> BoxedParser<'t, I, RegionContent<'t, O>>
+where
+    I: TokenInput<'t>,
+    O: 't,
+{
+    let statement = statement.map_with(|statement, e| RegionStatement {
         statement: Spanned::new(statement, e.span()),
         edge: None,
     });

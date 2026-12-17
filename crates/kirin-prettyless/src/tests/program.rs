@@ -13,11 +13,7 @@ fn test_program_function_print() {
         .staged_function()
         .func(func)
         .stage(stage0_id)
-        .signature(kirin_ir::Signature::new(
-            vec![SimpleType::I64],
-            SimpleType::I64,
-            (),
-        ))
+        .signature(kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64))
         .new()
         .unwrap();
 
@@ -26,13 +22,14 @@ fn test_program_function_print() {
         let ret = SimpleLanguage::op_return(ctx0, a.result);
         let block = ctx0.block().stmt(a).terminator(ret).new();
         let body = ctx0.cfg().add_block(block).new();
-        let fdef = SimpleLanguage::op_function(ctx0, body);
+        let fdef = SimpleLanguage::op_function(ctx0, body, kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64));
         ctx0.specialize()
             .staged_func(sf0)
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // --- Stage B: a different version with two constants ---
     let stage1_id = program
@@ -44,11 +41,7 @@ fn test_program_function_print() {
         .staged_function()
         .func(func)
         .stage(stage1_id)
-        .signature(kirin_ir::Signature::new(
-            vec![SimpleType::I64],
-            SimpleType::I64,
-            (),
-        ))
+        .signature(kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64))
         .new()
         .unwrap();
 
@@ -59,13 +52,14 @@ fn test_program_function_print() {
         let ret = SimpleLanguage::op_return(ctx1, c.result);
         let block = ctx1.block().stmt(a).stmt(b).stmt(c).terminator(ret).new();
         let body = ctx1.cfg().add_block(block).new();
-        let fdef = SimpleLanguage::op_function(ctx1, body);
+        let fdef = SimpleLanguage::op_function(ctx1, body, kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64));
         ctx1.specialize()
             .staged_func(sf1)
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // Print the function across both stages
     let output = PrintExt::sprint(&func, &program);
@@ -86,11 +80,7 @@ fn test_program_unnamed_stage() {
         .staged_function()
         .func(func)
         .stage(stage_id)
-        .signature(kirin_ir::Signature::new(
-            vec![SimpleType::I64, SimpleType::F64],
-            SimpleType::I64,
-            (),
-        ))
+        .signature(kirin_ir::Signature::new().takes([SimpleType::I64, SimpleType::F64]).returns(SimpleType::I64))
         .new()
         .unwrap();
 
@@ -99,13 +89,14 @@ fn test_program_unnamed_stage() {
         let ret = SimpleLanguage::op_return(ctx, a.result);
         let block = ctx.block().stmt(a).terminator(ret).new();
         let body = ctx.cfg().add_block(block).new();
-        let fdef = SimpleLanguage::op_function(ctx, body);
+        let fdef = SimpleLanguage::op_function(ctx, body, kirin_ir::Signature::new().takes([SimpleType::I64, SimpleType::F64]).returns(SimpleType::I64));
         ctx.specialize()
             .staged_func(sf)
             .definition(fdef)
             .new()
             .unwrap();
-    });
+    })
+        .expect("the session builds valid IR");
 
     // Should fall back to numeric symbol form: "stage @0"
     let output = PrintExt::sprint(&func, &program);
@@ -127,11 +118,7 @@ fn test_program_staged_function_no_specialization() {
         .staged_function()
         .func(func)
         .stage(stage_id)
-        .signature(kirin_ir::Signature::new(
-            vec![SimpleType::I64],
-            SimpleType::F64,
-            (),
-        ))
+        .signature(kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::F64))
         .new()
         .unwrap();
 
@@ -159,11 +146,7 @@ fn test_program_marks_a_poisoned_stage_instead_of_dropping_it() {
                 .staged_function()
                 .func(func)
                 .stage(stage_id)
-                .signature(kirin_ir::Signature::new(
-                    vec![SimpleType::I64],
-                    SimpleType::I64,
-                    (),
-                ))
+                .signature(kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64))
                 .new()
                 .unwrap();
             program.stage_mut(stage_id).unwrap().with_builder(|ctx| {
@@ -171,9 +154,10 @@ fn test_program_marks_a_poisoned_stage_instead_of_dropping_it() {
                 let ret = SimpleLanguage::op_return(ctx, a.result);
                 let block = ctx.block().stmt(a).terminator(ret).new();
                 let body = ctx.cfg().add_block(block).new();
-                let fdef = SimpleLanguage::op_function(ctx, body);
+                let fdef = SimpleLanguage::op_function(ctx, body, kirin_ir::Signature::new().takes([SimpleType::I64]).returns(SimpleType::I64));
                 ctx.specialize().staged_func(sf).definition(fdef).new().unwrap();
-            });
+            })
+        .expect("the session builds valid IR");
             stage_id
         };
 

@@ -7,7 +7,7 @@ use crate::arena::Arena;
 #[cfg(feature = "serde")]
 use crate::arena::Id;
 use crate::node::ssa::SSAInfo;
-use crate::{BuilderStageInfo, Dialect, node::*};
+use crate::{Builder, BuilderStageInfo, Dialect, node::*};
 
 use super::arenas::Arenas;
 
@@ -49,19 +49,22 @@ use super::arenas::Arenas;
 ///
 /// When working through a [`Program`](crate::Program), stages are stored as
 /// `StageInfo`. To add new functions, use [`with_builder`](Self::with_builder)
-/// which temporarily converts to a [`BuilderStageInfo`]:
+/// which temporarily converts to a [`BuilderStageInfo`] and lends the closure
+/// a [`Builder`] handle to it:
 ///
 /// ```ignore
 /// let stage: &mut StageInfo<MyDialect> = program.stage_mut(stage_id).unwrap();
 /// stage.with_builder(|b| {
-///     // b is &mut BuilderStageInfo<MyDialect>
-///     let sf = b.staged_function().name(func_name).new().unwrap();
+///     // b is &mut Builder<'_, MyDialect>
+///     let sig = Signature::new().takes([MyType::I64]).returns(MyType::I64);
+///     let sf = b.staged_function().name(func_name).signature(sig.clone()).new().unwrap();
 ///
 ///     let arg = b.block_argument().index(0);
 ///     let ret = b.statement().definition(MyDialect::Return(arg)).new();
 ///     let block = b.block().argument(MyType::I64).terminator(ret).new();
 ///     let cfg = b.cfg().add_block(block).new();
-///     let definition = b.statement().definition(MyDialect::Function(cfg)).new();
+///     // The definition statement owns the specialization's signature.
+///     let definition = b.statement().definition(MyDialect::Function(cfg, sig)).new();
 ///
 ///     b.specialize()
 ///         .staged_func(sf)
@@ -107,7 +110,7 @@ where
             if module.deleted() {
                 continue;
             }
-            let module_id = Module::from(Id(raw));
+            let module_id = Module::from(Id::from_raw(raw));
             if module.id() != module_id {
                 return Err(D::Error::custom("module ID does not match its arena slot"));
             }
@@ -150,7 +153,7 @@ where
             if let (Some(StatementParent::Module(module)), Some(name)) =
                 (info.parent, info.definition.module_symbol())
             {
-                let statement = Statement::from(Id(raw));
+                let statement = Statement::from(Id::from_raw(raw));
                 if !attached.contains(&statement) {
                     return Err(D::Error::custom(
                         "named statement is not in its module's member list",
@@ -219,38 +222,160 @@ impl<L: Dialect> StageInfo<L> {
         &self.ssas
     }
 
-    /// Temporarily convert to a [`BuilderStageInfo`] for construction, then
-    /// convert back.
+    /// Lend the stage to a [`BuilderStageInfo`] for construction, then take
+    /// it back. `f` builds through a [`Builder`] handle to it.
     ///
     /// This is the bridge for code that holds `&mut StageInfo<L>` (e.g. via
     /// [`Program::stage_mut`](crate::Program::stage_mut) or
     /// [`HasStageInfo`](crate::HasStageInfo)) but needs builder methods.
     ///
-    /// The SSA arena is converted in each direction (O(n)), so prefer
-    /// batching construction inside a single `with_builder` call rather than
-    /// calling it per-statement.
+    /// The builder borrows the stage's arenas unchanged and keeps the SSA
+    /// values it creates apart, so ending the session checks and converts
+    /// only those. Metadata is derived only for what the session added, as
+    /// long as it only added IR: new statements inside new containers, which
+    /// may use existing values and target existing blocks. If it changed
+    /// anything that already existed, the whole stage is derived again. So a
+    /// call costs what it builds, not the size of the stage.
     ///
-    /// # Panics and partial construction
+    /// A session is all-or-nothing. If it fails, it is undone: the stage is
+    /// exactly as it was before the call. Everything the session created is
+    /// removed, so the next ids are as they were, and every item that existed
+    /// before is restored, including its derived metadata. Undoing costs what
+    /// the session did, and leaves the stage sealed as it was, so the next
+    /// session again costs only what it builds. To undo part of a session
+    /// and go on, use a [`Savepoint`](crate::Savepoint).
     ///
-    /// A panic inside `f` resumes after the stage has been put back, so `self`
-    /// holds whatever had been built when the panic struck.
+    /// `with_builder` does not look at what `f` returns: a session is undone
+    /// only if `f` panics or the end-of-session check fails. If `f` returns
+    /// a `Result`, its `Err` keeps whatever `f` built before failing. For a
+    /// fallible session, use [`try_with_builder`](Self::try_with_builder),
+    /// which undoes the session when `f` fails.
     ///
-    /// Derived metadata is reinstalled on both paths via `finalize_unchecked()`
-    /// which discards any issues found about the authoritative IR. So a
-    /// half-built stage comes back with mirrors derived from whatever state it
-    /// is in, rather than with a diagnosis. Run
-    /// [`verify_derived`](crate::verify_derived) if you need one.
-    pub fn with_builder<R>(&mut self, f: impl FnOnce(&mut BuilderStageInfo<L>) -> R) -> R {
+    /// # Errors
+    ///
+    /// The first SSA value the session created that is unresolved, a test
+    /// placeholder, or untyped, as a [`FinalizeError`](crate::FinalizeError)
+    /// naming it. Otherwise, if what was derived holds a reference to
+    /// something that is not live in this stage (an operand or yield naming
+    /// a value that was never allocated or was deleted; a successor or
+    /// parent naming such a block or container; a value whose kind names
+    /// such a statement, block or graph as its owner), every such
+    /// [`Finding`](crate::Finding) as
+    /// [`FinalizeError::MalformedIR`](crate::FinalizeError::MalformedIR).
+    /// Like the derivation, the check covers only what the session added
+    /// unless it changed something older. Either way the session is undone.
+    ///
+    /// IR ids carry no stage, so an id taken from another stage is caught
+    /// only when its index names nothing live here. If it does, it is
+    /// indistinguishable from that local item and silently refers to it.
+    ///
+    /// # Hazards
+    ///
+    /// Undoing a session frees the ids it handed out, and the next session
+    /// hands them out again, as [`rollback_to`](crate::BuilderStageInfo::rollback_to)
+    /// does. An id obtained inside a session that is undone (one smuggled
+    /// out of `f` through a captured variable, say) must not be used
+    /// afterwards: it names nothing, or whatever is created next in its
+    /// place, and nothing reports the mix-up.
+    ///
+    /// # Panics
+    ///
+    /// A panic inside `f` undoes the session, as an error does, and then
+    /// resumes. So does a panic while the session is checked, in a dialect's
+    /// [`HasArguments`](crate::HasArguments) say, after `f` has returned.
+    ///
+    /// The frames that undo the session live inside the builder, so it must
+    /// not be replaced: its IR would leave with the old value. The
+    /// [`Builder`] handle `f` is lent never gives out the session's
+    /// [`BuilderStageInfo`](crate::BuilderStageInfo), so that builder cannot
+    /// be taken, assigned over or swapped. The handle itself can be replaced
+    /// only by a handle to a builder that outlives the session (one leaked
+    /// with `Box::leak`, say); that redirects `f`'s later edits to the other
+    /// builder, where they never reach the stage, but leaves the session's
+    /// builder in place. As a backstop, ending the session checks in constant time
+    /// that the builder in place is the one it lent, and panics if it is not,
+    /// whether `f` returned a value, an error, or nothing; the stage is then
+    /// left empty. If `f` was already panicking, that panic resumes instead
+    /// of a second one, and the stage is likewise left empty.
+    pub fn with_builder<R>(
+        &mut self,
+        f: impl FnOnce(&mut Builder<'_, L>) -> R,
+    ) -> Result<R, crate::FinalizeError> {
+        let (value, checked) = self.lend(f, |_| true);
+        checked.map(|()| value)
+    }
+
+    /// [`with_builder`](Self::with_builder) for a fallible session. If `f`
+    /// fails, the session is undone and its error returned; otherwise the
+    /// end-of-session check is, converted into `E`, and a failed check also
+    /// undoes the session.
+    ///
+    /// # Hazards
+    ///
+    /// As [`with_builder`](Self::with_builder): an id obtained inside a
+    /// session that is undone must not be used afterwards.
+    ///
+    /// # Panics
+    ///
+    /// As [`with_builder`](Self::with_builder): a panic in `f` resumes after
+    /// the session is undone, and a replaced builder panics, even when `f`
+    /// returned `Err`.
+    pub fn try_with_builder<T, E: From<crate::FinalizeError>>(
+        &mut self,
+        f: impl FnOnce(&mut Builder<'_, L>) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let (value, checked) = self.lend(f, Result::is_ok);
+        let value = value?;
+        checked?;
+        Ok(value)
+    }
+
+    /// Run `f` on the stage as a builder and put the stage back, keeping
+    /// the session if `keep` accepts `f`'s value and it passes the
+    /// end-of-session check, and undoing it otherwise. Returns `f`'s value
+    /// with the check.
+    fn lend<R>(
+        &mut self,
+        f: impl FnOnce(&mut Builder<'_, L>) -> R,
+        keep: impl FnOnce(&R) -> bool,
+    ) -> (R, Result<(), crate::FinalizeError>) {
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
+        // The session's outermost frame: a savepoint whose serial no other
+        // frame shares, so the end of the session can tell that the builder
+        // it finds is the one it lent.
+        let session = builder.savepoint();
 
         // `builder` outlives the catch, so the stage can be put back on both
-        // paths. We hand back the half-built IR rather than lose it.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut builder)));
-        *self = builder.finalize_unchecked();
+        // paths. `f` gets a handle, which gives out no `&mut
+        // BuilderStageInfo`, so it cannot replace `builder`; the check below
+        // is a backstop.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            f(&mut Builder {
+                inner: &mut builder,
+            })
+        }));
+        if !builder.is_open(&session) {
+            // The builder was replaced (`mem::take`, `mem::swap`, assignment),
+            // and the IR with the frames that undo the session left with it.
+            // Nothing here can restore the stage, so it is left empty, and
+            // the replacement is dropped. A panic already unwinding goes on
+            // unchanged rather than panicking again.
+            drop(builder);
+            match result {
+                Ok(_) => panic!(
+                    "the builder lent to this session was replaced; the session \
+                     cannot be rolled back, and the stage is left empty"
+                ),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
+        let keep = result.as_ref().is_ok_and(keep);
+        // Puts the stage back even if deriving panics.
+        let checked = builder.finish_session(&session, keep, self);
 
         match result {
-            Ok(value) => value,
+            Ok(value) => (value, checked),
             // Not `panic!`: this re-raises the original payload without
             // running the panic hook a second time.
             Err(payload) => std::panic::resume_unwind(payload),
