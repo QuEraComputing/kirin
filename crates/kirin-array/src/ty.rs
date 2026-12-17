@@ -69,6 +69,17 @@ impl<T> ArrayType<T> {
             .boxed()
     }
 
+    /// Print as `name<dims x element>`, the inverse of
+    /// [`ArrayType::ranked_parser`] with the same `name`. A shaped type that
+    /// reuses the parser under its own name prints through this, so
+    /// `display_as("tensor")` writes `tensor<4x?xf32>` and not `array<..>`.
+    pub fn display_as<'a>(&'a self, name: &'a str) -> impl fmt::Display + 'a
+    where
+        T: fmt::Display,
+    {
+        fmt::from_fn(move |f| self.fmt_ranked(f, name))
+    }
+
     fn fmt_ranked(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result
     where
         T: fmt::Display,
