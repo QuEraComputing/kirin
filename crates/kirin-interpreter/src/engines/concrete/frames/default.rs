@@ -53,6 +53,7 @@ where
 {
     type Completion = Completion<V>;
 
+    #[inline(always)]
     fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, Self::Completion>, I::Error> {
         match self {
             Self::Rule(frame) => Ok(frame.step_into(interp)?.map_next(Self::Rule)),
@@ -63,6 +64,7 @@ where
         }
     }
 
+    #[inline(always)]
     fn resume_done_into(
         self,
         interp: &mut I,
@@ -76,6 +78,7 @@ where
         }
     }
 
+    #[inline(always)]
     fn resume_into(
         self,
         completion: Self::Completion,
