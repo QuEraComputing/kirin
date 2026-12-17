@@ -2,13 +2,26 @@
 use std::{hint::black_box, time::Instant};
 
 use kirin::prelude::*;
-use kirin_test_languages::{NamespacedLanguage, ScfFunctionLanguage};
+use kirin_test_languages::{NamespacedLanguage, ScfFunctionLanguage, SimpleType};
 
 // Parsing reads only the language and the shared workload builders.
 #[allow(dead_code)]
 #[path = "../../common/rust/mod.rs"]
 mod common;
 use common::{BenchmarkLanguage, workload};
+
+/// The shape of toy-lang's `HighLevel`: a leading wrapped dialect whose
+/// `call` has a typed variadic result list, before the arithmetic dialects.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = SimpleType)]
+enum LeadingLanguage {
+    #[wraps]
+    Lexical(kirin_function::Lexical<SimpleType>),
+    #[wraps]
+    Arith(kirin_arith::Arith<SimpleType>),
+    #[wraps]
+    Cmp(kirin_cmp::Cmp<SimpleType>),
+}
 
 /// `size` small functions of four arithmetic operations each.
 fn functions(size: usize) -> String {
@@ -82,7 +95,7 @@ where
 fn main() {
     let mut args = std::env::args().skip(1);
     let family = args.next().expect(
-        "family: a shared workload (chain, diamond, nested_cfg, loop, calls, calls_same, recursion), functions, namespaced or scf",
+        "family: a shared workload (chain, diamond, nested_cfg, loop, calls, calls_same, recursion), functions, leading, namespaced or scf",
     );
     let size: usize = args.next().expect("size").parse().unwrap();
     let repeats: usize = args.next().unwrap_or("30".into()).parse().unwrap();
@@ -92,6 +105,11 @@ fn main() {
         "functions" => {
             let text = functions(size);
             let timed = time::<BenchmarkLanguage>(&text, repeats, warmups);
+            (text, timed)
+        }
+        "leading" => {
+            let text = functions(size);
+            let timed = time::<LeadingLanguage>(&text, repeats, warmups);
             (text, timed)
         }
         "namespaced" => {
