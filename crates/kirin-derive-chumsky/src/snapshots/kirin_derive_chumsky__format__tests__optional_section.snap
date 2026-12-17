@@ -17,7 +17,9 @@ Format {
                     "then",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "then_body",
@@ -29,7 +31,9 @@ Format {
                     "else",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "else_body",
@@ -41,7 +45,9 @@ Format {
                     tokens: [
                         Arrow,
                     ],
-                    attached: false,
+                    attached: [
+                        false,
+                    ],
                 },
                 Field(
                     "result",

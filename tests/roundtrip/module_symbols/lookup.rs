@@ -17,9 +17,13 @@ fn explicit_stage_resolves_same_spelling_without_function_registration() {
         .name("qec")
         .new();
     // The same spelling gets different stage-local IDs in the two stages.
-    program.stage_mut(qec).unwrap().with_builder(|b| {
-        b.symbol_table_mut().intern("padding".into());
-    });
+    program
+        .stage_mut(qec)
+        .unwrap()
+        .with_builder(|b| {
+            b.symbol_table_mut().intern("padding".into());
+        })
+        .expect("the session builds valid IR");
     let architecture_module = program
         .parse_module(architecture, "mod @uarch { zone @gate; }")
         .unwrap();
