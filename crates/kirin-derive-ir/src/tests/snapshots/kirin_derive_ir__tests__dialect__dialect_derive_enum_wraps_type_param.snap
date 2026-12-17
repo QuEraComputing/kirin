@@ -117,6 +117,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsArgumentsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasArgumentFields<'a> for PatternOps<L> {
     type Iter = PatternOpsArgumentFieldsIter<'a, L>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => PatternOpsArgumentFieldsIter::Op(
@@ -137,16 +138,37 @@ pub enum PatternOpsArgumentFieldsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsArgumentFieldsIter<'a, L> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Op(inner) => inner.next(),
-            Self::Hole(inner) => inner.next(),
+            PatternOpsArgumentFieldsIter::Op(inner) => ::core::iter::Iterator::next(inner),
+            PatternOpsArgumentFieldsIter::Hole(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            PatternOpsArgumentFieldsIter::Op(inner) => ::core::iter::Iterator::size_hint(inner),
+            PatternOpsArgumentFieldsIter::Hole(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Op(inner) => inner.nth(n),
-            Self::Hole(inner) => inner.nth(n),
+            PatternOpsArgumentFieldsIter::Op(inner) => ::core::iter::Iterator::nth(inner, n),
+            PatternOpsArgumentFieldsIter::Hole(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            PatternOpsArgumentFieldsIter::Op(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            PatternOpsArgumentFieldsIter::Hole(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
@@ -265,6 +287,7 @@ impl<'a, L: Dialect> Iterator for PatternOpsResultsMutIter<'a, L> {
 #[automatically_derived]
 impl<'a, L: Dialect> ::kirin::ir::HasResultFields<'a> for PatternOps<L> {
     type Iter = PatternOpsResultFieldsIter<'a, L>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Op(field_0) => PatternOpsResultFieldsIter::Op(
@@ -285,16 +308,35 @@ pub enum PatternOpsResultFieldsIter<'a, L: Dialect> {
 #[automatically_derived]
 impl<'a, L: Dialect> Iterator for PatternOpsResultFieldsIter<'a, L> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Op(inner) => inner.next(),
-            Self::Hole(inner) => inner.next(),
+            PatternOpsResultFieldsIter::Op(inner) => ::core::iter::Iterator::next(inner),
+            PatternOpsResultFieldsIter::Hole(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            PatternOpsResultFieldsIter::Op(inner) => ::core::iter::Iterator::size_hint(inner),
+            PatternOpsResultFieldsIter::Hole(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Op(inner) => inner.nth(n),
-            Self::Hole(inner) => inner.nth(n),
+            PatternOpsResultFieldsIter::Op(inner) => ::core::iter::Iterator::nth(inner, n),
+            PatternOpsResultFieldsIter::Hole(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            PatternOpsResultFieldsIter::Op(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            PatternOpsResultFieldsIter::Hole(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }

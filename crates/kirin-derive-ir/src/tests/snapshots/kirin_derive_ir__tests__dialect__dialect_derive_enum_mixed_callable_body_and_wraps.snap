@@ -163,6 +163,7 @@ impl<'a> Iterator for CallableLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CallableLanguage {
     type Iter = CallableLanguageArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -189,18 +190,59 @@ pub enum CallableLanguageArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageArgumentFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::next(inner)
+            }
+            CallableLanguageArgumentFieldsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageArgumentFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::next(inner)
+            }
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageArgumentFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageArgumentFieldsIter::Nop(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageArgumentFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageArgumentFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageArgumentFieldsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageArgumentFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageArgumentFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentFieldsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageArgumentFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
@@ -355,6 +397,7 @@ impl<'a> Iterator for CallableLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CallableLanguage {
     type Iter = CallableLanguageResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Function { body } => {
@@ -381,18 +424,57 @@ pub enum CallableLanguageResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CallableLanguageResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.next(),
-            Self::Nop(inner) => inner.next(),
-            Self::Lambda(inner) => inner.next(),
+            CallableLanguageResultFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::next(inner)
+            }
+            CallableLanguageResultFieldsIter::Nop(inner) => ::core::iter::Iterator::next(inner),
+            CallableLanguageResultFieldsIter::Lambda(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CallableLanguageResultFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageResultFieldsIter::Nop(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CallableLanguageResultFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Function(inner) => inner.nth(n),
-            Self::Nop(inner) => inner.nth(n),
-            Self::Lambda(inner) => inner.nth(n),
+            CallableLanguageResultFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+            CallableLanguageResultFieldsIter::Nop(inner) => ::core::iter::Iterator::nth(inner, n),
+            CallableLanguageResultFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::nth(inner, n)
+            }
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CallableLanguageResultFieldsIter::Function(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageResultFieldsIter::Nop(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CallableLanguageResultFieldsIter::Lambda(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }

@@ -139,6 +139,7 @@ impl<'a> Iterator for CompositeOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CompositeOps {
     type Iter = CompositeOpsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Alpha(field_0) => CompositeOpsArgumentFieldsIter::Alpha(
@@ -163,18 +164,49 @@ pub enum CompositeOpsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CompositeOpsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Alpha(inner) => inner.next(),
-            Self::Beta(inner) => inner.next(),
-            Self::Gamma(inner) => inner.next(),
+            CompositeOpsArgumentFieldsIter::Alpha(inner) => ::core::iter::Iterator::next(inner),
+            CompositeOpsArgumentFieldsIter::Beta(inner) => ::core::iter::Iterator::next(inner),
+            CompositeOpsArgumentFieldsIter::Gamma(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CompositeOpsArgumentFieldsIter::Alpha(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+            CompositeOpsArgumentFieldsIter::Beta(inner) => ::core::iter::Iterator::size_hint(inner),
+            CompositeOpsArgumentFieldsIter::Gamma(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Alpha(inner) => inner.nth(n),
-            Self::Beta(inner) => inner.nth(n),
-            Self::Gamma(inner) => inner.nth(n),
+            CompositeOpsArgumentFieldsIter::Alpha(inner) => ::core::iter::Iterator::nth(inner, n),
+            CompositeOpsArgumentFieldsIter::Beta(inner) => ::core::iter::Iterator::nth(inner, n),
+            CompositeOpsArgumentFieldsIter::Gamma(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CompositeOpsArgumentFieldsIter::Alpha(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CompositeOpsArgumentFieldsIter::Beta(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CompositeOpsArgumentFieldsIter::Gamma(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
@@ -313,6 +345,7 @@ impl<'a> Iterator for CompositeOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CompositeOps {
     type Iter = CompositeOpsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Alpha(field_0) => CompositeOpsResultFieldsIter::Alpha(
@@ -337,18 +370,45 @@ pub enum CompositeOpsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CompositeOpsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Alpha(inner) => inner.next(),
-            Self::Beta(inner) => inner.next(),
-            Self::Gamma(inner) => inner.next(),
+            CompositeOpsResultFieldsIter::Alpha(inner) => ::core::iter::Iterator::next(inner),
+            CompositeOpsResultFieldsIter::Beta(inner) => ::core::iter::Iterator::next(inner),
+            CompositeOpsResultFieldsIter::Gamma(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CompositeOpsResultFieldsIter::Alpha(inner) => ::core::iter::Iterator::size_hint(inner),
+            CompositeOpsResultFieldsIter::Beta(inner) => ::core::iter::Iterator::size_hint(inner),
+            CompositeOpsResultFieldsIter::Gamma(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Alpha(inner) => inner.nth(n),
-            Self::Beta(inner) => inner.nth(n),
-            Self::Gamma(inner) => inner.nth(n),
+            CompositeOpsResultFieldsIter::Alpha(inner) => ::core::iter::Iterator::nth(inner, n),
+            CompositeOpsResultFieldsIter::Beta(inner) => ::core::iter::Iterator::nth(inner, n),
+            CompositeOpsResultFieldsIter::Gamma(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CompositeOpsResultFieldsIter::Alpha(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CompositeOpsResultFieldsIter::Beta(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            CompositeOpsResultFieldsIter::Gamma(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }

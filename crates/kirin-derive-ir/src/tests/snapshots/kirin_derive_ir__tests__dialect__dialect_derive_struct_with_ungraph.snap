@@ -97,6 +97,7 @@ impl<'a> Iterator for ZxEvalArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ZxEval {
     type Iter = ZxEvalArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self {
             boundary,
@@ -121,11 +122,24 @@ pub struct ZxEvalArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxEvalArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
@@ -217,6 +231,7 @@ impl<'a> Iterator for ZxEvalResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ZxEval {
     type Iter = ZxEvalResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self {
             boundary,
@@ -236,11 +251,24 @@ pub struct ZxEvalResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ZxEvalResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]

@@ -117,6 +117,7 @@ impl<'a> Iterator for CfOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for CfOps {
     type Iter = CfOpsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsArgumentFieldsIter::Branch(
@@ -137,16 +138,35 @@ pub enum CfOpsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsArgumentFieldsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsArgumentFieldsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsArgumentFieldsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsArgumentFieldsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsArgumentFieldsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsArgumentFieldsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsArgumentFieldsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsArgumentFieldsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
@@ -265,6 +285,7 @@ impl<'a> Iterator for CfOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for CfOps {
     type Iter = CfOpsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Branch(field_0) => CfOpsResultFieldsIter::Branch(
@@ -285,16 +306,35 @@ pub enum CfOpsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for CfOpsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.next(),
-            Self::Return(inner) => inner.next(),
+            CfOpsResultFieldsIter::Branch(inner) => ::core::iter::Iterator::next(inner),
+            CfOpsResultFieldsIter::Return(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            CfOpsResultFieldsIter::Branch(inner) => ::core::iter::Iterator::size_hint(inner),
+            CfOpsResultFieldsIter::Return(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Branch(inner) => inner.nth(n),
-            Self::Return(inner) => inner.nth(n),
+            CfOpsResultFieldsIter::Branch(inner) => ::core::iter::Iterator::nth(inner, n),
+            CfOpsResultFieldsIter::Return(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            CfOpsResultFieldsIter::Branch(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            CfOpsResultFieldsIter::Return(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }

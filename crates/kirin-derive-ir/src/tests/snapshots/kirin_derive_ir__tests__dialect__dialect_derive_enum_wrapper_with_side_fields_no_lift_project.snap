@@ -121,6 +121,7 @@ impl<'a> Iterator for MixedWrapsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for MixedWraps {
     type Iter = MixedWrapsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsArgumentFieldsIter::Simple(
@@ -141,16 +142,41 @@ pub enum MixedWrapsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Simple(inner) => inner.next(),
-            Self::Wrapped(inner) => inner.next(),
+            MixedWrapsArgumentFieldsIter::Simple(inner) => ::core::iter::Iterator::next(inner),
+            MixedWrapsArgumentFieldsIter::Wrapped(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedWrapsArgumentFieldsIter::Simple(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedWrapsArgumentFieldsIter::Wrapped(inner) => {
+                ::core::iter::Iterator::size_hint(inner)
+            }
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Simple(inner) => inner.nth(n),
-            Self::Wrapped(inner) => inner.nth(n),
+            MixedWrapsArgumentFieldsIter::Simple(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedWrapsArgumentFieldsIter::Wrapped(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedWrapsArgumentFieldsIter::Simple(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            MixedWrapsArgumentFieldsIter::Wrapped(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
@@ -271,6 +297,7 @@ impl<'a> Iterator for MixedWrapsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for MixedWraps {
     type Iter = MixedWrapsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Simple(field_0) => MixedWrapsResultFieldsIter::Simple(
@@ -291,16 +318,39 @@ pub enum MixedWrapsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedWrapsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Simple(inner) => inner.next(),
-            Self::Wrapped(inner) => inner.next(),
+            MixedWrapsResultFieldsIter::Simple(inner) => ::core::iter::Iterator::next(inner),
+            MixedWrapsResultFieldsIter::Wrapped(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedWrapsResultFieldsIter::Simple(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedWrapsResultFieldsIter::Wrapped(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Simple(inner) => inner.nth(n),
-            Self::Wrapped(inner) => inner.nth(n),
+            MixedWrapsResultFieldsIter::Simple(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedWrapsResultFieldsIter::Wrapped(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedWrapsResultFieldsIter::Simple(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            MixedWrapsResultFieldsIter::Wrapped(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }

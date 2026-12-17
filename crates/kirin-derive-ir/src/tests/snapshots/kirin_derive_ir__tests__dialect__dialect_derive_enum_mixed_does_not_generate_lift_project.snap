@@ -119,6 +119,7 @@ impl<'a> Iterator for MixedOpsArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for MixedOps {
     type Iter = MixedOpsArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => MixedOpsArgumentFieldsIter::Add(
@@ -139,16 +140,37 @@ pub enum MixedOpsArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsArgumentFieldsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsArgumentFieldsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsArgumentFieldsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsArgumentFieldsIter::Literal(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
@@ -267,6 +289,7 @@ impl<'a> Iterator for MixedOpsResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for MixedOps {
     type Iter = MixedOpsResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => MixedOpsResultFieldsIter::Add(
@@ -287,16 +310,37 @@ pub enum MixedOpsResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for MixedOpsResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Literal(inner) => inner.next(),
+            MixedOpsResultFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            MixedOpsResultFieldsIter::Literal(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            MixedOpsResultFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            MixedOpsResultFieldsIter::Literal(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Literal(inner) => inner.nth(n),
+            MixedOpsResultFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            MixedOpsResultFieldsIter::Literal(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            MixedOpsResultFieldsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            MixedOpsResultFieldsIter::Literal(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }

@@ -133,6 +133,7 @@ impl<'a> Iterator for ArithArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasArgumentFields<'a> for Arith<T> {
     type Iter = ArithArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add {
@@ -164,16 +165,35 @@ pub enum ArithArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::CondBr(inner) => inner.next(),
+            ArithArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithArgumentFieldsIter::CondBr(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithArgumentFieldsIter::CondBr(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::CondBr(inner) => inner.nth(n),
+            ArithArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithArgumentFieldsIter::CondBr(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithArgumentFieldsIter::CondBr(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
@@ -298,6 +318,7 @@ impl<'a> Iterator for ArithResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a, T: CompileTimeValue> ::kirin::ir::HasResultFields<'a> for Arith<T> {
     type Iter = ArithResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add {
@@ -325,16 +346,35 @@ pub enum ArithResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::CondBr(inner) => inner.next(),
+            ArithResultFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithResultFieldsIter::CondBr(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithResultFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithResultFieldsIter::CondBr(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::CondBr(inner) => inner.nth(n),
+            ArithResultFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithResultFieldsIter::CondBr(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithResultFieldsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithResultFieldsIter::CondBr(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
