@@ -1,6 +1,9 @@
 use kirin::prelude::*;
 use kirin_demand::{Demand, DemandAnalysis};
-use kirin_interpreter::{Callee, ConcreteInterpreter, InterpreterError, SparseForwardInterpreter};
+use kirin_interpreter::{
+    Callee, ConcreteInterpreter, InterpreterError, JoinThenWiden, LinkTarget,
+    SparseForwardAnalysis, SparseForwardInterpreter, WideningStrategy,
+};
 use kirin_struct::{Struct, StructType};
 use kirin_test_languages::{
     SimpleType, StructConstValue as Abstract, StructLanguage, StructTestValue as Value,
@@ -56,8 +59,32 @@ fn run(program: &TestProgram) -> Result<Product<Value>, InterpreterError> {
     )
 }
 
+/// One summary per callable, whatever its arguments: these programs have no
+/// recursion, so context sensitivity would add nothing.
+#[derive(Default)]
+struct PerCallable;
+
+impl SparseForwardAnalysis<Abstract> for PerCallable {
+    type SummaryKey = LinkTarget;
+
+    fn summary_key(&mut self, target: LinkTarget, _: &Product<Abstract>) -> LinkTarget {
+        target
+    }
+}
+
+impl WideningStrategy<Abstract> for PerCallable {
+    fn merge(
+        &self,
+        current: &Product<Abstract>,
+        incoming: &Product<Abstract>,
+        visits: usize,
+    ) -> Result<Product<Abstract>, InterpreterError> {
+        JoinThenWiden { widen_after: 2 }.merge(current, incoming, visits)
+    }
+}
+
 fn analyze(program: &TestProgram, function: &str, args: Vec<Abstract>) -> Vec<Abstract> {
-    let engine: SparseForwardInterpreter<'_, _, Abstract, InterpreterError> =
+    let engine: SparseForwardInterpreter<'_, _, Abstract, InterpreterError, PerCallable> =
         SparseForwardInterpreter::new(program);
     let analyzed = engine
         .analyze_by_name("test", function, args)

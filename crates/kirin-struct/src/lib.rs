@@ -23,6 +23,7 @@ use kirin::prelude::*;
 /// operands are needed only when their result is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[kirin(pure, builders, type = T)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Struct<T: CompileTimeValue + PrettyPrint> {
     /// Constructs a value from operands in schema order.
     #[chumsky(format = "$new [[{fields}]] -> {ty}")]

@@ -11,6 +11,7 @@ use crate::StructError;
 
 /// A field in a record schema.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StructField<E> {
     name: String,
     ty: E,
@@ -37,10 +38,13 @@ impl<E> StructField<E> {
 ///
 /// The schema is shared: cloning a `StructType`, or a [`StructValue`](crate::StructValue)
 /// that carries one, copies a reference rather than the field names.
+/// With the `serde` feature it serializes as its schema, and deserializing
+/// rejects duplicate field names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StructType<E>(Arc<Schema<E>>);
 
 #[derive(Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Schema<E> {
     name: String,
     fields: Vec<StructField<E>>,
@@ -130,11 +134,49 @@ impl<E: Clone> DirectlyParsable for StructType<E> {}
 
 impl<'t, E> HasParser<'t> for StructType<E>
 where
-    E: HasParser<'t, Output = E> + Clone + PartialEq + 't,
+    E: HasParser<'t, Output = E> + Clone + PartialEq + std::fmt::Debug + 't,
 {
     type Output = Self;
 
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self> {
         Self::parser_with(E::parser())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<E: serde::Serialize> serde::Serialize for StructType<E> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de, E: serde::Deserialize<'de>> serde::Deserialize<'de> for StructType<E> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let Schema { name, fields } = Schema::deserialize(deserializer)?;
+        Self::new(name, fields).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod serde_tests {
+    use super::{StructField, StructType};
+
+    #[test]
+    fn schema_round_trips_through_json() {
+        let ty = StructType::new(
+            "Point",
+            vec![StructField::new("x", 1_u8), StructField::new("y", 2_u8)],
+        )
+        .unwrap();
+        let json = serde_json::to_string(&ty).unwrap();
+        assert_eq!(serde_json::from_str::<StructType<u8>>(&json).unwrap(), ty);
+    }
+
+    #[test]
+    fn deserializing_rejects_duplicate_fields() {
+        let json = r#"{"name":"P","fields":[{"name":"x","ty":1},{"name":"x","ty":2}]}"#;
+        let error = serde_json::from_str::<StructType<u8>>(json).unwrap_err();
+        assert!(error.to_string().contains("x"), "{error}");
     }
 }

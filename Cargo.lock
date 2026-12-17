@@ -1073,6 +1073,8 @@ dependencies = [
  "kirin-interpreter",
  "kirin-lexer",
  "kirin-prettyless",
+ "serde",
+ "serde_json",
  "thiserror 2.0.18",
 ]
 

@@ -169,7 +169,7 @@ trybuild = { workspace = true }
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]
-serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-tuple/serde"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-struct/serde", "kirin-tuple/serde"]
 
 [[example]]
 name = "json_roundtrip"
