@@ -6,7 +6,7 @@
 //! rebuilds the former from the latter, reporting every way the links can fail
 //! to describe one well-formed chain.
 
-use std::{collections::HashSet, fmt};
+use std::{collections::HashSet, fmt, ops::Range};
 
 use smallvec::SmallVec;
 
@@ -105,10 +105,11 @@ pub(super) struct ChainScan<I: Identifier, C: Identifier> {
 impl<I: Identifier, C: Identifier> ChainScan<I, C> {
     /// An empty scan sized to hold every slot of both arenas, tombstones
     /// included, so an id indexes each map directly.
-    pub(super) fn new(element_slots: usize, container_slots: usize) -> Self {
+    /// A scan of the elements and containers in the given slot ranges.
+    pub(super) fn covering(elements: Range<usize>, containers: Range<usize>) -> Self {
         Self {
-            links: SlotMap::with_len(element_slots),
-            members: SlotMap::with_len(container_slots),
+            links: SlotMap::covering(elements.start, elements.end),
+            members: SlotMap::covering(containers.start, containers.end),
         }
     }
 
@@ -132,7 +133,7 @@ pub(super) fn derive_chains<I: Identifier, C: Identifier>(
     scan: &ChainScan<I, C>,
     defects: &mut Vec<(C, ChainDefect<I>)>,
 ) -> SlotMap<C, Option<LinkedList<I>>> {
-    let mut chains = SlotMap::with_len(scan.members.len());
+    let mut chains = SlotMap::like(&scan.members);
 
     for (container, members) in scan.members.iter() {
         let mut found = Vec::new();
@@ -279,16 +280,16 @@ mod tests {
     /// These tests build a [`ChainScan`] directly rather than going through a
     /// [`StageInfo`](crate::StageInfo).
     fn stmt(raw: usize) -> Statement {
-        Statement::from(Id(raw))
+        Statement::from(Id::from_raw(raw))
     }
 
     fn block(raw: usize) -> Block {
-        Block::from(Id(raw))
+        Block::from(Id::from_raw(raw))
     }
 
     /// A scan over `slots` statements and 2 blocks.
     fn scan(slots: usize) -> ChainScan<Statement, Block> {
-        ChainScan::new(slots, 2)
+        ChainScan::covering(0..slots, 0..2)
     }
 
     /// Record `members` as a well-formed chain in `parent`, in order.

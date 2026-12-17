@@ -151,11 +151,13 @@ fn emit_regionless_call_from_custom_token_input() {
     let input = Stream::from_iter(tokens).map(end, |(token, span)| (token, SimpleSpan::from(span)));
     let output = Compact::parser().parse(input).into_result().unwrap();
     let mut stage = StageInfo::<Compact>::default();
-    let (call, result) = stage.with_builder(|builder| {
-        let mut ctx = EmitContext::new(builder);
-        let call = Compact::emit_statement(&output, &mut ctx, &mut Bodies::default()).unwrap();
-        (call, ctx.lookup_ssa("b").unwrap())
-    });
+    let (call, result) = stage
+        .with_builder(|builder| {
+            let mut ctx = EmitContext::new(builder);
+            let call = Compact::emit_statement(&output, &mut ctx, &mut Bodies::default()).unwrap();
+            (call, ctx.lookup_ssa("b").unwrap())
+        })
+        .unwrap();
     let info = result.expect_info(&stage);
     assert_eq!(info.kind(), &SSAKind::Result(call, 1));
     assert_eq!(info.ty(), &Ty::placeholder());
