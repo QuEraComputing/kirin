@@ -21,6 +21,12 @@ use kirin::prelude::*;
 ///
 /// Both operations are pure data movement: under demand analysis their
 /// operands are needed only when their result is.
+///
+/// As in `kirin-array`, only an operation that carries a `ty` operand checks
+/// against it at runtime: `struct.new` checks its operands against the schema.
+/// The `-> {result:type}` of `struct.get` is recorded in SSA but not compared
+/// with the field's declared type, so a pass must not trust it without
+/// verifying it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[kirin(pure, builders, type = T)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

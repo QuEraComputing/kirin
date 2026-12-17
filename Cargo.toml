@@ -162,7 +162,6 @@ kirin-test-languages = { workspace = true, features = [
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
 kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }
-thiserror = { workspace = true }
 trybuild = { workspace = true }
 
 [features]

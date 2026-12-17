@@ -83,7 +83,8 @@ impl<E> StructType<E> {
         I: TokenInput<'t>,
         E: 't,
     {
-        let name = select! { Token::Identifier(name) => name.to_owned() }.or(String::parser());
+        // A field name is an identifier or a quoted string.
+        let name = String::parser();
         let fields = name
             .clone()
             .then_ignore(just(Token::Colon))

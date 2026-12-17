@@ -59,8 +59,9 @@ fn run(program: &TestProgram) -> Result<Product<Value>, InterpreterError> {
     )
 }
 
-/// One summary per callable, whatever its arguments: these programs have no
-/// recursion, so context sensitivity would add nothing.
+/// One summary per callable, whatever its arguments. Constprop's own key is
+/// context-sensitive (full argument tuples); `joins_records_field_by_field`
+/// needs this one so both call sites share a context.
 #[derive(Default)]
 struct PerCallable;
 
@@ -193,7 +194,7 @@ fn reads_a_summarized_record_as_its_summary() {
 
 #[test]
 fn joins_records_field_by_field() {
-    // The default engine is context-insensitive: both call sites share one
+    // `PerCallable` is context-insensitive: both call sites share one
     // `@get_y` context, whose parameter joins `[a, c]` with `[b, b]`.
     let program = parse(JOINED);
     let joined_y = |args: [i64; 3]| analyze(&program, "main", args.map(Abstract::Integer).to_vec());
