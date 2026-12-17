@@ -17,6 +17,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # TEMP diagnostics for cache write errors
+  SCCACHE_ERROR_LOG: ${{ github.workspace }}/../sccache.log
+  SCCACHE_LOG: sccache=debug,opendal=debug
   # The workspace's minimum supported Rust version (`rust-version` in
   # Cargo.toml). Every job is pinned to it: clippy's lint set and the
   # compile-fail snapshots both change between compiler releases.
@@ -62,7 +65,10 @@ jobs:
         run: cargo "+$RUST_TOOLCHAIN" clippy --workspace --locked -- -D warnings
       - name: sccache statistics
         if: always()
-        run: sccache --show-stats
+        run: |
+          sccache --show-stats
+          # TEMP diagnostics for cache write errors
+          echo "--- sccache error log (tail)"; tail -n 60 "$GITHUB_WORKSPACE/../sccache.log" || true
 
   test:
     name: Build and test
@@ -95,7 +101,10 @@ jobs:
         run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
       - name: sccache statistics
         if: always()
-        run: sccache --show-stats
+        run: |
+          sccache --show-stats
+          # TEMP diagnostics for cache write errors
+          echo "--- sccache error log (tail)"; tail -n 60 "$GITHUB_WORKSPACE/../sccache.log" || true
 
   # The one check to require in the branch ruleset: it passes only when every
   # job above passed, so jobs can be added without touching the ruleset.
