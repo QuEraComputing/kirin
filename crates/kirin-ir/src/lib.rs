@@ -70,6 +70,8 @@ pub use signature::{
     ExactSemantics, HasSignature, LatticeSemantics, ShapeSemantics, Signature, SignatureCmp,
     SignatureSemantics,
 };
+#[doc(hidden)]
+pub use smallvec::smallvec as __smallvec;
 pub use stage::{
     HasStageInfo, StageAction, StageActionMut, StageArenas, StageDispatch, StageDispatchMiss,
     StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta, StagePassError,
