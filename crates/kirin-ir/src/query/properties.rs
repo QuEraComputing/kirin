@@ -40,7 +40,7 @@ impl<L: Dialect> StageInfo<L> {
     where
         I: IntoIterator<Item = (ResultValue, T)>,
     {
-        let mut table = ResultProperties::new();
+        let mut table = ResultProperties::with_slots(self.ssa_arena().len());
         table.fill(
             self,
             self.statement_arena()
@@ -51,9 +51,16 @@ impl<L: Dialect> StageInfo<L> {
         table
     }
 
-    /// Scan only the given statements, e.g. one callable's body. The table
-    /// grows to the largest selected result ID, so its size follows the
-    /// selection rather than the stage.
+    /// Scan only the given statements, e.g. those of one block. Collect the
+    /// statements yourself: [`Block::statements`](crate::Block::statements)
+    /// skips the terminator and nested bodies; walk with
+    /// [`Block::first_statement`](crate::Block::first_statement) and
+    /// [`Block::next_statement`](crate::Block::next_statement) to include
+    /// the terminator.
+    ///
+    /// The table grows to the largest selected result ID. SSA IDs are
+    /// allocated stage-wide, so a scan of late statements can be about as
+    /// large as a full-stage table; use a `HashMap` for a sparse selection.
     ///
     /// The callback receives each statement and its operation and returns
     /// zero or more (result, property) pairs: `Some((*result, ()))` on a
@@ -75,7 +82,7 @@ impl<L: Dialect> StageInfo<L> {
     where
         I: IntoIterator<Item = (ResultValue, T)>,
     {
-        let mut table = ResultProperties::new();
+        let mut table = ResultProperties::with_slots(0);
         table.fill(
             self,
             statements
@@ -88,10 +95,12 @@ impl<L: Dialect> StageInfo<L> {
 }
 
 impl<'a, L: Dialect, T> ResultProperties<'a, L, T> {
-    fn new() -> Self {
+    fn with_slots(len: usize) -> Self {
+        let mut slots = Vec::new();
+        slots.resize_with(len, || None);
         Self {
             stage: PhantomData,
-            slots: Vec::new(),
+            slots,
         }
     }
 
