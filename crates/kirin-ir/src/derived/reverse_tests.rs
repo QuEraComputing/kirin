@@ -166,3 +166,38 @@ fn filtered_transfer_keeps_offsets_before_the_first_moved_use() {
     copy.set_use_positions(true);
     verify_derived(&copy).unwrap();
 }
+
+#[test]
+fn erasing_a_body_forgets_offsets_of_readers_of_its_deleted_results() {
+    use crate::stage::positions::PROMOTE;
+    use crate::testing::dialect::TestType;
+    use crate::{InsertionPoint, Rewriter};
+    let mut f = operand_stage();
+    f.stage.set_use_positions(true);
+    let mut rw = Rewriter::new(&mut f.stage);
+    let body = rw.new_block([]);
+    let result = rw.new_result(TestType::I32);
+    rw.create(
+        InsertionPoint::BeforeTerminator(body),
+        TestLang::Def(result),
+    )
+    .unwrap();
+    let r = SSAValue::from(result);
+    // `r` is defined before its readers, so it is deleted before they are.
+    for _ in 0..PROMOTE {
+        rw.create(InsertionPoint::BeforeTerminator(body), TestLang::Add(r, r))
+            .unwrap();
+    }
+    let sites = r.expect_info(rw.stage()).uses().to_vec();
+    assert!(
+        sites
+            .iter()
+            .any(|&site| rw.stage().positions.cache().get(site).is_some())
+    );
+    rw.erase_body(body).unwrap();
+    for site in sites {
+        assert_eq!(rw.stage().positions.cache().get(site), None);
+    }
+    assert_eq!(rw.stage().positions.cache().other_len(), 0);
+    verify_derived(rw.stage()).unwrap();
+}

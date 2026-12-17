@@ -1663,10 +1663,15 @@ pub(super) struct PreparedReplacement {
 /// Remove one occurrence of `site` from `value`'s use list, if present.
 #[inline]
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
-    if let Some(info) = stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
-        stage
-            .positions
-            .remove(crate::Id::from(value).raw(), info.uses_mut(), site);
+    match stage.ssas.get_mut(value).and_then(|item| item.as_mut()) {
+        Some(info) => {
+            stage
+                .positions
+                .remove(crate::Id::from(value).raw(), info.uses_mut(), site);
+        }
+        // Erasing a body deletes a result before its later readers; their
+        // cached offsets must still go.
+        None => stage.positions.forget(site),
     }
 }
 

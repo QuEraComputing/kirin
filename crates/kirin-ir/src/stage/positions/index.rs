@@ -68,6 +68,14 @@ impl UseIndex {
         }
     }
 
+    /// Drop the cached offset of `site`, whose value has been deleted.
+    #[inline]
+    pub(crate) fn forget(&mut self, site: Use) {
+        if let Some(positions) = self.0.as_deref_mut() {
+            positions.forget(site);
+        }
+    }
+
     fn forget_from(&mut self, uses: &[Use], first: usize) {
         if let Some(positions) = self.0.as_deref_mut() {
             // Offsets below PREFIX are never indexed.

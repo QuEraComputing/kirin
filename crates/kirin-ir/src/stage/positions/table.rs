@@ -23,6 +23,11 @@ impl Positions {
         self.pairs.capacity()
     }
 
+    #[cfg(test)]
+    pub(crate) fn other_len(&self) -> usize {
+        self.other.len()
+    }
+
     pub(crate) fn new(statements: usize) -> Self {
         Self {
             statements,
