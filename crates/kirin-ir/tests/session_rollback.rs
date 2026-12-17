@@ -426,3 +426,27 @@ fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
         .expect("the session builds valid IR");
     assert_eq!(x.expect_info(&stage).uses().len(), 2);
 }
+
+/// Replacing the session's handle with one to a leaked builder leaves the
+/// session's own builder in place, so a session that then fails is undone:
+/// the edits made through the original handle are rolled back, the error is
+/// returned, and nothing panics.
+#[test]
+fn a_failing_session_whose_handle_was_replaced_is_undone() {
+    let (mut stage, x, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let err = stage
+        .try_with_builder(|b| {
+            b.ssa_mut(x).expect("x is live").set_ty(TestType::I64);
+            let reader = b.statement().definition(BuilderDialect::Use(x)).new();
+            b.attach_statements_to_block(empty, &[reader], None);
+            *b = Box::leak(Box::new(BuilderStageInfo::<BuilderDialect>::default())).builder();
+            b.statement().definition(BuilderDialect::Nop).new();
+            Err::<(), _>(FinalizeError::TestSSA(x))
+        })
+        .expect_err("the closure fails");
+    assert_eq!(err, FinalizeError::TestSSA(x));
+    assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
+    assert_eq!(empty.expect_info(&stage).statements().len(), 0);
+    assert_unchanged(&mut stage, &before);
+}
