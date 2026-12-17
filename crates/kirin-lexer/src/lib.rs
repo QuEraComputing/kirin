@@ -161,44 +161,49 @@ impl std::fmt::Display for Token<'_> {
     }
 }
 
-/// Tokenize source text with byte spans. Doubled delimiters are escapes in
-/// derive format strings, and ordinary adjacent delimiters in source files.
-///
-/// Right after `name<`, for any identifier `name`, leading `<extent>x` and `?x`
-/// pairs are lexed as a ranked shape, so `tensor<4x?xf32>` yields `4`, `x`, `?`,
-/// `x`, `f32`. The rule does not depend on the type's name, so this `<Nx` form
-/// is reserved in every language: `bits<0x10>` lexes as `0`, `x`, `10`, not as
-/// a hex literal. Write such a literal elsewhere than right after `name<`.
+/// Tokenize source text with byte spans. Doubled delimiters are ordinary
+/// adjacent delimiters in source files, so each is split into two tokens;
+/// otherwise this is [`lex_format`].
 pub fn lex_source(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
+    lex_format(input).flat_map(|(token, span)| {
+        let delimiter = match token {
+            Token::EscapedLBrace => Token::LBrace,
+            Token::EscapedRBrace => Token::RBrace,
+            Token::EscapedLBracket => Token::LBracket,
+            Token::EscapedRBracket => Token::RBracket,
+            token => return [Some((token, span)), None].into_iter().flatten(),
+        };
+        [
+            Some((delimiter.clone(), span.start..span.start + 1)),
+            Some((delimiter, span.start + 1..span.end)),
+        ]
+        .into_iter()
+        .flatten()
+    })
+}
+
+/// Tokenize a derive format string with byte spans. Doubled delimiters stay
+/// escape tokens. After `<` that follows an identifier, a leading dimension
+/// list such as `4x?x` in `tensor<4x?xf32>` is split into extents and `x`
+/// separators, so a ranked type parser can read its shape before the element
+/// type. [`lex_source`] shares this splitting, so a literal in a format string
+/// tokenizes the same way as the source text it matches.
+pub fn lex_format(input: &str) -> impl Iterator<Item = (Token<'_>, std::ops::Range<usize>)> {
     let mut lexer = Token::lexer(input);
+    let mut pending = std::collections::VecDeque::new();
     let mut after_identifier = false;
-    let mut in_dimensions = false;
     std::iter::from_fn(move || {
-        if in_dimensions && let Some(tokens) = RankedDimension::lex(&mut lexer) {
-            return Some(tokens.map(Some));
+        if let Some(token) = pending.pop_front() {
+            return Some(token);
         }
         let token = lexer.next()?.unwrap_or(Token::Error);
         let span = lexer.span();
-        in_dimensions = after_identifier && token == Token::LAngle;
+        if after_identifier && token == Token::LAngle {
+            pending.extend(RankedDimension::lex(&mut lexer));
+        }
         after_identifier = matches!(token, Token::Identifier(_));
-
-        let delimiter = match token {
-            Token::EscapedLBrace => Some(Token::LBrace),
-            Token::EscapedRBrace => Some(Token::RBrace),
-            Token::EscapedLBracket => Some(Token::LBracket),
-            Token::EscapedRBracket => Some(Token::RBracket),
-            _ => None,
-        };
-        Some(match delimiter {
-            Some(delimiter) => [
-                Some((delimiter.clone(), span.start..span.start + 1)),
-                Some((delimiter, span.start + 1..span.end)),
-            ],
-            None => [Some((token, span)), None],
-        })
+        Some((token, span))
     })
-    .flatten()
-    .flatten()
 }
 
 pub fn lex<'src>(input: &'src str) -> impl Iterator<Item = Result<Token<'src>, String>> + 'src {

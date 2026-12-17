@@ -28,44 +28,91 @@ fn build_field_map(
     map
 }
 
+/// What precedes a run of literal tokens in the printed output.
+enum Leading<'a, 'src> {
+    /// Nothing, or a piece that never takes a space after it.
+    Nothing,
+    /// A field, keyword, context projection, or optional section.
+    FieldLike,
+    /// The last token of the previous literal run.
+    Token(&'a Token<'src>),
+}
+
+/// Whether a space separates `next` from the token or field before it. No
+/// space goes before `,`, `.`, `/`, an angle bracket, or a closing bracket;
+/// after `.`, `/`, `<`, or an opening bracket; or before an opening bracket the
+/// format attaches, as in `{source}[[{index}]]` or `{callee}({args})`. `//` and
+/// `/*` stay apart because they would reparse as a comment. An attached
+/// dimension separator stays compact, as in `array<2x?xi64>`.
+fn space_before(previous: Option<&Token>, next: &Token, attached: bool) -> bool {
+    let separator = Token::Identifier("x");
+    let compact_dimension = attached
+        && previous.is_some_and(|previous| {
+            *previous == separator
+                || (matches!(previous, Token::Int(_) | Token::QuestionMark) && *next == separator)
+        });
+    if compact_dimension {
+        return false;
+    }
+    let opening = |token: &Token| {
+        matches!(
+            token,
+            Token::LParen | Token::LBracket | Token::EscapedLBracket
+        )
+    };
+    let opens_comment =
+        previous == Some(&Token::Slash) && matches!(next, Token::Slash | Token::Asterisk);
+    opens_comment
+        || (!matches!(
+            next,
+            Token::Comma
+                | Token::Dot
+                | Token::Slash
+                | Token::LAngle
+                | Token::RAngle
+                | Token::RParen
+                | Token::RBracket
+                | Token::EscapedRBracket
+        ) && !previous.is_some_and(|previous| {
+            opening(previous) || matches!(previous, Token::LAngle | Token::Dot | Token::Slash)
+        }) && !(attached && opening(next)))
+}
+
+fn is_brace(token: &Token) -> bool {
+    matches!(
+        token,
+        Token::LBrace | Token::RBrace | Token::EscapedLBrace | Token::EscapedRBrace
+    )
+}
+
 fn tokens_to_string_with_spacing(
     tokens: &[Token],
-    add_leading_space: bool,
+    attached: &[bool],
+    leading: Leading<'_, '_>,
     add_trailing_space: bool,
 ) -> String {
     let mut result = String::new();
 
-    if add_leading_space && !tokens.is_empty() {
-        let needs_leading_space = !matches!(
-            tokens.first(),
-            Some(
-                Token::Comma
-                    | Token::Dot
-                    | Token::Slash
-                    | Token::RBrace
-                    | Token::RParen
-                    | Token::RBracket
-                    | Token::EscapedRBracket
-                    | Token::LAngle
-                    | Token::RAngle
-            )
-        );
+    if let Some(first) = tokens.first() {
+        let needs_leading_space = match leading {
+            Leading::Nothing => false,
+            Leading::FieldLike => {
+                !matches!(first, Token::RBrace) && space_before(None, first, attached[0])
+            }
+            // Keep braces from adjacent runs together, as before.
+            Leading::Token(previous) => {
+                !is_brace(previous)
+                    && !is_brace(first)
+                    && space_before(Some(previous), first, attached[0])
+            }
+        };
         if needs_leading_space {
             result.push(' ');
         }
     }
 
     for (i, token) in tokens.iter().enumerate() {
-        let attached = i > 0
-            && (matches!(
-                token,
-                Token::LAngle | Token::RAngle | Token::Dot | Token::Slash | Token::Comma
-            ) || matches!(tokens[i - 1], Token::LAngle | Token::Dot | Token::Slash));
-        // `//` and `/*` would reparse as a comment.
-        let opens_comment = i > 0
-            && tokens[i - 1] == Token::Slash
-            && matches!(token, Token::Slash | Token::Asterisk);
-        if i > 0 && (!attached || opens_comment) {
+        if i > 0 && space_before(Some(&tokens[i - 1]), token, attached[i]) {
             result.push(' ');
         }
         match token {
@@ -396,29 +443,25 @@ impl GeneratePrettyPrint {
                     {
                         parts.push(quote! {doc.space()});
                     }
-                    if matches!(previous, Some(FormatElement::Token { tokens: previous, .. })
-                        if previous.last() == Some(&Token::Comma))
-                        && matches!(tokens.first(), Some(Token::EscapedLBracket))
-                    {
-                        parts.push(quote! { doc.text(" ") });
-                    }
-                    // Distinguish a call like {callee}({args}) from a
-                    // separate parenthesized argument list like {tag} ({args}).
-                    let call = *attached
-                        && matches!(previous, Some(FormatElement::Field(_, _)))
-                        && matches!(tokens.first(), Some(Token::LParen));
-                    let arrow_after_bracket = matches!(tokens.first(), Some(Token::Arrow))
-                        && matches!(previous, Some(FormatElement::Token { tokens, .. })
-                            if matches!(tokens.last(), Some(Token::EscapedRBracket)));
+                    // An attached opening bracket stays on what precedes it, so
+                    // a call like {callee}({args}) differs from a separate
+                    // parenthesized argument list like {tag} ({args}).
+                    let leading = match previous {
+                        Some(FormatElement::Token {
+                            tokens: previous, ..
+                        }) => previous.last().map_or(Leading::Nothing, Leading::Token),
+                        Some(FormatElement::Context(_))
+                            if tokens.first() == Some(&Token::LParen) =>
+                        {
+                            Leading::Nothing
+                        }
+                        _ if prev_is_field_like => Leading::FieldLike,
+                        _ => Leading::Nothing,
+                    };
                     let text = tokens_to_string_with_spacing(
                         tokens,
-                        (prev_is_field_like
-                            && !call
-                            && !matches!(
-                                (previous, tokens.first()),
-                                (Some(FormatElement::Context(_)), Some(Token::LParen))
-                            ))
-                            || arrow_after_bracket,
+                        attached,
+                        leading,
                         next_is_field_like && !before_yields,
                     );
                     parts.push(quote! { doc.text(#text) });
@@ -745,6 +788,39 @@ mod tests {
                 Arith(ArithOps),
                 #[wraps]
                 Cf(CfOps),
+            }
+        };
+        insta::assert_snapshot!(generate_pretty_print_code(input));
+    }
+
+    /// Literal brackets keep the format's spacing: a space between `]]` and
+    /// `->`, none before `,` or inside the brackets, and none before an opening
+    /// bracket or parenthesis that the format attaches.
+    #[test]
+    fn test_bracket_spacing_pretty_print() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            enum ArrayOps {
+                #[chumsky(format = "$from_elements [[{elements}]] -> {ty}")]
+                FromElements {
+                    elements: Vec<SSAValue>,
+                    result: ResultValue,
+                    ty: SimpleType,
+                },
+                #[chumsky(format = "$set {source}[[{indices}]], {value} -> {result:type}")]
+                Set {
+                    source: SSAValue,
+                    indices: Vec<SSAValue>,
+                    value: SSAValue,
+                    result: ResultValue,
+                },
+                #[chumsky(format = "$reshape {source}[ shape({extents})] -> {ty}")]
+                Reshape {
+                    source: SSAValue,
+                    extents: Vec<SSAValue>,
+                    result: ResultValue,
+                    ty: SimpleType,
+                },
             }
         };
         insta::assert_snapshot!(generate_pretty_print_code(input));
