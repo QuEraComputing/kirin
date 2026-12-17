@@ -137,6 +137,39 @@ impl<'a> HasResults<'a> for BuilderDialect {
     }
 }
 
+impl<'a> HasArgumentFields<'a> for BuilderDialect {
+    type Iter = std::vec::IntoIter<ValueField<'a, SSAValue>>;
+    fn argument_fields(&'a self) -> Self::Iter {
+        match self {
+            BuilderDialect::Add(a, b) | BuilderDialect::Gate(a, b) => {
+                vec![ValueField::Single(a), ValueField::Single(b)].into_iter()
+            }
+            BuilderDialect::Use(a)
+            | BuilderDialect::Yield(a)
+            | BuilderDialect::Compute(a, _)
+            | BuilderDialect::ParamWire(a, _) => vec![ValueField::Single(a)].into_iter(),
+            BuilderDialect::Jump(_, args) => vec![ValueField::Multiple(args)].into_iter(),
+            _ => vec![].into_iter(),
+        }
+    }
+}
+
+impl<'a> HasResultFields<'a> for BuilderDialect {
+    type Iter = std::vec::IntoIter<ValueField<'a, ResultValue>>;
+    fn result_fields(&'a self) -> Self::Iter {
+        match self {
+            BuilderDialect::Wire(r)
+            | BuilderDialect::Invoke(r)
+            | BuilderDialect::Compute(_, r)
+            | BuilderDialect::ParamWire(_, r) => vec![ValueField::Single(r)].into_iter(),
+            BuilderDialect::Split(a, b) => {
+                vec![ValueField::Single(a), ValueField::Single(b)].into_iter()
+            }
+            _ => vec![].into_iter(),
+        }
+    }
+}
+
 impl<'a> HasResultsMut<'a> for BuilderDialect {
     type IterMut = std::vec::IntoIter<&'a mut ResultValue>;
     fn results_mut(&'a mut self) -> Self::IterMut {

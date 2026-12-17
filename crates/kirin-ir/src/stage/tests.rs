@@ -2,12 +2,12 @@ use std::convert::Infallible;
 
 use super::*;
 use crate::{
-    Block, BranchOp, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArguments,
-    HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs, HasDigraphsMut,
-    HasResults, HasResultsMut, HasStageInfo, HasSuccessors, HasSuccessorsMut, HasSymbols,
-    HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant, IsEdge, IsPure, IsSpeculatable,
-    IsTerminator, Program, ResultValue, SSAValue, StageInfo, StageMeta, StagedNamePolicy,
-    Successor, Symbol, UnGraph,
+    Block, BranchOp, CFG, CompileStage, DiGraph, Dialect, GlobalSymbol, HasArgumentFields,
+    HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut, HasDigraphs,
+    HasDigraphsMut, HasResultFields, HasResults, HasResultsMut, HasStageInfo, HasSuccessors,
+    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, Id, IsConstant,
+    IsEdge, IsPure, IsSpeculatable, IsTerminator, Program, ResultValue, SSAValue, StageInfo,
+    StageMeta, StagedNamePolicy, Successor, Symbol, UnGraph, ValueField,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -38,6 +38,22 @@ macro_rules! impl_empty_dialect_traits {
             type IterMut = std::iter::Empty<&'a mut SSAValue>;
 
             fn arguments_mut(&'a mut self) -> Self::IterMut {
+                std::iter::empty()
+            }
+        }
+
+        impl<'a> HasArgumentFields<'a> for $dialect {
+            type Iter = std::iter::Empty<ValueField<'a, SSAValue>>;
+
+            fn argument_fields(&'a self) -> Self::Iter {
+                std::iter::empty()
+            }
+        }
+
+        impl<'a> HasResultFields<'a> for $dialect {
+            type Iter = std::iter::Empty<ValueField<'a, ResultValue>>;
+
+            fn result_fields(&'a self) -> Self::Iter {
                 std::iter::empty()
             }
         }
