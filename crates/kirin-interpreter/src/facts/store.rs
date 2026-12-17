@@ -45,6 +45,7 @@ impl<A: LatticeAnchor, F> FactStore<A, F> {
     }
 
     /// Read the fact stored at `anchor`, or `None` if absent.
+    #[inline(always)]
     pub fn get(&self, anchor: A) -> Option<&F> {
         self.facts.get(&anchor)
     }

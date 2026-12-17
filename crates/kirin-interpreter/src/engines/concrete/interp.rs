@@ -140,6 +140,7 @@ where
 
     /// Concrete execution has no bottom to fall back on: reading a slot nothing
     /// has written yet is a program error, not a fact about the value.
+    #[inline(always)]
     fn env_read(&self, index: EnvIndex, value: SSAValue) -> Result<V, E> {
         self.env
             .read(index, value)
@@ -147,6 +148,7 @@ where
             .ok_or_else(|| E::from(InterpreterError::UnboundValue { index, value }))
     }
 
+    #[inline(always)]
     fn env_write(&mut self, index: EnvIndex, value: SSAValue, data: V) -> Result<(), E> {
         self.env.write(index, value, data).map_err(E::from)
     }
@@ -169,6 +171,7 @@ where
         self.env.alloc_with_capacity(8)
     }
 
+    #[inline(always)]
     fn free_env(&mut self, index: EnvIndex) -> Result<(), E> {
         self.env.free(index).map_err(E::from)
     }
