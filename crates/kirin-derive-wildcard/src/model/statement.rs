@@ -86,17 +86,17 @@ pub(crate) enum StmtKind {
     /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
     /// op instead.
     ///
-    /// `args` and the statement's results are listed one value at a time;
-    /// `arg_fields` and `result_fields` say how they fill the fields of the
-    /// statement's constructor, in order.
+    /// `args` holds one [`Arg`] per argument field of the statement's
+    /// constructor. The results are listed one value at a time in
+    /// [`RuleStmt::results`]; `result_fields` says how they fill the
+    /// constructor's result fields, in order.
     /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
-    /// `x, a, b` with fields `One` and a `List` of 2, and result fields `One`
-    /// and a `List` of 1.
+    /// `One(x)` and `List([a, b])`, and result fields `One` and a `List`
+    /// of 1.
     Op {
         path: syn::Path,
-        args: Vec<Use>,
-        arg_fields: Vec<Field>,
-        result_fields: Vec<Field>,
+        args: Vec<Arg>,
+        result_fields: Vec<ResultField>,
     },
     /// `let log_val = log2(val);`: a native function computing values.
     /// `fallible` if the call ends in `?`: the function returns an `Option`
@@ -134,10 +134,30 @@ pub(crate) enum StmtKind {
     WalkResult(WalkResult),
 }
 
-/// How values fill one field of a statement's constructor.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Field {
+/// One argument field of a statement's constructor.
+#[derive(Debug, Clone)]
+pub(crate) enum Arg {
     /// One value, as `x` or `_` gives it.
+    One(Use),
+    /// A list `[..]` of values, filling a `Vec` field. The span is the
+    /// list's, for errors about the field.
+    List(Vec<Use>, Span),
+}
+
+impl Arg {
+    /// The values the field holds, in order.
+    pub fn uses(&self) -> &[Use] {
+        match self {
+            Arg::One(value) => std::slice::from_ref(value),
+            Arg::List(values, _) => values,
+        }
+    }
+}
+
+/// How a statement's results fill one result field of its constructor.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ResultField {
+    /// One value, as `r` or `_` binds it.
     One,
     /// A list `[..]` of `len` values, filling a `Vec` field. `span` is the
     /// list's, for errors about the field.

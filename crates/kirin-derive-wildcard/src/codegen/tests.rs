@@ -258,13 +258,12 @@ fn first_op(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     let StmtKind::Op {
         path,
         args,
-        arg_fields,
         result_fields,
     } = &model.statement(stmt).kind
     else {
         panic!("expected an op");
     };
-    let tokens = codegen.op(stmt, path, args, arg_fields, result_fields);
+    let tokens = codegen.op(stmt, path, args, result_fields);
     let statement = codegen.statement_ident(stmt);
     (
         tokens.to_string(),

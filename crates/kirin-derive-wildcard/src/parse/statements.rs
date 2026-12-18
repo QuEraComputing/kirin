@@ -3,7 +3,7 @@ use proc_macro2::Span;
 use syn::{Stmt, Token, ext::IdentExt, punctuated::Punctuated, spanned::Spanned};
 
 use super::{RuleParser, rule_parser::MISSING_REWRITE};
-use crate::model::{Binding, Field, StmtId, StmtKind, Unpack, Use, WalkResult};
+use crate::model::{Arg, Binding, ResultField, StmtId, StmtKind, Unpack, Use, WalkResult};
 
 /// The macro naming an op in a rule: `match_stmt![..]` matches one before
 /// `rewrite!`, and `create![..]` builds one in the body of `rewrite!`.
@@ -163,7 +163,7 @@ impl RuleParser {
     /// [`Self::parse_op_results`]).
     pub(super) fn parse_op_pat(
         pat: &syn::Pat,
-    ) -> syn::Result<(Option<syn::Ident>, Vec<Binding>, Vec<Field>)> {
+    ) -> syn::Result<(Option<syn::Ident>, Vec<Binding>, Vec<ResultField>)> {
         if let syn::Pat::Ident(ident) = pat
             && let Some((_, results)) = &ident.subpat
         {
@@ -179,7 +179,7 @@ impl RuleParser {
     /// they fill, in order: `r` or `_` fills one field, `[a, b]` fills a list
     /// field with two values, and a tuple's elements fill fields one after
     /// the other, so `(q, [a, b])` fills a single field, then a list.
-    fn parse_op_results(pat: &syn::Pat) -> syn::Result<(Vec<Binding>, Vec<Field>)> {
+    fn parse_op_results(pat: &syn::Pat) -> syn::Result<(Vec<Binding>, Vec<ResultField>)> {
         match pat {
             syn::Pat::Slice(list) => {
                 let mut values = vec![];
@@ -192,7 +192,7 @@ impl RuleParser {
                     }
                     values.extend(Self::parse_pat(elem)?);
                 }
-                let fields = vec![Field::List {
+                let fields = vec![ResultField::List {
                     len: values.len(),
                     span: list.span(),
                 }];
@@ -210,7 +210,7 @@ impl RuleParser {
             }
             _ => {
                 let values = Self::parse_pat(pat)?;
-                let fields = vec![Field::One; values.len()];
+                let fields = vec![ResultField::One; values.len()];
                 Ok((values, fields))
             }
         }
@@ -431,13 +431,12 @@ impl RuleParser {
         let path = Self::parse_op_path(func, allowed)?;
 
         let mut args = vec![];
-        let mut arg_fields = vec![];
         for arg in &call.args {
             let syn::Expr::Array(list) = arg else {
-                args.push(self.parse_operand(arg)?);
-                arg_fields.push(Field::One);
+                args.push(Arg::One(self.parse_operand(arg)?));
                 continue;
             };
+            let mut values = vec![];
             for elem in &list.elems {
                 if let syn::Expr::Array(inner) = elem {
                     return Err(syn::Error::new_spanned(
@@ -445,17 +444,13 @@ impl RuleParser {
                         "lists `[..]` of arguments cannot be nested",
                     ));
                 }
-                args.push(self.parse_operand(elem)?);
+                values.push(self.parse_operand(elem)?);
             }
-            arg_fields.push(Field::List {
-                len: list.elems.len(),
-                span: list.span(),
-            });
+            args.push(Arg::List(values, list.span()));
         }
         Ok(StmtKind::Op {
             path,
             args,
-            arg_fields,
             // Filled in from the `let` pattern by `parse_local`.
             result_fields: vec![],
         })
@@ -700,6 +695,7 @@ impl RuleParser {
                 if let StmtKind::Op { args, .. } = &self.model().statement(stmt).kind
                     && args
                         .iter()
+                        .flat_map(Arg::uses)
                         .any(|arg| self.model().is_matched_native_result(arg.value))
                 {
                     return Err(syn::Error::new_spanned(

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::RuleModel;
-use super::statement::{StmtId, StmtKind, Use};
+use super::statement::{Arg, StmtId, StmtKind, Use};
 
 impl RuleModel {
     /// Check the whole rule, reporting every mistake at once, combined into
@@ -38,7 +38,7 @@ impl RuleModel {
             if let StmtKind::Op { args, .. } = &stmt.kind
                 && !matched.contains(&id)
             {
-                unmatched_args.extend(args.iter().map(|arg| arg.value));
+                unmatched_args.extend(args.iter().flat_map(Arg::uses).map(|arg| arg.value));
                 report(syn::Error::new(
                     stmt.span,
                     "this `match_stmt![..]` does not feed the root of the rewrite, so it is never matched",
@@ -82,7 +82,7 @@ impl RuleModel {
             return Ok(());
         };
 
-        for arg in args {
+        for arg in args.iter().flat_map(Arg::uses) {
             if matches!(self.defining(arg.value), StmtKind::NativeCompute { .. }) {
                 return Err(syn::Error::new(
                     stmt.span,
@@ -117,7 +117,13 @@ impl RuleModel {
 
         for &id in body {
             match &self.statement(id).kind {
-                StmtKind::Op { args, .. } | StmtKind::NativeCompute { args, .. } => {
+                StmtKind::Op { args, .. } => {
+                    args.iter()
+                        .flat_map(Arg::uses)
+                        .filter_map(|arg| check(arg, &replaced, &erased))
+                        .for_each(&mut *report);
+                }
+                StmtKind::NativeCompute { args, .. } => {
                     args.iter()
                         .filter_map(|arg| check(arg, &replaced, &erased))
                         .for_each(&mut *report);

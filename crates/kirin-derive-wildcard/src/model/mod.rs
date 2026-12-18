@@ -20,4 +20,6 @@ mod statement;
 mod verify;
 
 pub(crate) use rule::RuleModel;
-pub(crate) use statement::{Binding, Field, StmtId, StmtKind, Unpack, Use, ValueId, WalkResult};
+pub(crate) use statement::{
+    Arg, Binding, ResultField, StmtId, StmtKind, Unpack, Use, ValueId, WalkResult,
+};

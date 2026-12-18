@@ -3,7 +3,7 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{ext::IdentExt, spanned::Spanned};
 
 use super::RuleCodegen;
-use crate::model::{Field, RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
+use crate::model::{Arg, ResultField, RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
 
 impl RuleCodegen {
     /// The code building statement `id`, by its kind.
@@ -13,9 +13,8 @@ impl RuleCodegen {
             StmtKind::Op {
                 path,
                 args,
-                arg_fields,
                 result_fields,
-            } => self.op(id, path, args, arg_fields, result_fields),
+            } => self.op(id, path, args, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -109,9 +108,8 @@ impl RuleCodegen {
         &self,
         stmt: StmtId,
         path: &syn::Path,
-        args: &[Use],
-        arg_fields: &[Field],
-        result_fields: &[Field],
+        args: &[Arg],
+        result_fields: &[ResultField],
     ) -> TokenStream {
         let ir = self.ir_path();
         let krate = &self.args.crate_path;
@@ -136,16 +134,31 @@ impl RuleCodegen {
 
         let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
-        let operands = Self::fields(
-            arg_fields,
-            args.iter().map(|&arg| self.operand(arg)),
-            quote!(#ir::SSAValue),
-        );
-        let results = Self::fields(
-            result_fields,
-            result_values.iter().map(|value| quote!(#value)),
-            quote!(#ir::ResultValue),
-        );
+        let operand_ty = quote!(#ir::SSAValue);
+        let operands = args
+            .iter()
+            .map(|arg| match arg {
+                Arg::One(value) => self.operand(*value),
+                Arg::List(values, span) => Self::list(
+                    values.iter().map(|&value| self.operand(value)),
+                    *span,
+                    &operand_ty,
+                ),
+            })
+            .collect::<Vec<_>>();
+        let result_ty = quote!(#ir::ResultValue);
+        let mut result_values = result_values.iter().map(|value| quote!(#value));
+        let results = result_fields
+            .iter()
+            .map(|field| match *field {
+                ResultField::One => result_values
+                    .next()
+                    .expect("the parser gives each result field its values"),
+                ResultField::List { len, span } => {
+                    Self::list(result_values.by_ref().take(len), span, &result_ty)
+                }
+            })
+            .collect::<Vec<_>>();
         quote! {
             #declare_results
             let #statement = #stage
@@ -157,29 +170,17 @@ impl RuleCodegen {
         }
     }
 
-    /// Group `values`, in order, into one constructor argument per field: a
-    /// single value as it is, a list as a `Vec<ty>` located at the list, so a
-    /// list the statement takes as one value is reported there. The `Vec` is
+    /// A list field's values as a `Vec<ty>` located at the list, so a list
+    /// the statement takes as one value is reported there. The `Vec` is
     /// spelled out so an empty list `[]` has a type.
-    fn fields(
-        fields: &[Field],
+    fn list(
         values: impl IntoIterator<Item = TokenStream>,
-        ty: TokenStream,
-    ) -> Vec<TokenStream> {
-        let mut values = values.into_iter();
-        fields
-            .iter()
-            .map(|field| match *field {
-                Field::One => values
-                    .next()
-                    .expect("the parser gives each field its values"),
-                Field::List { len, span } => {
-                    let list = values.by_ref().take(len);
-                    let span = Span::mixed_site().located_at(span);
-                    quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#list),*]) }
-                }
-            })
-            .collect()
+        span: Span,
+        ty: &TokenStream,
+    ) -> TokenStream {
+        let values = values.into_iter();
+        let span = Span::mixed_site().located_at(span);
+        quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#values),*]) }
     }
 
     /// `let log_val = math::log2(val);`: a `wildcard.native_call` named

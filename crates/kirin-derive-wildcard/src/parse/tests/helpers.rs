@@ -3,7 +3,7 @@
 use proc_macro2::Span;
 use syn::parse_quote;
 
-use crate::model::{Binding, Field, RuleModel, StmtId, StmtKind, Unpack, Use, ValueId};
+use crate::model::{Arg, Binding, ResultField, RuleModel, StmtId, StmtKind, Unpack, Use, ValueId};
 use crate::parse::RuleParser;
 
 pub(super) fn parser() -> RuleParser {
@@ -83,15 +83,33 @@ pub(super) fn names(model: &RuleModel, ids: &[ValueId]) -> Vec<String> {
     ids.iter().map(|&id| name(model, id)).collect()
 }
 
-/// The shape of each of a statement's `fields`: `None` for a single value,
-/// the length for a list.
-pub(super) fn shapes(fields: &[Field]) -> Vec<Option<usize>> {
+/// The shape of each of a statement's result `fields`: `None` for a single
+/// value, the length for a list.
+pub(super) fn shapes(fields: &[ResultField]) -> Vec<Option<usize>> {
     fields
         .iter()
         .map(|field| match *field {
-            Field::One => None,
-            Field::List { len, .. } => Some(len),
+            ResultField::One => None,
+            ResultField::List { len, .. } => Some(len),
         })
+        .collect()
+}
+
+/// The shape of each of an op's `args`, as [`shapes`] gives it for results.
+pub(super) fn arg_shapes(args: &[Arg]) -> Vec<Option<usize>> {
+    args.iter()
+        .map(|arg| match arg {
+            Arg::One(_) => None,
+            Arg::List(values, _) => Some(values.len()),
+        })
+        .collect()
+}
+
+/// The values an op's `args` refer to, in order, lists flattened.
+pub(super) fn arg_ids(args: &[Arg]) -> Vec<ValueId> {
+    args.iter()
+        .flat_map(Arg::uses)
+        .map(|value| value.value)
         .collect()
 }
 
