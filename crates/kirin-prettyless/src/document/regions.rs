@@ -30,10 +30,10 @@ impl<'a, L: Dialect> Document<'a, L> {
         let mut pending = vec![0usize; nodes.len()];
         for (producer, node) in nodes.iter().enumerate() {
             for &result in node.results(stage) {
-                let Some(info) = result.get_info(stage) else {
+                let Some(uses) = stage.get_uses(result) else {
                     continue;
                 };
-                for &value_use in info.uses() {
+                for &value_use in uses {
                     // A nested graph's yield reads the value for the
                     // statement that owns the graph.
                     let mut reader = match value_use {

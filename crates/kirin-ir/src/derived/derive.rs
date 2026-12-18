@@ -90,7 +90,7 @@ pub(crate) fn install_mirrors<L: Dialect>(stage: &mut StageInfo<L>, mirrors: Mir
 /// together through `DerefMut`, say) are told apart.
 fn seal<L: Dialect>(stage: &mut StageInfo<L>) {
     let derivation = crate::builder::session::next_serial();
-    stage.ssas.seal(derivation);
+    stage.seal_ssas(derivation);
     stage.nodes.statements.seal(derivation);
     stage.nodes.blocks.seal(derivation);
     stage.nodes.cfgs.seal(derivation);

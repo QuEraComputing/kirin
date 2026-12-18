@@ -49,7 +49,7 @@ fn fill_cfg(
 }
 
 fn uses_of(stage: &StageInfo<BuilderDialect>, value: SSAValue) -> usize {
-    value.expect_info(stage).uses().len()
+    stage.uses(value).len()
 }
 
 /// The statements `events` record as erased, in order; panics on any other

@@ -111,7 +111,7 @@ impl StatementRule<LowLevel> for FreeUndemanded {
         if *result.expect_info(rewriter.stage()).ty() != ArithType::I64 {
             return Ok(WalkResult::Advance);
         }
-        let has_uses = !result.expect_info(rewriter.stage()).uses().is_empty();
+        let has_uses = !rewriter.stage().uses(result).is_empty();
         if !has_uses || self.demand.is_demanded(result) {
             return Ok(WalkResult::Advance);
         }

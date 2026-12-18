@@ -7,7 +7,7 @@
 //! arenas.
 //!
 //! Currently, there are five mirrors:
-//!  1. [`SSAInfo::uses`](crate::SSAInfo) collects each SSA-value's uses. These
+//!  1. [`StageInfo::uses`](crate::StageInfo) collects each SSA-value's uses. These
 //!     mirror an SSA-value's uses in the IR's statement operand slots and `DiGraph` yield slots;
 //!  2. [`BlockInfo::predecessors`](crate::BlockInfo) collects a block's predecessors.
 //!     These mirror the successor references carried by terminators in the IR;

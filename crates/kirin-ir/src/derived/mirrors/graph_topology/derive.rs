@@ -158,7 +158,7 @@ fn producer_in<L: Dialect>(
     value: SSAValue,
     parent: StatementParent,
 ) -> Option<Statement> {
-    let info = stage.ssas.get(value)?.data.as_ref()?;
+    let info = stage.ssa_arena().get(value)?.data.as_ref()?;
     let SSAKind::Result(producer, _) = *info.kind() else {
         return None;
     };

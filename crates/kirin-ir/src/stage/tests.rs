@@ -1100,7 +1100,7 @@ mod session_check {
         let kept = kept.expect("the session ran");
         assert_eq!(stage.statement_arena()[kept].definition, TestLang::Use(x));
         assert_eq!(x.expect_info(&stage).ty(), &TestType::I32);
-        assert_eq!(x.get_info(&stage).map(|info| info.uses().len()), Some(2));
+        assert_eq!(stage.get_uses(x).map(<[_]>::len), Some(2));
         crate::verify_derived(&stage).expect("mirrors match the IR");
         stage
             .with_builder(|_| ())

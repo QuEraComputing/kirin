@@ -1,7 +1,5 @@
 use kirin_ir::walk::WalkOrder;
-use kirin_ir::{
-    Block, DiGraph, Dialect, GetInfo, OpEquivalence, Rewriter, SSAValue, StageInfo, Statement,
-};
+use kirin_ir::{Block, DiGraph, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement};
 
 use super::rewrite_driver::owned_blocks;
 use super::{DriverError, RewriteDriver};
@@ -156,8 +154,8 @@ fn use_count<L: Dialect>(stage: &StageInfo<L>, stmt: Statement) -> usize {
     stmt.expect_info(stage)
         .definition()
         .results()
-        .filter_map(|&result| SSAValue::from(result).get_info(stage))
-        .map(|value| value.uses().len())
+        .filter_map(|&result| stage.get_uses(result))
+        .map(|uses| uses.len())
         .sum()
 }
 

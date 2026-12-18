@@ -120,7 +120,7 @@ flowchart TB
 
   subgraph L1["kirin-ir — core IR + coherent in-place mutation"]
     IR["StageInfo<br/>arenas: statements · blocks · cfgs · graphs · ssas"]:::done
-    UES["SSAInfo::uses — def-use index<br/>operands + DiGraph yields, built at finalize"]:::done
+    UES["StageInfo::uses — def-use index<br/>operands + DiGraph yields, built at finalize"]:::done
     RW["Rewriter<br/>operands · replace_all_uses · replace_results<br/>erase · insert · replace_statement"]:::partial
     VER["Future external verifier<br/>whole-stage structural + dialect validity"]:::future
     EV["MutationEvent · RewriteError"]:::done
@@ -359,7 +359,7 @@ on the interpreter or the rewrite scheduler.
 | **mutation event** | A structured summary of an edit, such as `ErasedStatement`, `ReplacedUses`, or `ChangedCfg`; the driver reads the events of each rewrite to decide what to push onto the worklist. |
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
-| **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
+| **Use** | An element of the def-use index (`StageInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
 | **`WildcardOp`** | The pattern-arena producer ops realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
 | **`OpEquivalence`** | The generated IR trait that exposes operation kinds for rule indexing and compares operation attributes across stages. |
 | **`Kind`** | A fieldless mirror of an operation's variant; equality is id-independent, so it keys the root-op index (`HashMap<Kind, _>`). |
@@ -1471,13 +1471,38 @@ enum UseSite {
 This initial model has landed as the public `Use` enum. The design task remains
 to inventory all semantic SSA reference positions and separately list the
 derived metadata that each mutation must synchronize. The reverse
-`SSAValue -> uses` index (`SSAInfo::uses`) records statement operands and
+`SSAValue -> uses` index (`StageInfo::uses`) records statement operands and
 `DiGraph` yields. After M1, `StageInfo::finalize` now populates it through pure
 derivation and a finalize-only installer; the public mutating
 `rebuild_use_index` is gone. Every current `Rewriter` edit (`replace_operand`,
 `replace_all_uses`, `replace_results`, `erase_statement`,
 `create`/`insert`, `replace_statement`) maintains it
 incrementally.
+
+Use `stage.uses(value)` for a live value and `stage.get_uses(value)` for a
+possibly missing, deleted or unbound value. Both return borrowed slices, with
+the second wrapped in `Option`. These APIs work with either storage layout.
+
+The experimental `dense-uses` feature on `kirin` or `kirin-ir` moves finalized
+lists into a stage-owned vector indexed by SSA ID. A bitmap mirrors deleted
+and pending slots. Finalization and stage deserialization build it from the
+SSA arena. The SSA arena is private to the `stage` module: every allocation,
+deletion and binding goes through `StageInfo::{allocate_ssa, delete_ssa,
+bind_ssa}`, which update the arena and the bitmap together, and verification
+checks the bitmap independently. Both arrays grow geometrically. Short lists
+still store two sites inline. The builder keeps no reverse lists: converting
+a stage to a builder drops them and finalization derives them again. A split
+layout can improve locality when reading definitions, at the cost of extra
+storage management when values are created. CI builds, lints and tests this
+layout in its own job; `benchmarks/reverse_uses` compares the two layouts.
+
+The feature changes storage only, not API. `SSAInfo` has no `uses()`
+accessor in either layout, and its equality, debug output and serialization
+cover only its id, name, type and kind. `Mismatch::UseListLiveness` exists in
+both layouts, though only this one reports it. Stage serialization writes each
+SSA record with its uses in both layouts, so the wire shape and use order do
+not depend on the feature; reading a stage temporarily holds the decoded
+records while separating their lists.
 
 The index is derived metadata over authoritative statement/yield slots, not a
 substitute for them. The pass-boundary checker must derive it independently
@@ -1885,7 +1910,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 #### Method behavior
 
 The current prototype validates its executable preconditions before mutating
-and maintains [`SSAInfo::uses`](#unified-use-site-contract) incrementally. That
+and maintains [`StageInfo::uses`](#unified-use-site-contract) incrementally. That
 is useful operational behavior, but these methods are not proof that the whole
 stage remains valid.
 

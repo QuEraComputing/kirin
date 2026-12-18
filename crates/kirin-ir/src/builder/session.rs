@@ -96,7 +96,7 @@ impl<L: Dialect> StageInfo<L> {
     pub(crate) fn rollback_session(&mut self, session: &Savepoint) {
         while self.nodes.frames.len() >= session.depth {
             self.nodes.rollback_frame();
-            self.ssas.rollback_frame();
+            self.rollback_ssa_frame();
         }
     }
 
@@ -104,7 +104,7 @@ impl<L: Dialect> StageInfo<L> {
     pub(crate) fn commit_frames(&mut self) {
         while !self.nodes.frames.is_empty() {
             self.nodes.commit_frame();
-            self.ssas.commit_frame();
+            self.commit_ssa_frame();
         }
     }
 
@@ -113,7 +113,7 @@ impl<L: Dialect> StageInfo<L> {
     pub(crate) fn commit_session(&mut self, session: &Savepoint) {
         while self.nodes.frames.len() >= session.depth {
             self.nodes.commit_frame();
-            self.ssas.commit_frame();
+            self.commit_ssa_frame();
         }
     }
 }

@@ -14,6 +14,7 @@ smallvec = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [features]
+dense-uses = []
 default = ["derive"]
 derive = ["dep:kirin-derive-ir"]
 serde = ["dep:serde", "smallvec/serde", "petgraph/serde-1", "indexmap/serde"]

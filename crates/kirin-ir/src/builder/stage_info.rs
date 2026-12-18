@@ -7,6 +7,7 @@ use crate::derived::{Since, derive_mirrors, derive_partial, install_mirrors};
 use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAKind, SSAValue};
 use crate::node::stmt::StatementParent;
 use crate::stage::arenas::Arenas;
+use crate::stage::reverse::ReverseIndex;
 use crate::{Dialect, Finding, Savepoint, StageInfo, node::*};
 
 /// Error returned by [`BuilderStageInfo::finalize`] when build-time SSAs
@@ -124,6 +125,10 @@ impl std::error::Error for FinalizeError {}
 pub struct BuilderStageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
     pub(crate) ssas: BuilderSSAs<L>,
+    /// The borrowed stage's reverse-use index, carried untouched: the
+    /// builder does not maintain reverse uses, and ending the session
+    /// installs what it derives into this index.
+    reverse: ReverseIndex,
 }
 
 impl<L: Dialect> Default for BuilderStageInfo<L> {
@@ -131,6 +136,7 @@ impl<L: Dialect> Default for BuilderStageInfo<L> {
         Self {
             nodes: Arenas::default(),
             ssas: BuilderSSAs::default(),
+            reverse: ReverseIndex::default(),
         }
     }
 }
@@ -148,9 +154,11 @@ impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
     /// Borrow the stage's arenas unchanged: its SSA values stay typed, and
     /// the builder's new ones are numbered after them.
     fn from(stage: StageInfo<L>) -> Self {
+        let (nodes, ssas, reverse) = stage.into_parts();
         Self {
-            nodes: stage.nodes,
-            ssas: BuilderSSAs::from(stage.ssas),
+            nodes,
+            ssas: BuilderSSAs::from(ssas),
+            reverse,
         }
     }
 }
@@ -207,10 +215,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     /// whole stage, reporting malformed IR.
     pub fn finalize(self) -> Result<StageInfo<L>, FinalizeError> {
         self.ssas.check()?;
-        let mut stage = StageInfo {
-            nodes: self.nodes,
-            ssas: self.ssas.into_finished(),
-        };
+        let mut stage = StageInfo::from_parts(self.nodes, self.ssas.into_finished(), self.reverse);
         // A savepoint left open has nothing left to return to.
         stage.commit_frames();
         let mirrors = derive_mirrors(&stage)
@@ -242,10 +247,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         stage: &mut StageInfo<L>,
     ) -> Result<(), FinalizeError> {
         let checked = if keep { self.ssas.check() } else { Ok(()) };
-        *stage = StageInfo {
-            nodes: self.nodes,
-            ssas: self.ssas.into_finished(),
-        };
+        *stage = StageInfo::from_parts(self.nodes, self.ssas.into_finished(), self.reverse);
         if !keep {
             stage.rollback_session(session);
             return Ok(());

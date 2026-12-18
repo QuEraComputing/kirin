@@ -73,8 +73,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 .expect_info(self.stage)
                 .definition
                 .results()
-                .filter_map(|&result| SSAValue::from(result).get_info(self.stage))
-                .flat_map(|value| value.uses());
+                .filter_map(|&result| self.stage.get_uses(result))
+                .flatten();
             if !uses.all(is_erased_operand) {
                 return Err(RewriteError::StatementResultsInUse(stmt));
             }
@@ -124,7 +124,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             self.tombstone_statement(member, None);
         }
         for port in ports {
-            let _ = self.stage.ssas.delete(port);
+            self.stage.delete_ssa(port);
         }
         let _ = self.stage.nodes.digraphs.delete(graph);
     }
@@ -133,7 +133,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// previous value.
     ///
     /// Maintains the def-use index: the yield use moves from the previous
-    /// value's [`SSAInfo::uses`](crate::SSAInfo) to `value`'s. Yields are not
+    /// value's [`StageInfo::uses`](crate::StageInfo) to `value`'s. Yields are not
     /// petgraph edges, so the topology is unchanged. Writing the value already
     /// in the slot is a no-op and records no event.
     ///

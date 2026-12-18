@@ -7,7 +7,7 @@
 //! [`Rewriter::build_statement`]. The rest of the boundary's behaviour is
 //! covered through the public API in `tests/pass.rs`.
 
-use crate::arena::{GetInfo, GetInfoMut};
+use crate::arena::GetInfo;
 use crate::testing::dialect::{TestLang, TestType, new_stage};
 use crate::{
     Block, CompileStage, Finding, InsertionPoint, Mismatch, Program, QuarantineCause, Quarantined,
@@ -19,11 +19,7 @@ use crate::{
 /// A pass cannot do this through the `Rewriter` — which is the point — so this
 /// stands in for a mutation path that bypassed the boundary entirely.
 fn clear_uses(stage: &mut StageInfo<TestLang>, value: SSAValue) {
-    value
-        .get_info_mut(stage)
-        .expect("live SSA value")
-        .uses
-        .clear();
+    stage.list_mut(value).expect("live SSA value").clear();
 }
 
 /// A one-stage program holding one block with two arguments, an `add` reading
@@ -181,12 +177,10 @@ fn a_panicking_pass_leaves_its_detached_statements_in_place() {
     assert!(def.get_info(stage).is_some());
     assert!(value.get_info(stage).is_some());
     assert!(
-        x.expect_info(stage)
-            .uses()
-            .contains(&Use::StatementOperand {
-                stmt: reader,
-                index: 0
-            }),
+        stage.uses(x).contains(&Use::StatementOperand {
+            stmt: reader,
+            index: 0
+        }),
         "the detached reader kept its use of x"
     );
 }

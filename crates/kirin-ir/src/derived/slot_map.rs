@@ -8,7 +8,7 @@ use crate::arena::{Arena, Id, Identifier};
 /// A map from an arena id to a value, covering the arena's slots from `base`
 /// on.
 ///
-/// Used to collect the mirrors [`SSAInfo::uses`](crate::SSAInfo) and
+/// Used to collect the mirrors [`StageInfo::uses`](crate::StageInfo) and
 /// [`BlockInfo::predecessors`](crate::BlockInfo) in one place.
 /// The `I` parameter ensures through the type system that a `Block` cannot be
 /// used to index an `SSAValue` map, and vice versa.

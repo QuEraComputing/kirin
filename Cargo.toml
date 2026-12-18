@@ -168,6 +168,7 @@ kirin-tuple = { workspace = true }
 trybuild = { workspace = true }
 
 [features]
+dense-uses = ["kirin-ir/dense-uses"]
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]
@@ -177,6 +178,10 @@ serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-la
 name = "json_roundtrip"
 path = "benchmarks/json_roundtrip/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]
+
+[[example]]
+name = "reverse_uses"
+path = "benchmarks/reverse_uses/rust/main.rs"
 
 [[example]]
 name = "constprop"

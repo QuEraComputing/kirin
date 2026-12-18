@@ -59,7 +59,13 @@ pub struct TestSSAValue(pub usize);
 ///
 /// After [`BuilderStageInfo::finalize`](crate::BuilderStageInfo::finalize),
 /// every SSA value is guaranteed to have a type and a resolved kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// Reverse uses are not part of the record's public surface: read them with
+/// [`StageInfo::uses`](crate::StageInfo::uses). Equality, debug output and
+/// serialization of a standalone record cover only the fields above, so they
+/// are the same with or without the `dense-uses` feature. Serializing the
+/// containing stage keeps the use lists.
+#[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -73,7 +79,31 @@ pub struct SSAInfo<L: Dialect> {
     pub(crate) name: Option<Symbol>,
     pub(crate) ty: L::Type,
     pub(crate) kind: SSAKind,
+    #[cfg(not(feature = "dense-uses"))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) uses: SmallVec<[Use; 2]>,
+}
+
+impl<L: Dialect> PartialEq for SSAInfo<L> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.name == other.name
+            && self.ty == other.ty
+            && self.kind == other.kind
+    }
+}
+
+impl<L: Dialect> Eq for SSAInfo<L> {}
+
+impl<L: Dialect> std::fmt::Debug for SSAInfo<L> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SSAInfo")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("ty", &self.ty)
+            .field("kind", &self.kind)
+            .finish()
+    }
 }
 
 impl<L: Dialect> Default for SSAInfo<L>
@@ -86,6 +116,7 @@ where
             name: None,
             ty: L::Type::default(),
             kind: SSAKind::Result(Statement(Id::from_raw(0)), 0),
+            #[cfg(not(feature = "dense-uses"))]
             uses: SmallVec::new(),
         }
     }
@@ -98,6 +129,7 @@ impl<L: Dialect> SSAInfo<L> {
             name,
             ty,
             kind,
+            #[cfg(not(feature = "dense-uses"))]
             uses: SmallVec::new(),
         }
     }
@@ -121,14 +153,6 @@ impl<L: Dialect> SSAInfo<L> {
     /// Returns the [`SSAKind`] for this SSA value.
     pub fn kind(&self) -> &SSAKind {
         &self.kind
-    }
-
-    pub fn uses(&self) -> &SmallVec<[Use; 2]> {
-        &self.uses
-    }
-
-    pub(crate) fn uses_mut(&mut self) -> &mut SmallVec<[Use; 2]> {
-        &mut self.uses
     }
 }
 
@@ -215,6 +239,9 @@ impl<L: Dialect> BuilderSSAInfo<L> {
         self.kind = kind;
     }
 
+    /// Reverse uses are not maintained during construction, so this list is
+    /// empty; finalization derives the stage's index from the IR. Read uses
+    /// from the finalized stage with [`StageInfo::uses`](crate::StageInfo::uses).
     pub fn uses(&self) -> &SmallVec<[Use; 2]> {
         &self.uses
     }
@@ -246,6 +273,7 @@ impl<L: Dialect> BuilderSSAInfo<L> {
             name: self.name,
             ty,
             kind,
+            #[cfg(not(feature = "dense-uses"))]
             uses: self.uses,
         })
     }
@@ -258,14 +286,16 @@ impl<L: Dialect> From<SSAInfo<L>> for BuilderSSAInfo<L> {
             name: info.name,
             ty: Some(info.ty),
             kind: BuilderSSAKind::from(info.kind),
-            uses: info.uses,
+            // The builder does not maintain reverse uses; finalization
+            // derives them again.
+            uses: SmallVec::new(),
         }
     }
 }
 
 /// One def-use edge: a position in the IR that reads an SSA value.
 ///
-/// Stored in [`SSAInfo::uses`] as the reverse index of the authoritative
+/// Stored in [`StageInfo::uses`](crate::StageInfo) as the reverse index of the authoritative
 /// storage. Two kinds of position read a value:
 ///
 /// - a **statement operand** slot (the usual case — `arith.add`'s operands,
@@ -449,7 +479,7 @@ where
     type Info = SSAInfo<L>;
 
     fn get_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> Option<&'a Self::Info> {
-        let item = stage.ssas.get(*self)?;
+        let item = stage.ssa_arena().get(*self)?;
         // Deref through Item to Option<SSAInfo<L>>, then unwrap the Option ref
         (**item).as_ref()
     }
@@ -460,9 +490,7 @@ where
     T: Into<SSAValue> + Identifier,
 {
     fn get_info_mut<'a>(&self, stage: &'a mut crate::StageInfo<L>) -> Option<&'a mut Self::Info> {
-        let item = stage.ssas.get_mut(*self)?;
-        // DerefMut through Item to Option<SSAInfo<L>>, then unwrap the Option ref
-        (**item).as_mut()
+        stage.ssa_info_mut((*self).into())
     }
 }
 

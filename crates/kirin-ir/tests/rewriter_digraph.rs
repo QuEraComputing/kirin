@@ -13,12 +13,12 @@ use common::{
 use kirin_ir::*;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 
-/// The def-use set of `value` (order-agnostic; `SSAInfo::uses` is a bag).
+/// The def-use set of `value` (order-agnostic; `StageInfo::uses` is a bag).
 fn uses_set(stage: &StageInfo<BuilderDialect>, value: impl Into<SSAValue>) -> HashSet<Use> {
     let value: SSAValue = value.into();
-    value
-        .get_info(stage)
-        .map(|info| info.uses().iter().copied().collect())
+    stage
+        .get_uses(value)
+        .map(|uses| uses.iter().copied().collect())
         .unwrap_or_default()
 }
 

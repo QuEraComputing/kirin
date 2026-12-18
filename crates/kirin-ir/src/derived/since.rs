@@ -36,7 +36,7 @@ impl Since {
     /// Costs the number of new statements and blocks.
     pub(crate) fn incremental<L: Dialect>(stage: &StageInfo<L>) -> Self {
         let nodes = &stage.nodes;
-        let derivation = stage.ssas.derivation();
+        let derivation = stage.ssa_arena().derivation();
         let one_derivation = [
             nodes.statements.derivation(),
             nodes.blocks.derivation(),
@@ -50,7 +50,7 @@ impl Since {
             return Self::default();
         }
         let marks = (
-            stage.ssas.unwritten_sealed(),
+            stage.ssa_arena().unwritten_sealed(),
             nodes.statements.unwritten_sealed(),
             nodes.blocks.unwritten_sealed(),
             nodes.cfgs.unwritten_sealed(),

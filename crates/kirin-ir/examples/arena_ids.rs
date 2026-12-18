@@ -44,7 +44,7 @@ fn walk(stage: &Stage, block: Block) -> usize {
             let BuilderDialect::Compute(_, result) = statement.definition(stage) else {
                 unreachable!()
             };
-            result.expect_info(stage).uses().len()
+            stage.uses(*result).len()
         })
         .sum()
 }

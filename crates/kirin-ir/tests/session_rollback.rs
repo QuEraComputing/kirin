@@ -91,7 +91,7 @@ fn a_failed_session_removes_what_it_created() {
         })
         .expect_err("the placeholder is never resolved");
     assert!(matches!(err, FinalizeError::UnresolvedSSA(_)), "{err}");
-    assert_eq!(x.expect_info(&stage).uses().len(), 1);
+    assert_eq!(stage.uses(x).len(), 1);
     assert_unchanged(&mut stage, &before);
 }
 
@@ -424,7 +424,7 @@ fn a_savepoint_left_open_does_not_look_like_a_replaced_builder() {
             b.statement().definition(BuilderDialect::Use(x)).new();
         })
         .expect("the session builds valid IR");
-    assert_eq!(x.expect_info(&stage).uses().len(), 2);
+    assert_eq!(stage.uses(x).len(), 2);
 }
 
 /// Replacing the session's handle with one to a leaked builder leaves the

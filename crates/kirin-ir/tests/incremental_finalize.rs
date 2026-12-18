@@ -194,9 +194,9 @@ fn adding_a_reader_keeps_older_uses_in_order() {
         .expect("the session builds valid IR");
     assert_matches_full_derivation(&stage, 0);
     // The new statement use goes before the new yield, after the older use.
-    let uses = x.expect_info(&stage).uses();
+    let uses = stage.uses(x);
     assert!(matches!(
-        uses.as_slice(),
+        uses,
         [
             Use::StatementOperand { stmt: first, .. },
             Use::StatementOperand { .. },
@@ -228,7 +228,7 @@ fn many_new_readers_of_an_older_value_keep_full_derivation_order() {
             b.digraph().node(node).yield_value(x).new();
         })
         .expect("the session builds valid IR");
-    let older = x.expect_info(&stage).uses().len();
+    let older = stage.uses(x).len();
 
     stage
         .with_builder(|b| {
@@ -246,7 +246,7 @@ fn many_new_readers_of_an_older_value_keep_full_derivation_order() {
         })
         .expect("the session builds valid IR");
     assert_matches_full_derivation(&stage, 0);
-    assert_eq!(x.expect_info(&stage).uses().len(), older + 10);
+    assert_eq!(stage.uses(x).len(), older + 10);
 }
 
 /// Installing a session's uses of an older value is linear in them: each
@@ -282,7 +282,7 @@ fn many_new_readers_of_an_older_value_install_in_linear_time() {
         })
         .expect("the session builds valid IR");
     let elapsed = start.elapsed();
-    assert_eq!(x.expect_info(&stage).uses().len(), READERS + 1);
+    assert_eq!(stage.uses(x).len(), READERS + 1);
     // Linear work takes well under a second even unoptimized; inserting one
     // use at a time scans the growing list, ~2·10^10 steps, taking minutes.
     assert!(
@@ -337,7 +337,7 @@ fn reading_a_widely_used_older_value_costs_what_the_session_adds() {
             .expect("the session builds valid IR");
     }
     let elapsed = start.elapsed();
-    let uses = x.expect_info(&stage).uses();
+    let uses = stage.uses(x);
     assert_eq!(uses.len(), OLDER_USES + 2 + SESSIONS);
     assert!(matches!(uses.last(), Some(Use::DiGraphYield { .. })));
     assert_matches_full_derivation(&stage, SESSIONS);
@@ -542,12 +542,10 @@ fn an_operand_naming_another_stages_value_inside_this_arena_reads_the_local_valu
         })
         .expect("an in-range foreign id is accepted");
     assert!(
-        x.expect_info(&stage)
-            .uses()
-            .contains(&Use::StatementOperand {
-                stmt: reader,
-                index: 0
-            }),
+        stage.uses(x).contains(&Use::StatementOperand {
+            stmt: reader,
+            index: 0
+        }),
         "the operand resolved to this stage's value"
     );
 }
@@ -663,7 +661,7 @@ fn a_session_after_a_rejected_one_does_not_see_it() {
             );
         })
         .expect("the session builds valid IR");
-    assert!(future.expect_info(&stage).uses().is_empty());
+    assert!(stage.uses(future).is_empty());
     stage
         .with_builder(|b| {
             let reader = b.statement().definition(BuilderDialect::Use(x)).new();

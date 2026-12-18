@@ -75,14 +75,14 @@ use super::arenas::Arenas;
 /// // stage is back to StageInfo with the new function added
 /// ```
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(
-    feature = "serde",
-    serde(bound(serialize = "L: serde::Serialize, L::Type: serde::Serialize"))
-)]
 pub struct StageInfo<L: Dialect> {
+    #[cfg(feature = "dense-uses")]
+    pub(super) reverse: super::reverse::Reverse,
     pub(crate) nodes: Arenas<L>,
-    pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+    // Private to `stage`: allocation, deletion and binding go through
+    // `StageInfo::{allocate_ssa, delete_ssa, bind_ssa}`, which keep the
+    // reverse-use index in step.
+    pub(super) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
 }
 
 #[cfg(feature = "serde")]
@@ -101,7 +101,7 @@ where
         ))]
         struct Stored<L: Dialect> {
             nodes: Arenas<L>,
-            ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+            ssas: super::wire::StoredValues<L::Type>,
         }
         let Stored { mut nodes, ssas } = Stored::<L>::deserialize(deserializer)?;
 
@@ -169,7 +169,7 @@ where
                     .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
-        Ok(Self { nodes, ssas })
+        Ok(super::wire::into_stage(nodes, ssas))
     }
 }
 
@@ -179,6 +179,8 @@ where
 {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "dense-uses")]
+            reverse: Default::default(),
             nodes: Arenas::default(),
             ssas: Arena::default(),
         }
@@ -193,6 +195,8 @@ where
 {
     fn clone(&self) -> Self {
         Self {
+            #[cfg(feature = "dense-uses")]
+            reverse: self.reverse.clone(),
             nodes: self.nodes.clone(),
             ssas: self.ssas.clone(),
         }
@@ -214,6 +218,70 @@ impl<L: Dialect> DerefMut for StageInfo<L> {
 }
 
 impl<L: Dialect> StageInfo<L> {
+    /// Assemble a stage from its arenas and the reverse-use index kept apart
+    /// from them: one [`into_parts`](Self::into_parts) gave out, or a default
+    /// one, in which case the caller must install the derived metadata.
+    pub(crate) fn from_parts(
+        nodes: Arenas<L>,
+        ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
+        reverse: super::reverse::ReverseIndex,
+    ) -> Self {
+        #[cfg(not(feature = "dense-uses"))]
+        let super::reverse::NoReverse = reverse;
+        Self {
+            #[cfg(feature = "dense-uses")]
+            reverse,
+            nodes,
+            ssas,
+        }
+    }
+
+    /// Take the stage apart into its arenas and the reverse-use index kept
+    /// apart from them, for a builder to carry untouched.
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        Arenas<L>,
+        Arena<SSAValue, Option<SSAInfo<L>>>,
+        super::reverse::ReverseIndex,
+    ) {
+        #[cfg(feature = "dense-uses")]
+        let reverse = self.reverse;
+        #[cfg(not(feature = "dense-uses"))]
+        let reverse = super::reverse::NoReverse;
+        (self.nodes, self.ssas, reverse)
+    }
+
+    /// Open a builder-session frame on the SSA arena. A session never edits
+    /// the reverse-use index, so undoing the frame leaves the index in step
+    /// with the arena.
+    #[cfg(test)]
+    pub(crate) fn begin_ssa_frame(&mut self) {
+        self.ssas.begin_frame();
+    }
+
+    /// Undo the innermost frame of the SSA arena. See
+    /// [`begin_ssa_frame`](Self::begin_ssa_frame).
+    pub(crate) fn rollback_ssa_frame(&mut self) {
+        self.ssas.rollback_frame();
+    }
+
+    /// Close the innermost frame of the SSA arena, keeping its work.
+    pub(crate) fn commit_ssa_frame(&mut self) {
+        self.ssas.commit_frame();
+    }
+
+    /// Seal the SSA arena once its derived metadata covers every slot.
+    pub(crate) fn seal_ssas(&mut self, derivation: u64) {
+        self.ssas.seal(derivation);
+    }
+
+    /// The finalized record of a live SSA value, for editing its metadata.
+    /// Liveness cannot change through it.
+    pub(crate) fn ssa_info_mut(&mut self, value: SSAValue) -> Option<&mut SSAInfo<L>> {
+        (**self.ssas.get_mut(value)?).as_mut()
+    }
+
     /// Get a reference to the SSA values arena.
     ///
     /// The arena stores `Option<SSAInfo<L>>`: live items are `Some(info)`,

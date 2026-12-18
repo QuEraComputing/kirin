@@ -1,9 +1,7 @@
 use std::collections::{HashSet, VecDeque};
 
 use kirin_ir::walk::WalkOrder;
-use kirin_ir::{
-    Dialect, GetInfo, MutationEvent, SSAValue, StageInfo, Statement, StatementParent, Use,
-};
+use kirin_ir::{Dialect, GetInfo, MutationEvent, StageInfo, Statement, StatementParent, Use};
 
 use crate::rule::producer;
 
@@ -307,10 +305,10 @@ impl Worklist {
         }
         self.push(stmt);
         for &result in definition.results() {
-            let Some(value) = SSAValue::from(result).get_info(stage) else {
+            let Some(uses) = stage.get_uses(result) else {
                 continue;
             };
-            for site in value.uses() {
+            for site in uses {
                 if let Use::StatementOperand { stmt: user, .. } = *site {
                     self.push(user);
                 }

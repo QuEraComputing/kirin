@@ -7,7 +7,7 @@
 //! kind until the session ends. Ending it checks and appends only the layer.
 
 use crate::arena::{Arena, Id, Item};
-use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAInfo, SSAKind, SSAValue, Use};
+use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAInfo, SSAKind, SSAValue};
 use crate::{Dialect, FinalizeError, Symbol};
 
 pub(crate) struct BuilderSSAs<L: Dialect> {
@@ -93,13 +93,6 @@ impl<'a, L: Dialect> SSARef<'a, L> {
         match self {
             Self::Finished(info) => (*info.kind()).into(),
             Self::New(info) => *info.builder_kind(),
-        }
-    }
-
-    pub fn uses(self) -> &'a [Use] {
-        match self {
-            Self::Finished(info) => info.uses(),
-            Self::New(info) => info.uses(),
         }
     }
 }

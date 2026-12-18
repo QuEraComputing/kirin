@@ -193,7 +193,14 @@ impl std::error::Error for DeriveError {}
 /// step. Both sides are retained because the difference is the diagnosis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mismatch {
-    /// `SSAInfo::uses` disagrees for `value`.
+    /// Availability of a reverse list disagrees with the authoritative SSA slot.
+    ///
+    /// Only the `dense-uses` layout keeps reverse lists apart from their SSA
+    /// slots, so only it reports this. The variant exists in every layout so
+    /// that enabling the feature anywhere in a build does not change this
+    /// public enum.
+    UseListLiveness { value: SSAValue },
+    /// `StageInfo::uses` disagrees for `value`.
     Uses {
         value: SSAValue,
         installed: Vec<Use>,
@@ -246,6 +253,9 @@ pub enum Mismatch {
 impl fmt::Display for Mismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Mismatch::UseListLiveness { value } => {
+                write!(f, "use-list liveness disagrees for {value}")
+            }
             Mismatch::Uses {
                 value,
                 installed,

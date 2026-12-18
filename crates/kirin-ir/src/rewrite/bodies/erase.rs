@@ -206,8 +206,8 @@ impl<L: Dialect> Rewriter<'_, L> {
 
     /// Whether some use of `value` lies outside every body in `inside`.
     fn used_outside(&self, value: SSAValue, inside: &mut FxHashSet<Body>) -> bool {
-        value.get_info(self.stage).is_some_and(|info| {
-            info.uses().iter().any(|&site| {
+        self.stage.get_uses(value).is_some_and(|uses| {
+            uses.iter().any(|&site| {
                 let place = match site {
                     Use::StatementOperand { stmt, .. } => {
                         stmt.get_info(self.stage).and_then(|item| item.parent)

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use crate::arena::{GetInfo, GetInfoMut};
+use crate::arena::GetInfoMut;
 use crate::node::linked_list::LinkedList;
 use crate::{Block, DiGraph, Dialect, Statement, StatementParent, UnGraph, Use};
 
@@ -167,9 +167,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 // placed, so members may already read them: add an edge to
                 // each of their slots. `stmt`'s own slots got theirs above.
                 for result in self.results_of(stmt) {
-                    let consumers: Vec<Statement> = result
-                        .expect_info(self.stage)
-                        .uses()
+                    let consumers: Vec<Statement> = self
+                        .stage
+                        .uses(result)
                         .iter()
                         .filter_map(|site| match *site {
                             Use::StatementOperand { stmt: consumer, .. } if consumer != stmt => {

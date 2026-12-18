@@ -23,11 +23,11 @@ use std::collections::HashSet;
 use common::{BuilderDialect, TestType, cannot_insert, make_split, new_stage};
 use kirin_ir::*;
 
-/// The def-use set of `value` (order-agnostic; `SSAInfo::uses` is a bag).
+/// The def-use set of `value` (order-agnostic; `StageInfo::uses` is a bag).
 fn uses_of(stage: &StageInfo<BuilderDialect>, value: SSAValue) -> HashSet<Use> {
-    value
-        .get_info(stage)
-        .map(|info| info.uses().iter().copied().collect())
+    stage
+        .get_uses(value)
+        .map(|uses| uses.iter().copied().collect())
         .unwrap_or_default()
 }
 
@@ -253,7 +253,7 @@ fn replace_operand_keeps_the_use_index_in_step() {
     // `x` is now read twice by `add` alone — a duplicate the mirror must keep,
     // since `multiset_eq` compares multiplicity.
     assert_eq!(
-        f.x().get_info(&f.stage).unwrap().uses().len(),
+        f.stage.uses(f.x()).len(),
         3,
         "two operands of add plus the consumer"
     );

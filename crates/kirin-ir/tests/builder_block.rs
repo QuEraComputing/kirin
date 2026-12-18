@@ -108,7 +108,7 @@ fn finalize_populates_def_use_index() {
     let real_arg0: SSAValue = block_info.arguments()[0].into();
     let real_arg1: SSAValue = block_info.arguments()[1].into();
 
-    let uses0 = real_arg0.get_info(&stage).unwrap().uses();
+    let uses0 = stage.uses(real_arg0);
     assert_eq!(uses0.len(), 2, "arg0 is read by two statements");
     assert!(uses0.contains(&Use::StatementOperand {
         stmt: add_stmt,
@@ -119,7 +119,7 @@ fn finalize_populates_def_use_index() {
         index: 0
     }));
 
-    let uses1 = real_arg1.get_info(&stage).unwrap().uses();
+    let uses1 = stage.uses(real_arg1);
     assert_eq!(uses1.len(), 1, "arg1 is read only by the add");
     assert_eq!(
         uses1[0],

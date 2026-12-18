@@ -500,8 +500,8 @@ where
                 units(info, Some(StatementParent::UnGraph(graph)))
             }
         };
-        let uses = value
-            .uses()
+        let uses = info
+            .uses(self.0)
             .iter()
             .map(|site| match *site {
                 Use::StatementOperand { stmt, .. } => units(info, *stmt.parent(info)),

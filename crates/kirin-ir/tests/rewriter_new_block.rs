@@ -130,7 +130,7 @@ fn unowned_new_block_is_tombstoned_on_drop() {
     assert!(arg.get_info(&f.stage).is_none());
     assert!(used.get_info(&f.stage).is_none());
     assert!(
-        f.x.expect_info(&f.stage).uses().is_empty(),
+        f.stage.uses(f.x).is_empty(),
         "the tombstoned statement's use of `x` is dropped"
     );
     // Statements were inserted into it, so events were recorded; nothing
@@ -345,7 +345,7 @@ fn an_unowned_new_block_records_its_erasure_when_the_rewrite_ends() {
         ]
     );
     assert!(block.get_info(&f.stage).is_none());
-    assert!(f.x.expect_info(&f.stage).uses().is_empty());
+    assert!(f.stage.uses(f.x).is_empty());
     assert_eq!(verify_derived(&f.stage), Ok(()));
 }
 
@@ -369,7 +369,7 @@ fn erase_body_discards_an_unowned_new_block() {
     assert!(block.get_info(&f.stage).is_none());
     assert!(used.get_info(&f.stage).is_none());
     assert!(
-        f.x.expect_info(&f.stage).uses().is_empty(),
+        f.stage.uses(f.x).is_empty(),
         "the erased statement's use of `x` is dropped at once"
     );
     assert_eq!(verify_derived(&f.stage), Ok(()));

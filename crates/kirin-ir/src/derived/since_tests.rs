@@ -31,10 +31,11 @@ fn since_after(
 ) -> Since {
     let mut builder = BuilderStageInfo::from(stage);
     build(&mut builder.builder());
-    Since::incremental(&StageInfo {
-        nodes: builder.nodes,
-        ssas: builder.ssas.into_finished(),
-    })
+    Since::incremental(&StageInfo::from_parts(
+        builder.nodes,
+        builder.ssas.into_finished(),
+        Default::default(),
+    ))
 }
 
 fn first_value(stage: &StageInfo<TestLang>, block: Block) -> SSAValue {
@@ -45,7 +46,7 @@ fn first_value(stage: &StageInfo<TestLang>, block: Block) -> SSAValue {
 fn adding_ir_derives_only_what_was_added() {
     let (stage, blocks) = stage_of(100);
     let x = first_value(&stage, blocks[0]);
-    let (ssas, statements) = (stage.ssas.len(), stage.nodes.statements.len());
+    let (ssas, statements) = (stage.ssa_arena().len(), stage.nodes.statements.len());
     let block_count = stage.nodes.blocks.len();
     let since = since_after(stage, |b| {
         let reader = b.statement().definition(TestLang::Use(x)).new();
@@ -95,7 +96,7 @@ fn with_builder_seals_what_it_derived() {
     let since = Since::incremental(&stage);
     assert_eq!(since.statements, stage.nodes.statements.len());
     assert_eq!(since.blocks, stage.nodes.blocks.len());
-    assert_eq!(since.ssas, stage.ssas.len());
+    assert_eq!(since.ssas, stage.ssa_arena().len());
 }
 
 /// A statement parented to a digraph id no session has allocated is
@@ -123,7 +124,7 @@ fn a_member_of_a_future_digraph_is_rejected_and_undone() {
     );
     let since = Since::incremental(&stage);
     assert_eq!(since.statements, stage.nodes.statements.len());
-    assert_eq!(since.ssas, stage.ssas.len());
+    assert_eq!(since.ssas, stage.ssa_arena().len());
     stage
         .with_builder(|b| {
             let other = b.statement().definition(TestLang::Use(x)).new();
@@ -149,7 +150,7 @@ fn a_failed_session_leaves_the_stage_sealed() {
         })
         .expect_err("the placeholder is never resolved");
     let since = Since::incremental(&stage);
-    assert_eq!(since.ssas, stage.ssas.len());
+    assert_eq!(since.ssas, stage.ssa_arena().len());
     assert_eq!(since.statements, stage.nodes.statements.len());
     assert_eq!(since.blocks, stage.nodes.blocks.len());
 }
@@ -187,7 +188,7 @@ fn attaching_older_statements_to_a_new_module_derives_only_what_was_added() {
 fn retyping_an_older_value_derives_only_what_was_added() {
     let (stage, blocks) = stage_of(3);
     let x = first_value(&stage, blocks[0]);
-    let ssas = stage.ssas.len();
+    let ssas = stage.ssa_arena().len();
     let since = since_after(stage.clone(), |b| {
         b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
     });
@@ -204,7 +205,7 @@ fn retyping_an_older_value_derives_only_what_was_added() {
     retyped
         .with_builder(|b| b.ssa_mut(x).expect("x is live").set_ty(TestType::Any))
         .expect("the session builds valid IR");
-    let info = retyped.ssas[x].as_ref().expect("x is live");
+    let info = retyped.ssa_arena()[x].as_ref().expect("x is live");
     assert_eq!(info.ty(), &TestType::Any);
     crate::verify_derived(&retyped).expect("mirrors match the IR");
 }
@@ -224,7 +225,7 @@ fn sessions_on_a_large_stage_stay_incremental() {
             b.block().stmt(add).terminator(ret).new();
         };
         let sealed = (
-            stage.ssas.len(),
+            stage.ssa_arena().len(),
             stage.nodes.statements.len(),
             stage.nodes.blocks.len(),
         );
@@ -257,7 +258,10 @@ fn arenas_sealed_by_different_derivations_derive_everything() {
     let (other, _) = stage_of(3);
     *stage = (*other).clone();
     assert_eq!(stage.nodes.statements.unwritten_sealed(), Some(6));
-    assert_eq!(stage.ssas.unwritten_sealed(), Some(stage.ssas.len()));
+    assert_eq!(
+        stage.ssa_arena().unwritten_sealed(),
+        Some(stage.ssa_arena().len())
+    );
     assert_eq!(Since::incremental(&stage).statements, 0);
     stage
         .with_builder(|_| ())
@@ -273,7 +277,7 @@ fn a_failed_session_leaves_a_frame_opened_before_it() {
     let (mut stage, blocks) = stage_of(1);
     let x = first_value(&stage, blocks[0]);
     stage.nodes.begin_frame();
-    stage.ssas.begin_frame();
+    stage.begin_ssa_frame();
     let kept = stage
         .nodes
         .statements

@@ -64,7 +64,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             self.tombstone_statement(member, None);
         }
         for port in ports {
-            let _ = self.stage.ssas.delete(port);
+            self.stage.delete_ssa(port);
         }
         let _ = self.stage.nodes.ungraphs.delete(graph);
     }

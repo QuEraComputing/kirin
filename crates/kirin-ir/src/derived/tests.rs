@@ -17,11 +17,7 @@ use crate::{
 /// No `Rewriter` edit can produce this so the only way to check
 /// that the mismatch is reported is to forge it.
 fn clear_uses(stage: &mut StageInfo<TestLang>, value: SSAValue) {
-    value
-        .get_info_mut(stage)
-        .expect("live SSA value")
-        .uses
-        .clear();
+    stage.list_mut(value).expect("live SSA value").clear();
 }
 
 /// Empty a block's statement summary while its `prev`/`next` links still
@@ -152,4 +148,38 @@ fn a_hand_corrupted_block_body_is_reported_as_a_mismatch() {
     assert_eq!(derived.statements.len(), 3);
     // The terminator half is untouched and agrees.
     assert_eq!(installed.terminator, derived.terminator);
+}
+
+#[cfg(feature = "dense-uses")]
+#[test]
+fn pending_and_deleted_slots_remain_unavailable_across_bitmap_words() {
+    use crate::{InsertionPoint, RewriteError, Rewriter};
+    let mut f = operand_stage();
+    let x = f.x();
+    let mut rw = Rewriter::new(&mut f.stage);
+    let slots: Vec<_> = (0..130).map(|_| rw.new_result(TestType::I32)).collect();
+    let pending = SSAValue::from(slots[64]);
+    assert_eq!(
+        rw.replace_operand(f.add, 0, pending),
+        Err(RewriteError::UnknownValue(pending))
+    );
+    assert!(rw.stage().get_uses(pending).is_none());
+    assert_eq!(rw.stage().uses(x).len(), 2);
+    rw.create(InsertionPoint::Before(f.add), TestLang::Def(slots[129]))
+        .unwrap();
+    assert_eq!(rw.stage().get_uses(slots[129]), Some(&[][..]));
+    drop(rw);
+    assert!(f.stage.get_uses(pending).is_none());
+    let mut clone = f.stage.clone();
+    clone
+        .with_builder(|b| {
+            b.block().argument(TestType::I32).new();
+        })
+        .expect("the session builds valid IR");
+    assert!(clone.get_uses(pending).is_none());
+    assert_eq!(clone.uses(x), f.stage.uses(x));
+    verify_derived(&clone).unwrap();
+    f.stage.desync_reverse_liveness(pending);
+    assert!(matches!(verify_derived(&f.stage),
+        Err(VerifyError::Mismatch(errors)) if matches!(errors.as_slice(), [Mismatch::UseListLiveness {value}] if *value == pending)));
 }

@@ -8,7 +8,7 @@ use crate::derived::compare::multiset_eq;
 use crate::derived::error::{Finding, Mismatch};
 use crate::derived::{Since, SlotMap};
 
-/// The expected contents of every [`SSAInfo::uses`](crate::SSAInfo) list
+/// The expected contents of every [`StageInfo::uses`](crate::StageInfo) list
 /// derivation covers.
 pub(in crate::derived) struct UseMap {
     /// The full lists of the values derivation covers.
@@ -26,7 +26,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
     findings: &mut Vec<Finding>,
 ) -> UseMap {
     let mut table = UseMap {
-        lists: SlotMap::since(&stage.ssas, since.ssas),
+        lists: SlotMap::since(stage.ssa_arena(), since.ssas),
         older: Vec::new(),
     };
 
@@ -84,7 +84,7 @@ impl UseMap {
     /// live SSA value.
     fn record<L: Dialect>(&mut self, stage: &StageInfo<L>, value: SSAValue, used: Use) -> bool {
         if stage
-            .ssas
+            .ssa_arena()
             .get(value)
             .and_then(|item| item.data.as_ref())
             .is_none()
@@ -106,24 +106,14 @@ impl UseMap {
     /// statement uses, and its new yields at the end.
     pub(in crate::derived) fn install<L: Dialect>(self, stage: &mut StageInfo<L>) {
         let Self { lists, older } = self;
-        let items = &mut stage.ssas.items;
-        assert!(lists.base() + lists.len() == items.len());
-        for (item, uses) in items.iter_mut().skip(lists.base()).zip(lists.into_iter()) {
-            if let Some(info) = item.data.as_mut() {
-                *info.uses_mut() = uses;
-            }
-        }
+        stage.install_uses(lists.base(), lists.into_iter().collect());
         // Splice each older value's new uses in once, so a session adding m
         // readers of a value costs O(m + k) for its k older uses, not O(m·k).
         // The sort is stable: a value's uses keep their derivation order.
         let mut older = older;
         older.sort_by_key(|&(value, _)| Id::from(value).raw());
         for group in older.chunk_by(|(a, _), (b, _)| a == b) {
-            let uses = items[Id::from(group[0].0).raw()]
-                .data
-                .as_mut()
-                .expect("a recorded value is live")
-                .uses_mut();
+            let uses = stage.installed_uses_mut(group[0].0);
             let is_yield = |u: &Use| matches!(u, Use::DiGraphYield { .. });
             let (yields, statements): (Vec<Use>, Vec<Use>) =
                 group.iter().map(|&(_, used)| used).partition(is_yield);
@@ -146,21 +136,30 @@ impl UseMap {
         stage: &StageInfo<L>,
         out: &mut Vec<Mismatch>,
     ) {
-        for (raw, item) in stage.ssas.items.iter().enumerate() {
+        for (raw, item) in stage.ssa_arena().items.iter().enumerate() {
+            #[cfg(feature = "dense-uses")]
+            if stage.get_uses(SSAValue::from(Id::from_raw(raw))).is_some()
+                != (!item.deleted() && item.is_some())
+            {
+                out.push(Mismatch::UseListLiveness {
+                    value: SSAValue::from(Id::from_raw(raw)),
+                });
+                continue;
+            }
             // A tombstoned slot keeps whatever use list it had when it was
             // deleted; that payload is unreachable, so it is not compared.
             if item.deleted() {
                 continue;
             }
-            let Some(info) = item.data.as_ref() else {
+            if item.is_none() {
                 continue;
-            };
+            }
             let value = SSAValue::from(Id::from_raw(raw));
             let derived: &[Use] = self.lists.get(value).map_or(&[], |uses| uses.as_slice());
-            if !multiset_eq(info.uses(), derived) {
+            if !multiset_eq(stage.uses(value), derived) {
                 out.push(Mismatch::Uses {
                     value,
-                    installed: info.uses().to_vec(),
+                    installed: stage.uses(value).to_vec(),
                     derived: derived.to_vec(),
                 });
             }

@@ -17,7 +17,7 @@ pub(super) fn check<L: Dialect>(stage: &StageInfo<L>, since: Since, findings: &m
     let nodes = &stage.nodes;
     let statement_live = |stmt| nodes.statements.get(stmt).is_some();
 
-    for (raw, item) in stage.ssas.items.iter().enumerate().skip(since.ssas) {
+    for (raw, item) in stage.ssa_arena().items.iter().enumerate().skip(since.ssas) {
         if item.deleted() {
             continue;
         }
