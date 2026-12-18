@@ -348,7 +348,7 @@ impl Syntax<'_> {
         ast_name: &syn::Ident,
         variant: Option<&syn::Ident>,
         syntax: &crate::codegen::StatementSyntax<'_>,
-        tuple: bool,
+        (tuple, value): (bool, bool),
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
     ) -> TokenStream {
@@ -362,12 +362,25 @@ impl Syntax<'_> {
 
         // Named and positional fields use the same result numbering.
         let mut result_index = 0;
-        let mut fields = syntax.ast_fields();
+        // A value record is its own AST, so it also holds the defaulted
+        // fields its format leaves out; a statement's AST omits them.
+        let mut fields = if value {
+            syntax.fields.iter().collect()
+        } else {
+            syntax.ast_fields()
+        };
         if tuple {
             fields.sort_by_key(|field| field.index);
         }
         let values = fields.into_iter().map(|field| {
+            let default = field
+                .default_value()
+                .filter(|_| !field_occurrences.contains_key(&field.index));
             let value = match (field.category(), &field.collection) {
+                _ if default.is_some() => {
+                    let expr = default.map(|default| default.to_expr());
+                    quote!(#expr)
+                }
                 (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
                     field,
                     &field_occurrences,

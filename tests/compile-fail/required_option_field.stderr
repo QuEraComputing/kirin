@@ -12,7 +12,7 @@ error[E0277]: `Option<u32>` cannot be used as a required attribute field
              ArithValue
              Function
              ModuleSymbolRef
+             NameofSSAValue<'t>
              Retry
-             Signature<T>
            and $N others
    = note: required for `Option<u32>` to implement `RequiredField<'t, Option<u32>>`

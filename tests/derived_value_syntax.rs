@@ -1,0 +1,268 @@
+use kirin::ir::Dialect;
+use kirin::parsers::{HasParser, NameofSSAValue, StrictList, SymbolName, parse_ast};
+use kirin_arith::ArithType;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
+enum Stage {
+    #[chumsky(format = "a")]
+    A,
+    #[chumsky(format = "b")]
+    B,
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{stage} v1 {entry}[memory {bytes}]")]
+struct Header<'t> {
+    stage: Stage,
+    entry: SymbolName<'t>,
+    bytes: Option<u64>,
+}
+
+#[test]
+fn record_borrows_source_and_retains_spans() {
+    let header = parse_ast::<Header>("a v1 @main memory 4096").unwrap();
+    assert_eq!(header.stage, Stage::A);
+    assert_eq!(header.entry.name, "main");
+    assert_eq!(header.entry.span.into_range(), 5..10);
+    assert_eq!(header.bytes, Some(4096));
+    assert_eq!(parse_ast::<Header>("b v1 @test").unwrap().bytes, None);
+    for invalid in [
+        "c v1 @x",
+        "a v2 @x",
+        "a v1 x",
+        "a v1 @x memory",
+        "a v1 @x memory -1",
+    ] {
+        assert!(parse_ast::<Header>(invalid).is_err(), "{invalid}");
+    }
+}
+
+/// The input lifetime may have any name.
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "entry {entry}")]
+struct Entry<'src> {
+    entry: SymbolName<'src>,
+}
+
+#[test]
+fn record_names_its_input_lifetime_freely() {
+    assert_eq!(parse_ast::<Entry>("entry @f").unwrap().entry.name, "f");
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{name}: {ty}")]
+struct Parameter<'t, T> {
+    name: NameofSSAValue<'t>,
+    ty: T,
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "({args}) -> ({outputs})")]
+struct Signature<'t, T> {
+    #[chumsky(with = StrictList)]
+    args: Vec<Parameter<'t, T>>,
+    outputs: Vec<T>,
+}
+
+#[test]
+fn nested_generic_records() {
+    let sig = parse_ast::<Signature<Stage>>("(%x: a, %y: b) -> (b, a,)").unwrap();
+    assert_eq!(sig.args[0].name.name, "x");
+    assert_eq!(sig.args[1].ty, Stage::B);
+    assert_eq!(sig.outputs, [Stage::B, Stage::A]);
+    assert!(parse_ast::<Signature<Stage>>("(%x: a,) -> ()").is_err());
+}
+
+/// Owned generic records need no input lifetime and no parser bounds.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
+#[chumsky(value, format = "<{ty}>")]
+struct Typed<T> {
+    ty: T,
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{first}[ or {second}] with {rest}")]
+struct Choices<T> {
+    first: Typed<T>,
+    second: Option<Typed<T>>,
+    #[chumsky(with = StrictList)]
+    rest: Vec<Typed<T>>,
+}
+
+/// An owned record is an ordinary field of a dialect statement.
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = ArithType, crate = kirin::ir)]
+#[chumsky(format = "$annotate {note}")]
+struct Annotate {
+    note: Typed<Stage>,
+}
+
+#[test]
+fn owned_generic_records() {
+    let annotate = parse_ast::<Annotate>("annotate <b>").unwrap();
+    assert_eq!(annotate.note, Typed { ty: Stage::B });
+    let choices = parse_ast::<Choices<Stage>>("<a> or <b> with <b>, <a>").unwrap();
+    assert_eq!(choices.first, Typed { ty: Stage::A });
+    assert_eq!(choices.second, Some(Typed { ty: Stage::B }));
+    assert_eq!(choices.rest.len(), 2);
+    let choices = parse_ast::<Choices<Stage>>("<b> with").unwrap();
+    assert_eq!(choices.second, None);
+    assert!(choices.rest.is_empty());
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "[{outputs} =] op({args})")]
+struct Invocation<'t> {
+    #[chumsky(with = StrictList::<1>)]
+    outputs: Vec<NameofSSAValue<'t>>,
+    #[chumsky(with = StrictList)]
+    args: Vec<NameofSSAValue<'t>>,
+}
+
+#[test]
+fn optional_list_requires_an_element_if_present() {
+    let inv = parse_ast::<Invocation>("%x, %y = op(%z)")
+        .unwrap()
+        .into_root();
+    assert_eq!(inv.outputs[1].name, "y");
+    assert_eq!(inv.args[0].name, "z");
+    assert!(parse_ast::<Invocation>("op()").unwrap().outputs.is_empty());
+    for invalid in ["= op()", "%x, = op()", "op(%x,)"] {
+        assert!(parse_ast::<Invocation>(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value)]
+enum Mode {
+    #[chumsky(format = "$default")]
+    Default,
+    #[chumsky(format = "memory {bytes}")]
+    Limit { bytes: u64 },
+}
+
+#[test]
+fn owned_value_enum_parses_only_the_chosen_variant() {
+    assert_eq!(parse_ast::<Mode>("default").unwrap(), Mode::Default);
+    assert_eq!(
+        parse_ast::<Mode>("memory 32").unwrap(),
+        Mode::Limit { bytes: 32 }
+    );
+    assert!(parse_ast::<Mode>("memory").is_err());
+}
+
+/// More than eight variants, most led by a keyword, so the parser
+/// dispatches by keyword and groups its alternatives.
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value)]
+enum Setting<'t> {
+    #[chumsky(format = "$off")]
+    Off,
+    #[chumsky(format = "$on")]
+    On,
+    #[chumsky(format = "$limit.soft {bytes}")]
+    SoftLimit { bytes: u64 },
+    #[chumsky(format = "$limit {bytes}")]
+    Limit { bytes: u64 },
+    #[chumsky(format = "$entry {name}")]
+    Entry { name: SymbolName<'t> },
+    #[chumsky(format = "$stage {stage}")]
+    Stage { stage: Stage },
+    #[chumsky(format = "$names ({names})")]
+    Names { names: Vec<NameofSSAValue<'t>> },
+    #[chumsky(format = "$pair {a}, {b}")]
+    Pair { a: u64, b: u64 },
+    #[chumsky(format = "$header {header}")]
+    Header { header: Header<'t> },
+    #[chumsky(format = "{name} = {value}")]
+    Assign {
+        name: NameofSSAValue<'t>,
+        value: u64,
+    },
+}
+
+#[test]
+fn wide_value_enum_dispatches_by_keyword() {
+    let parse = |text| parse_ast::<Setting>(text).map(|parsed| parsed.into_root());
+    assert_eq!(parse("off").unwrap(), Setting::Off);
+    assert_eq!(parse("on").unwrap(), Setting::On);
+    assert_eq!(parse("limit 3").unwrap(), Setting::Limit { bytes: 3 });
+    assert_eq!(
+        parse("limit.soft 4").unwrap(),
+        Setting::SoftLimit { bytes: 4 }
+    );
+    assert!(matches!(parse("entry @f").unwrap(), Setting::Entry { name } if name.name == "f"));
+    assert_eq!(
+        parse("stage b").unwrap(),
+        Setting::Stage { stage: Stage::B }
+    );
+    assert!(
+        matches!(parse("names (%a, %b)").unwrap(), Setting::Names { names } if names.len() == 2)
+    );
+    assert_eq!(parse("pair 1, 2").unwrap(), Setting::Pair { a: 1, b: 2 });
+    assert!(matches!(
+        parse("header a v1 @m memory 8").unwrap(),
+        Setting::Header { header } if header.bytes == Some(8)
+    ));
+    assert!(matches!(
+        parse("%x = 5").unwrap(),
+        Setting::Assign { value: 5, .. }
+    ));
+    for invalid in ["of", "limit", "limit.hard 3", "pair 1", "%x = @f"] {
+        assert!(parse(invalid).is_err(), "{invalid}");
+    }
+}
+
+/// A value is classified as a value whatever its type is named, so records
+/// named like IR handles nest, directly or qualified.
+mod named_like_ir {
+    use kirin::parsers::HasParser;
+
+    #[derive(Debug, Clone, PartialEq, HasParser)]
+    #[chumsky(value, format = "sym {id}")]
+    pub struct Symbol {
+        pub id: u64,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "fn {sig} at {at}[ or {alt}] in {all}")]
+struct Func<'t> {
+    sig: Signature<'t, Stage>,
+    at: named_like_ir::Symbol,
+    alt: Option<named_like_ir::Symbol>,
+    all: Vec<named_like_ir::Symbol>,
+}
+
+#[test]
+fn records_named_like_ir_handles_nest() {
+    let func = parse_ast::<Func>("fn (%x: a) -> (b) at sym 1 in sym 2, sym 3").unwrap();
+    assert_eq!(func.sig.args[0].name.name, "x");
+    assert_eq!(func.at, named_like_ir::Symbol { id: 1 });
+    assert_eq!(func.alt, None);
+    assert_eq!(func.all.len(), 2);
+}
+
+/// A field outside the format takes its default.
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "<{x}>")]
+struct Defaulted {
+    x: u64,
+    #[kirin(default)]
+    cache: Vec<u8>,
+    #[kirin(default = 7)]
+    seven: u64,
+}
+
+#[test]
+fn record_fields_outside_the_format_take_defaults() {
+    let value = parse_ast::<Defaulted>("<3>").unwrap();
+    assert_eq!(
+        value,
+        Defaulted {
+            x: 3,
+            cache: Vec::new(),
+            seven: 7
+        }
+    );
+}

@@ -71,6 +71,18 @@ impl ImplBounds {
             .collect()
     }
 
+    /// Each generic field parses into its own type, as a value record
+    /// stores the parsed field directly.
+    pub fn value_types_parse_into_themselves(
+        &self,
+        lt: &syn::Lifetime,
+    ) -> Vec<syn::WherePredicate> {
+        self.value_types
+            .iter()
+            .filter_map(|field| field.parse_into_itself(&self.crate_path, lt))
+            .collect()
+    }
+
     /// The parser bound of one field. A required field of the IR type with
     /// the default parser gets none: [`Self::ir_type_has_parser`] already
     /// covers it, and a second `RequiredField` bound would make rustc keep its
