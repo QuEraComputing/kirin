@@ -52,7 +52,7 @@ pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
             continue;
         }
         let graph_wires = wires
-            .get_mut(UnGraph::from(Id(raw)))
+            .get_mut(UnGraph::from(Id::from_raw(raw)))
             .expect("sized like the ungraph arena");
         for &port in item.edge_ports() {
             graph_wires.insert(port.into(), SmallVec::new());
@@ -142,7 +142,7 @@ fn members_of<'s, L: Dialect, G: Copy>(
         let Some(graph) = graph_of(parent) else {
             continue;
         };
-        let stmt = Statement::from(Id(raw));
+        let stmt = Statement::from(Id::from_raw(raw));
         if is_live(stage, graph) {
             members.push((stmt, &**item, graph));
         } else {

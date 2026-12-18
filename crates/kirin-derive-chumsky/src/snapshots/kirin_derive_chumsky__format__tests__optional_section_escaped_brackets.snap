@@ -17,7 +17,9 @@ Format {
                     "in",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "start",
@@ -27,7 +29,9 @@ Format {
             tokens: [
                 DotDot,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "end",
@@ -37,7 +41,9 @@ Format {
             tokens: [
                 EscapedLBracket,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Token {
             tokens: [
@@ -45,7 +51,9 @@ Format {
                     "step",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "step",
@@ -55,7 +63,9 @@ Format {
             tokens: [
                 EscapedRBracket,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
     ],
 }

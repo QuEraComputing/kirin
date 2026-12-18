@@ -198,16 +198,16 @@ mod tests {
     };
 
     fn stmt(raw: usize) -> Statement {
-        Statement(Id(raw))
+        Statement(Id::from_raw(raw))
     }
 
     fn value(raw: usize) -> SSAValue {
-        SSAValue(Id(raw))
+        SSAValue(Id::from_raw(raw))
     }
 
     fn empty_digraph() -> DiGraphInfo<LangA> {
         GraphInfo::new(
-            Id(0),
+            Id::from_raw(0),
             None,
             None,
             Vec::new(),
@@ -310,7 +310,14 @@ mod tests {
     }
 
     fn empty_ungraph() -> UnGraphInfo<LangA> {
-        GraphInfo::new(Id(0), None, None, Vec::new(), 0, UnGraphExtra::default())
+        GraphInfo::new(
+            Id::from_raw(0),
+            None,
+            None,
+            Vec::new(),
+            0,
+            UnGraphExtra::default(),
+        )
     }
 
     #[test]

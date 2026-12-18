@@ -13,7 +13,10 @@ Format {
                     "something",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+                false,
+            ],
         },
         Field(
             "value",
@@ -25,7 +28,9 @@ Format {
                     "from",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "address",
@@ -35,7 +40,9 @@ Format {
             tokens: [
                 Colon,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "value",
@@ -45,7 +52,9 @@ Format {
             tokens: [
                 Arrow,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "result",

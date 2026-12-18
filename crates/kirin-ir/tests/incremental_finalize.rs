@@ -59,7 +59,7 @@ struct Built {
 /// older blocks, sometimes grouped in a new CFG, sometimes a new digraph
 /// yielding an older value. Sometimes it also changes something older, which
 /// makes finalization derive the whole stage again.
-fn session(stage: &mut BuilderStageInfo<BuilderDialect>, built: &mut Built, rng: &mut Lcg) {
+fn session(stage: &mut Builder<'_, BuilderDialect>, built: &mut Built, rng: &mut Lcg) {
     let mut new_blocks = Vec::new();
     for _ in 0..1 + rng.below(3) {
         let arity = 1 + rng.below(2);
@@ -433,7 +433,7 @@ fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Statement) {
 /// return the findings it was rejected with.
 fn rejected_findings(
     stage: &mut StageInfo<BuilderDialect>,
-    reader: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>) -> BuilderDialect,
+    reader: impl FnOnce(&mut Builder<'_, BuilderDialect>) -> BuilderDialect,
 ) -> Vec<Finding> {
     let err = stage
         .with_builder(|b| {
@@ -676,7 +676,7 @@ fn a_session_after_a_rejected_one_does_not_see_it() {
 /// The findings of a session that `build` makes malformed.
 fn malformed(
     stage: &mut StageInfo<BuilderDialect>,
-    build: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>),
+    build: impl FnOnce(&mut Builder<'_, BuilderDialect>),
 ) -> Vec<Finding> {
     let before = dump(stage);
     let err = stage
