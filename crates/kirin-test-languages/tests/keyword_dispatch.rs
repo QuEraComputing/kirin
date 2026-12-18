@@ -186,13 +186,28 @@ enum Typed {
         results: Vec<ResultValue>,
     },
     #[chumsky(format = "$a {x}")]
-    A { x: u32 },
+    A {
+        #[chumsky(with = Tracked)]
+        x: u32,
+    },
     #[chumsky(format = "$b {x}")]
     B { x: u32 },
     #[chumsky(format = "$c {x}")]
     C { x: u32 },
     #[chumsky(format = "$neg {x} -> {r:type}")]
     Neg { x: SSAValue, r: ResultValue },
+    #[chumsky(format = "$last ({args})[ -> {results:type}]")]
+    Last {
+        args: Vec<SSAValue>,
+        results: Vec<ResultValue>,
+    },
+}
+
+#[test]
+fn variadic_results_skip_unrelated_parser_construction() {
+    BUILDS.set(0);
+    parse_ast::<Typed>("last ()").unwrap();
+    assert_eq!(BUILDS.get(), 0);
 }
 
 #[test]
