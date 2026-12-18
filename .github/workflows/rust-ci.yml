@@ -67,7 +67,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
+        # Compile-fail snapshots include standard-library source excerpts.
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy --component rust-src
       - uses: Swatinem/rust-cache@v2
       # The same command as the `cargo-clippy-dense-uses` hook in prek.toml.
       - name: Lint
