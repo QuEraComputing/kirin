@@ -206,7 +206,7 @@ fn ungraph_builder_rejects_successors() {
 fn ungraph_builder_rejects_edge_with_operands() {
     let mut stage = new_stage();
     let (_, wire) = make_wire(&mut stage);
-    let result: ResultValue = stage.ssa_arena().next_id().into();
+    let result: ResultValue = stage.next_ssa_id().into();
     let param_wire = stage
         .statement()
         .definition(BuilderDialect::ParamWire(wire, result))
@@ -228,7 +228,7 @@ fn attach_nodes_to_ungraph_rejects_edge_as_node() {
 fn attach_nodes_to_ungraph_rejects_edge_with_operands() {
     let mut stage = new_stage();
     let (_, wire) = make_wire(&mut stage);
-    let result: ResultValue = stage.ssa_arena().next_id().into();
+    let result: ResultValue = stage.next_ssa_id().into();
     let param_wire = stage
         .statement()
         .definition(BuilderDialect::ParamWire(wire, result))
@@ -284,7 +284,7 @@ fn digraph_builder_resolves_builder_port_placeholders() {
         .new();
 
     // Check placeholder deletion via builder arena before converting
-    assert!(stage.ssa_arena().get(placeholder).is_none());
+    assert!(stage.ssa_info(placeholder).is_none());
 
     let stage = stage.finalize().unwrap();
     let info = dg.expect_info(&stage);

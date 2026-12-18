@@ -1,7 +1,8 @@
 use super::id::{Id, Identifier};
 use super::item::Item;
+use super::journal::Frame;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -11,22 +12,101 @@ use super::item::Item;
     ))
 )]
 pub struct Arena<I: Identifier, T> {
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_items"))]
     pub(crate) items: Vec<Item<T>>,
+    /// The slots below this are sealed: the stage's derived metadata covers
+    /// them, so they need not be derived again until one changes. See
+    /// [`seal`](Self::seal).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) sealed: usize,
+    /// Whether a sealed slot has been mutably borrowed since the last seal,
+    /// other than through [`get_mut_unmirrored`](Self::get_mut_unmirrored).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) written: bool,
+    /// The derivation that last sealed the arena. One derivation stamps the
+    /// same process-unique number on every arena it seals, so arenas that
+    /// carry different numbers were sealed by different derivations and
+    /// their seals cannot be trusted together. Zero if never sealed.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) derivation: u64,
+    /// The open builder-session frames, innermost last, which can undo what
+    /// was done since each began. See [`begin_frame`](Self::begin_frame).
+    /// A clone does not carry them.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) frames: Vec<Frame<T>>,
     marker: std::marker::PhantomData<I>,
 }
 
-impl<I: Identifier, T> Default for Arena<I, T> {
-    fn default() -> Self {
+#[cfg(feature = "serde")]
+fn deserialize_items<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Item<T>>, D::Error> {
+    let items = <Vec<Item<T>> as serde::Deserialize>::deserialize(deserializer)?;
+    if items.len() > Id::MAX_SLOTS {
+        return Err(serde::de::Error::custom("too many arena slots"));
+    }
+    Ok(items)
+}
+
+/// A copy of the arena as it is now: its items, seal and derivation, but
+/// none of the open frames. The copy is a separate arena that no session has
+/// begun on, so nothing done before the copy can be undone on it.
+impl<I: Identifier, T: Clone> Clone for Arena<I, T> {
+    fn clone(&self) -> Self {
         Self {
-            items: Vec::new(),
+            items: self.items.clone(),
+            sealed: self.sealed,
+            written: self.written,
+            derivation: self.derivation,
+            frames: Vec::new(),
             marker: std::marker::PhantomData,
         }
     }
 }
 
+impl<I: Identifier, T> Default for Arena<I, T> {
+    fn default() -> Self {
+        Self::from_items(Vec::new())
+    }
+}
+
 impl<I: Identifier, T> Arena<I, T> {
+    fn from_items(items: Vec<Item<T>>) -> Self {
+        Self {
+            items,
+            sealed: 0,
+            written: false,
+            derivation: 0,
+            frames: Vec::new(),
+            marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Seal every slot allocated so far: the stage's derived metadata, from
+    /// the derivation numbered `derivation`, now covers them. Any later
+    /// mutable borrow of a sealed slot is recorded, so derivation can tell
+    /// whether only slots allocated since need it.
+    pub(crate) fn seal(&mut self, derivation: u64) {
+        self.sealed = self.items.len();
+        self.written = false;
+        self.derivation = derivation;
+    }
+
+    /// The derivation that last sealed the arena, zero if none.
+    pub(crate) fn derivation(&self) -> u64 {
+        self.derivation
+    }
+
+    /// The number of sealed slots, or `None` if a sealed slot has been
+    /// mutably borrowed since the last [`seal`](Self::seal).
+    pub(crate) fn unwritten_sealed(&self) -> Option<usize> {
+        (!self.written).then_some(self.sealed)
+    }
+
+    /// The next slot. Panics if all `u32::MAX` slots have been allocated,
+    /// including deleted slots.
     pub fn next_id(&self) -> I {
-        I::from(Id(self.items.len()))
+        I::from(Id::from_raw(self.items.len()))
     }
 
     /// Returns the total number of slots (including deleted tombstones).
@@ -40,6 +120,7 @@ impl<I: Identifier, T> Arena<I, T> {
     }
 
     /// Allocate a new item in the arena and return its identifier.
+    /// Panics on ID exhaustion, as in [`Self::next_id`].
     #[must_use]
     pub fn alloc(&mut self, item: T) -> I {
         let id = self.next_id();
@@ -47,6 +128,22 @@ impl<I: Identifier, T> Arena<I, T> {
         id
     }
 
+    /// Append items after the last slot, keeping their deletion flags. An
+    /// empty arena takes the vector over rather than copying it.
+    pub(crate) fn append(&mut self, mut items: Vec<Item<T>>) {
+        assert!(
+            items.len() <= Id::MAX_SLOTS - self.len(),
+            "too many arena slots"
+        );
+        if self.items.is_empty() {
+            self.items = items;
+        } else {
+            self.items.append(&mut items);
+        }
+    }
+
+    /// Construct an item with its assigned identifier. Panics before calling
+    /// `f` on ID exhaustion, as in [`Self::next_id`].
     #[must_use]
     pub fn alloc_with_id(&mut self, f: impl FnOnce(I) -> T) -> I {
         let id = self.next_id();
@@ -65,9 +162,58 @@ impl<I: Identifier, T> Arena<I, T> {
 
     /// Mutable counterpart of [`get`](Self::get): live items only.
     pub fn get_mut(&mut self, id: impl Into<I>) -> Option<&mut Item<T>> {
-        self.items
-            .get_mut(id.into().into().raw())
-            .filter(|arena_item| !arena_item.deleted)
+        let raw = id.into().into().raw();
+        if self
+            .items
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
+        self.written |= raw < self.sealed;
+        self.record(raw);
+        Some(&mut self.items[raw])
+    }
+
+    /// [`get_mut`](Self::get_mut) for a write that no derived mirror reads,
+    /// so a sealed slot stays unwritten for derivation. The write is still
+    /// recorded, so a failed session undoes it.
+    ///
+    /// The caller must change only what derivation ignores: a statement's
+    /// module membership (a `None` or `Module` parent and the `prev`/`next`
+    /// links of a module member).
+    pub(crate) fn get_mut_unmirrored(&mut self, id: impl Into<I>) -> Option<&mut Item<T>> {
+        let raw = id.into().into().raw();
+        if self
+            .items
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
+        self.record(raw);
+        Some(&mut self.items[raw])
+    }
+
+    /// [`get_mut_unmirrored`](Self::get_mut_unmirrored) for a caller that
+    /// learns only later whether its write reaches a mirror. Also returns
+    /// the arena's write mark if the slot is sealed: the caller sets it to
+    /// `true` before a write that a mirror reads.
+    pub(crate) fn get_mut_with_mark(
+        &mut self,
+        id: impl Into<I>,
+    ) -> Option<(&mut Item<T>, Option<&mut bool>)> {
+        let raw = id.into().into().raw();
+        if self
+            .items
+            .get(raw)
+            .is_none_or(|arena_item| arena_item.deleted)
+        {
+            return None;
+        }
+        self.record(raw);
+        let mark = (raw < self.sealed).then_some(&mut self.written);
+        Some((&mut self.items[raw], mark))
     }
 
     #[must_use]
@@ -93,6 +239,8 @@ impl<I: Identifier, T> Arena<I, T> {
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
+        self.written |= self.sealed > 0;
+        self.record_all();
         self.items
             .iter_mut()
             .filter(|arena_item| !arena_item.deleted)
@@ -122,10 +270,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 }
             })
             .collect::<Result<Vec<_>, E>>()?;
-        Ok(Arena {
-            items,
-            marker: std::marker::PhantomData,
-        })
+        Ok(Arena::from_items(items))
     }
 
     /// Fallibly map all live items, using an `Option`-based tombstone for deleted items.
@@ -152,10 +297,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 }
             })
             .collect::<Result<Vec<_>, E>>()?;
-        Ok(Arena {
-            items,
-            marker: std::marker::PhantomData,
-        })
+        Ok(Arena::from_items(items))
     }
 
     /// Map live items with `f`, deleted items with `tombstone`.
@@ -177,10 +319,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 },
             })
             .collect();
-        Arena {
-            items,
-            marker: std::marker::PhantomData,
-        }
+        Arena::from_items(items)
     }
 
     /// Map all items (live and deleted) infallibly.
@@ -194,10 +333,7 @@ impl<I: Identifier, T> Arena<I, T> {
                 data: f(item.data),
             })
             .collect();
-        Arena {
-            items,
-            marker: std::marker::PhantomData,
-        }
+        Arena::from_items(items)
     }
 }
 
@@ -303,10 +439,10 @@ mod tests {
 
         let map = arena.gc();
         assert_eq!(arena.len(), 2);
-        assert_eq!(map.get(a), Some(TestId(Id(0))));
+        assert_eq!(map.get(a), Some(TestId(Id::from_raw(0))));
         assert_eq!(map.get(b), None);
         let new_c = map.get(c).unwrap();
-        assert_eq!(new_c, TestId(Id(1)));
+        assert_eq!(new_c, TestId(Id::from_raw(1)));
         assert_eq!(**arena.get(new_c).unwrap(), "c");
     }
 
