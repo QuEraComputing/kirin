@@ -143,7 +143,7 @@ An `attribute` unit’s `data` holds an inner unit and a raw `id` for shared typ
 | `type-attribute` | `TypeVar` | `varname` `str` unit · `bound` attribute |
 | `type-attribute` | `Vararg` | `typ` attribute |
 | `type-attribute` | `Generic` | `body` attribute · `vars` `tuple` of attributes · `vararg` attribute or `none` |
-| `type-attribute` | `FunctionType` | `params_type` `tuple` of attributes · `return_type` attribute |
+| `type-attribute` | `FunctionType` | `params_type` `tuple` of attributes · `return_type` attribute or `none` |
 
 Type classes live in `kirin.ir.attrs.types` and `PyAttr` in `kirin.ir.attrs.py`.
 
