@@ -12,7 +12,7 @@ pub(super) fn parser() -> RuleParser {
 
 /// A parser whose match already binds `r`, the result of
 /// `match_stmt![Arith::neg(x)]`, so rewrite actions have a matched statement to
-/// act on.
+/// act on. The parser is past the match, parsing the replacement.
 pub(super) fn matched_parser() -> RuleParser {
     let mut parser = parser();
     let ids = parser
@@ -21,6 +21,7 @@ pub(super) fn matched_parser() -> RuleParser {
     for id in ids {
         parser.push_body(id);
     }
+    parser.in_replacement = true;
     parser
 }
 

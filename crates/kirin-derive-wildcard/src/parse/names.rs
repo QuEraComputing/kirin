@@ -20,13 +20,21 @@ pub(crate) enum Name {
 impl RuleParser {
     /// The value `name` refers to: its `let` binding, or else the value of a
     /// hole statement. If it is the first use of the name as a hole, it is
-    /// created, added to the body and shared by every later use.
+    /// created, added to the body and shared by every later use. In the
+    /// replacement, a name not bound by then is an error: matching would
+    /// never bind a hole first read there.
     pub(super) fn resolve_value(&mut self, name: &syn::Ident) -> syn::Result<ValueId> {
         match self.names.get(&name.unraw().to_string()).copied() {
             Some(Name::Value(id)) => Ok(id),
             Some(Name::Statement(_)) => Err(syn::Error::new_spanned(
                 name,
                 format!("`{name}` names a statement, not a value: use one of its results"),
+            )),
+            None if self.in_replacement => Err(syn::Error::new_spanned(
+                name,
+                format!(
+                    "`{name}` is not bound here: the replacement reads only names the match binds, or a `let` before it in the `rewrite!` body or in an enclosing block"
+                ),
             )),
             None => {
                 let id = self.add_hole(Some(name.clone()), name.span());

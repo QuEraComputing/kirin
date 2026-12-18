@@ -85,8 +85,8 @@ fn parse_replacement_reads_nested_blocks_without_arguments() {
     }
 }
 
-/// A name bound in a block is not visible after it: a later use is a hole.
-/// Sibling blocks may bind the same name.
+/// A name bound in a block is not visible after it: a later read is
+/// reported there. Sibling blocks may bind the same name.
 #[test]
 fn parse_replacement_scopes_names_to_their_block() {
     let mut parser = matched_parser();
@@ -101,17 +101,10 @@ fn parse_replacement_scopes_names_to_their_block() {
             })];
         ))
         .unwrap();
-    let after = parser
-        .parse_replacement(&parse_quote!(let m = create![Arith::neg(n)];))
-        .unwrap();
-    let model = parser.model;
-    let StmtKind::Dialect { args, .. } = &model.statement(after).kind else {
-        panic!("expected a statement of the language");
-    };
-    let Arg::One(arg) = &args[0] else {
-        panic!("expected a single value");
-    };
-    assert!(model.is_hole(arg.value));
+    assert_eq!(
+        error(parser.parse_replacement(&parse_quote!(let m = create![Arith::neg(n)];))),
+        "`n` is not bound here: the replacement reads only names the match binds, or a `let` before it in the `rewrite!` body or in an enclosing block"
+    );
 }
 
 /// A block cannot bind a name visible where it is written, by an argument

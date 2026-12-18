@@ -289,7 +289,7 @@ fn parse_checks_the_signature() {
 
 #[test]
 fn parse_rejects_a_hole_no_matched_statement_reads() {
-    let cases: [(syn::ItemFn, &str); 3] = [
+    let cases: [(syn::ItemFn, &str); 2] = [
         // Only passed to a native call.
         (
             parse_quote!(
@@ -297,18 +297,6 @@ fn parse_rejects_a_hole_no_matched_statement_reads() {
                     is_power_of_two(y);
                     let r = match_stmt![Arith::neg(x)];
                     replace!(r, x)
-                }
-            ),
-            "y",
-        ),
-        // First used in the rewrite.
-        (
-            parse_quote!(
-                fn rule() {
-                    let r = match_stmt![Arith::neg(x)];
-                    rewrite!(r, {
-                        replace!(r, y);
-                    })
                 }
             ),
             "y",
@@ -333,6 +321,34 @@ fn parse_rejects_a_hole_no_matched_statement_reads() {
             format!(
                 "the hole `{hole}` is not an argument of any `match_stmt![..]`, so matching will never bind it"
             )
+        );
+    }
+}
+
+/// A name the replacement reads that nothing bound is reported where it is
+/// read, rather than as a hole matching never binds.
+#[test]
+fn parse_rejects_a_name_first_read_in_the_replacement() {
+    let cases: [syn::ItemFn; 2] = [
+        parse_quote!(
+            fn rule() {
+                let r = match_stmt![Arith::neg(x)];
+                rewrite!(r, {
+                    replace!(r, y);
+                })
+            }
+        ),
+        parse_quote!(
+            fn rule() {
+                let r = match_stmt![Arith::neg(x)];
+                replace!(r, y)
+            }
+        ),
+    ];
+    for item in cases {
+        assert_eq!(
+            error(RuleParser::parse(&item)),
+            "`y` is not bound here: the replacement reads only names the match binds, or a `let` before it in the `rewrite!` body or in an enclosing block"
         );
     }
 }
