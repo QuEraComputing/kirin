@@ -347,7 +347,11 @@ usually write zero framework-trait impls:
    blanket impl.
 3. **Value and error types** — plain Rust: a value type with the operator
    impls the dialects need, an error enum with `From` impls for
-   `InterpreterError` and the dialect errors in use.
+   `InterpreterError` and the dialect errors in use. A dialect error may also
+   convert into `InterpreterError` directly, which keeps only text:
+   `Custom(&'static str)` a fixed message per variant (`ArrayError`),
+   `Message(String)` the formatted details (`StructError`). A language that
+   matches on dialect errors keeps them as variants of its own error enum.
 4. **Engine + linker** — components selected by value:
 
 ```rust

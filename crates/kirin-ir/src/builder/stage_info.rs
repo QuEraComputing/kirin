@@ -1,34 +1,13 @@
 use std::fmt;
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
-use crate::arena::Arena;
+use crate::builder::ssas::{BuilderSSAs, SSAMut, SSARef};
 use crate::builder::ungraph::UnGraphRole;
-use crate::derived::{derive_mirrors, install_and_derive_mirrors_unchecked, install_mirrors};
-use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAValue};
+use crate::derived::{Since, derive_mirrors, derive_partial, install_mirrors};
+use crate::node::ssa::{BuilderSSAInfo, BuilderSSAKind, SSAKind, SSAValue};
 use crate::node::stmt::StatementParent;
 use crate::stage::arenas::Arenas;
-use crate::{Dialect, Finding, StageInfo, node::*};
-
-/// Trait for types that provide mutable access to a [`BuilderStageInfo`].
-///
-/// Only [`BuilderStageInfo`] implements this. The trait exists so that
-/// derive-generated builder functions can use it as a bound and produce a
-/// helpful compiler error when someone accidentally passes `&mut StageInfo`
-/// instead of `&mut BuilderStageInfo`.
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a builder stage — cannot construct IR on finalized `StageInfo`",
-    note = "use `stage.with_builder(|b| {{ ... }})` to get a `&mut BuilderStageInfo` for construction"
-)]
-pub trait AsBuildStage<L: Dialect> {
-    /// Get a mutable reference to the underlying [`BuilderStageInfo`].
-    fn as_build_stage(&mut self) -> &mut BuilderStageInfo<L>;
-}
-
-impl<L: Dialect> AsBuildStage<L> for BuilderStageInfo<L> {
-    fn as_build_stage(&mut self) -> &mut BuilderStageInfo<L> {
-        self
-    }
-}
+use crate::{Dialect, Finding, Savepoint, StageInfo, node::*};
 
 /// Error returned by [`BuilderStageInfo::finalize`] when build-time SSAs
 /// have not been resolved.
@@ -74,15 +53,21 @@ impl std::error::Error for FinalizeError {}
 /// Builder for constructing IR within a single compilation stage.
 ///
 /// `BuilderStageInfo` holds the same node arenas as [`StageInfo`] (blocks,
-/// statements, cfgs, graphs, etc.) but uses [`BuilderSSAInfo`] for the SSA
-/// arena — allowing `Option<L::Type>` and [`BuilderSSAKind`] placeholders during
-/// construction.
+/// statements, cfgs, graphs, etc.). Its SSA values come in two tiers: those
+/// of the stage it was made from keep their [`SSAInfo`](crate::SSAInfo), with a
+/// type and a resolved kind, and those it creates are [`BuilderSSAInfo`], which
+/// allow `Option<L::Type>` and [`BuilderSSAKind`] placeholders during
+/// construction. Read them with [`ssa_info`](Self::ssa_info).
 ///
 /// # Lifecycle
 ///
 /// 1. Create: `BuilderStageInfo::default()` or `BuilderStageInfo::from(stage_info)`
 /// 2. Build: use builder methods to construct IR nodes
 /// 3. Finalize: call [`finalize()`](Self::finalize) to validate and convert to [`StageInfo`]
+///
+/// To add to an existing [`StageInfo`], use
+/// [`with_builder`](StageInfo::with_builder) instead, which lends a
+/// [`Builder`](crate::Builder) handle with the same methods.
 ///
 /// # Building blocks
 ///
@@ -124,9 +109,9 @@ impl std::error::Error for FinalizeError {}
 ///
 /// # Finalization
 ///
-/// [`finalize()`](Self::finalize) validates that all SSA values have types and
-/// resolved kinds, then converts the arena from [`BuilderSSAInfo`] to
-/// [`SSAInfo`](crate::node::ssa::SSAInfo):
+/// [`finalize()`](Self::finalize) validates that every SSA value the builder
+/// created has a type and a resolved kind, then converts them from
+/// [`BuilderSSAInfo`] to [`SSAInfo`](crate::node::ssa::SSAInfo):
 ///
 /// ```ignore
 /// let finalized: StageInfo<MyDialect> = stage.finalize().unwrap();
@@ -138,14 +123,14 @@ impl std::error::Error for FinalizeError {}
 /// ```
 pub struct BuilderStageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
-    pub(crate) ssas: Arena<SSAValue, BuilderSSAInfo<L>>,
+    pub(crate) ssas: BuilderSSAs<L>,
 }
 
 impl<L: Dialect> Default for BuilderStageInfo<L> {
     fn default() -> Self {
         Self {
             nodes: Arenas::default(),
-            ssas: Arena::default(),
+            ssas: BuilderSSAs::default(),
         }
     }
 }
@@ -160,23 +145,12 @@ impl<L: Dialect> fmt::Debug for BuilderStageInfo<L> {
 }
 
 impl<L: Dialect> From<StageInfo<L>> for BuilderStageInfo<L> {
+    /// Borrow the stage's arenas unchanged: its SSA values stay typed, and
+    /// the builder's new ones are numbered after them.
     fn from(stage: StageInfo<L>) -> Self {
         Self {
             nodes: stage.nodes,
-            ssas: stage.ssas.map(|opt| match opt {
-                Some(info) => BuilderSSAInfo::from(info),
-                None => {
-                    // Deleted/tombstoned item — create a minimal placeholder
-                    // BuilderSSAInfo. The arena slot is already marked deleted,
-                    // so this value is never accessed through normal APIs.
-                    BuilderSSAInfo::new(
-                        SSAValue::from(crate::arena::Id(0)),
-                        None,
-                        None,
-                        BuilderSSAKind::Test,
-                    )
-                }
-            }),
+            ssas: BuilderSSAs::from(stage.ssas),
         }
     }
 }
@@ -189,116 +163,118 @@ impl<L: Dialect> Deref for BuilderStageInfo<L> {
     }
 }
 
-impl<L: Dialect> DerefMut for BuilderStageInfo<L> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.nodes
-    }
-}
-
 // ---- SSA-specific accessor methods ----
 
 impl<L: Dialect> BuilderStageInfo<L> {
-    /// Get a reference to the SSA values arena (builder variant).
-    pub fn ssa_arena(&self) -> &Arena<SSAValue, BuilderSSAInfo<L>> {
-        &self.ssas
+    /// An SSA value, whether the stage already had it or the builder
+    /// created it. `None` if it is deleted or unknown.
+    pub fn ssa_info(&self, ssa: impl Into<SSAValue>) -> Option<SSARef<'_, L>> {
+        self.ssas.get(ssa.into())
     }
 
-    /// Get a mutable reference to the SSA values arena (builder variant).
-    pub fn ssa_arena_mut(&mut self) -> &mut Arena<SSAValue, BuilderSSAInfo<L>> {
-        &mut self.ssas
+    /// Mutable access to an SSA value. One the stage already had only takes
+    /// a type and a resolved kind.
+    pub fn ssa_mut(&mut self, ssa: impl Into<SSAValue>) -> Option<SSAMut<'_, L>> {
+        self.ssas.get_mut(ssa.into())
+    }
+
+    /// An SSA value this builder created, which alone may hold a
+    /// placeholder kind or lack a type. `None` for any other value.
+    pub fn new_ssa_mut(&mut self, ssa: impl Into<SSAValue>) -> Option<&mut BuilderSSAInfo<L>> {
+        self.ssas.new_mut(ssa.into())
+    }
+
+    /// The id the next SSA value created will get, for a definition that
+    /// names its result before the value exists.
+    pub fn next_ssa_id(&self) -> SSAValue {
+        self.ssas.next_id()
+    }
+
+    /// Every live SSA value, the stage's own first.
+    pub fn ssa_infos(&self) -> impl Iterator<Item = SSARef<'_, L>> {
+        self.ssas.iter()
     }
 }
 
 // ---- Finalization ----
 
 impl<L: Dialect> BuilderStageInfo<L> {
-    /// Validate the IR and return a [`StageInfo`] with clean SSA types.
+    /// Validate the IR and return a [`StageInfo`].
     ///
-    /// Checks that no `BuilderSSAKind::Unresolved` or `BuilderSSAKind::Test` values remain,
-    /// and that all SSAs have types set. Converts the SSA arena from [`BuilderSSAInfo`]
-    /// to [`SSAInfo`](crate::node::ssa::SSAInfo).
-    ///
-    /// Deleted SSA slots become `None` tombstones in the resulting arena.
+    /// Checks that no SSA value the builder created is `BuilderSSAKind::Unresolved`
+    /// or `BuilderSSAKind::Test` or lacks a type, converts them to
+    /// [`SSAInfo`](crate::node::ssa::SSAInfo), and derives the metadata of the
+    /// whole stage, reporting malformed IR.
     pub fn finalize(self) -> Result<StageInfo<L>, FinalizeError> {
-        // Validate all live SSAs first
-        for ssa_info in self.ssas.iter() {
-            match ssa_info.builder_kind() {
-                BuilderSSAKind::Unresolved(_) => {
-                    return Err(FinalizeError::UnresolvedSSA(ssa_info.id()));
-                }
-                BuilderSSAKind::Test => {
-                    return Err(FinalizeError::TestSSA(ssa_info.id()));
-                }
-                _ => {}
-            }
-            if ssa_info.ty().is_none() {
-                return Err(FinalizeError::MissingType(ssa_info.id()));
-            }
-        }
-        // All live SSAs are valid — infallible conversion.
-        // Deleted SSAs become `None` tombstones (safe, no zeroed memory).
-        let ssas = self.ssas.map_live(
-            |info| {
-                Some(
-                    info.finalize()
-                        .expect("finalize: SSA validation passed but conversion failed"),
-                )
-            },
-            |_info| None,
-        );
+        self.ssas.check()?;
         let mut stage = StageInfo {
             nodes: self.nodes,
-            ssas,
+            ssas: self.ssas.into_finished(),
         };
+        // A savepoint left open has nothing left to return to.
+        stage.commit_frames();
         let mirrors = derive_mirrors(&stage)
             .map_err(|e| FinalizeError::MalformedIR(e.findings().to_vec()))?;
         install_mirrors(&mut stage, mirrors);
         Ok(stage)
     }
 
-    /// Convert to [`StageInfo`] without validation.
+    /// End a [`StageInfo::with_builder`] session: put the IR back in
+    /// `stage`, and either keep and check it or undo the session.
     ///
-    /// This is a `pub(crate)` escape hatch used by [`StageInfo::with_builder`]
-    /// to round-trip through the builder. SSAs with unresolved kinds get a
-    /// best-effort default. SSAs with missing types and deleted items become
-    /// `None` tombstones. Not part of the public API.
-    pub(crate) fn finalize_unchecked(self) -> StageInfo<L> {
-        let ssas = self.ssas.map_live(
-            |info| {
-                let id = info.id;
-                let name = info.name;
-                let kind = info
-                    .kind
-                    .as_resolved()
-                    .unwrap_or(crate::node::ssa::SSAKind::Result(
-                        crate::node::stmt::Statement(crate::arena::Id(0)),
-                        0,
-                    ));
-                let uses = info.uses;
-                match info.ty {
-                    Some(ty) => Some(crate::node::ssa::SSAInfo {
-                        id,
-                        name,
-                        ty,
-                        kind,
-                        uses,
-                    }),
-                    // Type-less SSAs cannot produce a valid SSAInfo<L>.
-                    // Tombstone them — callers should ensure types are set
-                    // before finalization (e.g., via #[kirin(type = ...)]
-                    // annotations or explicit builder calls).
-                    None => None,
-                }
-            },
-            // Deleted items become None tombstones — safe, no zeroed memory.
-            |_info| None,
-        );
-        let mut stage = StageInfo {
+    /// If `keep` is false, or the check fails, the session is rolled back:
+    /// the stage is exactly as it was when the session began, sealed as it
+    /// was, at the cost of what the session did. The check reports the first
+    /// SSA value the builder created that may not be finalized, and otherwise
+    /// every [`Finding`] about the derived IR (an operand, yield, successor,
+    /// parent or value owner naming something that is not live) as
+    /// [`FinalizeError::MalformedIR`]. Only what the builder created is
+    /// checked, converted, and, unless something older changed, derived; see
+    /// [`Since::incremental`].
+    ///
+    /// Deriving runs dialect code, which may panic. The session is then
+    /// rolled back into `stage` before the panic resumes, so the stage is
+    /// never lost.
+    pub(crate) fn finish_session(
+        self,
+        session: &Savepoint,
+        keep: bool,
+        stage: &mut StageInfo<L>,
+    ) -> Result<(), FinalizeError> {
+        let checked = if keep { self.ssas.check() } else { Ok(()) };
+        *stage = StageInfo {
             nodes: self.nodes,
-            ssas,
+            ssas: self.ssas.into_finished(),
         };
-        install_and_derive_mirrors_unchecked(&mut stage);
-        stage
+        if !keep {
+            stage.rollback_session(session);
+            return Ok(());
+        }
+        let derived = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            checked.and_then(|()| {
+                let (mirrors, findings) = derive_partial(stage, Since::incremental(stage));
+                match findings.is_empty() {
+                    true => Ok(mirrors),
+                    false => Err(FinalizeError::MalformedIR(findings)),
+                }
+            })
+        }));
+        match derived {
+            Ok(Ok(mirrors)) => {
+                // Installing writes older items; nothing is left to undo.
+                stage.commit_session(session);
+                install_mirrors(stage, mirrors);
+                Ok(())
+            }
+            Ok(Err(error)) => {
+                stage.rollback_session(session);
+                Err(error)
+            }
+            Err(payload) => {
+                stage.rollback_session(session);
+                std::panic::resume_unwind(payload)
+            }
+        }
     }
 }
 
@@ -313,13 +289,13 @@ impl<L: Dialect> BuilderStageInfo<L> {
         terminator: Option<Statement>,
     ) {
         for &stmt in stmts {
-            self.statements[stmt].parent = Some(StatementParent::Block(block));
+            self.nodes.statements[stmt].parent = Some(StatementParent::Block(block));
         }
         if let Some(term) = terminator {
-            self.statements[term].parent = Some(StatementParent::Block(block));
+            self.nodes.statements[term].parent = Some(StatementParent::Block(block));
         }
         let linked = self.link_statements(stmts);
-        let block_info = &mut self.blocks[block];
+        let block_info = &mut self.nodes.blocks[block];
         block_info.statements = linked;
         block_info.terminator = terminator;
     }
@@ -338,29 +314,30 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let terminator = real_info.terminator;
 
         for stmt in statements {
-            self.statements[stmt].parent = Some(StatementParent::Block(stub));
+            self.nodes.statements[stmt].parent = Some(StatementParent::Block(stub));
         }
         if let Some(term) = terminator {
-            self.statements[term].parent = Some(StatementParent::Block(stub));
+            self.nodes.statements[term].parent = Some(StatementParent::Block(stub));
         }
 
         for (idx, arg) in real_info.arguments.iter().copied().enumerate() {
-            let arg_info = self
+            let mut arg_info = self
                 .ssas
-                .get_mut(arg)
+                .get_mut(arg.into())
                 .expect("block argument SSA not found in builder stage");
-            if let BuilderSSAKind::BlockArgument(owner, _) = arg_info.kind {
+            let kind = arg_info.as_ref().builder_kind();
+            if let BuilderSSAKind::BlockArgument(owner, _) = kind {
                 debug_assert_eq!(
                     owner, real,
                     "unexpected block-arg owner while remapping block identity"
                 );
-                arg_info.kind = BuilderSSAKind::BlockArgument(stub, idx);
+                arg_info.set_kind(SSAKind::BlockArgument(stub, idx));
             }
         }
 
         real_info.node.ptr = stub;
-        *self.blocks[stub] = real_info;
-        let _ = self.blocks.delete(real);
+        *self.nodes.blocks[stub] = real_info;
+        let _ = self.nodes.blocks.delete(real);
     }
 
     /// Attach node statements and yield values to an existing digraph.
@@ -384,7 +361,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
             );
         }
 
-        self.digraphs[dg].extra.yields = yields.to_vec();
+        self.nodes.digraphs[dg].extra.yields = yields.to_vec();
         self.add_graph_members(StatementParent::DiGraph(dg), nodes);
     }
 
@@ -456,14 +433,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
         for window in ptrs.windows(2) {
             let current = window[0];
             let next = window[1];
-            let current_stmt = &mut self.statements[current];
+            let current_stmt = &mut self.nodes.statements[current];
             if let Some(next_node) = current_stmt.node.next {
                 let info = &self.statements[next_node];
                 panic!("Statement already has a next node: {:?}", info.definition);
             }
             current_stmt.node.next = Some(next);
 
-            let next_stmt = &mut self.statements[next];
+            let next_stmt = &mut self.nodes.statements[next];
             if let Some(prev_node) = next_stmt.node.prev {
                 let info = &self.statements[prev_node];
                 panic!(
@@ -484,14 +461,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
         for window in ptrs.windows(2) {
             let current = window[0];
             let next = window[1];
-            let current_block = &mut self.blocks[current];
+            let current_block = &mut self.nodes.blocks[current];
             if let Some(next_node) = current_block.node.next {
                 let info = &self.blocks[next_node];
                 panic!("Block already has a next node: {:?}", info);
             }
             current_block.node.next = Some(next);
 
-            let next_block = &mut self.blocks[next];
+            let next_block = &mut self.nodes.blocks[next];
             if let Some(prev_node) = next_block.node.prev {
                 let info = &self.blocks[prev_node];
                 panic!("Block already has a previous node: {:?}", info);
