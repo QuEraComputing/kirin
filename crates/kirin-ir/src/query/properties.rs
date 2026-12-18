@@ -142,7 +142,7 @@ impl<'a, L: Dialect, T> ResultProperties<'a, L, T> {
     pub fn iter(&self) -> impl Iterator<Item = (ResultValue, &T)> {
         self.slots.iter().enumerate().filter_map(|(index, slot)| {
             slot.as_ref()
-                .map(|property| (ResultValue::from(Id(index)), property))
+                .map(|property| (ResultValue::from(Id::from_raw(index)), property))
         })
     }
 }

@@ -235,7 +235,7 @@ impl<I: Identifier, T> Arena<I, T> {
             .iter()
             .enumerate()
             .filter(|(_, arena_item)| !arena_item.deleted)
-            .map(|(index, arena_item)| (I::from(Id(index)), arena_item))
+            .map(|(index, arena_item)| (I::from(Id::from_raw(index)), arena_item))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
