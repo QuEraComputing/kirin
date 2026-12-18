@@ -18,7 +18,7 @@ pub(in crate::derived) struct UseMap {
     older: Vec<(SSAValue, Use)>,
 }
 
-/// Compute the uses map from authoritative IR operations' operand and yield
+/// Compute the uses map from authoritative IR statements' operand and yield
 /// slots, scanning the statements and graphs from `since` on.
 pub(in crate::derived) fn derive<L: Dialect>(
     stage: &StageInfo<L>,

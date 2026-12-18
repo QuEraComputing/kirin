@@ -1,32 +1,33 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-use super::generate::{FieldNames, Op, OpEquivalenceCodegen};
+use super::generate::{FieldNames, StatementEquivalenceCodegen, Stmt};
 
 /// The generated `Kind` of one input.
 pub(super) struct Kind {
     /// The kind type's definition and impls; empty for a `#[wraps]` struct,
     /// which uses the wrapped type's kind.
     pub(super) definition: TokenStream,
-    /// The type `OpEquivalence::Kind` is set to.
+    /// The type `StatementEquivalence::Kind` is set to.
     pub(super) ty: TokenStream,
-    /// The body of `OpEquivalence::kind`.
+    /// The body of `StatementEquivalence::kind`.
     pub(super) body: TokenStream,
 }
 
-impl OpEquivalenceCodegen<'_> {
+impl StatementEquivalenceCodegen<'_> {
     pub(super) fn kind(&self) -> Kind {
         let name = &self.input.name;
         let kind_name = format_ident!("{}Kind", name);
         let vis = self.vis;
-        let doc = format!("Which [`{name}`] operation a statement is.");
+        let doc = format!("The kind of a [`{name}`] statement.");
         let derives = quote! { #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)] };
 
-        // A struct is a single operation, unless it wraps another type's.
-        if let [op] = self.ops.as_slice()
-            && op.variant.is_none()
+        // A struct is a single kind of statement, unless it wraps another
+        // type's.
+        if let [stmt] = self.stmts.as_slice()
+            && stmt.variant.is_none()
         {
-            return match &op.stmt.wraps {
+            return match &stmt.definition.wraps {
                 Some(wrapper) => {
                     let krate = &self.krate;
                     let ty = &wrapper.ty;
@@ -35,10 +36,10 @@ impl OpEquivalenceCodegen<'_> {
                     let inner = wrapper.borrow(quote!(#ours));
                     Kind {
                         definition: TokenStream::new(),
-                        ty: quote! { <#ty as #krate::OpEquivalence>::Kind },
+                        ty: quote! { <#ty as #krate::StatementEquivalence>::Kind },
                         body: quote! {
                             let Self { #member: #ours, .. } = self;
-                            <#ty as #krate::OpEquivalence>::kind(#inner)
+                            <#ty as #krate::StatementEquivalence>::kind(#inner)
                         },
                     }
                 }
@@ -55,7 +56,10 @@ impl OpEquivalenceCodegen<'_> {
             };
         }
 
-        let arms = self.ops.iter().map(|op| self.kind_arm(op, &kind_name));
+        let arms = self
+            .stmts
+            .iter()
+            .map(|stmt| self.kind_arm(stmt, &kind_name));
         let hidden = self
             .has_hidden_variants
             .then(|| quote! { _ => unreachable!(), });
@@ -67,9 +71,12 @@ impl OpEquivalenceCodegen<'_> {
         };
 
         // Without wrapped kinds the kind enum needs none of the generics.
-        let has_wrapper = self.ops.iter().any(|op| op.stmt.wraps.is_some());
+        let has_wrapper = self
+            .stmts
+            .iter()
+            .any(|stmt| stmt.definition.wraps.is_some());
         if !has_wrapper {
-            let variants = self.ops.iter().map(|op| op.variant);
+            let variants = self.stmts.iter().map(|stmt| stmt.variant);
             return Kind {
                 definition: quote! {
                     #[doc = #doc]
@@ -92,11 +99,11 @@ impl OpEquivalenceCodegen<'_> {
         }
     }
 
-    /// The `kind` match arm for `op`.
-    fn kind_arm(&self, op: &Op<'_>, kind_name: &syn::Ident) -> TokenStream {
-        let path = op.path();
-        let variant = op.variant;
-        match &op.stmt.wraps {
+    /// The `kind` match arm for `stmt`.
+    fn kind_arm(&self, stmt: &Stmt<'_>, kind_name: &syn::Ident) -> TokenStream {
+        let path = stmt.path();
+        let variant = stmt.variant;
+        match &stmt.definition.wraps {
             Some(wrapper) => {
                 let krate = &self.krate;
                 let ty = &wrapper.ty;
@@ -105,7 +112,7 @@ impl OpEquivalenceCodegen<'_> {
                 let inner = wrapper.borrow(quote!(#ours));
                 quote! {
                     #path { #member: #ours, .. } => #kind_name::#variant(
-                        <#ty as #krate::OpEquivalence>::kind(#inner)
+                        <#ty as #krate::StatementEquivalence>::kind(#inner)
                     )
                 }
             }
@@ -128,12 +135,12 @@ impl OpEquivalenceCodegen<'_> {
         let (impl_generics, ty_generics, _) = generics.split_for_impl();
         let where_clause = self.where_clause(&self.wrapper_predicates());
 
-        let variants = self.ops.iter().map(|op| {
-            let variant = op.variant;
-            match &op.stmt.wraps {
+        let variants = self.stmts.iter().map(|stmt| {
+            let variant = stmt.variant;
+            match &stmt.definition.wraps {
                 Some(wrapper) => {
                     let ty = &wrapper.ty;
-                    quote! { #variant(<#ty as #krate::OpEquivalence>::Kind) }
+                    quote! { #variant(<#ty as #krate::StatementEquivalence>::Kind) }
                 }
                 None => quote! { #variant },
             }
@@ -155,13 +162,19 @@ impl OpEquivalenceCodegen<'_> {
             .is_some()
             .then(|| quote! { Self::__Phantom(never, _) => match *never {}, });
 
-        let wrapped = self.ops.iter().filter(|op| op.stmt.wraps.is_some());
-        let unit = self.ops.iter().filter(|op| op.stmt.wraps.is_none());
-        let eq_wrapped = wrapped.clone().map(|op| op.variant);
-        let eq_unit = unit.clone().map(|op| op.variant);
+        let wrapped = self
+            .stmts
+            .iter()
+            .filter(|stmt| stmt.definition.wraps.is_some());
+        let unit = self
+            .stmts
+            .iter()
+            .filter(|stmt| stmt.definition.wraps.is_none());
+        let eq_wrapped = wrapped.clone().map(|stmt| stmt.variant);
+        let eq_unit = unit.clone().map(|stmt| stmt.variant);
         // `_` catches two different kinds. With a single variant there are
         // none, and Rust would warn that `_` is unreachable.
-        let variant_count = self.ops.len() + usize::from(phantom.is_some());
+        let variant_count = self.stmts.len() + usize::from(phantom.is_some());
         let eq_fallback = (variant_count > 1).then(|| quote! { _ => false, });
         // The hasher's type parameter: `__H`, with leading underscores added
         // until no type or const parameter of the input has the name.
@@ -171,15 +184,15 @@ impl OpEquivalenceCodegen<'_> {
         {
             hasher = format_ident!("_{}", hasher);
         }
-        let hash_wrapped = wrapped.clone().map(|op| op.variant);
-        let hash_unit = unit.clone().map(|op| op.variant);
-        let debug_wrapped = wrapped.map(|op| {
-            let variant = op.variant;
+        let hash_wrapped = wrapped.clone().map(|stmt| stmt.variant);
+        let hash_unit = unit.clone().map(|stmt| stmt.variant);
+        let debug_wrapped = wrapped.map(|stmt| {
+            let variant = stmt.variant;
             let text = variant.map(ToString::to_string);
             quote! { Self::#variant(kind) => f.debug_tuple(#text).field(kind).finish() }
         });
-        let debug_unit = unit.map(|op| {
-            let variant = op.variant;
+        let debug_unit = unit.map(|stmt| {
+            let variant = stmt.variant;
             let text = variant.map(ToString::to_string);
             quote! { Self::#variant => f.write_str(#text) }
         });

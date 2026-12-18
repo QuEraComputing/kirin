@@ -174,9 +174,9 @@ specialize @test fn @main(i64, i64) -> i64 {
             .find(|block| block.name() == Some(symbol))
             .unwrap();
         let terminator = block.terminator().unwrap().expect_info(stage);
-        let WithScf::Scf(StructuredControlFlow::Yield(op)) = terminator.definition() else {
+        let WithScf::Scf(StructuredControlFlow::Yield(stmt)) = terminator.definition() else {
             panic!("expected SCF yield in block {name}");
         };
-        assert_yield(op.values(), output);
+        assert_yield(stmt.values(), output);
     }
 }

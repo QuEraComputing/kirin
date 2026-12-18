@@ -2,15 +2,15 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use super::generate::{FieldNames, Op, OpEquivalenceCodegen};
+use super::generate::{FieldNames, StatementEquivalenceCodegen, Stmt};
 
-impl OpEquivalenceCodegen<'_> {
-    /// The body of `OpEquivalence::same_op`: one match arm per operation,
-    /// taken when both statements are that operation.
-    pub(super) fn same_op_body(&self) -> TokenStream {
-        let arms = self.ops.iter().map(|op| self.same_op_arm(op));
+impl StatementEquivalenceCodegen<'_> {
+    /// The body of `StatementEquivalence::same_statement`: one match arm per kind
+    /// of statement, taken when both statements are of that kind.
+    pub(super) fn same_statement_body(&self) -> TokenStream {
+        let arms = self.stmts.iter().map(|stmt| self.same_statement_arm(stmt));
         let fallback =
-            (self.ops.len() != 1 || self.has_hidden_variants).then(|| quote! { _ => false, });
+            (self.stmts.len() != 1 || self.has_hidden_variants).then(|| quote! { _ => false, });
         quote! {
             match (self, other) {
                 #(#arms,)*
@@ -19,9 +19,9 @@ impl OpEquivalenceCodegen<'_> {
         }
     }
 
-    /// The arm comparing two statements that are both `op`, binding only
+    /// The arm comparing two statements that are both `stmt`, binding only
     /// the fields it compares.
-    fn same_op_arm(&self, op: &Op<'_>) -> TokenStream {
+    fn same_statement_arm(&self, stmt: &Stmt<'_>) -> TokenStream {
         let mut self_fields = Vec::new();
         let mut other_fields = Vec::new();
         let mut checks = Vec::new();
@@ -36,7 +36,7 @@ impl OpEquivalenceCodegen<'_> {
             checks.push(check);
         };
 
-        if let Some(wrapper) = &op.stmt.wraps {
+        if let Some(wrapper) = &stmt.definition.wraps {
             let krate = &self.krate;
             let ty = &wrapper.ty;
             let names = FieldNames::new(wrapper.field.ident.as_ref(), wrapper.field.index);
@@ -45,11 +45,10 @@ impl OpEquivalenceCodegen<'_> {
                 wrapper.borrow(quote!(#ours)),
                 wrapper.borrow(quote!(#theirs)),
             );
-            let check =
-                quote! { <#ty as #krate::OpEquivalence>::same_op(#ours, #theirs, same_symbol) };
+            let check = quote! { <#ty as #krate::StatementEquivalence>::same_statement(#ours, #theirs, same_symbol) };
             bind(&names, check);
         }
-        for field in op.stmt.iter_all_fields() {
+        for field in stmt.definition.iter_all_fields() {
             let names = FieldNames::new(field.ident.as_ref(), field.index);
             if let Some(check) = field_check(
                 field.category(),
@@ -61,7 +60,7 @@ impl OpEquivalenceCodegen<'_> {
             }
         }
 
-        let path = op.path();
+        let path = stmt.path();
         // Each check is parenthesized, as a `match` check followed by `&&`
         // would otherwise end the arm.
         let checks = if checks.is_empty() {

@@ -1,6 +1,6 @@
 //! The field type controls storage. Delegation still targets the inner dialect.
 use kirin::ir::{
-    BranchOp, HasArgumentsMut, HasResultsMut, LiftProject, TestSSAValue, TryProjectTo,
+    BranchStatement, HasArgumentsMut, HasResultsMut, LiftProject, TestSSAValue, TryProjectTo,
 };
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType, interpreter::DivisionByZero};

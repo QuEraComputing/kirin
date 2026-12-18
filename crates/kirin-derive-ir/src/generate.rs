@@ -261,15 +261,19 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
             crate_path,
         ));
 
-    // `#[kirin(branch_op)]` dialects implement `BranchOp` by hand.
-    if !ir.attrs.branch_op {
-        builder = builder.add(crate::branch_op::branch_op_template(crate_path));
+    // `#[kirin(branch_statement)]` dialects implement `BranchStatement` by hand.
+    if !ir.attrs.branch_statement {
+        builder = builder.add(crate::branch_statement::branch_statement_template(
+            crate_path,
+        ));
     }
 
     let mut output = builder.build()?;
     output.extend(crate::project::generate_project(&ir, crate_path));
-    if !ir.attrs.no_op_equivalence {
-        output.extend(crate::op_equivalence::generate(&ir, &ast.vis, crate_path));
+    if !ir.attrs.no_statement_equivalence {
+        output.extend(crate::statement_equivalence::generate(
+            &ir, &ast.vis, crate_path,
+        ));
     }
     Ok(output)
 }

@@ -10,13 +10,13 @@ mod language;
 mod lattice;
 mod module_symbols;
 mod node;
-mod op_equivalence;
 mod product;
 mod program;
 mod project;
 mod rewrite;
 mod signature;
 mod stage;
+mod statement_equivalence;
 #[cfg(test)]
 mod testing;
 
@@ -45,10 +45,10 @@ pub use embed::Embed;
 pub use fields::{HasArgumentFields, HasResultFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
-    BranchOp, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
-    HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut,
-    HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure,
-    IsSpeculatable, IsTerminator,
+    BranchStatement, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG,
+    HasCFGMut, HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors,
+    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge,
+    IsPure, IsSpeculatable, IsTerminator,
 };
 pub use lattice::{FiniteLattice, HasBottom, HasTop, Lattice, TypeLattice, Widen};
 pub use module_symbols::{HasModuleSymbols, ModuleSymbolError, ModuleSymbolRef};
@@ -61,7 +61,6 @@ pub use node::{
     StagedNamePolicy, Statement, StatementInfo, StatementParent, Successor, Symbol, TestSSAValue,
     UnGraph, UnGraphExtra, UnGraphInfo, UniqueLiveSpecializationError, Use,
 };
-pub use op_equivalence::OpEquivalence;
 pub use product::{HasProduct, Product};
 pub use program::Program;
 pub use project::{Project, ProjectError, TryProject, TryProjectTo};
@@ -79,13 +78,14 @@ pub use stage::{
     StageDispatchMiss, StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta,
     StagePassError, StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
 };
+pub use statement_equivalence::StatementEquivalence;
 
 /// Re-exports of the most commonly used types for dialect authors.
 pub mod prelude {
     pub use crate::{
-        Block, Body, BranchOp, Builder, BuilderStageInfo, CFG, CompileStage, Dialect, Function,
-        GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue,
-        Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
+        Block, Body, BranchStatement, Builder, BuilderStageInfo, CFG, CompileStage, Dialect,
+        Function, GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue,
+        SSAValue, Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
     };
     pub use crate::{
         CompileTimeValue, Embed, HasProduct, Placeholder, Product, Project, ProjectError,

@@ -16,7 +16,7 @@ fn rejection(item: syn::ItemFn) -> String {
 fn a_replaced_value_is_never_used_again() {
     let dead = "`r` was redirected by `replace!` above and cannot be used afterwards";
     let cases: [syn::ItemFn; 4] = [
-        // As an operand of an op the rewrite builds.
+        // As an operand of a statement the rewrite builds.
         parse_quote!(
             fn rule() {
                 let r = match_stmt![Arith::neg(x)];
@@ -81,7 +81,7 @@ fn replacing_along_a_chain_is_accepted() {
     assert!(RuleParser::parse(&item).is_ok());
 }
 
-/// An erase need not replace the op's results first: a rule can instead
+/// An erase need not replace the statement's results first: a rule can instead
 /// check that they are unused, as dead-code elimination does. If a result is
 /// still used when the erase runs, the rewrite fails and the pass
 /// quarantines the stage.
@@ -126,7 +126,7 @@ fn erase_does_not_need_the_results_replaced() {
                 })
             }
         ),
-        // Through one of its results instead of the op's name.
+        // Through one of its results instead of the statement's name.
         parse_quote!(
             fn rule() {
                 let r = match_stmt![Arith::neg(x)];
@@ -136,7 +136,7 @@ fn erase_does_not_need_the_results_replaced() {
                 })
             }
         ),
-        // An op without results.
+        // A statement without results.
         parse_quote!(
             fn rule() {
                 let k @ () = match_stmt![Sink::sink(x)];
@@ -150,14 +150,14 @@ fn erase_does_not_need_the_results_replaced() {
 }
 
 #[test]
-fn erase_takes_the_op_and_its_results_out_of_scope() {
+fn erase_takes_the_statement_and_its_results_out_of_scope() {
     let erased_result = |name: &str| {
         format!(
-            "`{name}` is a result of an op erased by `erase!` above and cannot be used afterwards"
+            "`{name}` is a result of a statement erased by `erase!` above and cannot be used afterwards"
         )
     };
     let cases: [(syn::ItemFn, String); 4] = [
-        // The op cannot be erased again.
+        // The statement cannot be erased again.
         (
             parse_quote!(
                 fn rule() {
@@ -169,9 +169,9 @@ fn erase_takes_the_op_and_its_results_out_of_scope() {
                     })
                 }
             ),
-            "the op this refers to was already erased by `erase!` above".to_string(),
+            "the statement this refers to was already erased by `erase!` above".to_string(),
         ),
-        // A result cannot be replaced after its op is gone.
+        // A result cannot be replaced after its statement is gone.
         (
             parse_quote!(
                 fn rule() {
@@ -243,8 +243,8 @@ fn every_use_of_something_removed_is_reported_at_once() {
         messages,
         [
             "`q` was redirected by `replace!` above and cannot be used afterwards",
-            "`rem` is a result of an op erased by `erase!` above and cannot be used afterwards",
-            "the op this refers to was already erased by `erase!` above",
+            "`rem` is a result of a statement erased by `erase!` above and cannot be used afterwards",
+            "the statement this refers to was already erased by `erase!` above",
         ]
     );
 }
@@ -263,7 +263,7 @@ fn replace_cannot_redirect_a_value_to_itself() {
 }
 
 #[test]
-fn a_built_op_cannot_take_a_native_result_from_the_match() {
+fn a_built_statement_cannot_take_a_native_result_from_the_match() {
     assert_eq!(
         rejection(parse_quote!(
             fn rule() {

@@ -10,11 +10,11 @@ impl RuleCodegen {
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
-            StmtKind::Op {
+            StmtKind::Dialect {
                 path,
                 args,
                 result_fields,
-            } => self.op(id, path, args, result_fields),
+            } => self.dialect_statement(id, path, args, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -26,7 +26,7 @@ impl RuleCodegen {
                 matched,
                 replacement,
             } => self.replace(id, matched.value, replacement.value),
-            StmtKind::Erase { stmt: op } => self.erase(id, *op),
+            StmtKind::Erase { stmt: target } => self.erase(id, *target),
             StmtKind::WalkResult(walk_result) => self.walk_result(id, walk_result),
         }
     }
@@ -53,8 +53,8 @@ impl RuleCodegen {
                 let #value: #ir::ResultValue = #stage
                     .statement_result()
                     #name
-                    // A matched op's result types are not compared, and
-                    // a built op's results keep this type, as the
+                    // A matched statement's result types are not compared,
+                    // and a built statement's results keep this type, as the
                     // builder gives a result without `#[kirin(type = ..)]`.
                     .ty(#ir::Placeholder::placeholder())
                     .new();
@@ -99,17 +99,17 @@ impl RuleCodegen {
     }
 
     /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a
-    /// `rewrite!` body: an op of the language, built by the dialect's
+    /// `rewrite!` body: a statement of the language, built by the dialect's
     /// generated constructor `Arith::new_mul(x, c, r)` and passed to
     /// `PatternLanguage::stmt`, which converts it with `Embed`, so the
     /// statement may sit in a dialect the language wraps, as `NewTuple` sits
     /// in `Tuple`.
     ///
-    /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
-    /// op declaring its fields in another order fails to compile. A list
-    /// `[..]` is passed as a `Vec` of them, so a list where the statement has
-    /// a single value, or the reverse, fails to compile too.
-    pub(super) fn op(
+    /// Operands are passed as `SSAValue` and results as `ResultValue`, so a
+    /// statement declaring its fields in another order fails to compile. A
+    /// list `[..]` is passed as a `Vec` of them, so a list where the statement
+    /// has a single value, or the reverse, fails to compile too.
+    pub(super) fn dialect_statement(
         &self,
         stmt: StmtId,
         path: &syn::Path,
@@ -122,12 +122,12 @@ impl RuleCodegen {
         let stage = self.stage_ident();
 
         // `Arith::add` becomes `Arith::new_add`, located at `add` so a
-        // missing op is reported there.
+        // missing statement is reported there.
         let mut constructor = path.clone();
         let name = &mut constructor
             .segments
             .last_mut()
-            .expect("the parser checks that an op path names its dialect")
+            .expect("the parser checks that a statement path names its dialect")
             .ident;
         let span = Span::mixed_site().located_at(name.span());
         *name = format_ident!("new_{}", name.unraw(), span = span);
@@ -297,18 +297,18 @@ impl RuleCodegen {
         }
     }
 
-    /// `erase!(matched);`: a `wildcard.erase` of the matched op `op` which is
-    /// identified by the `Statement` built for it in the pattern body.
-    pub(super) fn erase(&self, stmt: StmtId, op: StmtId) -> TokenStream {
+    /// `erase!(matched);`: a `wildcard.erase` of the matched statement `target`
+    /// which is identified by the `Statement` built for it in the pattern body.
+    pub(super) fn erase(&self, stmt: StmtId, target: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
-        let op_id = self.statement_ident(op);
+        let target_id = self.statement_ident(target);
         let stmt_id = self.statement_ident(stmt);
 
         quote! {
-            let #stmt_id = #krate::Erase::<#ty>::new(#stage, #op_id).id;
+            let #stmt_id = #krate::Erase::<#ty>::new(#stage, #target_id).id;
         }
     }
 

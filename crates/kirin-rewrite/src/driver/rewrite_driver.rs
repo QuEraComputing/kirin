@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_ir::{
-    Block, BlockParent, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement,
+    Block, BlockParent, Dialect, GetInfo, Rewriter, StageInfo, Statement, StatementEquivalence,
 };
 use kirin_wildcard::PatternLanguage;
 
@@ -133,7 +133,7 @@ impl std::ops::AddAssign for RewriteSummary {
 ///     RewriteDriver::new(&rules).with_cache(cache).run(rewriter)
 /// })?;
 /// ```
-pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
+pub struct RewriteDriver<'r, L: StatementEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
     cache: &'r AnalysisCache,
     max_sweeps: usize,
@@ -141,7 +141,7 @@ pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     order: PhantomData<O>,
 }
 
-impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
+impl<'r, L: StatementEquivalence> RewriteDriver<'r, L> {
     /// A driver applying `rules` in [`PreOrder`], with the default limits.
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
@@ -154,7 +154,7 @@ impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     }
 }
 
-impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
+impl<'r, L: StatementEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// The sweep limit of a new driver.
     pub const DEFAULT_MAX_SWEEPS: usize = 10_000;
 
@@ -325,8 +325,8 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// Try `sweep_rules` at `stmt`, in order, adding to `applied` each
     /// application that edited the IR, and return how the walk goes on.
     ///
-    /// A pattern rule whose root is an op of another kind than `stmt`'s is
-    /// skipped, as it cannot match. After a `skip`, the remaining rules
+    /// A pattern rule whose root is a statement of another kind than `stmt`'s
+    /// is skipped, as it cannot match. After a `skip`, the remaining rules
     /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
     /// trying rules at once. A rule erasing `stmt`, or moving it or an
     /// ancestor out of the root's tree, ends the visit, since the later rules
@@ -367,7 +367,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             ) {
                 break;
             }
-            // A rule may have replaced `stmt`'s op with another.
+            // A rule may have replaced `stmt`'s definition with another.
             if rewriter.events().len() != num_prior_events {
                 kind = kind_of(rewriter);
             }
@@ -380,10 +380,10 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
 /// copies, at different times: a statement rule one per sweep, so the sweep
 /// builds it at the start and keeps it; a block rule one per block, so the
 /// sweep keeps its recipe and builds a copy at each block.
-enum SweepRule<'r, L: OpEquivalence> {
+enum SweepRule<'r, L: StatementEquivalence> {
     Pattern {
         rule: &'r CheckedRule<L>,
-        /// The kind of the rule's root op: the rule can only match a
+        /// The kind of the rule's root: the rule can only match a
         /// statement of this kind.
         kind: L::Kind,
     },
@@ -394,7 +394,7 @@ enum SweepRule<'r, L: OpEquivalence> {
     Block(&'r NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
-impl<'r, L: OpEquivalence> SweepRule<'r, L> {
+impl<'r, L: StatementEquivalence> SweepRule<'r, L> {
     fn new(
         patterns: &StageInfo<PatternLanguage<L>>,
         rule: &'r Rule<L>,
@@ -402,9 +402,12 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
     ) -> Self {
         match rule {
             Rule::Pattern(rule) => {
-                let PatternLanguage::Op(root) = rule.root().expect_info(patterns).definition()
+                let PatternLanguage::Statement(root) =
+                    rule.root().expect_info(patterns).definition()
                 else {
-                    unreachable!("CheckedRule::new checks that the root is an op")
+                    unreachable!(
+                        "CheckedRule::new checks that the root is a statement of the language"
+                    )
                 };
                 SweepRule::Pattern {
                     rule,
