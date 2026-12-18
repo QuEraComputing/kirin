@@ -91,6 +91,10 @@ pub enum InterpreterError {
     ExpectedSingleReturn(usize),
     #[error("{0}")]
     Custom(&'static str),
+    /// A dialect error carried with its details, such as a field name or an
+    /// expected count.
+    #[error("{0}")]
+    Message(String),
 }
 
 impl From<Infallible> for InterpreterError {

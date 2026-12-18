@@ -670,7 +670,8 @@ fn a_redefined_function_is_not_rewritten() {
             .new()
             .expect_err("`@f` already holds this signature");
         b.redefine_staged_function(conflict);
-    });
+    })
+    .expect("the session builds valid IR");
 
     let rules = neg_rules();
     let driver = RewriteDriver::new(&rules);
