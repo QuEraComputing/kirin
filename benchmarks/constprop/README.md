@@ -98,12 +98,17 @@ Verdicts are recorded and counted, not enforced.
 
 ## Timed boundary
 
-- Rust: `ConstProp::new(&ir)`, then `analyze_by_name`.
-- Python: `const.Propagate(dialects)`, then `.run(method, *args)`.
+- Rust times `ConstProp::new(&ir)` and `analyze_by_name`, including construction
+  of the owned `AnalysisResults` and cleanup of temporary interpreter state,
+  such as caller tracking. On success, the benchmark drops the owned result
+  and its fact store after timing stops.
+- Python times `const.Propagate(dialects)` and `.run(method, *args)`. The
+  benchmark keeps the analyzer, its call cache, and the result alive until
+  after timing stops.
 
-Building IR, preparing abstract arguments, checking, and dropping the analyzer
-and its result (including Python's call cache) are outside the timer. Python
-collects garbage between samples and disables it during each sample.
+Both implementations build IR, prepare abstract arguments, and check results
+outside the timer. Python collects garbage between samples and disables it
+during each sample.
 
 ## Regression tests
 
