@@ -126,6 +126,12 @@ fn boxing_the_large_payload_shrinks_the_enum() {
     struct Pair {
         lhs: SSAValue,
         rhs: SSAValue,
+        // IR ids are four bytes, so pad the payload until it clearly
+        // outweighs a `Box` pointer.
+        carry: SSAValue,
+        scale: SSAValue,
+        offset: SSAValue,
+        mask: SSAValue,
         result: ResultValue,
     }
 
@@ -157,6 +163,10 @@ fn boxing_the_large_payload_shrinks_the_enum() {
     let pair = Pair {
         lhs,
         rhs: lhs,
+        carry: lhs,
+        scale: lhs,
+        offset: lhs,
+        mask: lhs,
         result: ResultValue::from(TestSSAValue(2)),
     };
     assert_eq!(
