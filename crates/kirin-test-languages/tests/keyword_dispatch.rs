@@ -149,7 +149,7 @@ fn result_count_mismatch_reports_like_ordered_choice() {
         first_error::<Arithmetic>("%x, %y, %z = neg %a"),
         (
             13..16,
-            "found 'neg' expected identifier 'bits', or something else".to_string()
+            "found 'neg' expected 'bits', or something else".to_string()
         )
     );
     assert_eq!(
@@ -160,10 +160,8 @@ fn result_count_mismatch_reports_like_ordered_choice() {
 
 #[test]
 fn unknown_keyword_lists_expectations_in_declaration_order() {
-    let expected = "expected 'arith', identifier 'push', identifier 'pop', \
-        identifier 'stop', identifier 'reset', identifier 'arith', result name list, \
-        identifier 'push2', identifier 'a1', identifier 'a2', identifier 'a3', \
-        or identifier 'inner'";
+    let expected = "expected 'arith', 'push', 'pop', 'stop', 'reset', result name list, \
+        'push2', 'a1', 'a2', 'a3', or 'inner'";
     assert_eq!(
         first_error::<Wrapped>("zzz 1"),
         (0..3, format!("found 'zzz' {expected}"))
@@ -257,7 +255,7 @@ enum Pairs {
 
 #[test]
 fn unmatched_head_keeps_the_runs_diagnostics() {
-    let keywords = "identifier 'k1', identifier 'k2', identifier 'k3', or identifier 'k4'";
+    let keywords = "'k1', 'k2', 'k3', or 'k4'";
     let cases = [
         (
             "%a, %b = zzz %c",
