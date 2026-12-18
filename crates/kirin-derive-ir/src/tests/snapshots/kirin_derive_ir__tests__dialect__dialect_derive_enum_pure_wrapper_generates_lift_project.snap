@@ -1572,15 +1572,15 @@ where
     type Kind = CompositeOpsKind;
     fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Alpha { 0: __self_0, .. } => {
-                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
-            Self::Beta { 0: __self_0, .. } => {
-                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
-            Self::Gamma { 0: __self_0, .. } => {
-                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
+            Self::Alpha { 0: __self_0, .. } => CompositeOpsKind::Alpha(
+                <AlphaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
+            Self::Beta { 0: __self_0, .. } => CompositeOpsKind::Beta(
+                <BetaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
+            Self::Gamma { 0: __self_0, .. } => CompositeOpsKind::Gamma(
+                <GammaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
         }
     }
     #[allow(unused_variables)]

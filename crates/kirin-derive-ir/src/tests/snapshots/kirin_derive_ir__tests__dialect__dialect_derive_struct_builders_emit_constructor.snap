@@ -960,7 +960,8 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::BranchStatement for
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct ConstantKind;
 #[automatically_derived]
-impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::StatementEquivalence for Constant<T, Ty>
+impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::StatementEquivalence
+    for Constant<T, Ty>
 where
     Constant<T, Ty>: ::kirin::ir::Dialect,
     T: ::core::cmp::PartialEq,
