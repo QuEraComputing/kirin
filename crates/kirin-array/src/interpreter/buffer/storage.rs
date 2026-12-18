@@ -1,8 +1,8 @@
-use std::{fmt::Debug, sync::Arc};
+use std::{borrow::Cow, fmt::Debug, sync::Arc};
 
 use kirin::ir::CompileTimeValue;
 
-use super::erased::{ArrayBuffer, NativeBuffer, SizedBuffer, TypedBuffer};
+use super::erased::{ArrayBuffer, CustomBuffer, NativeBuffer, TypedBuffer};
 use crate::{ArrayError, DenseArray};
 
 /// Builds an array from its declared element type and checked shape and operands.
@@ -18,7 +18,7 @@ enum Buffer<'a, V, E> {
     Values(DenseArray<V>),
     Typed {
         element_type: E,
-        buffer: Arc<dyn TypedBuffer<V> + 'a>,
+        buffer: Arc<dyn TypedBuffer<'a, V> + 'a>,
     },
 }
 
@@ -31,39 +31,32 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
     /// The caller supplies the language type represented by `T`.
     pub fn typed<T>(element_type: E, buffer: DenseArray<T>) -> Self
     where
-        T: Clone + Debug + Send + Sync + 'a,
-        V: From<T> + Debug + Send + Sync + 'a,
+        T: TryFrom<V> + Clone + Debug + Send + Sync + 'a,
+        V: From<T> + Clone,
     {
-        let len = buffer.elements().len();
-        Self::with_buffer(element_type, NativeBuffer(buffer), len)
+        Self(Buffer::Typed {
+            element_type,
+            buffer: Arc::new(NativeBuffer(buffer)),
+        })
     }
 
     /// Wrap a custom buffer, such as columns for a record type.
     pub fn from_buffer<B>(element_type: E, buffer: B) -> Result<Self, ArrayError>
     where
         B: ArrayBuffer<V> + 'a,
-        V: Debug + Send + Sync + 'a,
     {
         let len = DenseArray::<V>::element_count(buffer.shape())?;
-        Ok(Self::with_buffer(element_type, buffer, len))
-    }
-
-    fn with_buffer<B>(element_type: E, buffer: B, len: usize) -> Self
-    where
-        B: ArrayBuffer<V> + 'a,
-        V: Debug + Send + Sync + 'a,
-    {
-        Self(Buffer::Typed {
+        Ok(Self(Buffer::Typed {
             element_type,
-            buffer: Arc::new(SizedBuffer { buffer, len }),
-        })
+            buffer: Arc::new(CustomBuffer { buffer, len }),
+        }))
     }
 
     /// Build runtime values backed by `DenseArray<T>` from scalar operands.
     pub fn typed_factory<T>() -> ArrayFactory<V, E>
     where
         T: TryFrom<V> + Clone + Debug + Send + Sync + 'a,
-        V: From<T> + From<Self> + Debug + Send + Sync + 'a,
+        V: From<T> + From<Self> + Clone,
         E: CompileTimeValue,
     {
         |element_type, shape, values| {
@@ -109,21 +102,59 @@ impl<'a, V, E> ArrayStorage<'a, V, E> {
         }
     }
 
-    /// Convert to interpreter values. A typed buffer builds a new
-    /// `DenseArray<V>` on each call and keeps no copy.
+    /// Borrow value storage, or build a temporary copy of a typed buffer.
+    /// The copy is not kept, so the storage does not grow a second buffer.
+    pub fn as_values(&self) -> Result<Cow<'_, DenseArray<V>>, ArrayError>
+    where
+        V: Clone,
+    {
+        match &self.0 {
+            Buffer::Values(buffer) => Ok(Cow::Borrowed(buffer)),
+            Buffer::Typed { buffer, .. } => buffer.materialize().map(Cow::Owned),
+        }
+    }
+
     pub fn into_values(self) -> Result<DenseArray<V>, ArrayError> {
         match self.0 {
             Buffer::Values(buffer) => Ok(buffer),
-            Buffer::Typed { buffer, .. } => buffer.to_values(),
+            Buffer::Typed { buffer, .. } => buffer.materialize(),
+        }
+    }
+
+    /// Replace the element at a row-major offset. A typed buffer stays typed
+    /// when it can hold the value; otherwise the result stores values.
+    pub fn set_flat(self, index: usize, value: V) -> Result<Self, ArrayError>
+    where
+        V: Clone,
+    {
+        let extent = DenseArray::<V>::element_count(self.shape())?;
+        if index >= extent {
+            let index = i64::try_from(index).unwrap_or(i64::MAX);
+            return Err(ArrayError::Index { index, extent });
+        }
+        match self.0 {
+            Buffer::Values(buffer) => buffer.set_flat(index, value).map(Self::values),
+            Buffer::Typed {
+                element_type,
+                buffer,
+            } => match buffer.with_flat(index, value) {
+                Ok(buffer) => Ok(Self(Buffer::Typed {
+                    element_type,
+                    buffer,
+                })),
+                Err(value) => buffer
+                    .materialize()?
+                    .set_flat(index, value)
+                    .map(Self::values),
+            },
         }
     }
 }
 
-/// Storage compares by shape and element values only, whatever the form.
-/// The declared element type of a typed buffer is not compared: a value buffer
-/// carries none, and structural operations turn typed storage into value
-/// storage, so comparing it would make equality non-transitive and depend on
-/// which form a value happens to have.
+/// Storages are equal when their shapes and their elements as interpreter
+/// values are equal. The element type and the representation are not compared,
+/// so typed storage equals value storage with the same elements and equality
+/// stays transitive. Comparing two handles to one typed buffer reads no elements.
 impl<V: PartialEq, E> PartialEq for ArrayStorage<'_, V, E> {
     fn eq(&self, other: &Self) -> bool {
         if self.shape() != other.shape() {
@@ -132,9 +163,10 @@ impl<V: PartialEq, E> PartialEq for ArrayStorage<'_, V, E> {
         match (&self.0, &other.0) {
             (Buffer::Values(lhs), Buffer::Values(rhs)) => lhs == rhs,
             (Buffer::Typed { buffer: lhs, .. }, Buffer::Typed { buffer: rhs, .. }) => {
-                (0..lhs.len()).all(|index| {
-                    matches!((lhs.get_flat(index), rhs.get_flat(index)), (Some(lhs), Some(rhs)) if lhs == rhs)
-                })
+                Arc::ptr_eq(lhs, rhs)
+                    || (0..lhs.len()).all(|index| {
+                        matches!((lhs.get_flat(index), rhs.get_flat(index)), (Some(lhs), Some(rhs)) if lhs == rhs)
+                    })
             }
             (Buffer::Typed { buffer: lhs, .. }, Buffer::Values(rhs))
             | (Buffer::Values(rhs), Buffer::Typed { buffer: lhs, .. }) => rhs

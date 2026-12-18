@@ -10,13 +10,17 @@ Format {
                     "dict",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Token {
             tokens: [
                 EscapedLBrace,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "key",
@@ -26,13 +30,17 @@ Format {
             tokens: [
                 EscapedRBrace,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Token {
             tokens: [
                 Equal,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "value",

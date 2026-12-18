@@ -4,6 +4,12 @@ use kirin::prelude::*;
 /// so an unused result can be discarded. Only `rank` cannot fail, so only it is
 /// speculatable. Operations on mutable references are in [`ArrayRefOps`].
 ///
+/// Only the operations that carry a `ty` operand (`from_elements`, `reshape`)
+/// check their result against it at runtime. The `-> {result:type}`
+/// annotation of every other operation is recorded in SSA but not checked by
+/// the interpreter, so a pass must not trust its static extents without
+/// verifying them.
+///
 /// [`ArrayRefOps`]: crate::ArrayRefOps
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
@@ -59,29 +65,32 @@ pub enum Array<T: CompileTimeValue + PrettyPrint> {
         result: ResultValue,
     },
     /// Slice one axis with Python's signed step and optional bounds.
-    /// An empty pair of parentheses denotes an omitted bound.
-    #[chumsky(format = "$slice {source}, {axis}, ({start}), ({stop}), {step} -> {result:type}")]
+    /// The axis is static, so a type rule knows which extent changes.
+    #[chumsky(
+        format = "$slice {source}, axis {axis}[, start {start}][, stop {stop}], step {step} -> {result:type}"
+    )]
     Slice {
         source: SSAValue,
-        axis: SSAValue,
-        start: Vec<SSAValue>,
-        stop: Vec<SSAValue>,
+        axis: usize,
+        start: Option<SSAValue>,
+        stop: Option<SSAValue>,
         step: SSAValue,
         result: ResultValue,
     },
-    /// Read a fixed-size window on one axis, with checked bounds.
-    #[chumsky(format = "$window {source}, {axis}, {start}, {size} -> {result:type}")]
+    /// Read a fixed-size window on one static axis, with checked bounds.
+    #[chumsky(format = "$window {source}, axis {axis}, {start}, {size} -> {result:type}")]
     Window {
         source: SSAValue,
-        axis: SSAValue,
+        axis: usize,
         start: SSAValue,
         size: SSAValue,
         result: ResultValue,
     },
-    #[chumsky(format = "$take {source}, {axis}, {indices} -> {result:type}")]
+    /// Select the positions in `indices` along one static axis.
+    #[chumsky(format = "$take {source}, axis {axis}, {indices} -> {result:type}")]
     Take {
         source: SSAValue,
-        axis: SSAValue,
+        axis: usize,
         indices: SSAValue,
         result: ResultValue,
     },
@@ -96,22 +105,24 @@ pub enum Array<T: CompileTimeValue + PrettyPrint> {
     },
     /// Replace a Python slice. Extended slices require a matching length.
     #[chumsky(
-        format = "$set_slice {source}, ({start}), ({stop}), {step}, {replacement} -> {result:type}"
+        format = "$set_slice {source}[, start {start}][, stop {stop}], step {step}, {replacement} -> {result:type}"
     )]
     SetSlice {
         source: SSAValue,
-        start: Vec<SSAValue>,
-        stop: Vec<SSAValue>,
+        start: Option<SSAValue>,
+        stop: Option<SSAValue>,
         step: SSAValue,
         replacement: SSAValue,
         result: ResultValue,
     },
     /// Delete the selected positions while preserving the order of the rest.
-    #[chumsky(format = "$delete_slice {source}, ({start}), ({stop}), {step} -> {result:type}")]
+    #[chumsky(
+        format = "$delete_slice {source}[, start {start}][, stop {stop}], step {step} -> {result:type}"
+    )]
     DeleteSlice {
         source: SSAValue,
-        start: Vec<SSAValue>,
-        stop: Vec<SSAValue>,
+        start: Option<SSAValue>,
+        stop: Option<SSAValue>,
         step: SSAValue,
         result: ResultValue,
     },

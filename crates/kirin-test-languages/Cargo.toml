@@ -23,9 +23,10 @@ kirin-function = { workspace = true, optional = true }
 kirin-scf = { workspace = true, optional = true }
 kirin-interpreter = { workspace = true, optional = true }
 kirin-derive-chumsky = { workspace = true, optional = true }
+kirin-struct = { workspace = true, optional = true }
 
 [features]
-array-language = ["kirin-array", "kirin-constant", "kirin-function", "kirin-ir/derive", "kirin-test-types/array-language", "parser", "pretty", "interpreter"]
+array-language = ["dep:kirin-array", "kirin-constant", "kirin-function", "kirin-ir/derive", "kirin-test-types/array-language", "parser", "pretty", "interpreter"]
 default = []
 module-symbol-language = ["graph-function-language"]
 field-container-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser", "pretty", "dep:heapless", "dep:indexmap", "dep:smallvec"]
@@ -38,8 +39,10 @@ callable-language = ["kirin-ir/derive", "kirin-arith", "kirin-function", "parser
 namespaced-language = ["kirin-ir/derive", "kirin-arith", "kirin-cf", "kirin-function", "parser", "pretty"]
 optional-spacing-language = ["kirin-ir/derive", "kirin-arith", "parser", "pretty"]
 ungraph-language = ["kirin-ir/derive"]
+point-array-language = ["dep:kirin-array", "dep:kirin-struct", "kirin-test-types/point-array", "kirin-ir/derive", "kirin-function", "parser", "pretty", "interpreter"]
+struct-language = ["dep:kirin-struct", "kirin-test-types/struct-test", "kirin-ir/derive", "kirin-function", "parser", "pretty", "interpreter"]
 effect-language = ["kirin-ir/derive", "kirin-arith", "pretty"]
 parser = ["kirin-chumsky/derive", "kirin-lexer"]
 pretty = ["kirin-prettyless", "kirin-derive-chumsky"]
 interpreter = ["kirin-interpreter/derive"]
-serde = ["dep:serde", "kirin-ir/serde", "kirin-test-types/serde", "kirin-arith?/serde", "kirin-bitwise?/serde", "kirin-cf?/serde", "kirin-constant?/serde", "kirin-function?/serde"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-test-types/serde", "kirin-arith?/serde", "kirin-bitwise?/serde", "kirin-cf?/serde", "kirin-constant?/serde", "kirin-function?/serde", "kirin-struct?/serde"]

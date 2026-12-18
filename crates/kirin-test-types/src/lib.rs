@@ -1,10 +1,14 @@
 mod label;
 mod simple_type;
+#[cfg(feature = "struct-test")]
+mod struct_test;
 mod unit_type;
 mod value;
 
 pub use label::Label;
 pub use simple_type::SimpleType;
+#[cfg(feature = "struct-test")]
+pub use struct_test::{StructConstValue, StructTestType, StructTestValue};
 pub use unit_type::UnitType;
 pub use value::Value;
 
@@ -12,3 +16,8 @@ pub use value::Value;
 mod array;
 #[cfg(feature = "array-language")]
 pub use array::{ArrayPureValue, ArrayTestType, ArrayTestValue};
+
+#[cfg(feature = "point-array")]
+mod point_array;
+#[cfg(feature = "point-array")]
+pub use point_array::{PointArrayElement, PointArrayType, PointArrayValue};
