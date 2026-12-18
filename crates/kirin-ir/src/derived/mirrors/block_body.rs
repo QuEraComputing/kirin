@@ -44,7 +44,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
         let Some(StatementParent::Block(parent)) = item.parent else {
             continue;
         };
-        let stmt = Statement::from(Id(raw));
+        let stmt = Statement::from(Id::from_raw(raw));
 
         // Checked once, before the terminator split: both branches record
         // membership, so both would otherwise file the statement under a block
@@ -135,7 +135,7 @@ impl BlockBodyMap {
             if item.deleted() {
                 continue;
             }
-            let block = Block::from(Id(raw));
+            let block = Block::from(Id::from_raw(raw));
 
             // A block whose body could not be derived has nothing to compare
             // against; the defect was already reported as a `Finding`.

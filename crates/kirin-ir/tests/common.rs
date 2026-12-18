@@ -462,8 +462,12 @@ pub fn any_sig() -> Signature<TestType> {
 
 /// A definition statement declaring `sig`.
 #[allow(dead_code)]
-pub fn define(stage: &mut BuilderStageInfo<BuilderDialect>, sig: Signature<TestType>) -> Statement {
+pub fn define(
+    stage: &mut impl AsBuildStage<BuilderDialect>,
+    sig: Signature<TestType>,
+) -> Statement {
     stage
+        .as_build_stage()
         .statement()
         .definition(BuilderDialect::Define(sig))
         .new()

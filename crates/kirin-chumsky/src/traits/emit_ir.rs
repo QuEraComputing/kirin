@@ -1,4 +1,4 @@
-use kirin_ir::{BuilderSSAKind, BuilderStageInfo, Dialect};
+use kirin_ir::{AsBuildStage, Builder, BuilderSSAKind, Dialect};
 use rustc_hash::FxHashMap;
 
 use super::emit_scope::SSAScopes;
@@ -51,14 +51,14 @@ impl std::error::Error for EmitError {}
 
 /// Type-erased function that creates a forward-reference SSA.
 /// Stored in `EmitContext` so that `SSAValue::emit` doesn't need a `Placeholder` bound.
-type ForwardRefCreator<L> = fn(&mut BuilderStageInfo<L>, &str) -> kirin_ir::SSAValue;
+type ForwardRefCreator<L> = fn(&mut Builder<'_, L>, &str) -> kirin_ir::SSAValue;
 
 /// Context for emitting IR from parsed AST, tracking name mappings.
 ///
-/// The `stage` field is a `&mut BuilderStageInfo<L>` since emit is a build-time
+/// The `stage` field is a [`Builder`] since emit is a build-time
 /// operation that needs access to builder methods (block, cfg, ssa, etc.).
 pub struct EmitContext<'a, L: Dialect> {
-    pub stage: &'a mut BuilderStageInfo<L>,
+    pub stage: Builder<'a, L>,
     /// Scope stack for SSA name bindings. Inner scopes shadow outer ones.
     /// The stack always has at least one entry (the root scope).
     ssa_scopes: SSAScopes,
@@ -82,9 +82,11 @@ pub struct EmitContext<'a, L: Dialect> {
 }
 
 impl<'a, L: Dialect> EmitContext<'a, L> {
-    pub fn new(stage: &'a mut BuilderStageInfo<L>) -> Self {
+    /// Emit into `stage`: a session's [`Builder`] or an owned
+    /// [`BuilderStageInfo`](kirin_ir::BuilderStageInfo).
+    pub fn new(stage: &'a mut (impl AsBuildStage<L> + ?Sized)) -> Self {
         Self {
-            stage,
+            stage: stage.as_build_stage(),
             ssa_scopes: SSAScopes::default(),
             block_scopes: vec![FxHashMap::default()],
             forward_ref_creator: None,
@@ -181,7 +183,7 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
             return Ok(ssa);
         }
         if let Some(creator) = self.forward_ref_creator {
-            let ssa = creator(self.stage, name);
+            let ssa = creator(&mut self.stage, name);
             let scope = self.forward_ref_scope.min(self.ssa_scopes.len() - 1);
             self.ssa_scopes.record_forward_reference(scope, name, ssa);
             return Ok(ssa);
@@ -383,10 +385,7 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 ///
 /// No `Placeholder` bound needed: the value has no type until its definition
 /// sets one.
-fn create_forward_ref<L: Dialect>(
-    stage: &mut BuilderStageInfo<L>,
-    name: &str,
-) -> kirin_ir::SSAValue {
+fn create_forward_ref<L: Dialect>(stage: &mut Builder<'_, L>, name: &str) -> kirin_ir::SSAValue {
     stage
         .untyped_ssa()
         .name(name.to_string())

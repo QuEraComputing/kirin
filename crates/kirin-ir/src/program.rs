@@ -59,7 +59,7 @@ impl<S> Program<S> {
         self.stages
             .iter()
             .position(|slot| slot.name() == Some(symbol))
-            .map(|index| CompileStage::new(Id(index)))
+            .map(|index| CompileStage::new(Id::from_raw(index)))
     }
 
     /// Every position in the program with the name it answers to, in order.
@@ -77,7 +77,7 @@ impl<S> Program<S> {
         self.stages
             .iter()
             .enumerate()
-            .map(|(index, slot)| (CompileStage::new(Id(index)), slot.name()))
+            .map(|(index, slot)| (CompileStage::new(Id::from_raw(index)), slot.name()))
     }
 
     pub fn new() -> Self {
@@ -94,7 +94,7 @@ impl<S> Program<S> {
     /// *Non-builder variant.* Prefer the builder form (see [`Program::add_stage`]
     /// in the `#[bon::bon]` block) when you want to set a stage name.
     pub fn add_stage_raw(&mut self, stage: S) -> CompileStage {
-        let id = CompileStage::new(Id(self.stages.len()));
+        let id = CompileStage::new(Id::from_raw(self.stages.len()));
         self.stages.push(StageSlot::present(stage));
         id
     }
@@ -385,7 +385,7 @@ impl<S> Program<S> {
     where
         S: StageMeta,
     {
-        let id = CompileStage::new(Id(self.stages.len()));
+        let id = CompileStage::new(Id::from_raw(self.stages.len()));
         stage.set_stage_id(Some(id));
         if let Some(n) = name {
             let sym = self.global_symbols.intern(n);
@@ -662,7 +662,7 @@ mod tests {
 
         let mut program: Program<String> = Program::new();
         program.add_stage_raw("stage0".to_string());
-        let invalid = CompileStage::new(Id(999));
+        let invalid = CompileStage::new(Id::from_raw(999));
         assert_eq!(program.stage(invalid), None);
     }
 
@@ -673,7 +673,7 @@ mod tests {
 
         let mut program: Program<String> = Program::new();
         program.add_stage_raw("stage0".to_string());
-        let invalid = CompileStage::new(Id(999));
+        let invalid = CompileStage::new(Id::from_raw(999));
         assert_eq!(program.stage_mut(invalid), None);
     }
 
@@ -695,8 +695,8 @@ mod tests {
         let mut program: Program<()> = Program::new();
         let stage = program.add_stage_raw(());
         // Create a Function ID that doesn't exist in the program
-        let invalid_func = Function::from(Id(999));
-        let sf = StagedFunction::from(Id(0));
+        let invalid_func = Function::from(Id::from_raw(999));
+        let sf = StagedFunction::from(Id::from_raw(0));
         let result = program.link(invalid_func, stage, sf);
         assert!(
             matches!(result, Err(ProgramError::UnknownFunction(_))),
@@ -710,7 +710,7 @@ mod tests {
         use crate::node::function::Function;
 
         let program: Program<()> = Program::new();
-        let invalid_func = Function::from(Id(999));
+        let invalid_func = Function::from(Id::from_raw(999));
         assert!(program.function_info(invalid_func).is_none());
     }
 
@@ -809,7 +809,7 @@ mod tests {
         let mut program: Program<()> = Program::new();
         let stage = program.add_stage_raw(());
         let func = program.function().name("main").new().unwrap();
-        let sf = StagedFunction::from(Id(42));
+        let sf = StagedFunction::from(Id::from_raw(42));
         program.link(func, stage, sf).unwrap();
 
         assert_eq!(program.resolve_staged_function("main", stage), Some(sf));
@@ -829,7 +829,7 @@ mod tests {
 
         let mut program: Program<()> = Program::new();
         let _ = program.function().name("main").new().unwrap();
-        let unlinked_stage = CompileStage::new(Id(99));
+        let unlinked_stage = CompileStage::new(Id::from_raw(99));
         assert_eq!(
             program.resolve_staged_function("main", unlinked_stage),
             None
@@ -845,7 +845,7 @@ mod tests {
         // Link to stage_a only
         use crate::arena::Id;
         use crate::node::function::StagedFunction;
-        let sf = StagedFunction::from(Id(0));
+        let sf = StagedFunction::from(Id::from_raw(0));
         program.link(func, stage_a, sf).unwrap();
 
         // Should find at stage_a but not stage_b
@@ -887,6 +887,9 @@ impl<'de, S: serde::Deserialize<'de>> serde::Deserialize<'de> for Program<S> {
             global_symbols: InternTable<String, GlobalSymbol>,
         }
         let data = Data::deserialize(deserializer)?;
+        if data.stages.len() > Id::MAX_SLOTS {
+            return Err(serde::de::Error::custom("too many program stages"));
+        }
         let mut name_index = FxHashMap::default();
         for function in data.functions.iter() {
             if let Some(name) = function.name() {

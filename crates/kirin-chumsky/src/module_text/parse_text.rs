@@ -1,7 +1,5 @@
 use chumsky::span::SimpleSpan;
-use kirin_ir::{
-    BuilderStageInfo, CompileStage, Dialect, Module, Program, StageInfo, Statement, Symbol,
-};
+use kirin_ir::{Builder, CompileStage, Dialect, Module, Program, StageInfo, Statement, Symbol};
 
 use crate::{ChumskyError, EmitContext, ParseEmit, ParseError};
 
@@ -75,7 +73,7 @@ impl PendingModule {
     }
 
     fn emit_on<L>(
-        stage: &mut BuilderStageInfo<L>,
+        stage: &mut Builder<'_, L>,
         input: &str,
         program_text: bool,
     ) -> Result<Self, ChumskyError>
@@ -150,7 +148,7 @@ impl PendingModule {
         })
     }
 
-    fn attach_on<L: Dialect>(self, stage: &mut BuilderStageInfo<L>) -> Module {
+    fn attach_on<L: Dialect>(self, stage: &mut Builder<'_, L>) -> Module {
         stage
             .module()
             .maybe_name(self.name)
