@@ -452,14 +452,14 @@ pub trait ForwardDataflowFrameEngine:
 
     /// Summarize a call atomically (the engine's interprocedural protocol):
     /// resolve, key, join arguments into the callee entry, record the caller
-    /// (including self), and write the callee's current return summary (or
-    /// per-slot `bottom` until it converges) into `env`.
+    /// (including self), and write the callee's current return summary into
+    /// `index`. Returns whether the callee has reached a return.
     fn summarize_call(
         &mut self,
         stage: CompileStage,
         call: CallEffect<Self::Value>,
         index: EnvIndex,
-    ) -> Result<(), Self::Error>;
+    ) -> Result<bool, Self::Error>;
 
     /// The per-fixpoint iteration cap (divergence guard).
     fn max_iterations(&self) -> usize;

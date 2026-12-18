@@ -465,10 +465,16 @@ where
     }
 }
 
-/// The walk units enclosing a value's definition and each of its uses,
-/// innermost first: the block or graph holding the site, then the units around
-/// the structured statement owning it, up to a CFG block.
-pub struct ValueUnits(pub SSAValue);
+/// Ownership queries over values and return sites.
+pub enum ValueUnits {
+    /// The units enclosing the definition and each use, innermost first.
+    Value(SSAValue),
+    /// Reject a return that crosses a graph before reaching its walk's root.
+    ReturnBoundary {
+        statement: Statement,
+        work_body: Body,
+    },
+}
 
 /// Enclosing units of one site, innermost first.
 pub type UnitChain = SmallVec<[Body; 2]>;
@@ -486,10 +492,19 @@ where
         _stage: CompileStage,
         info: &StageInfo<L>,
     ) -> Result<Self::Output, Self::Error> {
-        let value = self
-            .0
+        let value = match *self {
+            Self::Value(value) => value,
+            Self::ReturnBoundary {
+                statement,
+                work_body,
+            } => {
+                validate_return_boundary(info, statement, work_body)?;
+                return Ok((UnitChain::new(), Vec::new()));
+            }
+        };
+        let value = value
             .get_info(info)
-            .ok_or(InterpreterError::MissingValue(self.0))?;
+            .ok_or(InterpreterError::MissingValue(value))?;
         let def = match *value.kind() {
             SSAKind::Result(statement, _) => units(info, *statement.parent(info)),
             SSAKind::BlockArgument(block, _) => units(info, Some(StatementParent::Block(block))),
@@ -541,6 +556,37 @@ fn units<L: Dialect>(info: &StageInfo<L>, mut parent: Option<StatementParent>) -
         parent = owner.and_then(|owner| *owner.parent(info));
     }
     chain
+}
+
+fn validate_return_boundary<L: Dialect>(
+    info: &StageInfo<L>,
+    statement: Statement,
+    work_body: Body,
+) -> Result<(), InterpreterError> {
+    let mut parent = *statement.parent(info);
+    if matches!(parent, Some(StatementParent::DiGraph(_))) {
+        return Err(InterpreterError::Custom("return inside a digraph body"));
+    }
+    while let Some(StatementParent::Block(block)) = parent {
+        if Body::Block(block) == work_body {
+            return Ok(());
+        }
+        let owner = match block.get_info(info).and_then(|block| block.parent()) {
+            Some(BlockParent::Statement(owner)) => Some(owner),
+            Some(BlockParent::CFG(cfg)) => cfg.get_info(info).and_then(|cfg| cfg.parent()),
+            None => None,
+        };
+        parent = owner.and_then(|owner| *owner.parent(info));
+    }
+    match parent {
+        Some(StatementParent::DiGraph(_)) => Err(InterpreterError::Custom(
+            "return bubbled into a digraph body",
+        )),
+        Some(StatementParent::UnGraph(_)) => Err(InterpreterError::Custom(
+            "return bubbled into an ungraph body",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Blocks directly selected as dense fixpoint owners by an analysis root.
@@ -851,7 +897,24 @@ pub(crate) fn value_units<S: StageQuery>(
     stage: CompileStage,
     value: SSAValue,
 ) -> Result<(UnitChain, Vec<UnitChain>), InterpreterError> {
-    dispatch(program, stage, ValueUnits(value))
+    dispatch(program, stage, ValueUnits::Value(value))
+}
+
+pub(crate) fn check_return_boundary<S: StageQuery>(
+    program: &Program<S>,
+    stage: CompileStage,
+    statement: Statement,
+    work_body: Body,
+) -> Result<(), InterpreterError> {
+    dispatch(
+        program,
+        stage,
+        ValueUnits::ReturnBoundary {
+            statement,
+            work_body,
+        },
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn digraph_walk_plan<S: StageQuery>(
