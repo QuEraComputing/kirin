@@ -27,6 +27,36 @@ pub trait HasParser<'t> {
     /// The output type of the parser.
     type Output: Clone + PartialEq + Debug;
 
+    /// Whether a statement may omit its result types when this is its IR
+    /// type. Off by default; an IR type opts in by setting it to `true`.
+    ///
+    /// The omitted types are [`Placeholder::placeholder()`], the same value
+    /// used for every other result written without a type, so an inference
+    /// pass finds them all by one value. A placeholder is printed like any
+    /// type, so pick one that is distinct from real types (an "unknown"
+    /// element) and run inference before printing, or a printed placeholder
+    /// reads back as a declared type.
+    ///
+    /// Scope: this is decided per IR type, so it holds for every dialect,
+    /// language and stage using the type, including wrapped dialects such as
+    /// `Call<T>`. Only an *optional* variadic result clause can be omitted,
+    /// e.g. `%a, %b = many` for `$many[ -> {results:type}]`; a present clause
+    /// must still list one type per name, and required clauses (including a
+    /// single result's `-> {res:type}`) are unaffected. A wrapper type that
+    /// forwards [`parser`](Self::parser) to another type must forward this
+    /// constant too, or it falls back to `false`.
+    ///
+    /// Requirement: a derived parser for any statement with an optional
+    /// variadic result-type clause requires its IR type to implement
+    /// [`Placeholder`](kirin_ir::Placeholder), whatever this constant's
+    /// value, because the flag is read when the parser runs, not when the
+    /// derive expands its bounds. This includes `Call<T>`, `scf.if` and
+    /// `scf.for`, so an IR type parsed through them must implement
+    /// `Placeholder` even if it never opts in.
+    ///
+    /// [`Placeholder::placeholder()`]: kirin_ir::Placeholder::placeholder
+    const INFER_RESULT_TYPES: bool = false;
+
     /// Returns a parser for this type.
     fn parser<I>() -> BoxedParser<'t, I, Self::Output>
     where

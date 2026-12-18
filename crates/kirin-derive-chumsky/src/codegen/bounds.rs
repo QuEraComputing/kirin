@@ -27,6 +27,9 @@ pub(crate) struct ImplBounds {
     value_types: Vec<AttributeBound>,
     wrapper_types: Vec<syn::Type>,
     ir_type_uses_generics: bool,
+    /// Some statement may omit its result types, which the parser fills with
+    /// `Placeholder::placeholder()`.
+    infers_results: bool,
 }
 
 impl ImplBounds {
@@ -41,6 +44,7 @@ impl ImplBounds {
         let wrapper_types = collect_wrapper_types(ir_input);
         let ir_type_uses_generics =
             uses_generics(ir_input.attrs.ir_type.to_token_stream(), &ir_input.generics);
+        let infers_results = statements.values().any(|s| s.infers_results);
 
         Self {
             crate_path: crate_path.clone(),
@@ -49,10 +53,16 @@ impl ImplBounds {
             value_types,
             wrapper_types,
             ir_type_uses_generics,
+            infers_results,
         }
     }
 
-    /// `IrType: HasParser<'lt, Output = IrType> + 'lt`
+    /// `IrType: HasParser<'lt, Output = IrType> + 'lt`, plus `Placeholder`
+    /// when a statement may omit its result types.
+    ///
+    /// The `Placeholder` bound follows the format alone (an optional
+    /// variadic `:type` clause), not `HasParser::INFER_RESULT_TYPES`: the
+    /// flag is read at parse time, so the bound must hold for every IR type.
     ///
     /// The `Output = IrType` constraint is required for Signature fields
     /// (which store `Signature<T>` directly rather than `Signature<T::Output>`)
@@ -60,7 +70,14 @@ impl ImplBounds {
     pub fn ir_type_has_parser(&self, lt: &syn::Lifetime) -> syn::WherePredicate {
         let ir_type = &self.ir_type;
         let crate_path = &self.crate_path;
-        syn::parse_quote! { #ir_type: #crate_path::HasParser<#lt, Output = #ir_type> + #lt }
+        if self.infers_results {
+            let ir_path = &self.ir_path;
+            syn::parse_quote! {
+                #ir_type: #crate_path::HasParser<#lt, Output = #ir_type> + #ir_path::Placeholder + #lt
+            }
+        } else {
+            syn::parse_quote! { #ir_type: #crate_path::HasParser<#lt, Output = #ir_type> + #lt }
+        }
     }
 
     /// Field parser bounds for generic attribute types and adapters.

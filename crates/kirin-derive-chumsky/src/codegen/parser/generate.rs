@@ -188,12 +188,33 @@ impl Syntax<'_> {
                     && occ.field.collection == Collection::Vec
                     && matches!(occ.option, crate::format::FormatOption::Type)
             }) {
+                // Check presence before an omitted section becomes an empty Vec.
+                let optional = types.in_optional;
                 let types = &types.var_name;
+                let ir_path = &self.ir_path;
+                let infer = if optional {
+                    quote! {
+                        if #types.is_none() && __result_names.len() > #fixed {
+                            if !<#ir_type as #crate_path::HasParser<'t>>::INFER_RESULT_TYPES {
+                                return Err(#crate_path::chumsky::error::Rich::custom(span,
+                                    "result types are required: the IR type does not set \
+                                     `HasParser::INFER_RESULT_TYPES`"));
+                            }
+                            Some(<#ir_type as #ir_path::Placeholder>::placeholder())
+                        } else {
+                            None
+                        }
+                    }
+                } else {
+                    quote!(None)
+                };
                 Ok(quote! {{
                     use #crate_path::Token;
                     #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
-                        #rebindings
-                        if __result_names.len() != #fixed + #types.len() {
+                        #optional_bindings
+                        let __inferred_type: ::core::option::Option<#ir_type> = #infer;
+                        #optional_fields
+                        if __inferred_type.is_none() && __result_names.len() != #fixed + #types.len() {
                             return Err(#crate_path::chumsky::error::Rich::custom(span,
                                 "result names and result types have different lengths"));
                         }
@@ -333,6 +354,34 @@ mod tests {
                     lhs: Value,
                     rhs: Value,
                 },
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// An optional variadic result clause may be omitted when the IR type
+    /// opts in, so the parser fills the types with its placeholder.
+    #[test]
+    fn test_optional_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$many[ -> {results:type}]")]
+            struct Many {
+                results: Vec<ResultValue>,
+            }
+        };
+        insta::assert_snapshot!(generate_parser_code(input));
+    }
+
+    /// A required variadic clause after a fixed result never infers types.
+    #[test]
+    fn test_required_variadic_result_parser() {
+        let input: syn::DeriveInput = syn::parse_quote! {
+            #[kirin(type = SimpleType)]
+            #[chumsky(crate = kirin_chumsky, format = "$tail -> {tail:type}")]
+            struct Tail {
+                first: ResultValue,
+                tail: Vec<ResultValue>,
             }
         };
         insta::assert_snapshot!(generate_parser_code(input));
