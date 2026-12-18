@@ -1168,19 +1168,20 @@ impl ::kirin::ir::TryProjectTo<AddOp> for ArithLanguage {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<AddOp, ::kirin::ir::At<0usize>> for ArithLanguage {
+impl ::kirin::ir::embed::Wraps<AddOp, ::kirin::ir::embed::At<0usize>> for ArithLanguage {
     fn wrap(stmt: AddOp) -> Self {
         <Self as ::core::convert::From<AddOp>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<0usize, __KirinRoute>> for ArithLanguage
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for ArithLanguage
 where
-    AddOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    AddOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
-        <Self as ::core::convert::From<AddOp>>::from(<AddOp as ::kirin::ir::Wraps<
+        <Self as ::core::convert::From<AddOp>>::from(<AddOp as ::kirin::ir::embed::Wraps<
             __KirinStmt,
             __KirinRoute,
         >>::wrap(stmt))
@@ -1203,19 +1204,20 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<SubOp, ::kirin::ir::At<1usize>> for ArithLanguage {
+impl ::kirin::ir::embed::Wraps<SubOp, ::kirin::ir::embed::At<1usize>> for ArithLanguage {
     fn wrap(stmt: SubOp) -> Self {
         <Self as ::core::convert::From<SubOp>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for ArithLanguage
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for ArithLanguage
 where
-    SubOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    SubOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
-        <Self as ::core::convert::From<SubOp>>::from(<SubOp as ::kirin::ir::Wraps<
+        <Self as ::core::convert::From<SubOp>>::from(<SubOp as ::kirin::ir::embed::Wraps<
             __KirinStmt,
             __KirinRoute,
         >>::wrap(stmt))

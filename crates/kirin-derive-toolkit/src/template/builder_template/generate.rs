@@ -11,9 +11,11 @@ use quote::quote;
 /// - Per-statement `new_*()` constructors returning the statement as a value
 ///   without allocating result SSA values.
 /// - A result module with typed return structs
-/// - `From` impls for wrapper variants
+/// - `From` impls for wrapper variants, each with its `Wraps` impls
+///   (`kirin_ir::embed`)
 ///
-/// Activated by `#[kirin(builders)]` on the type. Skips wrapper variants (emits `From` impls instead).
+/// Activated by `#[kirin(builders)]` on the type. Skips wrapper variants (emits `From` and
+/// `Wraps` impls instead).
 pub struct BuilderTemplate {
     default_crate_path: syn::Path,
 }

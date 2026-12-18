@@ -217,7 +217,9 @@ fn hole_builds_an_operand_in_the_stage() {
             .new();
         let #statement = stage
             .statement()
-            .definition(::kirin_wildcard::Hole::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_hole(value_x))
+            .definition(::kirin_wildcard::PatternLanguage::<L>::wildcard(
+                ::kirin_wildcard::Hole::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_hole(value_x)
+            ))
             .new();
     };
     assert_eq!(codegen.hole(hole).to_string(), expected.to_string());
@@ -382,13 +384,15 @@ fn native_compute_builds_a_named_native_call() {
         #results
         let #statement = stage
             .statement()
-            .definition(::kirin_wildcard::NativeCall::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_native_call(
-                ::std::string::String::from("math::divmod"),
-                ::std::vec![
-                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
-                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
-                ],
-                ::std::vec![value_q, value_r],
+            .definition(::kirin_wildcard::PatternLanguage::<L>::wildcard(
+                ::kirin_wildcard::NativeCall::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_native_call(
+                    ::std::string::String::from("math::divmod"),
+                    ::std::vec![
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
+                    ],
+                    ::std::vec![value_q, value_r],
+                )
             ))
             .new();
     };

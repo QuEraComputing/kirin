@@ -1168,19 +1168,19 @@ impl ::kirin::ir::TryProjectTo<BranchOp> for CfOps {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<BranchOp, ::kirin::ir::At<0usize>> for CfOps {
+impl ::kirin::ir::embed::Wraps<BranchOp, ::kirin::ir::embed::At<0usize>> for CfOps {
     fn wrap(stmt: BranchOp) -> Self {
         <Self as ::core::convert::From<BranchOp>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<0usize, __KirinRoute>> for CfOps
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>> for CfOps
 where
-    BranchOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    BranchOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
-        <Self as ::core::convert::From<BranchOp>>::from(<BranchOp as ::kirin::ir::Wraps<
+        <Self as ::core::convert::From<BranchOp>>::from(<BranchOp as ::kirin::ir::embed::Wraps<
             __KirinStmt,
             __KirinRoute,
         >>::wrap(stmt))
@@ -1203,19 +1203,19 @@ impl ::kirin::ir::TryProjectTo<ReturnOp> for CfOps {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<ReturnOp, ::kirin::ir::At<1usize>> for CfOps {
+impl ::kirin::ir::embed::Wraps<ReturnOp, ::kirin::ir::embed::At<1usize>> for CfOps {
     fn wrap(stmt: ReturnOp) -> Self {
         <Self as ::core::convert::From<ReturnOp>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for CfOps
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>> for CfOps
 where
-    ReturnOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    ReturnOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
-        <Self as ::core::convert::From<ReturnOp>>::from(<ReturnOp as ::kirin::ir::Wraps<
+        <Self as ::core::convert::From<ReturnOp>>::from(<ReturnOp as ::kirin::ir::embed::Wraps<
             __KirinStmt,
             __KirinRoute,
         >>::wrap(stmt))

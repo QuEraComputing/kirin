@@ -5,11 +5,12 @@ use kirin_derive_toolkit::{
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Generate `TryFrom` and `TryProjectTo` impls for pure wrapper dialects.
+/// Generate `From`, `Wraps` and `TryProjectTo` impls for pure wrapper dialects.
 ///
-/// - **Pure wrapper enum** (all variants have `#[wraps]`): generates one `TryFrom<InnerTy>`
-///   impl on the enum for each wrapped type, and one `TryProjectTo<InnerTy>` impl on the enum
-///   for each variant.
+/// - **Pure wrapper enum** (all variants have `#[wraps]`): generates one `From<InnerTy>`
+///   impl on the enum for each wrapped type, with its `Wraps` impls (`kirin_ir::embed`), and
+///   one `TryProjectTo<InnerTy>` impl on the enum for each variant. With `#[kirin(builders)]`,
+///   the builder template emits the `From` and `Wraps` impls instead.
 /// - **Wrapper struct** (struct with `#[wraps]`): same, for the single inner type.
 /// - **Non-pure-wrapper enum or non-wrapper struct**: emits nothing — Into/Project algebra
 ///   is only derivable when the dialect is a transparent composition of sub-dialects.

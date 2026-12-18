@@ -19,20 +19,21 @@ impl ::kirin::ir::TryProjectTo<StandardFrame> for BoxedFrame {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<StandardFrame, ::kirin::ir::At<0usize>> for BoxedFrame {
+impl ::kirin::ir::embed::Wraps<StandardFrame, ::kirin::ir::embed::At<0usize>> for BoxedFrame {
     fn wrap(stmt: StandardFrame) -> Self {
         <Self as ::core::convert::From<StandardFrame>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<0usize, __KirinRoute>> for BoxedFrame
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for BoxedFrame
 where
-    StandardFrame: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    StandardFrame: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
         <Self as ::core::convert::From<StandardFrame>>::from(
-            <StandardFrame as ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>>::wrap(stmt),
+            <StandardFrame as ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>>::wrap(stmt),
         )
     }
 }
@@ -55,19 +56,20 @@ impl ::kirin::ir::TryProjectTo<ScfFrame> for BoxedFrame {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::Wraps<ScfFrame, ::kirin::ir::At<1usize>> for BoxedFrame {
+impl ::kirin::ir::embed::Wraps<ScfFrame, ::kirin::ir::embed::At<1usize>> for BoxedFrame {
     fn wrap(stmt: ScfFrame) -> Self {
         <Self as ::core::convert::From<ScfFrame>>::from(stmt)
     }
 }
 #[automatically_derived]
 impl<__KirinStmt, __KirinRoute>
-    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for BoxedFrame
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for BoxedFrame
 where
-    ScfFrame: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+    ScfFrame: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
 {
     fn wrap(stmt: __KirinStmt) -> Self {
-        <Self as ::core::convert::From<ScfFrame>>::from(<ScfFrame as ::kirin::ir::Wraps<
+        <Self as ::core::convert::From<ScfFrame>>::from(<ScfFrame as ::kirin::ir::embed::Wraps<
             __KirinStmt,
             __KirinRoute,
         >>::wrap(stmt))
