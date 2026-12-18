@@ -1160,6 +1160,24 @@ impl<L: Dialect> ::kirin::ir::TryProjectTo<HoleOp<L::Type>> for PatternOps<L> {
         }
     }
 }
+#[automatically_derived]
+impl<L: Dialect> ::kirin::ir::Wraps<HoleOp<L::Type>, ::kirin::ir::At<1usize>> for PatternOps<L> {
+    fn wrap(stmt: HoleOp<L::Type>) -> Self {
+        <Self as ::core::convert::From<HoleOp<L::Type>>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<L: Dialect, __KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for PatternOps<L>
+where
+    HoleOp<L::Type>: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<HoleOp<L::Type>>>::from(
+            <HoleOp<L::Type> as ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>>::wrap(stmt),
+        )
+    }
+}
 #[doc = "Which [`PatternOps`] operation a statement is."]
 #[automatically_derived]
 enum PatternOpsKind<L: Dialect>

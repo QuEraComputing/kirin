@@ -81,6 +81,7 @@ impl RuleCodegen {
     /// is named after the rule's name for it unless it is `_`.
     pub(super) fn hole(&self, stmt: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let ty = self.ir_type();
         let stage = self.stage_ident();
 
@@ -90,7 +91,9 @@ impl RuleCodegen {
             #declare_results
             let #statement = #stage
                 .statement()
-                .definition(#krate::Hole::<#ty>::new_hole(#(#result_values),*))
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #krate::Hole::<#ty>::new_hole(#(#result_values),*)
+                ))
                 .new();
         }
     }
@@ -193,6 +196,7 @@ impl RuleCodegen {
     ) -> TokenStream {
         let name = RuleModel::native_name(func);
         let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
@@ -203,10 +207,12 @@ impl RuleCodegen {
             #declare_results
             let #statement = #stage
                 .statement()
-                .definition(#krate::NativeCall::<#ty>::new_native_call(
-                    ::std::string::String::from(#name),
-                    ::std::vec![#(#operands),*],
-                    ::std::vec![#(#result_values),*],
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #krate::NativeCall::<#ty>::new_native_call(
+                        ::std::string::String::from(#name),
+                        ::std::vec![#(#operands),*],
+                        ::std::vec![#(#result_values),*],
+                    )
                 ))
                 .new();
         }

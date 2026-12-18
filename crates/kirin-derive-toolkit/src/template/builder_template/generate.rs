@@ -67,7 +67,12 @@ impl BuilderTemplate {
         let crate_path = self.full_crate_path(meta);
         if info.wrapper.is_some() {
             let from = helpers::from_impl(meta, &info);
-            let wraps = helpers::wraps_impls(meta, &info, 0, &crate_path);
+            let wraps = info.wrapper.as_ref().expect("checked above").wraps_impls(
+                &meta.name,
+                &meta.generics,
+                0,
+                &crate_path,
+            );
             return Ok(quote! { #from #wraps });
         }
 
@@ -120,7 +125,11 @@ impl BuilderTemplate {
             .map(|(variant, stmt)| {
                 let info = Self::build_statement_info(meta, stmt);
                 let from = helpers::from_impl(meta, &info);
-                let wraps = helpers::wraps_impls(meta, &info, variant, &crate_path);
+                let wraps = stmt
+                    .wraps
+                    .as_ref()
+                    .expect("filtered to #[wraps] variants")
+                    .wraps_impls(&meta.name, &meta.generics, variant, &crate_path);
                 quote! { #from #wraps }
             })
             .collect();

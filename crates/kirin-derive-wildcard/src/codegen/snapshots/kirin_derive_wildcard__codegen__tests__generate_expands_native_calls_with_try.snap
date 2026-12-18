@@ -13,9 +13,11 @@ fn rule(
         .new();
     let statement_0 = stage
         .statement()
-        .definition(::kirin_wildcard::Hole::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_hole(value_x))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::Hole::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_hole(value_x)),
+        )
         .new();
     let value_r: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -38,13 +40,15 @@ fn rule(
         .new();
     let statement_2 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("constant_value"),
-            ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
-            ::std::vec![value_v],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("constant_value"),
+                ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
+                ::std::vec![value_v],
+            )),
+        )
         .new();
     let value_3: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -52,13 +56,15 @@ fn rule(
         .new();
     let statement_3 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("is_small"),
-            ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_v)],
-            ::std::vec![value_3],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("is_small"),
+                ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_v)],
+                ::std::vec![value_3],
+            )),
+        )
         .new();
     let statement_4 = ::kirin_wildcard::Constraint::<
         <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
@@ -76,26 +82,30 @@ fn rule(
         .new();
     let statement_5 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("split"),
-            ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_v)],
-            ::std::vec![value_q, value_k],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("split"),
+                ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_v)],
+                ::std::vec![value_q, value_k],
+            )),
+        )
         .new();
     let statement_6 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("emit"),
-            ::std::vec![
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_q),
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_k)
-            ],
-            ::std::vec![],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("emit"),
+                ::std::vec![
+                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_q),
+                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_k)
+                ],
+                ::std::vec![],
+            )),
+        )
         .new();
     let statement_7 = ::kirin_wildcard::Replace::<
         <L as ::kirin_wildcard::__private::ir::Dialect>::Type,

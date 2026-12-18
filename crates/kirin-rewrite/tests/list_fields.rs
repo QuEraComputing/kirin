@@ -225,3 +225,28 @@ fn a_rule_names_statements_through_a_wraps_struct() {
     RuleSet::<DecoratedLanguage>::build(|stage| vec![unpack_of_new_tuple_through_a_struct(stage)])
         .unwrap();
 }
+
+/// A language holding `Tuple` without `#[kirin(builders)]`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
+#[kirin(type = ArithType, crate = kirin::ir)]
+enum NoBuildersLanguage {
+    #[wraps]
+    Tuple(Tuple<ArithType>),
+}
+
+/// [`unpack_of_new_tuple`] in [`NoBuildersLanguage`].
+#[rewrite_rule(language = NoBuildersLanguage)]
+fn unpack_of_new_tuple_without_builders() {
+    let t = match_stmt![NewTuple::new_tuple([x, y])];
+    let u @ [a, b] = match_stmt![Unpack::unpack(t)];
+    rewrite!(u, {
+        replace!(a, x);
+        replace!(b, y);
+    })
+}
+
+#[test]
+fn a_rule_names_statements_in_a_language_without_builders() {
+    RuleSet::<NoBuildersLanguage>::build(|stage| vec![unpack_of_new_tuple_without_builders(stage)])
+        .unwrap();
+}

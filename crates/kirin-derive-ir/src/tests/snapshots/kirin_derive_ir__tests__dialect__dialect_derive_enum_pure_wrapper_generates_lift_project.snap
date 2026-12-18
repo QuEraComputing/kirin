@@ -1384,6 +1384,25 @@ impl ::kirin::ir::TryProjectTo<AlphaOp> for CompositeOps {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Wraps<AlphaOp, ::kirin::ir::At<0usize>> for CompositeOps {
+    fn wrap(stmt: AlphaOp) -> Self {
+        <Self as ::core::convert::From<AlphaOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<0usize, __KirinRoute>> for CompositeOps
+where
+    AlphaOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<AlphaOp>>::from(<AlphaOp as ::kirin::ir::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<BetaOp> for CompositeOps {
     fn from(from: BetaOp) -> Self {
         CompositeOps::Beta(from)
@@ -1400,6 +1419,25 @@ impl ::kirin::ir::TryProjectTo<BetaOp> for CompositeOps {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Wraps<BetaOp, ::kirin::ir::At<1usize>> for CompositeOps {
+    fn wrap(stmt: BetaOp) -> Self {
+        <Self as ::core::convert::From<BetaOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<1usize, __KirinRoute>> for CompositeOps
+where
+    BetaOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<BetaOp>>::from(<BetaOp as ::kirin::ir::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<GammaOp> for CompositeOps {
     fn from(from: GammaOp) -> Self {
         CompositeOps::Gamma(from)
@@ -1413,6 +1451,25 @@ impl ::kirin::ir::TryProjectTo<GammaOp> for CompositeOps {
             CompositeOps::Gamma(inner) => Ok(inner),
             _ => Err(::kirin::ir::ProjectError::InvalidVariant),
         }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Wraps<GammaOp, ::kirin::ir::At<2usize>> for CompositeOps {
+    fn wrap(stmt: GammaOp) -> Self {
+        <Self as ::core::convert::From<GammaOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::Wraps<__KirinStmt, ::kirin::ir::Via<2usize, __KirinRoute>> for CompositeOps
+where
+    GammaOp: ::kirin::ir::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<GammaOp>>::from(<GammaOp as ::kirin::ir::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
     }
 }
 #[doc = "Which [`CompositeOps`] operation a statement is."]

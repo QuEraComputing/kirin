@@ -34,11 +34,11 @@ pub trait Embed<L, Route> {
 }
 
 /// `Self` holds the statement `Stmt` one or more `#[wraps]` variants down,
-/// reached by `Route`. `#[derive(Dialect)]` with `builders` implements it
-/// for each `#[wraps]` variant of an enum, and for a `#[wraps]` struct: at
-/// [`At`] for the wrapped type, and [`Via`] for what the wrapped type holds
-/// in turn. It never holds `Self`, so it gives the routes [`DirectFrom`]
-/// does not.
+/// reached by `Route`. The `Dialect` and `LiftProject` derives implement it
+/// next to each `From<Inner>` they derive for a wrapping variant or struct:
+/// at [`At`] for the wrapped type `Inner`, and [`Via`] for what `Inner`
+/// holds in turn. It never holds `Self`, so it gives the routes
+/// [`DirectFrom`] does not.
 pub trait Wraps<Stmt, Route> {
     fn wrap(stmt: Stmt) -> Self;
 }
