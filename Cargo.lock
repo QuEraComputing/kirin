@@ -1059,6 +1059,7 @@ dependencies = [
  "kirin-ir",
  "kirin-scf",
  "kirin-test-languages",
+ "kirin-tuple",
  "kirin-wildcard",
 ]
 
@@ -1115,6 +1116,7 @@ dependencies = [
  "kirin-scf",
  "kirin-struct",
  "kirin-test-types",
+ "kirin-tuple",
  "serde",
  "smallvec",
 ]
@@ -1165,6 +1167,7 @@ dependencies = [
  "kirin-arith",
  "kirin-constant",
  "kirin-derive-wildcard",
+ "kirin-function",
  "kirin-test-languages",
  "kirin-test-types",
  "kirin-test-utils",

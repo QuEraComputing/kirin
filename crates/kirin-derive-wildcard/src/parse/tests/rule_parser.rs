@@ -3,7 +3,7 @@ use syn::parse_quote;
 use crate::model::{StmtKind, WalkResult};
 use crate::parse::RuleParser;
 
-use super::helpers::{error, kind_name};
+use super::helpers::{arg_ids, error, kind_name};
 
 // --- check_signature ---
 
@@ -135,11 +135,12 @@ fn parse_lowers_a_whole_rule() {
     let StmtKind::Op { args: r_args, .. } = &model.statement(model.body()[3]).kind else {
         panic!("expected an op");
     };
-    assert!(model.is_hole(c_args[0].value));
-    assert!(model.is_hole(r_args[0].value));
-    assert_eq!(model.value(c_args[0].value).stmt, model.body()[0]);
-    assert_eq!(model.value(r_args[0].value).stmt, model.body()[2]);
-    assert_eq!(r_args[1].value, model.statement(model.body()[1]).results[0]);
+    let (c_args, r_args) = (arg_ids(c_args), arg_ids(r_args));
+    assert!(model.is_hole(c_args[0]));
+    assert!(model.is_hole(r_args[0]));
+    assert_eq!(model.value(c_args[0]).stmt, model.body()[0]);
+    assert_eq!(model.value(r_args[0]).stmt, model.body()[2]);
+    assert_eq!(r_args[1], model.statement(model.body()[1]).results[0]);
 }
 
 #[test]

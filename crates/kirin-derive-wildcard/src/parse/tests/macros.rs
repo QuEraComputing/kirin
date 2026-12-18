@@ -3,22 +3,21 @@ use syn::parse_quote;
 use crate::model::StmtKind;
 use crate::parse::statements::OpMacro;
 
-use super::helpers::{error, ids, kind_name, matched_parser, name, names, parser, tail};
+use super::helpers::{
+    arg_ids, arg_shapes, error, ids, kind_name, matched_parser, name, names, parser, tail,
+};
 
 // --- parse_op ---
 
 #[test]
 fn parse_op_reads_the_op_name_and_arguments() {
     let mut parser = parser();
-    let kind = parser
+    let (path, args) = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { op, args } = kind else {
-        panic!("expected an op");
-    };
     let expected: syn::Path = parse_quote!(Arith::add);
-    assert_eq!(op, expected);
-    assert_eq!(names(&parser.model, &ids(&args)), ["x", "y"]);
+    assert_eq!(path, expected);
+    assert_eq!(names(&parser.model, &arg_ids(&args)), ["x", "y"]);
 }
 
 #[test]
@@ -35,17 +34,41 @@ fn parse_op_accepts_a_longer_dialect_path_and_a_raw_op() {
     }
 }
 
+/// A list `[..]` of arguments fills one field; its elements are arguments
+/// like any other, `_` included.
+#[test]
+fn parse_op_reads_list_arguments_as_one_field() {
+    let mut parser = parser();
+    let (_, args) = parser
+        .parse_op(
+            &parse_quote!(match_stmt![Func::call(f, [a, _, b], [])]),
+            OpMacro::Op,
+        )
+        .unwrap();
+    assert_eq!(arg_shapes(&args), [None, Some(3), Some(0)]);
+    let values = arg_ids(&args);
+    assert_eq!(values.len(), 4);
+    let model = parser.model;
+    assert!(model.is_hole(values[2]));
+    assert!(model.value(values[2]).name.is_none());
+}
+
+#[test]
+fn parse_op_rejects_nested_lists() {
+    assert_eq!(
+        error(parser().parse_op(&parse_quote!(match_stmt![Func::call([[a]])]), OpMacro::Op)),
+        "lists `[..]` of arguments cannot be nested"
+    );
+}
+
 #[test]
 fn parse_op_makes_each_underscore_its_own_anonymous_hole() {
     let mut parser = parser();
-    let kind = parser
+    let (_, args) = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(_, _)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { args, .. } = kind else {
-        panic!("expected an op");
-    };
     let model = parser.model;
-    let [a, b] = ids(&args)[..] else {
+    let [a, b] = arg_ids(&args)[..] else {
         panic!("expected two arguments");
     };
     assert_ne!(a, b);
