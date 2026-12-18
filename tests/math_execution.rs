@@ -1,24 +1,12 @@
 use kirin::prelude::*;
-use kirin_arith::{Arith, ArithType, ArithValue};
-use kirin_constant::Constant;
-use kirin_function::{Function, Return};
-use kirin_interpreter::{ConcreteInterpreter, Interpretable, InterpreterError};
-use kirin_math::{Math, constants};
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
-#[wraps]
-#[kirin(type = ArithType)]
-enum Language {
-    Function(Function<ArithType>),
-    Constant(Constant<ArithValue, ArithType>),
-    Arith(Arith<ArithType>),
-    Math(Math<ArithType>),
-    Return(Return<ArithType>),
-}
+use kirin_arith::ArithValue;
+use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
+use kirin_math::constants;
+use kirin_test_languages::MathLanguage;
 
 #[test]
 fn executes_constant_arithmetic_and_math_together() {
-    let mut program = Program::<StageInfo<Language>>::new();
+    let mut program = Program::<StageInfo<MathLanguage>>::new();
     for pi in [
         ArithValue::F32(constants::f32::PI),
         ArithValue::F64(constants::f64::PI),

@@ -151,6 +151,7 @@ kirin-array = { workspace = true }
 kirin-struct = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
+  "math-language",
   "module-symbol-language",
   "arith-function-language",
   "graph-function-language",

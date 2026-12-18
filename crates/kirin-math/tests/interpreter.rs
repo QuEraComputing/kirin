@@ -1,15 +1,9 @@
 use kirin::prelude::*;
-use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
-use kirin_math::MathValue;
+use kirin_interpreter::{ConcreteInterpreter, InterpreterError, expect_single};
 use kirin_test_languages::MathLanguage;
 
-fn run<V: MathValue<Bool = bool> + Copy + From<bool>>(
-    ty: &str,
-    result: &str,
-    expr: &str,
-    args: &[V],
-) -> Result<V, InterpreterError> {
-    let (params, inputs) = match args.len() {
+fn program(ty: &str, expr: &str, arity: usize) -> Program<StageInfo<MathLanguage>> {
+    let (params, inputs) = match arity {
         1 => (ty.to_owned(), format!("%x: {ty}")),
         2 => (format!("{ty}, {ty}"), format!("%x: {ty}, %y: {ty}")),
         _ => panic!("expected unary or binary operation"),
@@ -18,23 +12,28 @@ fn run<V: MathValue<Bool = bool> + Copy + From<bool>>(
     program
         .parse(&format!(
             r#"
-stage @test fn @main({params}) -> {result};
-specialize @test fn @main({params}) -> {result} cfg {{
+stage @test fn @main({params}) -> {ty};
+specialize @test fn @main({params}) -> {ty} cfg {{
     ^entry({inputs}) {{
-        %out = {expr} -> {result};
+        %out = {expr} -> {ty};
         ret %out;
     }}
 }}
 "#
         ))
         .unwrap();
-    let output: Result<Product<V>, InterpreterError> =
-        ConcreteInterpreter::new(&program).call_by_name("test", "main", args.iter().copied());
-    let output = output?;
-    let [value] = output.as_slice() else {
-        panic!("expected a single result")
-    };
-    Ok(*value)
+    program
+}
+
+macro_rules! run {
+    ($ty:ident, $expr:expr, $args:expr) => {{
+        let args: &[$ty] = $args;
+        let program = program(stringify!($ty), $expr, args.len());
+        ConcreteInterpreter::<_, $ty, InterpreterError>::new(&program)
+            .call_by_name("test", "main", args.iter().copied())
+            .and_then(expect_single)
+            .unwrap()
+    }};
 }
 
 #[test]
@@ -78,8 +77,8 @@ fn numeric_operations() {
     ];
     let check = |expr: &str, args: &[f64], expected: f64| {
         let single = args.iter().map(|&x| x as f32).collect::<Vec<_>>();
-        let a = run("f32", "f32", expr, &single).unwrap();
-        let b = run("f64", "f64", expr, args).unwrap();
+        let a = run!(f32, expr, &single);
+        let b = run!(f64, expr, args);
         for (value, tol) in [(f64::from(a), 1e-6), (b, 1e-13)] {
             assert!(
                 (value - expected).abs() <= tol * expected.abs(),
@@ -93,8 +92,8 @@ fn numeric_operations() {
     for (expr, x, y, expected) in binary {
         check(expr, &[x, y], expected);
     }
-    assert_eq!(run("f32", "f32", "ulp %x", &[1.0_f32]), Ok(f32::EPSILON));
-    assert_eq!(run("f64", "f64", "ulp %x", &[1.0_f64]), Ok(f64::EPSILON));
+    assert_eq!(run!(f32, "ulp %x", &[1.0_f32]), f32::EPSILON);
+    assert_eq!(run!(f64, "ulp %x", &[1.0_f64]), f64::EPSILON);
 }
 
 #[test]
@@ -107,11 +106,8 @@ fn predicates() {
         ("isnan %x", f64::NAN, true),
         ("isnan %x", 1.0, false),
     ] {
-        assert_eq!(
-            run("f32", "bool", expr, &[x as f32]),
-            Ok(f32::from(expected))
-        );
-        assert_eq!(run("f64", "bool", expr, &[x]), Ok(f64::from(expected)));
+        assert_eq!(run!(f32, expr, &[x as f32]), f32::from(expected));
+        assert_eq!(run!(f64, expr, &[x]), f64::from(expected));
     }
 }
 
@@ -121,11 +117,11 @@ fn predicate_reads_float_result() {
     program
         .parse(
             r#"
-stage @test fn @main(f64) -> bool;
-specialize @test fn @main(f64) -> bool cfg {
+stage @test fn @main(f64) -> f64;
+specialize @test fn @main(f64) -> f64 cfg {
     ^entry(%x: f64) {
         %root = sqrt %x -> f64;
-        %invalid = isnan %root -> bool;
+        %invalid = isnan %root -> f64;
         ret %invalid;
     }
 }
