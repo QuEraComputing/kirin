@@ -178,3 +178,53 @@ def test_inline_non_foldable_closure():
 
     CFGCompactify().rewrite(target.code)
     assert target.callable_region.is_structurally_equal(main.callable_region)
+
+
+def test_inline_complex_keeps_block_order():
+    @basic_no_opt
+    def pick(x: int) -> int:
+        if x > 0:
+            return 1
+        return 2
+
+    @basic_no_opt
+    def caller(x: int) -> int:
+        y = pick(x) + 1
+        if x > 0:
+            return y
+        return 0
+
+    expected = [caller(x) for x in (-1, 0, 1)]
+    region = caller.callable_region
+    Walk(Inline(heuristic=lambda _: True)).rewrite(region)
+
+    # A later block reads y, which moves into the continuation block.
+    # Cloning requires that definition to precede its uses in block order.
+    cloned = region.clone()
+    assert cloned.is_structurally_equal(region)
+    assert [caller(x) for x in (-1, 0, 1)] == expected
+
+
+def test_inline_nested_lambda_after_inner_inline():
+    @basic_no_opt
+    def choose(x: int) -> int:
+        if x > 0:
+            return 1
+        return 2
+
+    @basic_no_opt
+    def outer(x: int) -> int:
+        def inner(z: int) -> int:
+            y = choose(z) + 1
+            if z > 0:
+                return y
+            return 0
+
+        return inner(x)
+
+    expected = [outer(x) for x in (-1, 0, 1)]
+    # The same walk first inlines choose into inner, then clones inner to inline it.
+    Walk(Inline(heuristic=lambda _: True)).rewrite(outer.callable_region)
+
+    assert outer.callable_region.clone().is_structurally_equal(outer.callable_region)
+    assert [outer(x) for x in (-1, 0, 1)] == expected
