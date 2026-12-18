@@ -2,6 +2,7 @@
 
 pub(crate) mod frames;
 pub(crate) mod interp;
+mod rule_linker;
 mod rules;
 
 pub use frames::{
@@ -9,4 +10,5 @@ pub use frames::{
     DefaultCallBodyTraversal, DiGraphFrame,
 };
 pub use interp::{ConcreteInterpreter, ConcreteInterpreterCore};
+pub use rule_linker::RuleLinker;
 pub use rules::{ConcreteRules, ConcreteStep};

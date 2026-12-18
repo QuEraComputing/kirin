@@ -369,14 +369,21 @@ engine. The concrete interpreter keeps `&mut self` entry points.
 
 ### Borrowing state for concrete execution
 
-A compiler interpreting a single-language `Program<StageInfo<L>>` may own
-a run-specific evaluator, even if another crate defines `L`. Implement
-`ConcreteRules<L>` on the evaluator and pass it by mutable reference.
+A compiler may own a run-specific evaluator even if another crate defines
+the dialect `L`. Implement `ConcreteRules<L>` on the evaluator and pass it by
+mutable reference. The program may hold `StageInfo<L>` directly or use an
+enum implementing `HasStageInfo<L>`.
 
 ```rust
 let mut interp = ConcreteInterpreter::new(&program).with_rules(&mut rules);
 let result = interp.call_by_name("test", "main", [3])?;
 ```
+
+When the evaluator supports multiple dialects, specify
+`.with_rules::<L, _, _>(&mut rules)`. Calling a stage of another dialect
+returns `InterpreterError::MissingStageInfo` before the body executes.
+Each adapter borrows the whole program and uses the selected stage's
+symbols, definitions, and SSA values.
 
 This selects a concrete statement adapter in place of the standard
 `InterpDispatch` path. It borrows each operation and reads its operands

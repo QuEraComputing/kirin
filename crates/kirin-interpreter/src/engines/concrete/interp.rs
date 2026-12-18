@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::frames::{CallRequest, FrameStackItem};
-use super::rules::ConcreteRules;
+use super::{ConcreteRules, RuleLinker};
 
 /// The concrete engine's environments.
 ///
@@ -70,20 +70,24 @@ impl<'ir, S: StageMeta, V, E> ConcreteInterpreter<'ir, S, V, E, SameStageLinker>
             inner: ConcreteInterpreterCore::new(program),
         }
     }
-}
 
-impl<'ir, L: kirin_ir::Dialect, V, E> ConcreteInterpreter<'ir, kirin_ir::StageInfo<L>, V, E> {
-    /// Borrow a stateful evaluator for a single-language program. This replaces
-    /// the default dialect dispatch while retaining the concrete frame stack.
-    pub fn with_rules<K, R: ConcreteRules<L, K, Value = V, Error = E>>(
+    /// Borrow a stateful evaluator for dialect `L` in a single- or multi-stage program.
+    /// Calls stay in the selected stage. A stage with a different dialect fails
+    /// with [`InterpreterError::MissingStageInfo`] before entering the body.
+    pub fn with_rules<L, K, R>(
         self,
         rules: &mut R,
-    ) -> ConcreteInterpreter<'ir, kirin_ir::StageInfo<L>, V, E, SameStageLinker, &mut R, K> {
+    ) -> ConcreteInterpreter<'ir, S, V, E, RuleLinker<L>, &mut R, K>
+    where
+        L: kirin_ir::Dialect,
+        S: kirin_ir::HasStageInfo<L>,
+        R: ConcreteRules<L, K, Value = V, Error = E>,
+    {
         let inner = self.inner;
         ConcreteInterpreter {
             inner: ConcreteInterpreterCore {
                 program: inner.program,
-                linker: inner.linker,
+                linker: RuleLinker(PhantomData),
                 env: inner.env,
                 frames: Vec::new(),
                 last_rule_target: None,
