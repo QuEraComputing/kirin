@@ -72,3 +72,39 @@ fn resume_can_exit_before_the_callers_remaining_operations() {
         Err(InterpreterError::Custom("resume failed"))
     ));
 }
+
+#[test]
+fn prepared_resumption_checks_arity_and_recovers_after_rule_failure() {
+    let mut program = Program::<StageInfo<Op>>::new();
+    program.parse(TWICE).unwrap();
+    let plan = prepared::prepare(&program);
+    for step in [
+        || Ok(Step::Values(Product::new())),
+        || Ok(Step::Return(Product::from_vec(vec![7]))),
+        || Err(InterpreterError::Custom("resume failed")),
+    ] {
+        let expected = run_with(step());
+        let result = plan.call(&mut ResumeWith(step()), Product::from_vec(vec![1]));
+        assert_eq!(result, expected);
+    }
+}
+
+#[test]
+fn prepared_graph_rejects_resumed_returns_and_preserves_wide_yields() {
+    let mut program = Program::<StageInfo<Op>>::new();
+    program.parse(WIDE).unwrap();
+    let plan = prepared::prepare(&program);
+    let args = Product::from_vec(vec![1, 2, 3]);
+    let error = plan
+        .call(
+            &mut ResumeWith(Ok(Step::Return(args.clone()))),
+            args.clone(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        error,
+        InterpreterError::Custom("return bubbled into a digraph body")
+    );
+    let result = plan.call(&mut Counter(&mut Vec::new()), args).unwrap();
+    assert_eq!(result.as_slice(), &[3, 3, 1]);
+}

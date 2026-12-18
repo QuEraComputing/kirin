@@ -69,3 +69,33 @@ specialize @test fn @empty(i64) -> i64 digraph ^g(%x: i64) { yield %x; }
     );
     assert_eq!(trace, [6, 12, 15, 4]);
 }
+
+#[test]
+fn prepared_calls_are_scoped_to_one_typed_stage() {
+    use kirin_interpreter::{Callee, PreparedRules};
+    let mut program = Program::<Stages>::new();
+    let other = r#"
+stage @cfg fn @main(i64) -> i64;
+specialize @cfg fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) { ret %x; }
+}
+"#;
+    program.parse(&format!("{TWICE}{other}")).unwrap();
+    let graph = program.stage_by_name("test").unwrap();
+    let cfg = program.stage_by_name("cfg").unwrap();
+    let entry = Callee::Function(program.lookup_function_by_name("main").unwrap());
+    assert!(
+        matches!(PreparedRules::<Op>::new(&program,cfg,entry),Err(InterpreterError::MissingStageInfo(stage)) if stage == cfg)
+    );
+    let main = PreparedRules::<Op>::new(&program, graph, entry).unwrap();
+    let other = PreparedRules::<Arithmetic>::new(&program, cfg, entry).unwrap();
+    let mut trace = Vec::new();
+    let mut rules = Counter(&mut trace);
+    let args = Product::from_vec(vec![3]);
+    assert_eq!(
+        main.call(&mut rules, args.clone()).unwrap().as_slice(),
+        &[15]
+    );
+    assert_eq!(other.call(&mut rules, args).unwrap().as_slice(), &[3]);
+    assert_eq!(trace, [6, 12, 15, 3]);
+}

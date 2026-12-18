@@ -80,7 +80,7 @@ pub use self::core::{InterpreterError, StageQuery, TerminatorArgs};
 pub use engines::concrete::{
     BlockFrame, BodyFrameEntry, CFGFrame, CallBodyTraversal, CallFrame, CallRequest, Completion,
     ConcreteInterpreter, ConcreteInterpreterCore, ConcreteRules, ConcreteStep,
-    DefaultCallBodyTraversal, DiGraphFrame, RuleLinker,
+    DefaultCallBodyTraversal, DiGraphFrame, PreparedRules, RuleLinker,
 };
 pub use kirin_ir::Body;
 // Sparse forward engine (`Sem = ForwardEval`) + the abstract standard frames.
