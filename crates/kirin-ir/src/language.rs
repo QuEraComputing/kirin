@@ -194,4 +194,9 @@ pub trait Dialect:
     /// order on types. A dialect whose types form a lattice opts in to
     /// [`LatticeSemantics`](crate::LatticeSemantics).
     type Signatures: crate::signature::SignatureSemantics<Self::Type>;
+
+    /// Add this dialect's per-stage resource types. The derive implements
+    /// `#[kirin(resources(Store, Table))]` and recurses through `#[wraps]`.
+    /// Handwritten dialects without resources can use the empty default.
+    fn register_resources(_schema: &mut crate::ResourceSchema) {}
 }

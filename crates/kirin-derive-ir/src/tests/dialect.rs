@@ -135,6 +135,32 @@ fn test_dialect_derive_custom_crate_path() {
 }
 
 #[test]
+fn dialect_registers_local_resources_before_wrapped_dialects() {
+    let code = generate_dialect_code(syn::parse_quote! {
+        #[kirin(type = T, crate = ir, resources(cache::Table, Graphs))]
+        #[wraps]
+        struct Host(Inner);
+    });
+    let (_, body) = code
+        .split_once("fn register_resources(schema: &mut ir::ResourceSchema)")
+        .unwrap();
+    let (_, body) = body
+        .split_once("schema.register::<cache::Table>();")
+        .unwrap();
+    let (_, body) = body.split_once("schema.register::<Graphs>();").unwrap();
+    assert!(body.contains("<Inner as ir::Dialect>::register_resources(schema);"));
+}
+
+#[test]
+fn dialect_rejects_non_path_resources() {
+    let input = syn::parse_quote! {
+        #[kirin(type = T, resources(Table, 42))]
+        enum Ops { Nop }
+    };
+    assert!(generate_dialect(&input).unwrap_err().has_span());
+}
+
+#[test]
 fn test_dialect_derive_union_error() {
     let input: syn::DeriveInput = syn::parse_quote! {
         #[kirin(type = SimpleType)]
