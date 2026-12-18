@@ -6,18 +6,24 @@ use kirin_interpreter::dialect::{
 
 use crate::{Struct, StructError, StructType, StructValue};
 
-/// Connects a language's value domain and IR types to immutable records.
+/// Embeds immutable records in a language's runtime value domain.
 ///
 /// One implementation serves concrete execution and abstract interpretation:
 /// an abstract domain answers [`StructView::Summary`] for values, such as ⊥
 /// or ⊤, that stand for records without listing their fields.
-pub trait StructDomain<T>: Sized {
+pub trait RecordRepr: Sized {
     type FieldType: CompileTimeValue;
 
-    fn struct_type(ty: &T) -> Option<&StructType<Self::FieldType>>;
     fn as_struct(&self) -> StructView<'_, Self, Self::FieldType>;
+    /// Take the record out of a value, or return the value unchanged.
+    fn into_struct(self) -> Result<StructValue<Self, Self::FieldType>, Self>;
     fn from_struct(value: StructValue<Self, Self::FieldType>) -> Self;
     fn matches_field_type(&self, ty: &Self::FieldType) -> bool;
+}
+
+/// Connects a language's IR types to the record schemas of its values.
+pub trait StructDomain<T>: RecordRepr {
+    fn struct_type(ty: &T) -> Option<&StructType<Self::FieldType>>;
 }
 
 /// How a value of the domain presents itself to `struct.get`.
@@ -43,7 +49,7 @@ where
             Self::New { fields, ty, result } => {
                 let ty = I::Value::struct_type(ty).ok_or(StructError::ExpectedStructType)?;
                 let fields = interp.read_many(fields)?.into_iter().collect();
-                let matches = <I::Value as StructDomain<T>>::matches_field_type;
+                let matches = <I::Value as RecordRepr>::matches_field_type;
                 let record = StructValue::new(ty.clone(), fields, matches)?;
                 interp.write(*result, I::Value::from_struct(record))?;
             }

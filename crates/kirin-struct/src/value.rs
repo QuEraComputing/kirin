@@ -37,6 +37,16 @@ impl<V, E> StructValue<V, E> {
         })
     }
 
+    /// Rebuild a record from fields that were checked against `ty` when stored.
+    #[cfg(feature = "array")]
+    pub(crate) fn from_parts(ty: StructType<E>, fields: Vec<V>) -> Self {
+        debug_assert_eq!(fields.len(), ty.fields().len());
+        Self {
+            ty,
+            fields: fields.into(),
+        }
+    }
+
     pub fn ty(&self) -> &StructType<E> {
         &self.ty
     }

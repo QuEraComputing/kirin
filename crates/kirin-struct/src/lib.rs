@@ -3,15 +3,18 @@
 //! The name and ordered field schema identify a record type. The schema is
 //! written inline in a type annotation, for example `struct<Point, [x: i64, y: i64]>`.
 //! An embedding language chooses its field type domain and how to represent
-//! records in its interpreter value domain by implementing [`StructDomain`].
+//! records in its interpreter value domain by implementing [`RecordRepr`] and
+//! [`StructDomain`].
 
+#[cfg(feature = "array")]
+pub mod array;
 mod error;
 mod interpreter;
 mod record_type;
 mod value;
 
 pub use error::StructError;
-pub use interpreter::{StructDomain, StructView};
+pub use interpreter::{RecordRepr, StructDomain, StructView};
 pub use record_type::{StructField, StructType};
 pub use value::StructValue;
 

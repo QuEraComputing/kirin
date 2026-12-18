@@ -715,6 +715,7 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-bool",
  "kirin-cf",
@@ -735,6 +736,7 @@ dependencies = [
  "kirin-tuple",
  "serde",
  "serde_json",
+ "thiserror 2.0.18",
  "trybuild",
 ]
 
@@ -1068,10 +1070,12 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin",
+ "kirin-array",
  "kirin-chumsky",
  "kirin-interpreter",
  "kirin-lexer",
  "kirin-prettyless",
+ "kirin-test-types",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
