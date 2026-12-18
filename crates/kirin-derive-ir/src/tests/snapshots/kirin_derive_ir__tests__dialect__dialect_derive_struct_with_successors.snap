@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for Branch {
     type Iter = BranchArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchArgumentsIter {
@@ -20,16 +21,30 @@ pub struct BranchArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for Branch {
     type IterMut = BranchArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchArgumentsMutIter {
@@ -45,16 +60,30 @@ pub struct BranchArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for Branch {
     type Iter = BranchArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchArgumentFieldsIter {
@@ -70,16 +99,30 @@ pub struct BranchArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for Branch {
     type Iter = BranchResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchResultsIter {
@@ -95,16 +138,30 @@ pub struct BranchResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for Branch {
     type IterMut = BranchResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchResultsMutIter {
@@ -120,16 +177,30 @@ pub struct BranchResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for Branch {
     type Iter = BranchResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchResultFieldsIter {
@@ -145,16 +216,30 @@ pub struct BranchResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for Branch {
     type Iter = BranchBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchBlocksIter {
@@ -170,16 +255,30 @@ pub struct BranchBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for Branch {
     type IterMut = BranchBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchBlocksMutIter {
@@ -195,16 +294,30 @@ pub struct BranchBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for Branch {
     type Iter = BranchSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchSuccessorsIter {
@@ -220,16 +333,30 @@ pub struct BranchSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for Branch {
     type IterMut = BranchSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchSuccessorsMutIter {
@@ -245,16 +372,30 @@ pub struct BranchSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for Branch {
     type Iter = BranchCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchCFGIter {
@@ -270,16 +411,30 @@ pub struct BranchCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for Branch {
     type IterMut = BranchCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchCFGMutIter {
@@ -295,16 +450,30 @@ pub struct BranchCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for Branch {
     type Iter = BranchDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchDigraphsIter {
@@ -320,16 +489,30 @@ pub struct BranchDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for Branch {
     type IterMut = BranchDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchDigraphsMutIter {
@@ -345,16 +528,30 @@ pub struct BranchDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for Branch {
     type Iter = BranchUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchUngraphsIter {
@@ -370,16 +567,30 @@ pub struct BranchUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for Branch {
     type IterMut = BranchUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchUngraphsMutIter {
@@ -395,16 +606,30 @@ pub struct BranchUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for Branch {
     type Iter = BranchSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         let Self { target, args } = self;
         BranchSymbolsIter {
@@ -420,16 +645,30 @@ pub struct BranchSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for Branch {
     type IterMut = BranchSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         let Self { target, args } = self;
         BranchSymbolsMutIter {
@@ -445,11 +684,24 @@ pub struct BranchSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for BranchSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.inner.next()
+        ::core::iter::Iterator::next(&mut self.inner)
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        ::core::iter::Iterator::size_hint(&self.inner)
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.inner.nth(n)
+        ::core::iter::Iterator::nth(&mut self.inner, n)
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        ::core::iter::Iterator::fold(self.inner, init, f)
     }
 }
 #[automatically_derived]

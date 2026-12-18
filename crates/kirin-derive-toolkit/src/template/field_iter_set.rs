@@ -1,7 +1,7 @@
 use crate::context::DeriveContext;
 use crate::ir::{self, StandardLayout};
 use crate::misc::{from_str, iter_infix};
-use crate::tokens::{EnumDef, EnumVariant, Method, StructDef, StructField, TraitImpl};
+use crate::tokens::{EnumDef, EnumVariant, StructDef, StructField};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 
@@ -78,6 +78,97 @@ impl FieldIterTemplateSet {
         }
     }
 
+    fn trait_impl(
+        &self,
+        ctx: &DeriveContext<'_, StandardLayout>,
+        iter_type: TokenStream,
+        body: TokenStream,
+    ) -> TokenStream {
+        let generics = self.add_trait_lifetime(&ctx.meta.generics);
+        let (impl_generics, _, where_clause) = generics.split_for_impl();
+        let (_, type_generics, _) = ctx.meta.generics.split_for_impl();
+        let input = &ctx.meta.name;
+        let path = self.collection.full_trait_path(ctx);
+        let lifetime = &self.collection.trait_lifetime;
+        let method = &self.collection.trait_method;
+        let assoc = &self.collection.trait_type_iter;
+        let mutable = self.collection.mutable.then(|| quote!(mut));
+        // Field walks cross crate boundaries at both iterator construction
+        // and iteration. Let LLVM see through the language and dialect
+        // wrappers together.
+        quote! {
+            #[automatically_derived]
+            impl #impl_generics #path<#lifetime> for #input #type_generics #where_clause {
+                type #assoc = #iter_type;
+                #[inline]
+                fn #method(&#lifetime #mutable self) -> Self::#assoc { #body }
+            }
+        }
+    }
+
+    /// The `Iterator` impl of a generated field iterator. Every method
+    /// forwards to the current inner iterator: `forward(borrow, call)`
+    /// applies `call` to the inner iterator, taken as `borrow` (`&`, `&mut`,
+    /// or by value) where the iterator is a struct field.
+    ///
+    /// `fold` lets full consumers (`for_each`, `count`, `sum`, ...) select a
+    /// wrapper variant once instead of once per item, and `nth` skips through
+    /// the inner iterator. Both start from the *current* state, so a
+    /// preceding `next()` or `nth()` stays consumed. `size_hint` keeps the
+    /// inner iterators' exact bounds, so `collect()` can size its buffer.
+    fn iterator_impl(
+        &self,
+        ctx: &DeriveContext<'_, StandardLayout>,
+        generics: &syn::Generics,
+        iter_type: TokenStream,
+        forward: impl Fn(TokenStream, &dyn Fn(TokenStream) -> TokenStream) -> TokenStream,
+    ) -> TokenStream {
+        let (impl_generics, _, where_clause) = generics.split_for_impl();
+        let item = self.collection.matching_item(ctx);
+        // Wrapped dialects can carry the user's generic parameters into the iterator.
+        let fresh = |name: &str| {
+            let mut id = format_ident!("{name}");
+            while generics.type_params().any(|p| p.ident == id)
+                || generics.const_params().any(|p| p.ident == id)
+            {
+                id = format_ident!("{id}_");
+            }
+            id
+        };
+        let acc = fresh("__KirinAcc");
+        let fold = fresh("__KirinFold");
+        let iter = quote!(::core::iter::Iterator);
+        let next = forward(quote!(&mut), &|inner| quote!(#iter::next(#inner)));
+        let size_hint = forward(quote!(&), &|inner| quote!(#iter::size_hint(#inner)));
+        let nth = forward(quote!(&mut), &|inner| quote!(#iter::nth(#inner, n)));
+        let fold_body = forward(quote!(), &|inner| quote!(#iter::fold(#inner, init, f)));
+        quote! {
+            #[automatically_derived]
+            impl #impl_generics Iterator for #iter_type #where_clause {
+                type Item = #item;
+                #[inline]
+                fn next(&mut self) -> Option<Self::Item> {
+                    #next
+                }
+                #[inline]
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    #size_hint
+                }
+                #[inline]
+                fn nth(&mut self, n: usize) -> Option<Self::Item> {
+                    #nth
+                }
+                #[inline]
+                fn fold<#acc, #fold>(self, init: #acc, f: #fold) -> #acc
+                where
+                    #fold: ::core::ops::FnMut(#acc, Self::Item) -> #acc,
+                {
+                    #fold_body
+                }
+            }
+        }
+    }
+
     fn emit_struct(
         &self,
         ctx: &DeriveContext<'_, StandardLayout>,
@@ -88,20 +179,10 @@ impl FieldIterTemplateSet {
             .get(&data.0.name.to_string())
             .ok_or_else(|| darling::Error::custom("missing statement context"))?;
 
-        let full_trait_path = self.collection.full_trait_path(ctx);
         let iter_name = self.iter_type_name(ctx);
-        let matching_item = self.collection.matching_item(ctx);
-        let trait_generics = self.trait_generics();
         let iter_generics = self.iter_generics(ctx, stmt_ctx.is_wrapper);
         let iter_generics_tokens = iter_generics.clone();
-        let trait_lifetime = &self.collection.trait_lifetime;
-        let trait_method = &self.collection.trait_method;
-        let trait_type_iter = &self.collection.trait_type_iter;
-        let input_name = &ctx.meta.name;
-
-        let impl_generics = self.add_trait_lifetime(&ctx.meta.generics);
-        let (iter_impl_generics, iter_ty_generics, iter_where_clause) =
-            iter_generics.split_for_impl();
+        let (_, iter_ty_generics, _) = iter_generics.split_for_impl();
 
         let (iter_expr, inner_type) = self.collection.statement_iter(ctx, stmt_ctx);
         let pattern = &stmt_ctx.pattern;
@@ -120,29 +201,7 @@ impl FieldIterTemplateSet {
             }
         };
 
-        let self_arg = if self.collection.mutable {
-            quote! { &#trait_lifetime mut self }
-        } else {
-            quote! { &#trait_lifetime self }
-        };
-
-        let (_, type_generics, _) = ctx.meta.generics.split_for_impl();
-        let trait_impl = TraitImpl::new(impl_generics, &full_trait_path, input_name)
-            .trait_generics(&trait_generics)
-            .type_generics(type_generics)
-            .assoc_type(
-                trait_type_iter.clone(),
-                quote! { #iter_name #iter_ty_generics },
-            )
-            .method(Method {
-                name: trait_method.clone(),
-                self_arg,
-                params: vec![],
-                return_type: Some(quote! { Self::#trait_type_iter }),
-                body,
-                generics: None,
-                method_where_clause: None,
-            });
+        let trait_impl = self.trait_impl(ctx, quote!(#iter_name #iter_ty_generics), body);
 
         let iter_def = StructDef {
             vis: quote! { pub },
@@ -155,26 +214,15 @@ impl FieldIterTemplateSet {
             }],
         };
 
-        // `nth` is forwarded so it skips through the inner iterator instead
-        // of calling `next` once per element.
-        let iter_impl_tokens = {
-            let item = &matching_item;
-            quote! {
-                #[automatically_derived]
-                impl #iter_impl_generics Iterator for #iter_name #iter_ty_generics #iter_where_clause {
-                    type Item = #item;
-                    fn next(&mut self) -> Option<Self::Item> {
-                        self.inner.next()
-                    }
-                    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-                        self.inner.nth(n)
-                    }
-                }
-            }
-        };
+        let iter_impl_tokens = self.iterator_impl(
+            ctx,
+            &iter_generics,
+            quote!(#iter_name #iter_ty_generics),
+            |borrow, call| call(quote!(#borrow self.inner)),
+        );
 
         Ok(vec![
-            trait_impl.to_token_stream(),
+            trait_impl,
             iter_def.to_token_stream(),
             iter_impl_tokens,
         ])
@@ -185,21 +233,11 @@ impl FieldIterTemplateSet {
         ctx: &DeriveContext<'_, StandardLayout>,
         data: &ir::DataEnum<StandardLayout>,
     ) -> darling::Result<Vec<TokenStream>> {
-        let full_trait_path = self.collection.full_trait_path(ctx);
         let iter_name = self.iter_type_name(ctx);
-        let matching_item = self.collection.matching_item(ctx);
-        let trait_generics = self.trait_generics();
         let needs_input_generics = data.variants.iter().any(|v| v.wraps.is_some());
         let iter_generics = self.iter_generics(ctx, needs_input_generics);
         let iter_generics_tokens = iter_generics.clone();
-        let trait_lifetime = &self.collection.trait_lifetime;
-        let trait_method = &self.collection.trait_method;
-        let trait_type_iter = &self.collection.trait_type_iter;
-        let input_name = &ctx.meta.name;
-
-        let impl_generics = self.add_trait_lifetime(&ctx.meta.generics);
-        let (iter_impl_generics, iter_ty_generics, iter_where_clause) =
-            iter_generics.split_for_impl();
+        let (_, iter_ty_generics, _) = iter_generics.split_for_impl();
 
         let mut variant_idents = Vec::new();
         let mut variant_defs = Vec::new();
@@ -237,11 +275,6 @@ impl FieldIterTemplateSet {
             }
         }
 
-        let self_arg = if self.collection.mutable {
-            quote! { &#trait_lifetime mut self }
-        } else {
-            quote! { &#trait_lifetime self }
-        };
         let body = if data.has_hidden_variants {
             quote! {
                 match self {
@@ -257,23 +290,7 @@ impl FieldIterTemplateSet {
             }
         };
 
-        let (_, type_generics, _) = ctx.meta.generics.split_for_impl();
-        let trait_impl = TraitImpl::new(impl_generics, &full_trait_path, input_name)
-            .trait_generics(&trait_generics)
-            .type_generics(type_generics)
-            .assoc_type(
-                trait_type_iter.clone(),
-                quote! { #iter_name #iter_ty_generics },
-            )
-            .method(Method {
-                name: trait_method.clone(),
-                self_arg,
-                params: vec![],
-                return_type: Some(quote! { Self::#trait_type_iter }),
-                body,
-                generics: None,
-                method_where_clause: None,
-            });
+        let trait_impl = self.trait_impl(ctx, quote!(#iter_name #iter_ty_generics), body);
 
         let iter_def = EnumDef {
             vis: quote! { pub },
@@ -282,30 +299,22 @@ impl FieldIterTemplateSet {
             variants: variant_defs,
         };
 
-        // `nth` is forwarded so it skips through the inner iterators instead
-        // of calling `next` once per element.
-        let iter_impl_tokens = {
-            let item = &matching_item;
-            quote! {
-                #[automatically_derived]
-                impl #iter_impl_generics Iterator for #iter_name #iter_ty_generics #iter_where_clause {
-                    type Item = #item;
-                    fn next(&mut self) -> Option<Self::Item> {
-                        match self {
-                            #(Self::#variant_idents(inner) => inner.next(),)*
-                        }
-                    }
-                    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-                        match self {
-                            #(Self::#variant_idents(inner) => inner.nth(n),)*
-                        }
+        let iter_impl_tokens = self.iterator_impl(
+            ctx,
+            &iter_generics,
+            quote!(#iter_name #iter_ty_generics),
+            |_, call| {
+                let call = call(quote!(inner));
+                quote! {
+                    match self {
+                        #(#iter_name::#variant_idents(inner) => #call,)*
                     }
                 }
-            }
-        };
+            },
+        );
 
         Ok(vec![
-            trait_impl.to_token_stream(),
+            trait_impl,
             iter_def.to_token_stream(),
             iter_impl_tokens,
         ])
