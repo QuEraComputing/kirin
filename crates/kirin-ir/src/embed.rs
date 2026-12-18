@@ -1,3 +1,8 @@
+//! How a statement goes into a language that holds it, possibly several
+//! `#[wraps]` variants down: [`Embed`], and the routes the derives generate
+//! for it ([`Wraps`], [`At`], [`Via`], [`DirectFrom`]). Only [`Embed`] is
+//! re-exported at the crate root; the routes are inferred, never written.
+
 /// The statement `Self` goes into the language `L`, reached by `Route`.
 /// `stmt.embed()` builds the value of `L` holding `stmt`:
 /// `L::Tuple(Tuple::NewTuple(stmt))` for a language `L` holding the dialect

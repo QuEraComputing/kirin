@@ -3,7 +3,7 @@ mod body;
 mod builder;
 mod comptime;
 mod derived;
-mod embed;
+pub mod embed;
 mod fields;
 mod intern;
 mod language;
@@ -41,7 +41,7 @@ pub use derived::{
     BlockBody, ChainDefect, ChainFinding, DanglingParent, DeriveError, Finding, Mismatch,
     VerifyError, verify_derived,
 };
-pub use embed::{At, DirectFrom, Embed, Via, Wraps};
+pub use embed::Embed;
 pub use fields::{HasArgumentFields, HasResultFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
@@ -88,8 +88,8 @@ pub mod prelude {
         Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
     };
     pub use crate::{
-        CompileTimeValue, HasProduct, Placeholder, Product, Project, ProjectError, TryProject,
-        TryProjectTo, TypeResolution, Typeof,
+        CompileTimeValue, Embed, HasProduct, Placeholder, Product, Project, ProjectError,
+        TryProject, TryProjectTo, TypeResolution, Typeof,
     };
 }
 

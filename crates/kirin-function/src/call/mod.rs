@@ -1,4 +1,3 @@
-use kirin::ir::Embed;
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
 

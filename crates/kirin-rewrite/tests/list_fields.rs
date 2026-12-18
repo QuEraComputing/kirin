@@ -2,7 +2,6 @@
 //! values: the arguments of `func.return` and `tuple.new_tuple`, and the
 //! results of `tuple.unpack`.
 
-use kirin::ir::Embed;
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
 use kirin_function::Return;

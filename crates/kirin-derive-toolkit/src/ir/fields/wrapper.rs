@@ -226,7 +226,7 @@ impl Wrapper {
     ) -> TokenStream {
         let inner = &self.ty;
         let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
-        let inner_wraps = quote! { #crate_path::Wraps<__KirinStmt, __KirinRoute> };
+        let inner_wraps = quote! { #crate_path::embed::Wraps<__KirinStmt, __KirinRoute> };
 
         let mut generics = generics.clone();
         generics.params.push(syn::parse_quote!(__KirinStmt));
@@ -239,7 +239,7 @@ impl Wrapper {
 
         quote! {
             #[automatically_derived]
-            impl #impl_generics #crate_path::Wraps<#inner, #crate_path::At<#variant>>
+            impl #impl_generics #crate_path::embed::Wraps<#inner, #crate_path::embed::At<#variant>>
                 for #name #ty_generics #where_clause
             {
                 fn wrap(stmt: #inner) -> Self {
@@ -247,7 +247,7 @@ impl Wrapper {
                 }
             }
             #[automatically_derived]
-            impl #deep_impl_generics #crate_path::Wraps<__KirinStmt, #crate_path::Via<#variant, __KirinRoute>>
+            impl #deep_impl_generics #crate_path::embed::Wraps<__KirinStmt, #crate_path::embed::Via<#variant, __KirinRoute>>
                 for #name #ty_generics #deep_where_clause
             {
                 fn wrap(stmt: __KirinStmt) -> Self {
