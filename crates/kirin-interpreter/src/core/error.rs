@@ -29,6 +29,11 @@ pub enum InterpreterError {
         stage: CompileStage,
         graph: kirin_ir::DiGraph,
     },
+    #[error("body {body:?} does not exist in stage {stage:?}")]
+    MissingBody {
+        stage: CompileStage,
+        body: crate::Body,
+    },
     #[error("missing statement info for statement {0:?}")]
     MissingStatement(Statement),
     #[error("missing SSA value {0:?}")]
