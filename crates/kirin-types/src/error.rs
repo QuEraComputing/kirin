@@ -34,4 +34,13 @@ pub enum KindError<B> {
         expected: Kind<B>,
         found: Kind<B>,
     },
+    #[error(
+        "`{shown}` evaluates to a value of kind `{found}`, but its signature's result is `{expected}`"
+    )]
+    EvalKind {
+        term: StaticTermId,
+        shown: String,
+        expected: Kind<B>,
+        found: Kind<B>,
+    },
 }
