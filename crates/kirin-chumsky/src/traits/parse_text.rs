@@ -1,5 +1,5 @@
 use chumsky::span::SimpleSpan;
-use kirin_ir::{BuilderStageInfo, Dialect, Program, StageInfo};
+use kirin_ir::{Builder, BuilderStageInfo, Dialect, Program, StageInfo};
 
 use super::emit_ir::EmitContext;
 use super::has_parser::ParseError;
@@ -69,9 +69,9 @@ fn collect_existing_ssas(
         .collect()
 }
 
-/// Helper: parse text into IR on a `BuilderStageInfo<L>`.
+/// Helper: parse text into IR on a [`Builder`].
 fn parse_statement_on_builder_stage<L>(
-    stage: &mut BuilderStageInfo<L>,
+    stage: &mut Builder<'_, L>,
     input: &str,
 ) -> Result<kirin_ir::Statement, ChumskyError>
 where
@@ -101,6 +101,19 @@ where
 }
 
 impl<L> ParseStatementText<L> for BuilderStageInfo<L>
+where
+    L: Dialect + ParseEmit<L>,
+{
+    fn parse_statement(
+        &mut self,
+        (): (),
+        input: &str,
+    ) -> Result<kirin_ir::Statement, ChumskyError> {
+        parse_statement_on_builder_stage::<L>(&mut self.builder(), input)
+    }
+}
+
+impl<L> ParseStatementText<L> for Builder<'_, L>
 where
     L: Dialect + ParseEmit<L>,
 {

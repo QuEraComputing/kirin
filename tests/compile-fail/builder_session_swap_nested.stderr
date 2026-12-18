@@ -1,0 +1,27 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile-fail/builder_session_swap_nested.rs:10:41
+   |
+ 9 |     let _ = first.with_builder(|a| {
+   |                                 - `a` declared here, outside of the closure body
+10 |         let _ = second.with_builder(|b| std::mem::swap(a, b));
+   |                                      -  ^^^^^^^^^^^^^^^^^^^^ `b` escapes the closure body here
+   |                                      |
+   |                                      `b` is a reference that is only valid in the closure body
+   |
+   = note: requirement occurs because of a mutable reference to `kirin::prelude::Builder<'_, SimpleLanguage>`
+   = note: mutable references are invariant over their type parameter
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile-fail/builder_session_swap_nested.rs:10:41
+   |
+ 9 |     let _ = first.with_builder(|a| {
+   |                                 -
+   |                                 |
+   |                                 `a` is a reference that is only valid in the closure body
+   |                                 has type `&mut kirin::prelude::Builder<'1, SimpleLanguage>`
+10 |         let _ = second.with_builder(|b| std::mem::swap(a, b));
+   |                                         ^^^^^^^^^^^^^^^^^^^^
+   |                                         |
+   |                                         `a` escapes the closure body here
+   |                                         argument requires that `'1` must outlive `'static`

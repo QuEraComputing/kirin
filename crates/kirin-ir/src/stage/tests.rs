@@ -500,7 +500,7 @@ fn dispatch_stage_runs_matching_language_action() {
     assert_eq!(program.dispatch_stage(a, &mut action).unwrap(), Some("A"));
     assert_eq!(program.dispatch_stage(b, &mut action).unwrap(), Some("B"));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.dispatch_stage(missing, &mut action).unwrap(), None);
 }
 
@@ -540,7 +540,7 @@ fn dispatch_stage_mut_runs_matching_language_action() {
     assert_eq!(a_policy, StagedNamePolicy::MultipleDispatch);
     assert_eq!(b_policy, StagedNamePolicy::MultipleDispatch);
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut(missing, &mut action).unwrap(),
         None
@@ -571,7 +571,7 @@ fn dispatch_stage_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -602,7 +602,7 @@ fn dispatch_stage_mut_or_else_reports_miss_kind() {
         Err(StageDispatchMiss::MissingDialect)
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_mut_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -632,7 +632,7 @@ fn dispatch_stage_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -664,7 +664,7 @@ fn dispatch_stage_mut_required_reports_miss_kind() {
         ))
     ));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert!(matches!(
         program.dispatch_stage_mut_required(missing, &mut action),
         Err(StageDispatchRequiredError::Miss(
@@ -854,7 +854,7 @@ fn run_pass_restores_the_stage_when_the_dialect_does_not_match() {
 #[test]
 fn run_pass_refuses_an_unknown_position() {
     let (mut program, _) = lang_a_program();
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
 
     let error = program
         .run_pass::<LangA, _, (), RewriteError>(missing, |_| Ok(()))
@@ -907,7 +907,7 @@ fn stage_status_names_all_three_states() {
     let _ = program.run_pass::<LangA, _, (), _>(id, |_| Err(RewriteError::UnexpectedTerminator));
     assert_eq!(program.stage_status(id), Some(StageStatus::Poisoned));
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(program.stage_status(missing), None);
 }
 
@@ -937,7 +937,7 @@ fn dispatch_distinguishes_a_poisoned_position_from_a_missing_one() {
         ))
     );
 
-    let missing = CompileStage::new(Id(999));
+    let missing = CompileStage::new(Id::from_raw(999));
     assert_eq!(
         program.dispatch_stage_or_else(missing, &mut action, |miss| miss),
         Err(StageDispatchMiss::MissingStage)
@@ -1085,7 +1085,8 @@ mod session_check {
                 let block = b.block().new();
                 // Older items written after the savepoint are restored.
                 b.ssa_mut(x).expect("x is live").set_ty(TestType::Any);
-                b.nodes.statements[kept.expect("built")].definition = TestLang::Use(placeholder);
+                b.inner.nodes.statements[kept.expect("built")].definition =
+                    TestLang::Use(placeholder);
                 discarded = Some((placeholder, reader, block));
                 b.rollback_to(savepoint);
                 assert_eq!(b.next_ssa_id(), placeholder, "ids are reused");
@@ -1124,6 +1125,84 @@ mod session_check {
             format!("{:?}", (&stage.nodes.statements, &stage.ssas)),
             before
         );
+    }
+
+    // Outside this crate a session cannot replace the builder it is lent:
+    // the `Builder` handle gives out no `&mut BuilderStageInfo`. The
+    // end-of-session check backs that up; these tests reach the builder
+    // through the handle's crate-private field to exercise it.
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_session_that_takes_its_builder_panics() {
+        let (mut stage, x) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            b.statement().definition(TestLang::Use(x)).new();
+            drop(std::mem::take(b.inner));
+        });
+    }
+
+    #[test]
+    fn a_builder_assigned_over_before_a_panic_resumes_that_panic() {
+        let (mut stage, _) = stage_with_a_value();
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = stage.with_builder(|b| {
+                *b.inner = crate::BuilderStageInfo::default();
+                panic!("construction failed halfway");
+            });
+        }));
+        let payload = caught.expect_err("the panic must not be swallowed");
+        assert_eq!(
+            payload.downcast_ref::<&'static str>(),
+            Some(&"construction failed halfway"),
+            "the original panic resumes, not a second one"
+        );
+        // The original IR left with the replaced builder: the stage is empty.
+        assert_eq!(stage.statement_arena().len(), 0);
+        assert_eq!(stage.ssa_arena().len(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_failing_session_that_assigns_over_its_builder_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _: Result<(), FinalizeError> = stage.try_with_builder(|b| {
+            *b.inner = crate::BuilderStageInfo::default();
+            Err(FinalizeError::MalformedIR(Vec::new()))
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_the_builders_of_two_nested_sessions_panics() {
+        let (mut first, _) = stage_with_a_value();
+        let (mut second, _) = stage_with_a_value();
+        let _ = first.with_builder(|a| {
+            let _ = second.with_builder(|b| std::mem::swap(a.inner, b.inner));
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn swapping_in_a_builder_made_outside_the_session_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let mut outside = crate::BuilderStageInfo::from(stage.clone());
+        let _ = stage.with_builder(|b| std::mem::swap(b.inner, &mut outside));
+    }
+
+    /// A clone of the builder's arenas carries none of its open frames.
+    /// Put in place of the builder, it must not pass for the builder the
+    /// session lent, or the session would commit without the original SSA
+    /// arena.
+    #[test]
+    #[should_panic(expected = "the builder lent to this session was replaced")]
+    fn a_clone_of_the_builders_arenas_put_in_its_place_panics() {
+        let (mut stage, _) = stage_with_a_value();
+        let _ = stage.with_builder(|b| {
+            let mut copy = StageInfo::default();
+            *copy = b.inner.nodes.clone();
+            *b.inner = crate::BuilderStageInfo::from(copy);
+        });
     }
 
     #[test]

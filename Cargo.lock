@@ -715,6 +715,7 @@ version = "0.1.0"
 dependencies = [
  "chumsky",
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-bool",
  "kirin-cf",
@@ -722,17 +723,20 @@ dependencies = [
  "kirin-cmp",
  "kirin-constant",
  "kirin-constprop",
+ "kirin-demand",
  "kirin-function",
  "kirin-interpreter",
  "kirin-ir",
  "kirin-lexer",
  "kirin-prettyless",
  "kirin-scf",
+ "kirin-struct",
  "kirin-test-languages",
  "kirin-test-utils",
  "kirin-tuple",
  "serde",
  "serde_json",
+ "thiserror 2.0.18",
  "trybuild",
 ]
 
@@ -742,6 +746,21 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-interpreter",
+ "serde",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "kirin-array"
+version = "0.1.0"
+dependencies = [
+ "kirin",
+ "kirin-constant",
+ "kirin-demand",
+ "kirin-interpreter",
+ "kirin-liveness",
+ "kirin-test-languages",
+ "kirin-test-types",
  "serde",
  "thiserror 2.0.18",
 ]
@@ -1047,12 +1066,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "kirin-struct"
+version = "0.1.0"
+dependencies = [
+ "chumsky",
+ "kirin",
+ "kirin-array",
+ "kirin-chumsky",
+ "kirin-interpreter",
+ "kirin-lexer",
+ "kirin-prettyless",
+ "kirin-test-types",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "kirin-test-languages"
 version = "0.1.0"
 dependencies = [
  "heapless",
  "indexmap",
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-cf",
  "kirin-chumsky",
@@ -1064,6 +1101,7 @@ dependencies = [
  "kirin-lexer",
  "kirin-prettyless",
  "kirin-scf",
+ "kirin-struct",
  "kirin-test-types",
  "serde",
  "smallvec",
@@ -1073,10 +1111,12 @@ dependencies = [
 name = "kirin-test-types"
 version = "0.1.0"
 dependencies = [
+ "kirin-array",
  "kirin-chumsky",
  "kirin-ir",
  "kirin-lexer",
  "kirin-prettyless",
+ "kirin-struct",
  "serde",
 ]
 

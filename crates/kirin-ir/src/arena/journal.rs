@@ -147,7 +147,7 @@ mod tests {
         let _ = arena.alloc(3);
         arena.rollback_frame();
         assert_eq!(values(&arena), before);
-        assert_eq!(arena.next_id(), TestId(Id(2)));
+        assert_eq!(arena.next_id(), TestId(Id::from_raw(2)));
     }
 
     #[test]
