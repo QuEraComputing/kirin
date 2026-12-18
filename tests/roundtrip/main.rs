@@ -17,5 +17,6 @@ mod scf;
 mod structs;
 mod tuple;
 mod ungraph;
+mod unit_syntax;
 
 mod module_symbols;
