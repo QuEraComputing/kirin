@@ -1,6 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 
+use super::SsaStorage;
 use crate::misc::{is_type, is_type_in};
 
 /// How a field's base type is wrapped in a collection.
@@ -17,6 +18,10 @@ pub enum Collection {
     Vec,
     /// Wrapped in `Option<T>`.
     Option,
+    /// An `SSAValue`/`ResultValue` list in other storage: an array, a
+    /// `SmallVec`, a `Box`, or a marked custom container. Its AST and text
+    /// syntax are those of `Vec`; the IR keeps the declared type.
+    Storage(Box<SsaStorage>),
 }
 
 impl Collection {
@@ -40,11 +45,26 @@ impl Collection {
         }
     }
 
+    /// Whether the field holds a list of entries (`Vec` or other storage).
+    pub fn is_list(&self) -> bool {
+        matches!(self, Collection::Vec | Collection::Storage(_))
+    }
+
+    /// Whether the number of entries is unknown when the derive runs.
+    pub fn is_variadic(&self) -> bool {
+        match self {
+            Collection::Vec => true,
+            Collection::Storage(storage) => storage.fixed_count().is_none(),
+            Collection::Single | Collection::Option => false,
+        }
+    }
+
     /// Wraps a base type token in the collection (e.g., `Vec<base>`).
+    /// Storage keeps the syntax of `Vec`.
     pub fn wrap_type(&self, base: TokenStream) -> TokenStream {
         match self {
             Collection::Single => base,
-            Collection::Vec => quote! { Vec<#base> },
+            Collection::Vec | Collection::Storage(_) => quote! { Vec<#base> },
             Collection::Option => quote! { Option<#base> },
         }
     }
@@ -53,7 +73,7 @@ impl Collection {
     pub fn wrap_parser(&self, parser: TokenStream) -> TokenStream {
         match self {
             Collection::Single => parser,
-            Collection::Vec => quote! { #parser.repeated().collect() },
+            Collection::Vec | Collection::Storage(_) => quote! { #parser.repeated().collect() },
             Collection::Option => quote! { #parser.or_not() },
         }
     }

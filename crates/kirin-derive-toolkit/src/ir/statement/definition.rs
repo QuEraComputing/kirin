@@ -230,30 +230,26 @@ impl<L: Layout> Statement<L> {
         let ident = f.ident.clone();
         let ty = &f.ty;
 
-        if let Some(collection) = Collection::from_type(ty, "SSAValue") {
-            return Ok(FieldInfo {
-                index,
-                ident,
-                collection,
-                data: FieldData::Argument {
+        if let Some((category, collection)) = SsaStorage::classify(ty, &kirin_opts)? {
+            let data = if category == FieldCategory::Argument {
+                FieldData::Argument {
                     ssa_type: kirin_opts.ssa_ty,
-                },
-            });
-        }
-
-        if let Some(collection) = Collection::from_type(ty, "ResultValue") {
-            let (ssa_type, is_auto_placeholder) = match kirin_opts.ssa_ty {
-                Some(expr) => (expr, false),
-                None => (syn::parse_quote!(#ir_type::placeholder()), true),
+                }
+            } else {
+                let (ssa_type, is_auto_placeholder) = match kirin_opts.ssa_ty {
+                    Some(expr) => (expr, false),
+                    None => (syn::parse_quote!(#ir_type::placeholder()), true),
+                };
+                FieldData::Result {
+                    ssa_type,
+                    is_auto_placeholder,
+                }
             };
             return Ok(FieldInfo {
                 index,
                 ident,
                 collection,
-                data: FieldData::Result {
-                    ssa_type,
-                    is_auto_placeholder,
-                },
+                data,
             });
         }
 

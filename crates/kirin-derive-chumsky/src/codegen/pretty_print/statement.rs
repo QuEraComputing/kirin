@@ -3,7 +3,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::PrettyPrintLayout;
-use kirin_derive_toolkit::ir::fields::FieldInfo;
+use kirin_derive_toolkit::ir::fields::{Collection, FieldInfo};
 use kirin_lexer::Token;
 
 use crate::attribute::Attribute;
@@ -480,6 +480,10 @@ impl GeneratePrettyPrint {
                     if let Some((idx, field)) = field_map.get(&name_str) {
                         let var = &field_vars[*idx];
                         let var_ref = quote! { #var };
+                        let var_ref = match &field.collection {
+                            Collection::Storage(storage) => storage.view(&var_ref, false, ir_path),
+                            _ => var_ref,
+                        };
 
                         let print_expr = field_kind::print_expr(
                             field,
@@ -494,9 +498,8 @@ impl GeneratePrettyPrint {
                         {
                             // An empty list prints nothing, so it leaves no
                             // trailing space either.
-                            let list = field.collection
-                                == kirin_derive_toolkit::ir::fields::Collection::Vec
-                                && matches!(opt, FormatOption::Default);
+                            let list =
+                                field.collection.is_list() && matches!(opt, FormatOption::Default);
                             parts.push(if list {
                                 quote! { (if #var_ref.is_empty() { doc.nil() } else { doc.text(" ") }) }
                             } else {
@@ -551,6 +554,7 @@ impl GeneratePrettyPrint {
         inner_elements: &[FormatElement<'_>],
         field_map: &IndexMap<String, (usize, &FieldInfo<PrettyPrintLayout>)>,
         field_vars: &[syn::Ident],
+        ir_path: &syn::Path,
     ) -> Option<TokenStream> {
         use kirin_derive_toolkit::ir::fields::Collection;
 
@@ -571,9 +575,13 @@ impl GeneratePrettyPrint {
                     return quote! { <#adapter as #path::OptionalPrintField<#ty>>::is_present(#var) };
                 }
                 // The IR supplies the presence of structural fields.
-                match field.collection {
+                match &field.collection {
                     Collection::Option => quote! { #var.is_some() },
                     Collection::Vec => quote! { !#var.is_empty() },
+                    Collection::Storage(storage) => {
+                        let view = storage.view(&quote!(#var), false, ir_path);
+                        quote!(!#view.is_empty())
+                    }
                     Collection::Single => quote! { true }, // shouldn't happen after validation
                 }
             })
@@ -589,7 +597,8 @@ impl GeneratePrettyPrint {
         previous: Option<&FormatElement<'_>>,
         following: &[FormatElement<'_>],
     ) -> Option<TokenStream> {
-        let condition = self.optional_section_condition(inner_elements, field_map, field_vars)?;
+        let condition =
+            self.optional_section_condition(inner_elements, field_map, field_vars, ir_path)?;
         let space_before_section = match previous {
             Some(FormatElement::Token { tokens, .. }) => tokens_need_trailing_space(tokens),
             _ => previous.is_some(),
@@ -635,7 +644,7 @@ impl GeneratePrettyPrint {
                 .iter()
                 .filter_map(|element| match element {
                     FormatElement::Optional(inner) => {
-                        self.optional_section_condition(inner, field_map, field_vars)
+                        self.optional_section_condition(inner, field_map, field_vars, ir_path)
                     }
                     _ => None,
                 })

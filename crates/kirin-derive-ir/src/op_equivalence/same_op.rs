@@ -48,6 +48,7 @@ impl OpEquivalenceCodegen<'_> {
         for field in op.stmt.iter_all_fields() {
             let names = FieldNames::new(field.ident.as_ref(), field.index);
             if let Some(check) = field_check(
+                self.krate,
                 field.category(),
                 &field.collection,
                 &names.ours,
@@ -77,6 +78,7 @@ impl OpEquivalenceCodegen<'_> {
 /// Arena ids are compared by count, symbols through `same_symbol`, and
 /// everything else with `==`.
 fn field_check(
+    krate: &syn::Path,
     category: FieldCategory,
     collection: &Collection,
     a: &syn::Ident,
@@ -93,6 +95,11 @@ fn field_check(
             Collection::Single => None,
             Collection::Vec => Some(quote! { #a.len() == #b.len() }),
             Collection::Option => Some(quote! { #a.is_some() == #b.is_some() }),
+            Collection::Storage(storage) => {
+                let lhs = storage.view(&quote!(#a), false, krate);
+                let rhs = storage.view(&quote!(#b), false, krate);
+                Some(quote! { #lhs.len() == #rhs.len() })
+            }
         },
         FieldCategory::Symbol => Some(match collection {
             Collection::Single => quote! { same_symbol(*#a, *#b) },
@@ -107,6 +114,7 @@ fn field_check(
                     _ => false,
                 }
             },
+            Collection::Storage(_) => unreachable!("only SSA lists have storage"),
         }),
         FieldCategory::Signature | FieldCategory::Value => Some(quote! { #a == #b }),
     }

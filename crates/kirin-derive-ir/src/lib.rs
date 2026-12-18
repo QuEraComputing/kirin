@@ -16,6 +16,43 @@ mod tests;
 
 use generate::*;
 
+/// Derive IR properties from an operation or a language enum.
+///
+/// With `V` spelled as `SSAValue` or `ResultValue`, the derive recognizes
+/// `V`, `Option<V>`, `Vec<V>`, `[V; N]`, `SmallVec<[V; N]>`, `Box<V>`,
+/// `Box<[V; N]>` and `Box<[V]>`. Every entry participates in the IR, in
+/// field and element order, including repeated uses. The inline capacity
+/// of a SmallVec is independent of its length.
+///
+/// Type aliases are opaque. Mark an alias or custom contiguous container
+/// with `#[kirin(arguments)]` or `#[kirin(results)]` to opt into list
+/// semantics; a marked `Box<C>` is viewed through `C`. Plain value fields keep
+/// their existing behavior. Any other field whose type mentions `V`, at any
+/// depth (such as `Vec<Vec<V>>`, `(V, V)` or `PhantomData<V>`), is rejected
+/// unless it is marked. Mark a field that holds SSA ids as plain data rather
+/// than IR arguments or results with `#[kirin(value)]`; the marker is also
+/// accepted, with no effect, on a type such as an alias whose SSA ids the
+/// derive cannot see. For example,
+///
+/// ```ignore
+/// type Inputs = Vec<SSAValue>;
+/// struct Pair {
+///     #[kirin(arguments)]
+///     args: Inputs,
+///     outputs: [ResultValue; 2],
+/// }
+/// ```
+///
+/// Custom storage must implement `AsRef<[V]>` and `AsMut<[V]>` with matching
+/// views. Mutable traversal can replace individual entries without resizing.
+/// Generated parsers additionally require `TryFrom<Vec<V>>`. A result list
+/// whose length the type spells as a literal (`[V; 2]`, `Box<[V; 2]>`,
+/// `Box<V>`) takes exactly that many results and may be followed by other
+/// result fields. As with Vec, any other result list must be the final result
+/// field in the text format.
+/// Dynamic result builders take a count and use `FromIterator<ResultValue>`.
+/// Conversions must preserve order and length. Use an explicit array type
+/// for fixed arity, including in builders where the count is then omitted.
 #[proc_macro_derive(Dialect, attributes(kirin, wraps))]
 pub fn derive_statement(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);

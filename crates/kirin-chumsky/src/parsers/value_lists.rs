@@ -25,8 +25,14 @@ where
 /// stops, it replays the failing parser the combinator form would have run
 /// last, so diagnostics match `ssa_value` separated by commas behind a
 /// `result_name_list().not()` guard.
+///
+/// With `max`, the list stops after that many operands and leaves a following
+/// comma to the caller, so a fixed-length list can precede another field. A
+/// comma directly before a closing `)`, `]` or `}` is still taken as a
+/// trailing comma, as for an unbounded list.
 pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
     ends_statement: bool,
+    max: Option<usize>,
 ) -> impl Parser<'t, I, Vec<SSAValue<'t, T::Output>>, ParserError<'t>> {
     let name = ssa_name();
     let annotation = just(Token::Colon).ignore_then(T::parser()).or_not();
@@ -37,6 +43,9 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
         let mut start = input.save();
         let mut keep = 0;
         loop {
+            if max == Some(values.len()) {
+                break;
+            }
             let before = input.cursor();
             let Some(Token::SSAValue(value)) = input.peek() else {
                 // No operand here: report the expected SSA value.
@@ -59,7 +68,19 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
             };
             let typed = ty.is_some();
             values.push(SSAValue { name, ty });
+            let full = max == Some(values.len());
             match next {
+                Some(Token::Comma) if full => {
+                    let comma_at = input.save();
+                    input.skip();
+                    if !matches!(
+                        input.peek(),
+                        Some(Token::RParen | Token::RBracket | Token::RBrace)
+                    ) {
+                        input.rewind(comma_at);
+                    }
+                    break;
+                }
                 Some(Token::Comma) => {
                     input.skip();
                     if typed {
@@ -88,7 +109,9 @@ pub fn ssa_values<'t, I: TokenInput<'t>, T: HasParser<'t>>(
                     if !typed && !matches!(next, Some(Token::Colon)) {
                         input.check(&colon)?;
                     }
-                    input.check(&comma)?;
+                    if !full {
+                        input.check(&comma)?;
+                    }
                     break;
                 }
             }
@@ -105,7 +128,7 @@ mod tests {
 
     #[test]
     fn only_the_last_untyped_run_can_be_result_names() {
-        let parser = ssa_values::<_, i32>(true).then(result_name_list());
+        let parser = ssa_values::<_, i32>(true, None).then(result_name_list());
         let (values, results) = parse_tokens!("%x, %y: 1, %a, %b =", parser).unwrap();
         assert_eq!(values.len(), 2);
         assert_eq!(values[0].name.value, "x");
@@ -117,7 +140,7 @@ mod tests {
 
     #[test]
     fn trailing_comma_allowed_only_for_operands() {
-        let values = parse_tokens!("%x, %y,", ssa_values::<_, i32>(true)).unwrap();
+        let values = parse_tokens!("%x, %y,", ssa_values::<_, i32>(true, None)).unwrap();
         assert_eq!(values.len(), 2);
         let errors = result_name_list()
             .parse(token_stream("%a, ="))
@@ -148,7 +171,7 @@ mod tests {
             let before = just(Token::Colon).or_not();
             let after = just(Token::Dollar);
             let operands = (&before)
-                .ignore_then(ssa_values::<_, i32>(true))
+                .ignore_then(ssa_values::<_, i32>(true, None))
                 .then_ignore(&after);
             let expected = (&before).ignore_then(&guard).then_ignore(&after);
             assert_eq!(
@@ -161,9 +184,36 @@ mod tests {
 
     #[test]
     fn invalid_annotation_keeps_the_type_error() {
-        let errors = ssa_values::<_, i32>(true)
+        let errors = ssa_values::<_, i32>(true, None)
             .parse(token_stream("%a: wrong"))
             .into_errors();
         assert_eq!(errors[0].span().into_range(), 4..9);
+    }
+
+    #[test]
+    fn a_full_list_leaves_the_next_comma() {
+        let parser = ssa_values::<_, i32>(true, Some(1))
+            .then_ignore(just(Token::Comma))
+            .then(ssa_value::<_, i32>());
+        let (values, next) = parse_tokens!("%x: 1, %y", parser).unwrap();
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].ty, Some(1));
+        assert_eq!(next.name.value, "y");
+        let empty = parse_tokens!(
+            "%x",
+            ssa_values::<_, i32>(true, Some(0)).then_ignore(ssa_value::<_, i32>())
+        );
+        assert_eq!(empty.unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_full_list_takes_a_trailing_comma_before_a_closing_delimiter() {
+        let bounded = ssa_values::<_, i32>(false, Some(2)).then_ignore(just(Token::RParen));
+        let unbounded = ssa_values::<_, i32>(false, None).then_ignore(just(Token::RParen));
+        for src in ["%x, %y,)", "%x, %y)"] {
+            assert_eq!(parse_tokens!(src, &bounded).unwrap().len(), 2, "{src}");
+            assert_eq!(parse_tokens!(src, &unbounded).unwrap().len(), 2, "{src}");
+        }
+        assert!(parse_tokens!("%x, %y, %z)", &bounded).is_err());
     }
 }

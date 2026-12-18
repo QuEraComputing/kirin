@@ -316,13 +316,21 @@ impl Syntax<'_> {
             ir_type,
             occurrence.in_optional,
         );
+        // A fixed list takes at most its length, so a later field can follow
+        // it after the same separator. A shorter list reaches the emit-time
+        // arity check, which names the field.
+        let max = match &field.collection {
+            Collection::Storage(storage) => storage.fixed_count(),
+            _ => None,
+        };
         // A trailing operand sequence can be followed immediately by
         // the next statement's result names in an ordered body.
         if field.category() == FieldCategory::Argument
             && matches!(occurrence.option, FormatOption::Default)
         {
-            if field.collection == Collection::Vec {
-                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement) };
+            if field.collection.is_list() {
+                let max = max.map_or_else(|| quote!(None), |n| quote!(Some(#n)));
+                return quote! { #crate_path::ssa_values::<_, #ir_type>(#ends_statement, #max) };
             }
             if ends_statement && occurrence.in_optional {
                 base = quote! {
@@ -330,16 +338,21 @@ impl Syntax<'_> {
                 };
             }
         }
-        match field.collection {
+        let separator = quote!(#crate_path::chumsky::prelude::just(#crate_path::Token::Comma));
+        match &field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
             Collection::Single | Collection::Option => base,
-            Collection::Vec => quote! {
-                #base
-                    .separated_by(#crate_path::chumsky::prelude::just(#crate_path::Token::Comma))
-                    .allow_trailing()
-                    .collect::<::std::vec::Vec<_>>()
-            },
+            Collection::Vec | Collection::Storage(_) => {
+                let repeat =
+                    max.map_or_else(|| quote!(.allow_trailing()), |n| quote!(.at_most(#n)));
+                quote! {
+                    #base
+                        .separated_by(#separator)
+                        #repeat
+                        .collect::<::std::vec::Vec<_>>()
+                }
+            }
         }
     }
 
@@ -368,12 +381,22 @@ impl Syntax<'_> {
         }
         let values = fields.into_iter().map(|field| {
             let value = match (field.category(), &field.collection) {
-                (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
-                    field,
-                    &field_occurrences,
-                    crate_path,
-                    result_index,
-                ),
+                (FieldCategory::Result, collection) if collection.is_list() => {
+                    // A fixed list takes its own names; a variadic one is last.
+                    let len = match collection {
+                        Collection::Storage(storage) => storage.fixed_count(),
+                        _ => None,
+                    };
+                    let value = self.build_vec_result_values(
+                        field,
+                        &field_occurrences,
+                        crate_path,
+                        result_index,
+                        len,
+                    );
+                    result_index += len.unwrap_or_default();
+                    value
+                }
                 (FieldCategory::Result, _) => {
                     let value = self.build_result_value(
                         field,
@@ -445,13 +468,16 @@ impl Syntax<'_> {
     /// `__result_names[base + i]` and its type from the `:type` occurrence
     /// (if present). When there's a `:type` occurrence, the type list is
     /// zipped with the result names. When absent, all results get auto-placeholder types.
+    /// A list of fixed length `len` takes only its own names.
     fn build_vec_result_values(
         &self,
         field: &FieldInfo<ChumskyLayout>,
         field_occurrences: &HashMap<usize, Vec<&FieldOccurrence>>,
         crate_path: &syn::Path,
         base_idx: usize,
+        len: Option<usize>,
     ) -> TokenStream {
+        let take = len.map(|n| quote!(.take(#n)));
         let type_occ = field_occurrences
             .get(&field.index)
             .and_then(|occs| occs.iter().find(|o| matches!(o.option, FormatOption::Type)));
@@ -460,7 +486,7 @@ impl Syntax<'_> {
             // Has :type occurrence — zip type list with result names
             let var = &type_occ.var_name;
             quote! {
-                __result_names.iter().skip(#base_idx).zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
+                __result_names.iter().skip(#base_idx) #take .zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
                     #crate_path::ResultValue {
                         name: name.clone(),
                         ty: Some(ty_val.ty.clone()),
@@ -473,7 +499,7 @@ impl Syntax<'_> {
                 .ssa_type()
                 .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)));
             quote! {
-                __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
+                __result_names.iter().enumerate().skip(#base_idx) #take .map(|(result_index, name)| {
                     #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
                 }).collect::<::std::vec::Vec<_>>()
             }

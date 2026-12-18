@@ -1,6 +1,7 @@
 mod constructor;
 mod generate;
 mod helpers;
+mod storage;
 
 pub use generate::BuilderTemplate;
 

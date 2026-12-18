@@ -101,10 +101,13 @@ impl<'a> Syntax<'a> {
             .iter()
             .filter(|f| f.category() == FieldCategory::Result)
         {
-            if field.collection == Collection::Vec {
-                variadic = true;
-            } else {
-                fixed_results += 1;
+            match &field.collection {
+                Collection::Vec => variadic = true,
+                Collection::Storage(storage) => match storage.fixed_count() {
+                    Some(n) => fixed_results += n,
+                    None => variadic = true,
+                },
+                Collection::Single | Collection::Option => fixed_results += 1,
             }
         }
         Ok(StatementSyntax {

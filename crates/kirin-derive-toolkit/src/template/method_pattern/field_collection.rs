@@ -106,10 +106,7 @@ impl FieldCollection {
         }
     }
 
-    fn fields_for_kind<'a>(
-        &self,
-        statement: &'a ir::Statement<StandardLayout>,
-    ) -> Vec<FieldAccess<'a>> {
+    fn fields_for_kind(&self, statement: &ir::Statement<StandardLayout>) -> Vec<FieldAccess> {
         match self.field_kind {
             FieldIterKind::Arguments | FieldIterKind::ArgumentFields => statement
                 .arguments()
@@ -147,15 +144,19 @@ impl FieldCollection {
     fn iter_expr(
         &self,
         ctx: &DeriveContext<'_, StandardLayout>,
-        fields: &[FieldAccess<'_>],
+        fields: &[FieldAccess],
         matching_item: &TokenStream,
     ) -> TokenStream {
+        let ir_path = ctx
+            .meta
+            .path_builder(&self.default_crate_path)
+            .full_crate_path();
         let value_field = self.grouped().then(|| self.value_field_path(ctx));
         let mut expr = None;
         for field in fields {
             let iter = match &value_field {
-                Some(value_field) => field.group_expr(value_field),
-                None => field.iter_expr(self.mutable),
+                Some(value_field) => field.group_expr(value_field, &ir_path),
+                None => field.iter_expr(self.mutable, &ir_path),
             };
             expr = Some(match expr {
                 Some(acc) => quote! { #acc.chain(#iter) },
@@ -171,7 +172,7 @@ impl FieldCollection {
     pub fn iter_type(
         &self,
         ctx: &DeriveContext<'_, StandardLayout>,
-        fields: &[FieldAccess<'_>],
+        fields: &[FieldAccess],
         matching_item: &TokenStream,
     ) -> TokenStream {
         let matching_type = self.full_matching_type(ctx);
@@ -328,18 +329,17 @@ impl MethodPattern<StandardLayout> for FieldCollection {
 ///
 /// Wraps a field's binding name and its collection kind (`Single`, `Vec`, `Option`)
 /// to generate the appropriate `iter()` / `iter_mut()` / `once()` expression.
-pub struct FieldAccess<'a> {
+pub struct FieldAccess {
     /// Token stream for the field binding (named ident or positional `field_N`).
     pub name: TokenStream,
     /// Whether the field is a single value, `Vec`, or `Option`.
     pub collection: Collection,
-    _phantom: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a> FieldAccess<'a> {
+impl FieldAccess {
     /// Construct from a parsed [`FieldInfo`](ir::fields::FieldInfo), using the field's
     /// ident (or a generated positional name like `field_0`).
-    pub fn from_field_info(field: &'a ir::fields::FieldInfo<StandardLayout>) -> Self {
+    pub fn from_field_info(field: &ir::fields::FieldInfo<StandardLayout>) -> Self {
         let name = match &field.ident {
             Some(ident) => quote! { #ident },
             None => {
@@ -350,15 +350,22 @@ impl<'a> FieldAccess<'a> {
         Self {
             name,
             collection: field.collection.clone(),
-            _phantom: std::marker::PhantomData,
         }
     }
 
     /// Generate the iterator expression for this field (`once(f)`, `f.iter()`, or `f.iter_mut()`).
-    pub fn iter_expr(&self, mutable: bool) -> TokenStream {
+    pub fn iter_expr(&self, mutable: bool, ir_path: &syn::Path) -> TokenStream {
         let name = &self.name;
-        match self.collection {
+        match &self.collection {
             Collection::Single => quote! { std::iter::once(#name) },
+            Collection::Storage(storage) => {
+                let slice = storage.view(name, mutable, ir_path);
+                if mutable {
+                    quote!(#slice.iter_mut())
+                } else {
+                    quote!(#slice.iter())
+                }
+            }
             Collection::Vec | Collection::Option => {
                 if mutable {
                     quote! { #name.iter_mut() }
@@ -372,10 +379,14 @@ impl<'a> FieldAccess<'a> {
     /// Generate the one-item iterator over this field as a `ValueField`:
     /// `Single(f)` for a bare field, `Multiple(f.as_slice())` for a `Vec` or
     /// `Option`.
-    pub fn group_expr(&self, value_field: &syn::Path) -> TokenStream {
+    pub fn group_expr(&self, value_field: &syn::Path, ir_path: &syn::Path) -> TokenStream {
         let name = &self.name;
-        match self.collection {
+        match &self.collection {
             Collection::Single => quote! { std::iter::once(#value_field::Single(#name)) },
+            Collection::Storage(storage) => {
+                let slice = storage.view(name, false, ir_path);
+                quote! { std::iter::once(#value_field::Multiple(#slice)) }
+            }
             Collection::Vec | Collection::Option => {
                 quote! { std::iter::once(#value_field::Multiple(#name.as_slice())) }
             }
@@ -393,7 +404,7 @@ impl<'a> FieldAccess<'a> {
     ) -> TokenStream {
         match self.collection {
             Collection::Single => quote! { std::iter::Once<#matching_item> },
-            Collection::Vec => {
+            Collection::Vec | Collection::Storage(_) => {
                 if mutable {
                     quote! { std::slice::IterMut<#lifetime, #matching_type> }
                 } else {

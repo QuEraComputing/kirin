@@ -1,7 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
+use kirin_derive_toolkit::ir::fields::FieldCategory;
 
 use crate::ChumskyLayout;
 use crate::attribute::Attribute;
@@ -185,7 +185,7 @@ impl Syntax<'_> {
             // Count the actual types after optional sections have been unpacked.
             if let Some(types) = occurrences.iter().find(|occ| {
                 occ.field.category() == FieldCategory::Result
-                    && occ.field.collection == Collection::Vec
+                    && occ.field.collection.is_variadic()
                     && matches!(occ.option, crate::format::FormatOption::Type)
             }) {
                 let types = &types.var_name;
@@ -266,7 +266,7 @@ fn optional_rebindings(occurrences: &[FieldOccurrence<'_>], path: &syn::Path) ->
             Some(quote! {
                 let #var = #var.unwrap_or_else(<#adapter as #path::OptionalField<'t, #ty>>::absent);
             })
-        } else if occ.field.collection == Collection::Vec {
+        } else if occ.field.collection.is_list() {
             Some(quote! { let #var = #var.unwrap_or_default(); })
         } else {
             None

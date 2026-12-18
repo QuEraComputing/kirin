@@ -15,6 +15,7 @@ mod namespace;
 mod point_array;
 mod scf;
 mod structs;
+mod structural_lists;
 mod tuple;
 mod ungraph;
 

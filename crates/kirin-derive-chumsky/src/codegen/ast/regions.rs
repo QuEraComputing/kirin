@@ -79,7 +79,7 @@ impl Syntax<'_> {
             Some(match field.collection {
                 Collection::Single => quote! { let #item = #var; #push },
                 Collection::Option => quote! { if let Some(#item) = #var { #push } },
-                Collection::Vec => quote! { for #item in #var { #push } },
+                Collection::Vec | Collection::Storage(_) => quote! { for #item in #var { #push } },
             })
         });
         let pushes = quote! { #(#pushes)* };
