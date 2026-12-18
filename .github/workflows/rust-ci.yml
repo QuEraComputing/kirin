@@ -21,6 +21,11 @@ env:
   # Cargo.toml). Every job is pinned to it: clippy's lint set and the
   # compile-fail snapshots both change between compiler releases.
   RUST_TOOLCHAIN: "1.98.0"
+  # sccache (set up per job by mozilla-actions/sccache-action) caches rustc
+  # output in the GitHub Actions cache. It cannot cache incremental compiles.
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   fmt:
@@ -40,7 +45,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy
+      # Official sccache action: installs sccache, connects it to the GitHub
+      # Actions cache, and reports statistics after the job. Keep `version`
+      # in step with the sccache pin in mise.toml.
+      - uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: "v0.21.0"
+      # Keeps the registry and git checkouts; sccache caches compiled output.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: "false"
       # The same command as the `cargo-clippy` hook in prek.toml.
       - name: Lint
         run: cargo "+$RUST_TOOLCHAIN" clippy --workspace --locked -- -D warnings
@@ -53,7 +67,16 @@ jobs:
       - name: Install Rust
         # Compile-fail snapshots include standard-library source excerpts.
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component rust-src
+      # Official sccache action: installs sccache, connects it to the GitHub
+      # Actions cache, and reports statistics after the job. Keep `version`
+      # in step with the sccache pin in mise.toml.
+      - uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: "v0.21.0"
+      # Keeps the registry and git checkouts; sccache caches compiled output.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: "false"
       - name: Build workspace
         run: cargo "+$RUST_TOOLCHAIN" build --workspace --all-targets --locked
       - name: Test workspace (including doctests)
