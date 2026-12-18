@@ -605,12 +605,20 @@ where
     for &(statement, name) in &pending.bindings {
         let name = shift(name);
         let token_index = tokens.partition_point(|(_, token)| token.start < name.start);
+        // The lexer removes the @ and any quotes, just as for a free declaration.
+        let Some((Token::Symbol(function_name), _)) = tokens.get(token_index) else {
+            return Err(FunctionParseError::new(
+                FunctionParseErrorKind::InvalidModule,
+                Some(name),
+                "expected a function symbol in module specialization",
+            ));
+        };
         pending_specializations.push(PendingSpecialization {
             start_index: token_index,
             stage_id,
             stage: stage_symbol.clone(),
             function: SymbolName {
-                name: &src[name.start + 1..name.end],
+                name: function_name,
                 span: name,
             },
             member: Some(statement),
