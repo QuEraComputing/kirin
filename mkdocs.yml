@@ -31,6 +31,7 @@ nav:
         - Class methods in kernels: faq/class_methods.md
       # - Comparison: comparison.md
       - Contributing: contrib.md
+  - Kirin on Bloqade: https://bloqade.quera.com/tools/kirin/
   - Cookbook:
     - cookbook/index.md
     - examples:
