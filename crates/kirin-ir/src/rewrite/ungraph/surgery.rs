@@ -4,7 +4,7 @@ use crate::{Dialect, SSAValue, Statement, UnGraph, UnGraphInfo};
 use crate::rewrite::rewriter::{MutationEvent, RewriteError, Rewriter};
 
 /// Erasing and tombstoning `UnGraph` members.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// The `UnGraph` arm of [`Rewriter::erase_statement`]: `stmt` is a live
     /// node or edge statement of `graph`.
     pub(in crate::rewrite) fn erase_ungraph_member(
@@ -45,8 +45,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             self.tombstone_statement(stmt, None);
         }
 
-        self.events
-            .push(MutationEvent::ChangedUnGraphTopology { graph });
+        self.record(MutationEvent::ChangedUnGraphTopology { graph });
         Ok(())
     }
 

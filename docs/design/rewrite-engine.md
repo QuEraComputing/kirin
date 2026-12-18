@@ -1745,20 +1745,39 @@ Kirin-rust equivalents are centralized in `Rewriter`, which borrows the owned
 stage, maintains all installed mirrors, and records changes:
 
 ```rust
-pub struct Rewriter<'a, L: Dialect> {
+pub struct Rewriter<'a, L: Dialect, S: MutationSink = MutationLog> {
     stage: &'a mut StageInfo<L>,
-    events: Vec<MutationEvent>,
+    sink: S,
+    edited: bool,
+    // Detached code and fresh results omitted.
 }
 ```
 
-This is close to the current implementation. The required property is that all
-ordinary rewrite mutation flows through core operations that preserve
-operational coherence.
+`Rewriter::new(stage)` retains a complete ordered log. Mutable walks and the
+rewrite driver use offsets in that log to find affected statements. The pass
+boundary retains it for quarantine diagnostics. These paths require the
+default type. Database invalidation still uses `edited()` on success and
+invalidates on any failed pass that quarantines a stage.
+
+Standalone callers can choose a sink statically. A pass that invalidates all
+analyses after any edit can use `Rewriter::without_events(stage)`. It skips
+the log and per-statement event deduplication during use redirection.
+`Rewriter::with_sink(stage, |event| ...)` streams events to a non-panicking
+listener in log order. Delivery is synchronous, including erasures during
+normal drop. An event can arrive partway through an edit. Unwinding skips
+detached cleanup as usual. Callers should publish any derived state only
+after successful verification.
+
+Every sink maintains the same mirrors. `edited()` becomes true on the first
+edit that would produce an event, even if the listener discards it. A
+rejected edit, a no-op, or reserving an unbound result leaves it unchanged.
 
 The current standalone `Rewriter` methods are:
 
 ```rust
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: MutationSink> Rewriter<'a, L, S> {
+    pub fn edited(&self) -> bool;
+
     // --- Operand / use rewriting (index-maintaining) ---
     pub fn replace_operand(
         &mut self,
@@ -1878,7 +1897,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ) -> Result<BlockArgument, RewriteError>;
 
     pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError>;
+}
 
+impl<'a, L: Dialect> Rewriter<'a, L> {
     // --- Immediate change/event log (current prototype API) ---
     pub fn events(&self) -> &[MutationEvent];
     pub fn into_events(self) -> Vec<MutationEvent>;

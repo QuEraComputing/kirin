@@ -3,7 +3,7 @@ use crate::node::linked_list::LinkedList;
 use crate::rewrite::rewriter::{MutationEvent, RewriteError, Rewriter, Side};
 use crate::{Block, Dialect, SSAValue, Statement, StatementParent};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Move `stmt` to immediately before `anchor`, which may be in any block
     /// body.
     ///
@@ -74,7 +74,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             .slot_at(anchor, side)
             .expect("the anchor was checked above and moving `stmt` does not touch it");
         self.link(LinkedList::single(stmt), block, prev, next);
-        self.events.push(MutationEvent::PlacedStatement { stmt });
+        self.record(MutationEvent::PlacedStatement { stmt });
         Ok(())
     }
 
@@ -183,8 +183,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             return Ok(());
         }
         self.link_and_record(chain, dest, prev, next);
-        self.events
-            .push(MutationEvent::SplicedBlock { source, dest });
+        self.record(MutationEvent::SplicedBlock { source, dest });
         Ok(())
     }
 }

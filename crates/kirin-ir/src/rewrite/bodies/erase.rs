@@ -10,7 +10,7 @@ use crate::{
     Statement, StatementParent, Use,
 };
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: crate::MutationSink> Rewriter<'_, L, S> {
     /// Erase `body`: tombstone it together with everything it holds
     /// (arguments, ports, statements, results, nested bodies). The uses those
     /// statements made are dropped and their outgoing edges are removed from
@@ -54,8 +54,8 @@ impl<L: Dialect> Rewriter<'_, L> {
             (Body::Block(block), Some(cfg)) => {
                 self.unlink(block, cfg);
                 self.tombstone_block(block);
-                self.events.push(MutationEvent::ChangedBlockList { cfg });
-                self.events.push(MutationEvent::ChangedCfg { cfg });
+                self.record(MutationEvent::ChangedBlockList { cfg });
+                self.record(MutationEvent::ChangedCfg { cfg });
             }
             _ => {
                 self.unowned_bodies.remove(&body);

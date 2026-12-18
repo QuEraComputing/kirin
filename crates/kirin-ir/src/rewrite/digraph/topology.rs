@@ -4,7 +4,7 @@ use crate::{DiGraph, Dialect, SSAKind, SSAValue, Statement};
 use crate::rewrite::rewriter::Rewriter;
 
 /// Operand-edge bookkeeping shared by the `DiGraph` surgery methods.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// The member of `graph` that defines `value`, if `value` is a result of
     /// one. Only such values have an edge in `graph`'s petgraph.
     pub(in crate::rewrite) fn member_producer(

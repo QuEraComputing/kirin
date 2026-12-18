@@ -3,7 +3,7 @@
 use crate::arena::GetInfo;
 use crate::{Body, Dialect, Rewriter, Statement};
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: crate::MutationSink> Rewriter<'_, L, S> {
     /// The statements directly in `body`: a block's chain then its
     /// terminator, every block's in order for a CFG, and a graph's members in
     /// member order.

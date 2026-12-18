@@ -3,7 +3,7 @@ use crate::{Block, CFG, Dialect};
 
 use crate::rewrite::rewriter::{RewriteError, Rewriter};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Create a block with arguments of `arg_types` at the end of `cfg`'s block
     /// list. The block starts empty, with no terminator.
     ///

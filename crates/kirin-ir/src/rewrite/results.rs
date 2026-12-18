@@ -14,7 +14,7 @@ use crate::{Dialect, ResultValue, SSAInfo, SSAKind, SSAValue, Statement};
 
 use crate::rewrite::rewriter::{RewriteError, Rewriter};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Allocate a result value of type `ty` for a statement not built yet.
     ///
     /// Put it in a result slot of the definition passed to
@@ -61,7 +61,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     }
 }
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Leave detached code in place when this `Rewriter` drops. Called by the
     /// pass boundary after it catches a panic.
     pub(crate) fn keep_detached_on_drop(&mut self) {
@@ -98,7 +98,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     }
 }
 
-impl<'a, L: Dialect> Drop for Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Drop for Rewriter<'a, L, S> {
     /// Tombstone the detached code [`Rewriter::into_events`] has not already
     /// tombstoned (statements no [`insert`](Rewriter::insert) placed and
     /// bodies this `Rewriter` created that no statement owns), unless the

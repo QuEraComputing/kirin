@@ -6,7 +6,7 @@ use smallvec::SmallVec;
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{BlockParent, Body, Dialect, RewriteError, Rewriter, Statement, StatementParent};
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: crate::MutationSink> Rewriter<'_, L, S> {
     /// Check the bodies a definition names, for a statement under `parent`.
     ///
     /// `bodies` is every body the definition names, in order. `kept` is the

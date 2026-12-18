@@ -5,7 +5,7 @@ use crate::rewrite::rewriter::{
     MutationEvent, RewriteError, Rewriter, add_predecessor, remove_predecessor,
 };
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Split the block containing `at` in two: `at`, everything after it, and
     /// the terminator move to a new block placed right after the original,
     /// which is returned.
@@ -56,8 +56,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let new_block = self.create_block(cfg, Some(block), next_block, []);
         self.link_and_record(moved, new_block, None, None);
         self.set_terminator(new_block, terminator);
-        self.events
-            .extend(terminator.map(|stmt| MutationEvent::PlacedStatement { stmt }));
+        if let Some(stmt) = terminator {
+            self.record(MutationEvent::PlacedStatement { stmt });
+        }
         self.set_terminator(block, None);
 
         for target in targets {
@@ -65,7 +66,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             add_predecessor(self.stage, target, new_block);
         }
 
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.record(MutationEvent::ChangedCfg { cfg });
         Ok(new_block)
     }
 }

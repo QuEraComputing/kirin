@@ -15,7 +15,7 @@ pub(in crate::rewrite) type EndPoints = SmallVec<[Statement; 2]>;
 pub(in crate::rewrite) type WireSnapshot = IndexMap<SSAValue, EndPoints, FxBuildHasher>;
 
 /// Endpoint bookkeeping shared by the `UnGraph` surgery methods.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Whether `value` is an edge value of `graph`: a result of one of its
     /// edge statements, or one of its boundary ports.
     pub(in crate::rewrite) fn is_edge_value(&self, graph: UnGraph, value: SSAValue) -> bool {
