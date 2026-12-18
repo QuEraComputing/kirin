@@ -6,7 +6,7 @@
 //! rebuilds the former from the latter, reporting every way the links can fail
 //! to describe one well-formed chain.
 
-use std::{collections::HashSet, fmt, ops::Range};
+use std::{fmt, ops::Range};
 
 use smallvec::SmallVec;
 
@@ -135,9 +135,12 @@ pub(super) fn derive_chains<I: Identifier, C: Identifier>(
 ) -> SlotMap<C, Option<LinkedList<I>>> {
     let mut chains = SlotMap::like(&scan.members);
 
+    // Each live slot belongs to one container. The walk rejects cross-parent
+    // links before following them, so marks can be shared without clearing.
+    let mut visited = SlotMap::like(&scan.links);
     for (container, members) in scan.members.iter() {
         let mut found = Vec::new();
-        let chain = derive_chain(members, &scan.links, &mut found);
+        let chain = derive_chain(members, &scan.links, &mut visited, &mut found);
         defects.extend(found.into_iter().map(|defect| (container, defect)));
 
         if let Some(slot) = chains.get_mut(container) {
@@ -161,6 +164,7 @@ pub(super) fn derive_chains<I: Identifier, C: Identifier>(
 fn derive_chain<I: Identifier, C: Identifier>(
     members: &[I],
     links: &SlotMap<I, Option<ChainLink<I, C>>>,
+    visited: &mut SlotMap<I, bool>,
     defects: &mut Vec<ChainDefect<I>>,
 ) -> Option<LinkedList<I>> {
     // Block only contains a terminator => Valid empty chain
@@ -194,12 +198,13 @@ fn derive_chain<I: Identifier, C: Identifier>(
         }
     }
 
-    let mut visited = HashSet::new();
+    let mut len = 0;
     let mut current = starts[0];
 
     // Bounded by the member count
     loop {
-        visited.insert(current);
+        *visited.get_mut(current).expect("live link has a slot") = true;
+        len += 1;
 
         // Always present: `starts` was filtered on having a link, and the walk
         // only advances to elements whose link it has already read.
@@ -236,7 +241,7 @@ fn derive_chain<I: Identifier, C: Identifier>(
             break;
         }
 
-        if visited.contains(&next) {
+        if visited.get(next) == Some(&true) {
             defects.push(ChainDefect::Cycle(next));
             break;
         }
@@ -246,8 +251,12 @@ fn derive_chain<I: Identifier, C: Identifier>(
 
     // Membership is authoritative, so anything the walk missed is a defect
     // even when every link it did cross was sound.
-    let orphans = unvisited(members, &visited);
-    if !orphans.is_empty() {
+    if len < members.len() {
+        let orphans = members
+            .iter()
+            .copied()
+            .filter(|&member| visited.get(member) != Some(&true))
+            .collect();
         defects.push(ChainDefect::Orphans(orphans));
     }
 
@@ -259,17 +268,8 @@ fn derive_chain<I: Identifier, C: Identifier>(
     Some(LinkedList {
         head: Some(starts[0]),
         tail: Some(current),
-        len: visited.len(),
+        len,
     })
-}
-
-/// The members the walk never reached, in `members` order.
-fn unvisited<I: Identifier>(members: &[I], visited: &HashSet<I>) -> Vec<I> {
-    members
-        .iter()
-        .copied()
-        .filter(|member| !visited.contains(member))
-        .collect()
 }
 
 #[cfg(test)]
@@ -310,7 +310,8 @@ mod tests {
     ) -> (Option<LinkedList<Statement>>, Vec<ChainDefect<Statement>>) {
         let mut defects = Vec::new();
         let members = scan.members.get(parent).cloned().unwrap_or_default();
-        let chain = derive_chain(&members, &scan.links, &mut defects);
+        let mut visited = SlotMap::like(&scan.links);
+        let chain = derive_chain(&members, &scan.links, &mut visited, &mut defects);
         (chain, defects)
     }
 
@@ -494,6 +495,34 @@ mod tests {
         assert!(chains.get(block(1)).unwrap().is_none());
         assert_eq!(defects.len(), 1);
         assert_eq!(defects[0].0, block(1));
+    }
+
+    #[test]
+    fn sparse_chains_keep_independent_marks_and_orphan_order() {
+        let mut scan = scan(12);
+        link_chain(&mut scan, block(0), &[stmt(7), stmt(2)]);
+        // The second walk points back into the first, already visited chain.
+        scan.record(stmt(1), None, Some(stmt(7)), block(1));
+        scan.record(stmt(6), Some(stmt(1)), None, block(1));
+        scan.record(stmt(11), Some(stmt(1)), None, block(1));
+
+        let mut defects = Vec::new();
+        let chains = derive_chains(&scan, &mut defects);
+        assert_eq!(chains.get(block(0)).unwrap().unwrap().len(), 2);
+        assert!(chains.get(block(1)).unwrap().is_none());
+        assert_eq!(
+            defects,
+            vec![
+                (
+                    block(1),
+                    ChainDefect::CrossParent {
+                        from: stmt(1),
+                        to: stmt(7)
+                    }
+                ),
+                (block(1), ChainDefect::Orphans(vec![stmt(6), stmt(11)])),
+            ]
+        );
     }
 
     #[test]
