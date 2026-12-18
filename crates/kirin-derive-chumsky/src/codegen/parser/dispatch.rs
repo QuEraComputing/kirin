@@ -4,8 +4,8 @@ use crate::ChumskyLayout;
 use crate::codegen::Syntax;
 use crate::format::{FormatElement, FormatOption};
 use crate::validation::validate_format;
-use kirin_derive_toolkit::ir::DataEnum;
 use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
+use kirin_derive_toolkit::ir::{DataEnum, Input};
 use kirin_lexer::Token;
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -13,6 +13,7 @@ use quote::quote;
 impl Syntax<'_> {
     pub(super) fn keyword_groups(
         &self,
+        input: &Input<ChumskyLayout>,
         data: &DataEnum<ChumskyLayout>,
         parsers: Vec<TokenStream>,
     ) -> Vec<TokenStream> {
@@ -40,9 +41,11 @@ impl Syntax<'_> {
                     } else {
                         quote!(#fixed)
                     };
-                    // Counting result types fails at the statement start.
-                    let counts_types =
-                        validate_format(variant, format, &syntax.fields).map_or(true, |v| {
+                    // Counting result types fails at the statement start. A
+                    // value has no results, and the statement checks do not
+                    // apply to its format.
+                    let counts_types = !input.extra_attrs.value
+                        && validate_format(variant, format, &syntax.fields).map_or(true, |v| {
                             v.occurrences.iter().any(|occ| {
                                 occ.field.category() == FieldCategory::Result
                                     && occ.field.collection == Collection::Vec

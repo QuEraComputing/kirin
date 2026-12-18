@@ -91,6 +91,11 @@ impl Layout for PrettyPrintLayout {
 /// cannot contain itself, even through a `Box`: there is no recursive value
 /// grammar.
 ///
+/// A value format's `{{`/`}}` must pair up, each optional section on its
+/// own, since the value can be a field of a statement inside a body. The
+/// parse driver takes paired braces for a body, so a parse that reads them
+/// is redone without folding, which costs more as bodies nest.
+///
 /// ```ignore
 /// #[derive(Clone, Debug, PartialEq, HasParser)]
 /// #[chumsky(value, format = "entry {function}[limit {limit}]")]

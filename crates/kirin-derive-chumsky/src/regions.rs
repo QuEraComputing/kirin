@@ -60,6 +60,46 @@ fn braces_delimit_bodies(elements: &[FormatElement<'_>]) -> bool {
         })
 }
 
+/// The brace depth after `elements`, or `None` if a `}}` closes no `{{` or an
+/// optional section is unbalanced on its own.
+fn brace_depth(elements: &[FormatElement<'_>]) -> Option<usize> {
+    elements
+        .iter()
+        .try_fold(0usize, |depth, element| match element {
+            FormatElement::Token { tokens, .. } => {
+                tokens.iter().try_fold(depth, |depth, token| match token {
+                    Token::EscapedLBrace => Some(depth + 1),
+                    Token::EscapedRBrace => depth.checked_sub(1),
+                    _ => Some(depth),
+                })
+            }
+            FormatElement::Optional(inner) => (brace_depth(inner)? == 0).then_some(depth),
+            _ => Some(depth),
+        })
+}
+
+/// Check that the literal braces of a value record pair up.
+///
+/// A value record has no bodies, but it can be a field of a statement inside
+/// one, and a body is captured by counting braces, so a lone brace would
+/// leave the enclosing body unclosed. Paired braces are sound there, but the
+/// parse driver folds them as if they were a body, so the folded parse fails
+/// and the source is parsed again without folding.
+pub(crate) fn validate_value_braces(
+    format: &Format<'_>,
+    span: proc_macro2::Span,
+) -> syn::Result<()> {
+    if brace_depth(format.elements()) == Some(0) {
+        return Ok(());
+    }
+    Err(syn::Error::new(
+        span,
+        "a value record's `{{` and `}}` must pair up, and those in an optional section \
+         must pair up inside it: the record may be a field of a statement in a body, \
+         whose end is found by counting braces",
+    ))
+}
+
 /// Check that each body projection is braced and each ordered tail literal.
 pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> syn::Result<()> {
     let error = |message: String| Err(syn::Error::new(span, message));
@@ -134,4 +174,35 @@ pub(crate) fn validate_regions(format: &Format<'_>, span: proc_macro2::Span) -> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn balanced(text: &str) -> bool {
+        let format = Format::parse(text, None).unwrap();
+        validate_value_braces(&format, proc_macro2::Span::call_site()).is_ok()
+    }
+
+    #[test]
+    fn value_braces_must_pair_up() {
+        for text in [
+            "rec {{ {n} }}",
+            "a {{ {{ {n} }} }} b",
+            "x[ {{ {n} }}]",
+            "{n}",
+        ] {
+            assert!(balanced(text), "{text}");
+        }
+        for text in [
+            "func {n} {{",
+            "{n} }}",
+            "}} {n} {{",
+            "x[ {{] {n} }}",
+            "{{ {n}[ }}]",
+        ] {
+            assert!(!balanced(text), "{text}");
+        }
+    }
 }

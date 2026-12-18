@@ -1,6 +1,9 @@
 use kirin::ir::Dialect;
 use kirin::parsers::{HasParser, NameofSSAValue, StrictList, SymbolName, parse_ast};
+use kirin::prelude::*;
 use kirin_arith::ArithType;
+use kirin_test_utils::roundtrip;
+use std::fmt::Debug;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
 enum Stage {
@@ -174,6 +177,8 @@ enum Setting<'t> {
     Pair { a: u64, b: u64 },
     #[chumsky(format = "$header {header}")]
     Header { header: Header<'t> },
+    #[chumsky(format = "$group {{ {n} }}")]
+    Group { n: u64 },
     #[chumsky(format = "{name} = {value}")]
     Assign {
         name: NameofSSAValue<'t>,
@@ -204,13 +209,60 @@ fn wide_value_enum_dispatches_by_keyword() {
         parse("header a v1 @m memory 8").unwrap(),
         Setting::Header { header } if header.bytes == Some(8)
     ));
+    assert_eq!(parse("group { 6 }").unwrap(), Setting::Group { n: 6 });
     assert!(matches!(
         parse("%x = 5").unwrap(),
         Setting::Assign { value: 5, .. }
     ));
-    for invalid in ["of", "limit", "limit.hard 3", "pair 1", "%x = @f"] {
+    for invalid in [
+        "of",
+        "limit",
+        "limit.hard 3",
+        "pair 1",
+        "%x = @f",
+        "group { 6",
+    ] {
         assert!(parse(invalid).is_err(), "{invalid}");
     }
+}
+
+// A value record's braces must pair up: a lone `{` would leave the body
+// around a statement holding the record unclosed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
+#[chumsky(value, format = "rec {{ {n} }}")]
+struct Braced {
+    n: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser)]
+#[kirin(type = ArithType)]
+enum Holder {
+    #[chumsky(format = "$blk {body}")]
+    Blk { body: Block },
+    #[chumsky(format = "$hold {record}")]
+    Hold { record: Braced },
+}
+
+#[test]
+fn value_record_with_paired_braces_parses_alone_and_inside_a_body() {
+    assert_eq!(parse_ast::<Braced>("rec { 3 }").unwrap().n, 3);
+    assert!(parse_ast::<Braced>("rec { 3").is_err());
+
+    let (stage, stmt) = roundtrip::emit_statement::<Holder>(
+        "blk block ^b() { hold rec { 3 }; hold rec { 4 }; }",
+        &[],
+    );
+    let Holder::Blk { body } = stmt.definition(&stage) else {
+        panic!("expected a block statement");
+    };
+    let records: Vec<_> = body
+        .statements(&stage)
+        .map(|stmt| match stmt.definition(&stage) {
+            Holder::Hold { record } => record.n,
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    assert_eq!(records, [3, 4]);
 }
 
 /// A value is classified as a value whatever its type is named, so records

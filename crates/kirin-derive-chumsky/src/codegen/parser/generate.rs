@@ -6,7 +6,7 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use crate::ChumskyLayout;
 use crate::attribute::Attribute;
 
-use crate::validation::{FieldOccurrence, validate_format};
+use crate::validation::{FieldOccurrence, validate_format, validate_value_format};
 
 use crate::codegen::{Syntax, format_for_statement};
 
@@ -97,7 +97,7 @@ impl Syntax<'_> {
             }
         }
 
-        let variant_parsers = self.keyword_groups(data, variant_parsers);
+        let variant_parsers = self.keyword_groups(ir_input, data, variant_parsers);
 
         // A left fold of `.or()` nests one type per variant, eventually
         // overflowing rustc's layout query depth. Chumsky tries a choice
@@ -152,7 +152,12 @@ impl Syntax<'_> {
             .as_ref()
             .ok_or_else(|| syn::Error::new(stmt.name.span(), "missing chumsky format attribute"))?;
         let collected = &syntax.fields;
-        let occurrences = validate_format(stmt, format, collected)?.occurrences;
+        let occurrences = if ir_input.extra_attrs.value {
+            validate_value_format(stmt, format, collected)?
+        } else {
+            validate_format(stmt, format, collected)?
+        }
+        .occurrences;
         let ir_type = &ir_input.attrs.ir_type;
 
         let chain::ParserChain {
