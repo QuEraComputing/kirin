@@ -597,19 +597,13 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> Constant<T, Ty> {
     {
         let stage = &mut stage.as_build_stage();
         {
-            let constant_statement_id = stage.statement_arena().next_id();
             let value: T = value.into();
             let marker: std::marker::PhantomData<Ty> = ::core::default::Default::default();
             let result: ResultValue = stage
-                .ssa()
-                .kind(::kirin::ir::BuilderSSAKind::Result(
-                    constant_statement_id,
-                    0usize,
-                ))
+                .statement_result()
                 .ty(Lang::Type::from(value.type_of()))
-                .new()
-                .into();
-            stage
+                .new();
+            let constant_statement_id = stage
                 .statement()
                 .definition(<Lang as ::core::convert::From<Constant<T, Ty>>>::from(
                     Self {

@@ -408,14 +408,10 @@ fn a_successor_naming_a_later_block_is_undone_with_its_session() {
 fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Statement) {
     let mut stage = new_stage();
     let x = stage.block_argument().index(0);
-    let r = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let r = stage.statement_result().ty(TestType::I32).new();
     let compute = stage
         .statement()
-        .definition(BuilderDialect::Compute(x, r.into()))
+        .definition(BuilderDialect::Compute(x, r))
         .new();
     let ret = stage.statement().definition(BuilderDialect::Return).new();
     let entry = stage

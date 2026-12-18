@@ -1,5 +1,5 @@
 use chumsky::span::SimpleSpan;
-use kirin_ir::{BuilderSSAKind, Dialect};
+use kirin_ir::Dialect;
 
 use super::Spanned;
 use crate::traits::{EmitContext, EmitError, EmitIR};
@@ -32,10 +32,6 @@ pub struct ResultValue<'src, TypeOutput> {
     pub name: Spanned<&'src str>,
     /// The optional type annotation (often inferred).
     pub ty: Option<TypeOutput>,
-    /// The index of this result among all results in the statement (0-indexed).
-    /// Used for `ResolutionInfo::Result(idx)` during emit.
-    /// Defaults to 0 for backward compatibility with legacy single-result format.
-    pub result_index: usize,
 }
 
 /// The type portion of an SSA value annotation.
@@ -81,12 +77,14 @@ where
 
 /// Implementation of EmitIR for ResultValue AST nodes.
 ///
-/// If a forward-reference placeholder already exists for this name (created by
-/// `SSAValue::emit` in relaxed dominance mode), reuses it — updating its type
-/// in place. Otherwise creates a new SSA value.
+/// If a pending forward-reference placeholder exists for this name (created by
+/// `SSAValue::emit` in relaxed dominance mode), claims it — updating its type
+/// in place. Otherwise creates a new SSA value; a name already defined in the
+/// current scope, including an earlier result of the same statement, is an
+/// [`EmitError::DuplicateSSA`].
 ///
-/// The SSA starts with `BuilderSSAKind::Unresolved(ResolutionInfo::Result(0))` which is
-/// resolved to `BuilderSSAKind::Result(stmt, idx)` when the statement builder finalizes.
+/// The SSA is a [`statement_result`](kirin_ir::BuilderStageInfo::statement_result)
+/// placeholder, bound to its statement when the statement builder runs.
 impl<'src, TypeOutput, IR> EmitIR<IR> for ResultValue<'src, TypeOutput>
 where
     IR: Dialect,
@@ -108,33 +106,29 @@ impl<TypeOutput> ResultValue<'_, TypeOutput> {
         ctx: &mut EmitContext<'_, IR>,
         ty: Option<IR::Type>,
     ) -> Result<kirin_ir::ResultValue, EmitError> {
-        let result_index = self.result_index;
-
-        // A forward reference recorded in this scope is defined here.
-        // The forward reference is a value this session created, so it may
-        // hold the placeholder kind.
-        if let Some(existing) = ctx.take_forward_reference(self.name.value)
-            && let Some(info) = ctx.stage.new_ssa_mut(existing)
-        {
-            // Reuse the forward-ref SSA — update type and result index in place
-            if let Some(ty) = ty {
+        // A forward reference recorded in this scope is defined here. Any
+        // other existing value (an earlier result of this statement, or an
+        // outer definition) is not reused: registering the name below reports
+        // a duplicate in the same scope. The forward reference is a value
+        // this session created, so it may hold the placeholder kind.
+        if let Some(existing) = ctx.take_forward_reference(self.name.value) {
+            if let Some(ty) = ty
+                && let Some(info) = ctx.stage.new_ssa_mut(existing)
+            {
                 info.set_ty(ty);
             }
-            info.set_builder_kind(BuilderSSAKind::Unresolved(
-                kirin_ir::ResolutionInfo::Result(result_index),
-            ));
             return Ok(existing.into());
         }
 
-        // Create a new SSA value with the parsed name and type. Without a
-        // type annotation it has no type yet; ending the session reports it
-        // if nothing sets one.
-        let name = self.name.value.to_string();
-        let kind = BuilderSSAKind::Unresolved(kirin_ir::ResolutionInfo::Result(result_index));
-        let ssa = match ty {
-            Some(ty) => ctx.stage.ssa().name(name).ty(ty).kind(kind).new(),
-            None => ctx.stage.untyped_ssa().name(name).kind(kind).new(),
-        };
+        // Create a new result with the parsed name and type. Without a type
+        // annotation the type stays unset (resolved later or caught by finalize).
+        let ssa: kirin_ir::SSAValue = ctx
+            .stage
+            .statement_result()
+            .name(self.name.value)
+            .maybe_ty(ty)
+            .new()
+            .into();
 
         // Register the SSA in the symbol table for later reference
         ctx.register_ssa(self.name.value.to_string(), ssa)?;

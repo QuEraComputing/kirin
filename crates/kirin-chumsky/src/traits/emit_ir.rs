@@ -1,4 +1,4 @@
-use kirin_ir::{AsBuildStage, Builder, BuilderSSAKind, Dialect};
+use kirin_ir::{AsBuildStage, Builder, Dialect};
 use rustc_hash::FxHashMap;
 
 use super::emit_scope::SSAScopes;
@@ -191,8 +191,8 @@ impl<'a, L: Dialect> EmitContext<'a, L> {
         Err(EmitError::UndefinedSSA(name.to_string()))
     }
 
-    /// Enable relaxed dominance mode: undefined SSA references create
-    /// forward-reference `Unresolved(Result(0))` placeholders with `ty: None`.
+    /// Enable relaxed dominance mode: undefined SSA references create untyped
+    /// forward-reference result placeholders, claimed by the defining result.
     ///
     /// No `Placeholder` bound needed — forward refs use `Option<L::Type>` = `None`.
     pub fn set_relaxed_dominance(&mut self, relaxed: bool) {
@@ -383,16 +383,9 @@ impl<L: Dialect> Drop for RelaxedDominanceGuard<'_, '_, L> {
 
 /// Create a forward-reference SSA for an undefined name in relaxed dominance mode.
 ///
-/// No `Placeholder` bound needed: the value has no type until its definition
-/// sets one.
+/// The type stays unset until the defining result is emitted.
 fn create_forward_ref<L: Dialect>(stage: &mut Builder<'_, L>, name: &str) -> kirin_ir::SSAValue {
-    stage
-        .untyped_ssa()
-        .name(name.to_string())
-        .kind(BuilderSSAKind::Unresolved(
-            kirin_ir::ResolutionInfo::Result(0),
-        ))
-        .new()
+    stage.statement_result().name(name).new().into()
 }
 
 /// Trait for emitting IR nodes from parsed AST nodes.

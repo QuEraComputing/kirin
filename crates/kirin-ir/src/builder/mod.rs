@@ -11,6 +11,7 @@
 //! BuilderStageInfo::default()
 //!   → stage.statement()          create statements
 //!   → stage.block_argument()     create placeholder SSAs
+//!   → stage.statement_result()   create a result before its statement
 //!   → stage.block()              build blocks (resolves placeholders)
 //!   → stage.cfg()             group blocks into cfgs
 //!   → stage.staged_function()    register callable functions
@@ -38,6 +39,7 @@ mod handle;
 mod handle_methods;
 mod module;
 mod redefine;
+mod results;
 pub(crate) mod session;
 mod specialization;
 mod ssas;

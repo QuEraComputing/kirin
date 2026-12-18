@@ -42,11 +42,7 @@ where
             .then(just(Token::Arrow).ignore_then(Ty::parser()).or_not())
             .map(|((name, value), ty)| ConstantAst {
                 value,
-                result: ast::ResultValue {
-                    name,
-                    ty,
-                    result_index: 0,
-                },
+                result: ast::ResultValue { name, ty },
             })
             .boxed()
     }

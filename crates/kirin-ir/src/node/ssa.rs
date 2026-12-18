@@ -315,9 +315,9 @@ pub enum ResolutionInfo {
     Capture(BuilderKey),
     /// References a block argument by index or name.
     BlockArgument(BuilderKey),
-    /// A result SSA whose parent statement is not yet known.
-    /// The `usize` is the result index in the statement's result list.
-    Result(usize),
+    /// A result SSA whose parent statement is not yet known. The statement
+    /// builder binds it at its position in the statement's result list.
+    Result,
 }
 
 /// The kind of an SSA value in finalized IR.

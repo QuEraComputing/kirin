@@ -7,17 +7,13 @@
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::testing::dialect::{TestLang, TestType, new_stage};
 use crate::{
-    BuilderSSAKind, DanglingParent, DiGraph, Finding, MemberRole, Mismatch, ResolutionInfo,
-    SSAValue, StageInfo, Statement, StatementParent, UnGraph, VerifyError, verify_derived,
+    DanglingParent, DiGraph, Finding, MemberRole, Mismatch, SSAValue, StageInfo, Statement,
+    StatementParent, UnGraph, VerifyError, verify_derived,
 };
 
 /// A fresh result value for the next statement built.
 fn result(stage: &mut crate::BuilderStageInfo<TestLang>) -> SSAValue {
-    stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new()
+    stage.statement_result().ty(TestType::I32).new().into()
 }
 
 /// A `DiGraph` where `def` produces `value` and `user` reads it: one edge.

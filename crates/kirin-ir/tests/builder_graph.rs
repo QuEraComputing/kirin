@@ -206,7 +206,7 @@ fn ungraph_builder_rejects_successors() {
 fn ungraph_builder_rejects_edge_with_operands() {
     let mut stage = new_stage();
     let (_, wire) = make_wire(&mut stage);
-    let result: ResultValue = stage.next_ssa_id().into();
+    let result = stage.statement_result().ty(TestType::I32).new();
     let param_wire = stage
         .statement()
         .definition(BuilderDialect::ParamWire(wire, result))
@@ -228,7 +228,7 @@ fn attach_nodes_to_ungraph_rejects_edge_as_node() {
 fn attach_nodes_to_ungraph_rejects_edge_with_operands() {
     let mut stage = new_stage();
     let (_, wire) = make_wire(&mut stage);
-    let result: ResultValue = stage.next_ssa_id().into();
+    let result = stage.statement_result().ty(TestType::I32).new();
     let param_wire = stage
         .statement()
         .definition(BuilderDialect::ParamWire(wire, result))

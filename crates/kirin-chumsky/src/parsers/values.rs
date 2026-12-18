@@ -57,11 +57,7 @@ where
 {
     ssa_name()
         .then(just(Token::Colon).ignore_then(T::parser()).or_not())
-        .map(|(name, ty)| ResultValue {
-            name,
-            ty,
-            result_index: 0,
-        })
+        .map(|(name, ty)| ResultValue { name, ty })
         .labelled("result value")
 }
 
@@ -127,7 +123,7 @@ where
         .labelled("literal float")
 }
 
-/// Parse a variadic result prefix, assigning placeholder types and result indices.
+/// Parse a variadic result prefix, assigning placeholder types.
 pub fn variadic_results<'t, I: TokenInput<'t>, T: kirin_ir::Placeholder + 't>()
 -> BoxedParser<'t, I, Vec<crate::ast::ResultValue<'t, T>>> {
     result_name_list()
@@ -136,10 +132,8 @@ pub fn variadic_results<'t, I: TokenInput<'t>, T: kirin_ir::Placeholder + 't>()
             names
                 .unwrap_or_default()
                 .into_iter()
-                .enumerate()
-                .map(|(result_index, name)| crate::ast::ResultValue {
+                .map(|name| crate::ast::ResultValue {
                     name,
-                    result_index,
                     ty: Some(T::placeholder()),
                 })
                 .collect()

@@ -9,6 +9,7 @@ use super::error::{
 };
 use super::handle::Builder;
 use super::module::BuilderStageInfoModuleBuilder;
+use super::results::BuilderStageInfoStatementResultBuilder;
 use super::session::Savepoint;
 use super::ssas::SSAMut;
 use super::stage_fields::SymbolTableMut;
@@ -37,6 +38,11 @@ impl<L: Dialect> Builder<'_, L> {
     /// See [`BuilderStageInfo::untyped_ssa`](crate::BuilderStageInfo::untyped_ssa).
     pub fn untyped_ssa(&mut self) -> BuilderStageInfoUntypedSsaBuilder<'_, L> {
         self.inner.untyped_ssa()
+    }
+
+    /// See [`BuilderStageInfo::statement_result`](crate::BuilderStageInfo::statement_result).
+    pub fn statement_result(&mut self) -> BuilderStageInfoStatementResultBuilder<'_, L> {
+        self.inner.statement_result()
     }
 
     /// See [`BuilderStageInfo::block_argument`](crate::BuilderStageInfo::block_argument).

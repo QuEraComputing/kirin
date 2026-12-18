@@ -210,15 +210,12 @@ fn hole_builds_an_operand_in_the_stage() {
     let hole = model.value(call_args[0]).stmt;
     let statement = codegen.statement_ident(hole);
     let expected = quote! {
-        let #statement = stage.statement_arena().next_id();
         let value_x: ::kirin_wildcard::__private::ir::ResultValue = stage
-            .ssa()
+            .statement_result()
             .name("x")
             .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-            .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(#statement, 0usize))
-            .new()
-            .into();
-        stage
+            .new();
+        let #statement = stage
             .statement()
             .definition(::kirin_wildcard::Hole::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_hole(value_x))
             .new();
@@ -254,7 +251,7 @@ fn results_leaves_an_anonymous_value_unnamed() {
 // --- op ---
 
 /// The code `op` generates for the rule's first statement, an op.
-fn first_op(item: &syn::ItemFn) -> (String, String) {
+fn first_op(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
@@ -262,7 +259,12 @@ fn first_op(item: &syn::ItemFn) -> (String, String) {
         panic!("expected an op");
     };
     let tokens = codegen.op(stmt, op, operands);
-    (tokens.to_string(), codegen.results(stmt).0.to_string())
+    let statement = codegen.statement_ident(stmt);
+    (
+        tokens.to_string(),
+        codegen.results(stmt).0.to_string(),
+        statement,
+    )
 }
 
 #[test]
@@ -273,9 +275,9 @@ fn op_builds_the_statement_with_the_dialect_constructor() {
             replace!(r, x)
         }
     );
-    let (tokens, results) = first_op(&item);
+    let (tokens, results, statement) = first_op(&item);
     let definition = quote! {
-        stage
+        let #statement = stage
             .statement()
             .definition(::kirin_wildcard::PatternLanguage::<L>::Op(::core::convert::From::from(
                 Arith::new_add(
@@ -297,7 +299,7 @@ fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
             replace!(r, c)
         }
     );
-    let (tokens, _) = first_op(&item);
+    let (tokens, _, _) = first_op(&item);
     let constructor = quote!(scf::Scf::new_if).to_string();
     assert!(tokens.contains(&constructor), "{tokens}");
 }
@@ -339,9 +341,10 @@ fn native_compute_builds_a_named_native_call() {
     };
 
     let (results, _) = codegen.results(stmt);
+    let statement = codegen.statement_ident(stmt);
     let expected = quote! {
         #results
-        stage
+        let #statement = stage
             .statement()
             .definition(::kirin_wildcard::NativeCall::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_native_call(
                 ::std::string::String::from("math::divmod"),

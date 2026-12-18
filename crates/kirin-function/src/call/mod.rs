@@ -231,20 +231,10 @@ where
     }
 
     pub fn insert(mut self) -> call_build_result::Call {
-        let statement = self.stage.statement_arena().next_id();
         let results: Vec<ResultValue> = self
             .results
             .into_iter()
-            .enumerate()
-            .map(|(index, (name, ty))| {
-                self.stage
-                    .ssa()
-                    .maybe_name(name)
-                    .ty(ty)
-                    .kind(BuilderSSAKind::Result(statement, index))
-                    .new()
-                    .into()
-            })
+            .map(|(name, ty)| self.stage.statement_result().maybe_name(name).ty(ty).new())
             .collect();
         let definition = self
             .target
@@ -254,7 +244,6 @@ where
             .statement()
             .definition(Lang::from(definition))
             .new();
-        debug_assert_eq!(id, statement);
         call_build_result::Call { id, results }
     }
 }

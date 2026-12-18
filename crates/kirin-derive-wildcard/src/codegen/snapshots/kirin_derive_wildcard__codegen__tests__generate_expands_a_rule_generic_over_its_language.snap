@@ -14,35 +14,23 @@ where
         ::kirin_wildcard::__private::ir::Placeholder,
 {
     let stage = &mut ::kirin_wildcard::__private::ir::AsBuildStage::as_build_stage(stage);
-    let statement_0 = stage.statement_arena().next_id();
     let value_a: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("a")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_0,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_0 = stage
         .statement()
         .definition(::kirin_wildcard::Hole::<
             <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
         >::new_hole(value_a))
         .new();
-    let statement_1 = stage.statement_arena().next_id();
     let value_na: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("na")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_1,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_1 = stage
         .statement()
         .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
             ::core::convert::From::from(Arith::new_neg(
@@ -51,35 +39,23 @@ where
             )),
         ))
         .new();
-    let statement_2 = stage.statement_arena().next_id();
     let value_b: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("b")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_2,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_2 = stage
         .statement()
         .definition(::kirin_wildcard::Hole::<
             <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
         >::new_hole(value_b))
         .new();
-    let statement_3 = stage.statement_arena().next_id();
     let value_nb: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("nb")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_3,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_3 = stage
         .statement()
         .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
             ::core::convert::From::from(Arith::new_neg(
@@ -88,18 +64,12 @@ where
             )),
         ))
         .new();
-    let statement_4 = stage.statement_arena().next_id();
     let value_r: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("r")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_4,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_4 = stage
         .statement()
         .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
             ::core::convert::From::from(Cmp::new_eq(
@@ -109,18 +79,12 @@ where
             )),
         ))
         .new();
-    let statement_5 = stage.statement_arena().next_id();
     let value_eq: ::kirin_wildcard::__private::ir::ResultValue = stage
-        .ssa()
+        .statement_result()
         .name("eq")
         .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-        .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(
-            statement_5,
-            0usize,
-        ))
-        .new()
-        .into();
-    stage
+        .new();
+    let statement_5 = stage
         .statement()
         .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
             ::core::convert::From::from(Cmp::new_eq(

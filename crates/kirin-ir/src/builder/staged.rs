@@ -133,9 +133,14 @@ impl<L: Dialect> BuilderStageInfo<L> {
 
     /// Create a statement from a dialect definition.
     ///
-    /// Any `ResultValue` fields in the definition that were created as
-    /// `Unresolved(Result(idx))` placeholders are automatically resolved
-    /// to point at this statement.
+    /// Each result placeholder in the definition (see
+    /// [`statement_result`](Self::statement_result)) is bound to this statement,
+    /// at its position in the definition's result list.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a result is not allocated yet, already belongs to another
+    /// statement or to another position, or is not a result placeholder.
     #[builder(finish_fn = new)]
     pub fn statement(&mut self, #[builder(into)] definition: L) -> Statement {
         let id = self.statements.next_id();
@@ -193,13 +198,29 @@ impl<L: Dialect> BuilderStageInfo<L> {
             self.nodes.ungraphs[graph].parent = Some(id);
         }
 
-        // Borrow the two arenas separately. Collecting these references
+        // Bind each result to this statement at its position in the result
+        // list. Borrow the two arenas separately: collecting these references
         // into a Vec of smaller SSA IDs can allocate once per statement.
-        for &result in self.nodes.statements[id].definition.results() {
-            if let Some(info) = self.ssas.new_mut(result.into())
-                && let BuilderSSAKind::Unresolved(ResolutionInfo::Result(idx)) = info.kind
-            {
-                info.kind = BuilderSSAKind::Result(id, idx);
+        for (position, &result) in self.nodes.statements[id].definition.results().enumerate() {
+            let ssa = SSAValue::from(result);
+            let Some(info) = self.ssas.new_mut(ssa) else {
+                if self.ssas.get(ssa).is_none() {
+                    panic!(
+                        "result `{ssa}` at position {position} of statement `{id:?}` is not allocated"
+                    );
+                }
+                panic!(
+                    "result `{ssa}` at position {position} of statement `{id:?}` already belongs to a finished statement"
+                );
+            };
+            match info.kind {
+                BuilderSSAKind::Unresolved(ResolutionInfo::Result) => {
+                    info.kind = BuilderSSAKind::Result(id, position);
+                }
+                BuilderSSAKind::Result(owner, index) if owner == id && index == position => {}
+                kind => panic!(
+                    "result `{ssa}` at position {position} of statement `{id:?}` is already {kind:?}"
+                ),
             }
         }
 

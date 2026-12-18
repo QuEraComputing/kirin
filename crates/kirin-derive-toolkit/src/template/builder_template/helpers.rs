@@ -297,7 +297,7 @@ fn build_fn_body(
     let statement_id = statement_id_name(info);
     let let_inputs = build_fn_let_inputs(info, &input.ir_type);
     let arg_type_checks = build_fn_arg_type_checks(info, crate_path);
-    let let_results = let_name_eq_result_value(info, result_name_map, crate_path);
+    let let_results = let_name_eq_result_value(info, result_name_map);
 
     let is_tuple = info.fields.iter().all(|f| f.ident.is_none());
     // For Result fields with non-Copy collections (Vec, Option), clone when
@@ -332,12 +332,11 @@ fn build_fn_body(
     let result_names = result_names(info);
 
     quote! {{
-        let #statement_id = stage.statement_arena().next_id();
         #(#let_inputs)*
         #(#arg_type_checks)*
         #let_results
 
-        stage
+        let #statement_id = stage
             .statement()
             .definition(<Lang as ::core::convert::From<#self_ty>>::from(#constructor))
             .new();
@@ -349,96 +348,48 @@ fn build_fn_body(
     }}
 }
 
-/// Returns `true` if any Result field in `info` uses a dynamic collection
-/// (`Vec` or `Option`), requiring a runtime result-index counter.
-fn has_dynamic_result_index(info: &StatementInfo) -> bool {
-    info.fields.iter().any(|f| {
-        f.category() == FieldCategory::Result && !matches!(f.collection, Collection::Single)
-    })
-}
-
+/// Allocate each result field's values with `statement_result()`; inserting
+/// the statement binds them by their position in its result list.
 fn let_name_eq_result_value(
     info: &StatementInfo,
     result_name_map: &std::collections::HashMap<usize, syn::Ident>,
-    crate_path: &syn::Path,
 ) -> proc_macro2::TokenStream {
     let mut results = Vec::new();
-    let statement_id = statement_id_name(info);
-    let dynamic = has_dynamic_result_index(info);
-
-    // When any Vec/Option result field is present, we track result_index at runtime.
-    // Otherwise we use compile-time literal indices.
-    let mut static_index = 0usize;
-    if dynamic {
-        results.push(quote! {
-            let mut __result_index: usize = 0;
-        });
-    }
-
     for field in info.fields.iter() {
         if field.category() != FieldCategory::Result {
             continue;
         }
-        let collection = &field.collection;
         let ssa_ty = field.ssa_type().expect("Result field must have ssa_type");
         let name = result_name_map
             .get(&field.index)
             .cloned()
             .unwrap_or_else(|| format_ident!("result", span = info.name.span()));
+        let new_result = quote! {
+            stage.statement_result().ty(Lang::Type::from(#ssa_ty)).new()
+        };
 
-        match collection {
-            Collection::Single => {
-                let index_expr = if dynamic {
-                    quote! { __result_index }
-                } else {
-                    let idx = static_index;
-                    quote! { #idx }
-                };
-                results.push(quote! {
-                    let #name: ResultValue = stage
-                        .ssa()
-                        .kind(#crate_path::BuilderSSAKind::Result(#statement_id, #index_expr))
-                        .ty(Lang::Type::from(#ssa_ty))
-                        .new()
-                        .into();
-                });
-                static_index += 1;
-                if dynamic {
-                    results.push(quote! { __result_index += 1; });
-                }
-            }
+        results.push(match field.collection {
+            Collection::Single => quote! {
+                let #name: ResultValue = #new_result;
+            },
             Collection::Vec => {
                 let count_param = format_ident!("{}_count", name);
-                results.push(quote! {
-                    let #name: Vec<ResultValue> = (0..#count_param).map(|__i| {
-                        stage
-                            .ssa()
-                            .kind(#crate_path::BuilderSSAKind::Result(#statement_id, __result_index + __i))
-                            .ty(Lang::Type::from(#ssa_ty))
-                            .new()
-                            .into()
-                    }).collect();
-                    __result_index += #count_param;
-                });
+                quote! {
+                    let #name: Vec<ResultValue> =
+                        (0..#count_param).map(|_| #new_result).collect();
+                }
             }
             Collection::Option => {
                 let has_param = format_ident!("has_{}", name);
-                results.push(quote! {
+                quote! {
                     let #name: Option<ResultValue> = if #has_param {
-                        let __val = stage
-                            .ssa()
-                            .kind(#crate_path::BuilderSSAKind::Result(#statement_id, __result_index))
-                            .ty(Lang::Type::from(#ssa_ty))
-                            .new()
-                            .into();
-                        __result_index += 1;
-                        Some(__val)
+                        Some(#new_result)
                     } else {
                         None
                     };
-                });
+                }
             }
-        }
+        });
     }
     quote! { #(#results)* }
 }
@@ -843,8 +794,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("vec_result_value_let_name", formatted);
     }
@@ -859,8 +809,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("option_result_value_let_name", formatted);
     }
@@ -907,8 +856,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("single_result_value_let_name", formatted);
     }
