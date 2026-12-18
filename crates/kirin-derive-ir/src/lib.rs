@@ -1,3 +1,23 @@
+//! # Boxed dialect wrappers
+//!
+//! A `#[wraps]` field can store its dialect inline (`Cf(ControlFlow<T>)`) or
+//! explicitly boxed (`Cf(Box<ControlFlow<T>>)`). Both delegate to `ControlFlow<T>`.
+//! Where generated, `From` and `TryProjectTo` take and return the inner dialect.
+//! Boxing allocates on construction for nonzero-sized payloads and adds a
+//! pointer indirection. Borrowing the payload does not rebox it. Pattern
+//! matching sees the field as declared, so use `*inner` to move it out of a box.
+//!
+//! `LiftProject` on an enum without `#[wraps]` follows the same rule: a
+//! `Box<D>` field lifts from and projects to `D`.
+//!
+//! Recognition is syntactic and accepts `Box<D>`, `std::boxed::Box<D>`, and
+//! `alloc::boxed::Box<D>`; generated code constructs the box through the path
+//! as written, so `alloc::boxed::Box` works in `no_std` crates. A bare `Box`
+//! must name the standard one. Type aliases are opaque: a field of type
+//! `type BoxedD = Box<D>` delegates to `Box<D>`, which implements no dialect
+//! traits. Avoid wrapping the same logical dialect twice where that would
+//! generate conflicting conversions.
+
 extern crate proc_macro;
 
 use proc_macro::TokenStream;
@@ -16,6 +36,12 @@ mod tests;
 
 use generate::*;
 
+/// Derive the IR dialect traits for a statement type or a language enum.
+///
+/// A `#[wraps]` field may store its dialect boxed (`Box<D>`): delegation and
+/// the generated `From`/`TryProjectTo` use the inner `D`, while patterns over
+/// the type still see `Box<D>`. Recognition is syntactic, so a type alias of a
+/// box is opaque.
 #[proc_macro_derive(Dialect, attributes(kirin, wraps))]
 pub fn derive_statement(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
@@ -34,6 +60,12 @@ pub fn derive_has_module_symbols(input: TokenStream) -> TokenStream {
     }
 }
 
+/// Derive `From`/`TryProjectTo` between a language enum and its wrapped dialects.
+///
+/// A `#[wraps]` field may store its dialect boxed (`Box<D>`): delegation and
+/// the generated `From`/`TryProjectTo` use the inner `D`, while patterns over
+/// the type still see `Box<D>`. Recognition is syntactic, so a type alias of a
+/// box is opaque. Without `#[wraps]`, a `Box<D>` field follows the same rule.
 #[proc_macro_derive(LiftProject, attributes(kirin, wraps))]
 pub fn derive_lift_project(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);

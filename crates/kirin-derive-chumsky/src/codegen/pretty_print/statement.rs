@@ -10,7 +10,7 @@ use crate::attribute::Attribute;
 use crate::field_kind;
 use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 
-use crate::codegen::generate_enum_match;
+use crate::codegen::{MatchTarget, generate_enum_match};
 
 use super::GeneratePrettyPrint;
 
@@ -215,6 +215,11 @@ impl GeneratePrettyPrint {
     ) -> TokenStream {
         let dialect_name = &ir_input.name;
         let wrapped_ty = &wrapper.ty;
+        let field = match &wrapper.field.ident {
+            Some(name) => syn::Member::Named(name.clone()),
+            None => syn::Member::Unnamed(syn::Index::from(wrapper.field.index)),
+        };
+        let inner = wrapper.borrow(quote!(&self.#field));
         let prettyless_path = &self.prettyless_path;
         let ir_path = Self::ir_path(ir_input);
 
@@ -249,8 +254,13 @@ impl GeneratePrettyPrint {
                 where
                     __L::Type: ::core::fmt::Display,
                 {
-                    let inner = &self.0;
-                    inner.namespaced_pretty_print(doc, namespace)
+                    <#wrapped_ty as #prettyless_path::PrettyPrint>::namespaced_pretty_print(
+                        #inner, doc, namespace,
+                    )
+                }
+
+                fn prints_result_names(&self) -> bool {
+                    <#wrapped_ty as #prettyless_path::PrettyPrint>::prints_result_names(#inner)
                 }
             }
         }
@@ -335,27 +345,31 @@ impl GeneratePrettyPrint {
         data: &kirin_derive_toolkit::ir::DataEnum<PrettyPrintLayout>,
         dialect_name: &syn::Ident,
     ) -> TokenStream {
+        let prettyless_path = &self.prettyless_path;
         generate_enum_match(
             dialect_name,
             data,
-            |_name, _wrapper, stmt| {
+            |_name, wrapper, stmt| {
+                let ty = &wrapper.ty;
+                let inner = wrapper.borrow(quote!(inner));
+                let printer = quote!(<#ty as #prettyless_path::PrettyPrint>);
                 let namespace_prefix = crate::codegen::format_for_statement(ir_input, stmt);
                 if let Some(ns) = namespace_prefix {
                     quote! {
                         {
                             let mut __ns: ::std::vec::Vec<&str> = namespace.to_vec();
                             __ns.push(#ns);
-                            inner.namespaced_pretty_print(doc, &__ns)
+                            #printer::namespaced_pretty_print(#inner, doc, &__ns)
                         }
                     }
                 } else {
                     quote! {
-                        inner.namespaced_pretty_print(doc, namespace)
+                        #printer::namespaced_pretty_print(#inner, doc, namespace)
                     }
                 }
             },
             |name, variant| self.generate_variant_print(ir_input, variant, dialect_name, name),
-            true,
+            MatchTarget::Ir,
         )
     }
 
@@ -668,18 +682,9 @@ impl GeneratePrettyPrint {
         let prettyless_path = &self.prettyless_path;
 
         match &ir_input.data {
-            kirin_derive_toolkit::ir::Data::Struct(s) => {
-                if s.0.wraps.is_some() {
-                    // Wrapper struct: delegate to inner type
-                    quote! {
-                        fn prints_result_names(&self) -> bool {
-                            #prettyless_path::PrettyPrint::prints_result_names(&self.0)
-                        }
-                    }
-                } else {
-                    // All non-wrapper structs return false (new-format)
-                    quote! { fn prints_result_names(&self) -> bool { false } }
-                }
+            // Wrapper structs take the dedicated printer path before this method.
+            kirin_derive_toolkit::ir::Data::Struct(_) => {
+                quote! { fn prints_result_names(&self) -> bool { false } }
             }
             kirin_derive_toolkit::ir::Data::Enum(e) => {
                 let has_wrappers = e
@@ -695,10 +700,13 @@ impl GeneratePrettyPrint {
                     let arms: Vec<_> = e
                         .iter_variants()
                         .map(|variant| match variant {
-                            VariantRef::Wrapper { name, .. } => {
+                            VariantRef::Wrapper { name, wrapper, .. } => {
+                                let fields = wrapper.single_field(quote!(inner));
+                                let ty = &wrapper.ty;
+                                let inner = wrapper.borrow(quote!(inner));
                                 quote! {
-                                    #dialect_name::#name(inner) => {
-                                        #prettyless_path::PrettyPrint::prints_result_names(inner)
+                                    #dialect_name::#name #fields => {
+                                        <#ty as #prettyless_path::PrettyPrint>::prints_result_names(#inner)
                                     }
                                 }
                             }

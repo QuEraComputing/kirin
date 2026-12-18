@@ -1,0 +1,38 @@
+---
+source: crates/kirin-derive-ir/src/tests/dialect.rs
+expression: code
+---
+#[automatically_derived]
+impl ::core::convert::From<StandardFrame> for BoxedFrame {
+    fn from(from: StandardFrame) -> Self {
+        Self::Standard(Box::new(from))
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::TryProjectTo<StandardFrame> for BoxedFrame {
+    type Error = ::kirin::ir::ProjectError;
+    fn try_project_to(self) -> ::core::result::Result<StandardFrame, Self::Error> {
+        match self {
+            Self::Standard(inner) => Ok(*inner),
+            _ => Err(::kirin::ir::ProjectError::InvalidVariant),
+        }
+    }
+}
+#[automatically_derived]
+impl ::core::convert::From<ScfFrame> for BoxedFrame {
+    fn from(from: ScfFrame) -> Self {
+        Self::Scf {
+            frame: ::alloc::boxed::Box::new(from),
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::TryProjectTo<ScfFrame> for BoxedFrame {
+    type Error = ::kirin::ir::ProjectError;
+    fn try_project_to(self) -> ::core::result::Result<ScfFrame, Self::Error> {
+        match self {
+            Self::Scf { frame: inner } => Ok(*inner),
+            _ => Err(::kirin::ir::ProjectError::InvalidVariant),
+        }
+    }
+}

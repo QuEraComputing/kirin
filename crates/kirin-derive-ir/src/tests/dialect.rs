@@ -440,6 +440,20 @@ fn test_lift_project_derive_wrapper_enum_without_wraps() {
     insta::assert_snapshot!(code);
 }
 
+/// Without `#[wraps]`, a boxed field still lifts from and projects to the
+/// boxed type, as with `#[wraps]`.
+#[test]
+fn test_lift_project_derive_wrapper_enum_without_wraps_unboxes() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum BoxedFrame {
+            Standard(Box<StandardFrame>),
+            Scf { frame: ::alloc::boxed::Box<ScfFrame> },
+        }
+    };
+    let code = generate_lift_project_code(input);
+    insta::assert_snapshot!(code);
+}
+
 #[test]
 fn test_lift_project_derive_rejects_non_wrapper_enum() {
     let input: syn::DeriveInput = syn::parse_quote! {

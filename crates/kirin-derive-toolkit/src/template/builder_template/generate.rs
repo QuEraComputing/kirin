@@ -49,9 +49,7 @@ impl BuilderTemplate {
             fields,
             build_fn_name: fn_name,
             constructor_name: helpers::constructor_name(stmt),
-            is_wrapper: stmt.wraps.is_some(),
-            wrapper_type: stmt.wraps.as_ref().map(|w| w.ty.clone()),
-            wrapper_field: stmt.wraps.as_ref().map(|w| w.field.clone()),
+            wrapper: stmt.wraps.clone(),
         }
     }
 
@@ -66,7 +64,7 @@ impl BuilderTemplate {
         }
 
         let info = Self::build_statement_info(meta, &data.0);
-        if info.is_wrapper {
+        if info.wrapper.is_some() {
             return Ok(helpers::from_impl(meta, &info));
         }
 

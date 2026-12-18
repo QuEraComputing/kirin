@@ -5,7 +5,7 @@ use quote::quote;
 
 use crate::ChumskyLayout;
 
-use crate::codegen::generate_enum_match;
+use crate::codegen::{MatchTarget, generate_enum_match};
 
 use crate::codegen::Syntax;
 
@@ -27,12 +27,14 @@ impl Syntax<'_> {
             // mixed enums or two namespaces wrapping the same type.
             move |name, wrapper, _stmt| {
                 let wrapped_ty = &wrapper.ty;
+                let fields = wrapper.single_field(wrapper.store(quote!(value)));
+                let constructor = quote!(|value| #original_name::#name #fields);
                 quote! {
                     <#wrapped_ty as #crate_path_for_match::HasDialectEmitIR<'t, __Language>>::emit_output(
                         inner,
                         ctx,
                         bodies,
-                    ).map(#original_name::#name)
+                    ).map(#constructor)
                 }
             },
             |name, variant| {
@@ -45,7 +47,7 @@ impl Syntax<'_> {
                     name,
                 )
             },
-            false,
+            MatchTarget::Ast,
         )
     }
 

@@ -1,6 +1,6 @@
 use crate::codegen::ConstructorBuilder;
 use crate::context::InputMeta;
-use crate::ir::fields::{Collection, FieldCategory, FieldIndex, FieldInfo};
+use crate::ir::fields::{Collection, FieldCategory, FieldInfo, Wrapper};
 use crate::ir::{self, BuilderOptions, StandardLayout};
 use crate::misc::{is_type, to_snake_case};
 use quote::{format_ident, quote};
@@ -12,9 +12,7 @@ pub(super) struct StatementInfo {
     pub(super) fields: Vec<FieldInfo<StandardLayout>>,
     pub(super) build_fn_name: syn::Ident,
     pub(super) constructor_name: syn::Ident,
-    pub(super) is_wrapper: bool,
-    pub(super) wrapper_type: Option<syn::Type>,
-    pub(super) wrapper_field: Option<FieldIndex>,
+    pub(super) wrapper: Option<Wrapper>,
 }
 
 /// The op's name in generated function names: the statement's Rust name in
@@ -400,7 +398,7 @@ pub(super) fn build_fn_for_statement(
     crate_path: &syn::Path,
     is_enum: bool,
 ) -> darling::Result<proc_macro2::TokenStream> {
-    if info.is_wrapper {
+    if info.wrapper.is_some() {
         return Ok(proc_macro2::TokenStream::new());
     }
 
@@ -598,17 +596,9 @@ where
 pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2::TokenStream {
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let name = &input.name;
-    let wrapper_ty = info
-        .wrapper_type
-        .clone()
-        .unwrap_or_else(|| syn::parse_quote!(()));
-
-    // Determine if the wrapper field itself is a tuple (positional) field.
-    let wrapper_is_tuple = info
-        .wrapper_field
-        .as_ref()
-        .map(|f| f.ident.is_none())
-        .unwrap_or(true);
+    let wrapper = info.wrapper.as_ref().expect("From impl requires a wrapper");
+    let wrapper_ty = &wrapper.ty;
+    let value = wrapper.store(quote!(value));
 
     let let_name_eq_input: Vec<_> = info
         .fields
@@ -637,13 +627,7 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
     };
 
     if info.fields.is_empty() {
-        // P1-11: Use wrapper_is_tuple to determine tuple vs named constructor.
-        let initialization = if wrapper_is_tuple {
-            quote! { (value) }
-        } else {
-            let wrapper_name = info.wrapper_field.as_ref().unwrap().name();
-            quote! { { #wrapper_name: value } }
-        };
+        let initialization = wrapper.single_field(value);
 
         quote! {
             #[automatically_derived]
@@ -655,12 +639,8 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
         }
     } else {
         // P1-10: Build constructor that includes BOTH the wrapper field and extra fields.
-        let wrapper_field_ref = info
-            .wrapper_field
-            .as_ref()
-            .expect("wrapper field should be present when is_wrapper is true");
-
-        let constructor = if wrapper_is_tuple {
+        let wrapper_field_ref = &wrapper.field;
+        let constructor = if wrapper_field_ref.ident.is_none() {
             // Tuple variant/struct: position matters. Build a full positional list
             // where the wrapper index gets `value` and extras get their defaulted names.
             let wrapper_idx = wrapper_field_ref.index;
@@ -669,7 +649,7 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
             let mut extra_iter = info.fields.iter();
             for i in 0..total_fields {
                 if i == wrapper_idx {
-                    values.push(quote! { value });
+                    values.push(value.clone());
                 } else {
                     let field = extra_iter
                         .next()
@@ -697,9 +677,9 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
                 .collect();
             if input.is_enum {
                 let variant_name = &info.name;
-                quote! { Self::#variant_name { #wrapper_name: value, #(#extra_assigns),* } }
+                quote! { Self::#variant_name { #wrapper_name: #value, #(#extra_assigns),* } }
             } else {
-                quote! { Self { #wrapper_name: value, #(#extra_assigns),* } }
+                quote! { Self { #wrapper_name: #value, #(#extra_assigns),* } }
             }
         };
 
@@ -755,9 +735,7 @@ mod tests {
             fields,
             build_fn_name: format_ident!("op_{}", name.to_lowercase()),
             constructor_name: format_ident!("new_{}", name.to_lowercase()),
-            is_wrapper: false,
-            wrapper_type: None,
-            wrapper_field: None,
+            wrapper: None,
         }
     }
 

@@ -9,6 +9,9 @@ use super::MethodPattern;
 /// Delegates a method call through the `#[wraps]` field to the wrapped type.
 ///
 /// Generates fully-qualified calls like `<WrappedType as Trait>::method(field, args...)`.
+/// The field is passed as [`StatementContext::wrapper_binding`], a shared borrow
+/// of the delegated value, for a `&self` method; call [`mutable`](Self::mutable)
+/// for a `&mut self` method to pass [`StatementContext::wrapper_binding_mut`].
 /// By default, non-wrapper variants produce an error; call [`require_all`](Self::require_all)
 /// to make this an explicit compile-time check.
 pub struct DelegateToWrapper<L: Layout> {
@@ -21,6 +24,8 @@ pub struct DelegateToWrapper<L: Layout> {
     args: Vec<TokenStream>,
     /// When `true`, emit a darling error for any variant without `#[wraps]`.
     require_all: bool,
+    /// When `true`, pass a mutable borrow for a `&mut self` method.
+    mutable: bool,
 }
 
 impl<L: Layout> DelegateToWrapper<L> {
@@ -37,6 +42,7 @@ impl<L: Layout> DelegateToWrapper<L> {
             method_name,
             args: Vec::new(),
             require_all: false,
+            mutable: false,
         }
     }
 
@@ -52,12 +58,21 @@ impl<L: Layout> DelegateToWrapper<L> {
         self
     }
 
+    /// Pass a mutable borrow of the delegated value, for a `&mut self` method.
+    pub fn mutable(mut self) -> Self {
+        self.mutable = true;
+        self
+    }
+
     fn delegation_body(
         &self,
         ctx: &DeriveContext<'_, L>,
         stmt_ctx: &StatementContext<'_, L>,
     ) -> darling::Result<TokenStream> {
-        let (wrapper_ty, binding) = match (stmt_ctx.wrapper_type, &stmt_ctx.wrapper_binding) {
+        let (wrapper_ty, binding) = match (
+            stmt_ctx.wrapper_type,
+            stmt_ctx.wrapper_binding_for(self.mutable),
+        ) {
             (Some(ty), Some(binding)) => (ty, binding),
             _ => {
                 if self.require_all {
@@ -110,6 +125,9 @@ impl<L: Layout> MethodPattern<L> for DelegateToWrapper<L> {
 
 /// Delegates method calls only for variants marked with a specific attribute.
 ///
+/// Like [`DelegateToWrapper`], it passes a shared borrow of the delegated value,
+/// or a mutable one after [`mutable`](Self::mutable).
+///
 /// Variants carrying the `selector_attr` (e.g., `#[callable]`) delegate through
 /// their `#[wraps]` field. All other variants emit the `fallback` body instead.
 /// For backward compatibility, if no variant in the entire enum carries the
@@ -125,6 +143,8 @@ pub struct SelectiveDelegation<L: Layout> {
     check_global: Box<dyn Fn(&DeriveContext<'_, L>) -> bool>,
     /// Token stream emitted for non-matching variants.
     fallback: TokenStream,
+    /// When `true`, pass a mutable borrow for a `&mut self` method.
+    mutable: bool,
 }
 
 impl<L: Layout> SelectiveDelegation<L> {
@@ -148,7 +168,14 @@ impl<L: Layout> SelectiveDelegation<L> {
             selector_attr,
             check_global: Box::new(check_global),
             fallback,
+            mutable: false,
         }
+    }
+
+    /// Pass a mutable borrow of the delegated value, for a `&mut self` method.
+    pub fn mutable(mut self) -> Self {
+        self.mutable = true;
+        self
     }
 
     fn is_selected(&self, ctx: &DeriveContext<'_, L>, stmt_ctx: &StatementContext<'_, L>) -> bool {
@@ -185,7 +212,7 @@ impl<L: Layout> MethodPattern<L> for SelectiveDelegation<L> {
         if stmt_ctx.is_wrapper && self.is_selected(ctx, stmt_ctx) {
             let (wrapper_ty, binding) = (
                 stmt_ctx.wrapper_type.unwrap(),
-                stmt_ctx.wrapper_binding.as_ref().unwrap(),
+                stmt_ctx.wrapper_binding_for(self.mutable).unwrap(),
             );
             let trait_path = (self.trait_path)(ctx);
             let body = DelegationCall {
@@ -222,7 +249,7 @@ impl<L: Layout> MethodPattern<L> for SelectiveDelegation<L> {
         if is_forwarding {
             let (wrapper_ty, binding) = (
                 stmt_ctx.wrapper_type.unwrap(),
-                stmt_ctx.wrapper_binding.as_ref().unwrap(),
+                stmt_ctx.wrapper_binding_for(self.mutable).unwrap(),
             );
             let trait_path = (self.trait_path)(ctx);
             Ok(DelegationCall {
@@ -235,5 +262,35 @@ impl<L: Layout> MethodPattern<L> for SelectiveDelegation<L> {
         } else {
             Ok(self.fallback.clone())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ir::{Input, StandardLayout};
+    use syn::parse_quote;
+
+    /// The receiver, not the method name, picks the boxed reborrow.
+    #[test]
+    fn mutable_delegation_reborrows_a_boxed_wrapper_mutably() {
+        let ast: syn::DeriveInput = parse_quote! {
+            #[kirin(type = T)]
+            enum Lang<T> {
+                #[wraps]
+                Inner(Box<Inner<T>>),
+            }
+        };
+        let input = Input::<StandardLayout>::from_derive_input(&ast).unwrap();
+        let ctx = DeriveContext::new(&input);
+        let stmt_ctx = &ctx.statements["Inner"];
+        let pattern = |mutable: bool| {
+            let p = DelegateToWrapper::new(|_| quote! { Trait }, parse_quote!(touch));
+            let p = if mutable { p.mutable() } else { p };
+            p.for_variant(&ctx, stmt_ctx).unwrap().to_string()
+        };
+        let name = stmt_ctx.wrapper.unwrap().field.name();
+        assert!(pattern(false).contains(&quote!((&**(#name))).to_string()));
+        assert!(pattern(true).contains(&quote!((&mut **(#name))).to_string()));
     }
 }
