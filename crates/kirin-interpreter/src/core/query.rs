@@ -6,6 +6,8 @@
 //! kirin-ir's `StageDispatch` machinery; [`StageQuery`] bundles them into one
 //! bound that any well-formed stage enum satisfies automatically.
 
+mod schedule;
+
 use crate::Body;
 use crate::InterpreterError;
 use kirin_ir::{
@@ -240,12 +242,8 @@ where
                 stage,
                 graph: self.0,
             })?;
-        let order = petgraph::algo::toposort(graph_info.graph(), None)
+        let schedule = schedule::digraph(graph_info.graph())
             .map_err(|_| InterpreterError::GraphHasCycle(self.0))?;
-        let schedule = order
-            .into_iter()
-            .map(|node| graph_info.graph()[node])
-            .collect();
         Ok(GraphWalkPlan {
             ports: graph_info.ports().to_vec(),
             schedule,
