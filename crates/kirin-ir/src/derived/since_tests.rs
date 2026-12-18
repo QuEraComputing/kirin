@@ -34,6 +34,7 @@ fn since_after(
     Since::incremental(&StageInfo {
         nodes: builder.nodes,
         ssas: builder.ssas.into_finished(),
+        positions: Default::default(),
     })
 }
 

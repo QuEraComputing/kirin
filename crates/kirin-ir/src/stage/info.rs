@@ -24,6 +24,14 @@ use super::arenas::Arenas;
 /// zeroed memory and guarantees that stale IDs pointing at deleted slots
 /// never yield invalid data — they yield `None` instead.
 ///
+/// # Optional reverse-use positions
+///
+/// [`set_use_positions`](Self::set_use_positions) turns on a per-stage cache
+/// of use-list offsets that speeds up repeated operand replacement on values
+/// with many uses. It keeps the first 32 entries of a list unindexed and
+/// starts tracking a list at 64 uses. It is off by default, is not
+/// serialized, and never changes the use lists or their order.
+///
 /// # Obtaining a `StageInfo`
 ///
 /// Build IR with [`BuilderStageInfo`], then call
@@ -82,6 +90,8 @@ use super::arenas::Arenas;
 )]
 pub struct StageInfo<L: Dialect> {
     pub(crate) nodes: Arenas<L>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) positions: super::positions::UseIndex,
     pub(crate) ssas: Arena<SSAValue, Option<SSAInfo<L>>>,
 }
 
@@ -169,7 +179,27 @@ where
                     .map_err(|_| D::Error::custom(format!("duplicate module symbol @{spelled}")))?;
             }
         }
-        Ok(Self { nodes, ssas })
+        // Every use site must name a live node of this stage, whatever the
+        // stage's later cache policy.
+        for item in ssas.items.iter().filter(|item| !item.deleted()) {
+            let Some(info) = &item.data else {
+                continue;
+            };
+            for &site in info.uses() {
+                let known = match site {
+                    Use::StatementOperand { stmt, .. } => nodes.statements.get(stmt).is_some(),
+                    Use::DiGraphYield { graph, .. } => nodes.digraphs.get(graph).is_some(),
+                };
+                if !known {
+                    return Err(D::Error::custom("use site names a missing or deleted node"));
+                }
+            }
+        }
+        Ok(Self {
+            nodes,
+            ssas,
+            positions: Default::default(),
+        })
     }
 }
 
@@ -181,6 +211,7 @@ where
         Self {
             nodes: Arenas::default(),
             ssas: Arena::default(),
+            positions: Default::default(),
         }
     }
 }
@@ -195,6 +226,7 @@ where
         Self {
             nodes: self.nodes.clone(),
             ssas: self.ssas.clone(),
+            positions: self.positions.clone(),
         }
     }
 }
@@ -339,6 +371,7 @@ impl<L: Dialect> StageInfo<L> {
         f: impl FnOnce(&mut Builder<'_, L>) -> R,
         keep: impl FnOnce(&R) -> bool,
     ) -> (R, Result<(), crate::FinalizeError>) {
+        let use_positions = self.use_positions();
         let stage = std::mem::take(self);
         let mut builder = BuilderStageInfo::from(stage);
         // The session's outermost frame: a savepoint whose serial no other
@@ -371,8 +404,14 @@ impl<L: Dialect> StageInfo<L> {
             }
         }
         let keep = result.as_ref().is_ok_and(keep);
-        // Puts the stage back even if deriving panics.
-        let checked = builder.finish_session(&session, keep, self);
+        // Puts the stage back even if deriving panics. The position cache
+        // follows the use lists as they end up, kept or rolled back, so it
+        // is rebuilt afterwards, before any panic from deriving resumes.
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            builder.finish_session(&session, keep, self)
+        }));
+        self.set_use_positions(use_positions);
+        let checked = checked.unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 
         match result {
             Ok(value) => (value, checked),

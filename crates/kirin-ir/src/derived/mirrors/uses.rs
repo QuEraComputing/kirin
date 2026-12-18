@@ -157,6 +157,7 @@ impl UseMap {
             };
             let value = SSAValue::from(Id::from_raw(raw));
             let derived: &[Use] = self.lists.get(value).map_or(&[], |uses| uses.as_slice());
+            stage.positions.verify(value, info.uses(), out);
             if !multiset_eq(info.uses(), derived) {
                 out.push(Mismatch::Uses {
                     value,
