@@ -184,10 +184,8 @@ fn decide_call(stage: &mut Stage, x: SSAValue) -> (Statement, ResultValue) {
     let w = result(stage, stage.statement_arena().next_id());
     let call = stage
         .statement()
-        .definition(NativeCall::<ArithType>::new_native_call(
-            "decide".to_string(),
-            vec![x],
-            vec![w],
+        .definition(PatternLanguage::wildcard(
+            NativeCall::<ArithType>::new_native_call("decide".to_string(), vec![x], vec![w]),
         ))
         .new();
     (call, w)

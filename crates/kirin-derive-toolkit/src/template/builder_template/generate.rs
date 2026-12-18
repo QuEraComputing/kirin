@@ -65,14 +65,9 @@ impl BuilderTemplate {
 
         let info = Self::build_statement_info(meta, &data.0);
         let crate_path = self.full_crate_path(meta);
-        if info.wrapper.is_some() {
+        if let Some(wrapper) = &info.wrapper {
             let from = helpers::from_impl(meta, &info);
-            let wraps = info.wrapper.as_ref().expect("checked above").wraps_impls(
-                &meta.name,
-                &meta.generics,
-                0,
-                &crate_path,
-            );
+            let wraps = wrapper.wraps_impls(&meta.name, &meta.generics, 0, &crate_path);
             return Ok(quote! { #from #wraps });
         }
 

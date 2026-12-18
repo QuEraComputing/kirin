@@ -455,7 +455,10 @@ fn hand_built_double_neg_of_argument(
             .into()
     };
     let x = next_result(stage);
-    let hole = stage.statement().definition(Hole::new_hole(x)).new();
+    let hole = stage
+        .statement()
+        .definition(PatternLanguage::wildcard(Hole::new_hole(x)))
+        .new();
     let a = next_result(stage);
     let neg_x = stage
         .statement()
@@ -473,11 +476,11 @@ fn hand_built_double_neg_of_argument(
     let success = next_result(stage);
     let call = stage
         .statement()
-        .definition(NativeCall::new_native_call(
+        .definition(PatternLanguage::wildcard(NativeCall::new_native_call(
             "is_block_argument".to_string(),
             vec![SSAValue::from(x)],
             vec![success],
-        ))
+        )))
         .new();
     let constraint = Constraint::<ArithType>::new(stage, SSAValue::from(success)).id;
     let replace = Replace::<ArithType>::new(stage, SSAValue::from(r), SSAValue::from(x)).id;
