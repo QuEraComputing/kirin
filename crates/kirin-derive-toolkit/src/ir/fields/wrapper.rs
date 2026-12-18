@@ -8,8 +8,8 @@ use quote::quote;
 /// (usually another dialect's statement). The wrapper tracks which field
 /// holds the inner type, the delegated type, and how the field stores it.
 ///
-/// The field may store the dialect inline (`Op(Inner)`) or behind explicit
-/// `Box` layers (`Op(Box<Inner>)`). [`Wrapper::ty`] is always the delegated
+/// The field may store the dialect inline (`Stmt(Inner)`) or behind explicit
+/// `Box` layers (`Stmt(Box<Inner>)`). [`Wrapper::ty`] is always the delegated
 /// type (`Inner`), the type delegating traits are implemented on, while
 /// [`Wrapper::field_ty`] is the field's type as declared. Generated code
 /// converts between the two with [`Wrapper::store`], [`Wrapper::project`],
@@ -190,8 +190,8 @@ impl Wrapper {
         }
     }
 
-    /// For enum Lang<L: Dialect> { Op(L), ... }, this function identifies
-    /// variants like `Op(L)` where the wrapped type is a bare type param.
+    /// For enum Lang<L: Dialect> { Stmt(L), ... }, this function identifies
+    /// variants like `Stmt(L)` where the wrapped type is a bare type param.
     ///
     /// The derive treats such a variant specially, for two reasons:
     /// - In the generated impls, `L` is only known to implement what its
@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn only_recognize_standard_box_spellings() {
-        let nested = Wrapper::new(0, &parse_quote!(op: Box<::alloc::boxed::Box<Dialect>>));
+        let nested = Wrapper::new(0, &parse_quote!(stmt: Box<::alloc::boxed::Box<Dialect>>));
         assert_eq!(nested.box_depth(), 2);
         assert_eq!(nested.ty, parse_quote!(Dialect));
         assert_eq!(
@@ -275,9 +275,9 @@ mod tests {
         );
 
         for field in [
-            parse_quote!(op: custom::Box<Dialect>),
-            parse_quote!(op: BoxAlias<Dialect>),
-            parse_quote!(op: Box<Dialect, MyAllocator>),
+            parse_quote!(stmt: custom::Box<Dialect>),
+            parse_quote!(stmt: BoxAlias<Dialect>),
+            parse_quote!(stmt: Box<Dialect, MyAllocator>),
         ] {
             let wrapper = Wrapper::new(0, &field);
             assert_eq!(wrapper.box_depth(), 0);
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn conversions_use_the_declared_box_paths() {
-        let nested = Wrapper::new(0, &parse_quote!(op: Box<::alloc::boxed::Box<Dialect>>));
+        let nested = Wrapper::new(0, &parse_quote!(stmt: Box<::alloc::boxed::Box<Dialect>>));
         let expected = quote!(Box::new(::alloc::boxed::Box::new(value)));
         assert_eq!(
             nested.store(quote!(value)).to_string(),
@@ -307,7 +307,7 @@ mod tests {
             quote!(&mut ***(x)).to_string()
         );
 
-        let inline = Wrapper::new(0, &parse_quote!(op: Dialect));
+        let inline = Wrapper::new(0, &parse_quote!(stmt: Dialect));
         assert_eq!(inline.store(quote!(value)).to_string(), "value");
         assert_eq!(inline.borrow(quote!(x)).to_string(), "x");
     }
