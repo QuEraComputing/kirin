@@ -8,6 +8,8 @@ use kirin_test_languages::GraphFunctionLanguage as Op;
 
 #[path = "concrete_rules/resume.rs"]
 mod resume;
+#[path = "concrete_rules/stages.rs"]
+mod stages;
 
 type Step = ConcreteStep<i64, Option<Symbol>>;
 

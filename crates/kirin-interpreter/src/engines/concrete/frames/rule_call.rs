@@ -4,9 +4,9 @@
 use super::{CallBodyTraversal, Completion, DefaultCallBodyTraversal, call_frame::CallBoundary};
 use crate::{
     CallServices, ConcreteInterpreterCore, ConcreteRules, ConcreteStep, EnvIndex, Frame,
-    FrameEffect, FrameEngine, InterpLocation, InterpreterError, SameStageLinker,
+    FrameEffect, FrameEngine, InterpLocation, InterpreterError, RuleLinker,
 };
-use kirin_ir::{Dialect, Product, StageInfo, StageMeta, Statement};
+use kirin_ir::{Dialect, HasStageInfo, Product, StageMeta, Statement};
 use std::convert::Infallible;
 
 pub(crate) struct RuleCall<V, K> {
@@ -56,10 +56,10 @@ impl<S: StageMeta, V: Clone, E: From<InterpreterError>, Lk, F> Resume<V, Infalli
     }
 }
 
-impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R, K> Resume<V, K>
-    for ConcreteInterpreterCore<'_, StageInfo<L>, V, E, SameStageLinker, F, &mut R>
+impl<S, L: Dialect, V: Clone, E: From<InterpreterError>, F, R, K> Resume<V, K>
+    for ConcreteInterpreterCore<'_, S, V, E, RuleLinker<L>, F, &mut R>
 where
-    StageInfo<L>: crate::StageQuery,
+    S: crate::StageQuery + HasStageInfo<L>,
     R: ConcreteRules<L, K, Value = V, Error = E>,
 {
     fn resume<T>(
@@ -70,10 +70,7 @@ where
     ) -> Result<RuleEffect<V, K, T>, E> {
         match self.rules.resume(continuation, values)? {
             ConcreteStep::Values(values) => {
-                let info = self
-                    .program()
-                    .stage(site.stage)
-                    .ok_or_else(|| E::from(InterpreterError::MissingStage(site.stage)))?;
+                let info = RuleLinker::<L>::stage(self.program(), site.stage)?;
                 self.bind_results(site.index, site.statement.definition(info), values)?;
                 Ok(FrameEffect::Done)
             }

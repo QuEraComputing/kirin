@@ -1,10 +1,11 @@
-//! Single-language statement dispatch for a compiler-owned evaluator.
+//! Dialect-specific statement dispatch for a compiler-owned evaluator.
+use super::RuleLinker;
 use super::frames::{FrameStackItem, RuleCall};
 use crate::{
-    ConcreteInterpreterCore, Env, EnvIndex, InterpLocation, InterpreterError, SameStageLinker,
-    SparseForwardEffect, StageQuery, StatementDispatch,
+    ConcreteInterpreterCore, Env, EnvIndex, InterpLocation, InterpreterError, SparseForwardEffect,
+    StageQuery, StatementDispatch,
 };
-use kirin_ir::{CompileStage, Dialect, Product, StageInfo, Statement, Symbol};
+use kirin_ir::{CompileStage, Dialect, HasStageInfo, Product, Statement, Symbol};
 use std::convert::Infallible;
 
 /// Disposition of one concrete instruction. The default continuation
@@ -54,19 +55,11 @@ pub trait ConcreteRules<L: Dialect, K = Infallible> {
     }
 }
 
-impl<L, V, E, K, R> StatementDispatch
-    for ConcreteInterpreterCore<
-        '_,
-        StageInfo<L>,
-        V,
-        E,
-        SameStageLinker,
-        FrameStackItem<V, E, K>,
-        &mut R,
-    >
+impl<S, L, V, E, K, R> StatementDispatch
+    for ConcreteInterpreterCore<'_, S, V, E, RuleLinker<L>, FrameStackItem<V, E, K>, &mut R>
 where
     L: Dialect,
-    StageInfo<L>: StageQuery,
+    S: StageQuery + HasStageInfo<L>,
     V: Clone,
     E: From<InterpreterError>,
     R: ConcreteRules<L, K, Value = V, Error = E>,
@@ -78,10 +71,7 @@ where
         statement: Statement,
         index: EnvIndex,
     ) -> Result<Self::Effect, E> {
-        let info = self
-            .program()
-            .stage(stage)
-            .ok_or_else(|| E::from(InterpreterError::MissingStage(stage)))?;
+        let info = RuleLinker::<L>::stage(self.program(), stage)?;
         let op = statement.definition(info);
         let mut args = Product::new();
         for operand in op.arguments() {
@@ -116,12 +106,12 @@ where
     }
 }
 
-impl<L: Dialect, V: Clone, E: From<InterpreterError>, F, R>
-    ConcreteInterpreterCore<'_, StageInfo<L>, V, E, SameStageLinker, F, &mut R>
+impl<S, L: Dialect, V: Clone, E: From<InterpreterError>, F, R>
+    ConcreteInterpreterCore<'_, S, V, E, RuleLinker<L>, F, &mut R>
 where
-    StageInfo<L>: crate::StageQuery,
+    S: StageQuery + HasStageInfo<L>,
 {
-    // Only this SameStageLinker implementation reuses a successful resolution.
+    // Only this same-stage adapter reuses a successful resolution.
     // The program is borrowed immutably, and symbols are local to their stage.
     // Each invocation still discovers the body and creates fresh SSA bindings.
     pub(super) fn rule_callee(
