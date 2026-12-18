@@ -206,6 +206,9 @@ pub enum MutationEvent {
     /// arguments, statements and edges. Recorded after the
     /// [`MutationEvent::ChangedBlockList`] of both CFGs.
     SplicedCfg { source: CFG, dest: CFG },
+    /// The type of the live value `value` was changed by
+    /// [`Rewriter::set_ssa_type`]; its id, kind and uses are unchanged.
+    ChangedType { value: SSAValue },
 }
 
 /// An illegal mutation rejected by a [`Rewriter`].

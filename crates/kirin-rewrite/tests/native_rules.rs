@@ -2,7 +2,10 @@
 //! tried in list order with pattern rules.
 
 use kirin::prelude::*;
-use kirin_arith::Arith;
+use std::cell::Cell;
+use std::rc::Rc;
+
+use kirin_arith::{Arith, ArithType};
 use kirin_ir::SSAKind;
 use kirin_ir::walk::WalkResult;
 use kirin_rewrite::{
@@ -295,4 +298,176 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
             .expect("the program parses");
         program.sprint()
     });
+}
+
+/// At a statement that is not an `arith` op, narrows its `i64` operands to
+/// `i32`, so each run changes `ret %d`'s operand once.
+struct NarrowNonArithOperands;
+
+impl StatementRule<L> for NarrowNonArithOperands {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        let definition = stmt.expect_info(rewriter.stage()).definition();
+        if matches!(definition, L::Arith(_)) {
+            return Ok(WalkResult::Advance);
+        }
+        let operands: Vec<SSAValue> = definition.arguments().copied().collect();
+        for operand in operands {
+            if operand.expect_info(rewriter.stage()).ty() == &ArithType::I64 {
+                rewriter.set_ssa_type(operand, ArithType::I32)?;
+            }
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Counts its visits to a statement whose result is `i32`.
+struct CountI32Results(Rc<Cell<usize>>);
+
+impl StatementRule<L> for CountI32Results {
+    fn apply(
+        &mut self,
+        rewriter: &mut Rewriter<'_, L>,
+        stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        let stage = rewriter.stage();
+        if stmt
+            .expect_info(stage)
+            .definition()
+            .results()
+            .any(|result| result.expect_info(stage).ty() == &ArithType::I32)
+        {
+            self.0.set(self.0.get() + 1);
+        }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Changing `%d`'s type at `ret`, the last statement visited, counts as an
+/// edit, and puts `%d`'s defining `neg`, visited already, back on the
+/// worklist, so it is visited with its new type in the same sweep and again
+/// in the sweep that confirms the fixpoint.
+#[test]
+fn a_type_change_is_an_edit_that_revisits_the_value_s_definer() {
+    let seen = Rc::new(Cell::new(0));
+    let mut rules = no_patterns();
+    rules.add_statement_rule(NativeRule::new("narrow", |_| NarrowNonArithOperands));
+    let counter = Rc::clone(&seen);
+    rules.add_statement_rule(NativeRule::new("count", move |_| {
+        CountI32Results(Rc::clone(&counter))
+    }));
+    let (_, summary) = run(&rules).unwrap();
+    assert_eq!(summary.applied, 1);
+    assert_eq!(summary.sweeps, 2);
+    assert_eq!(seen.get(), 2);
+}
+
+/// Retyping a block argument nobody reads still revisits the statement
+/// owning the block.
+mod retyped_block_argument {
+    use kirin_scf::StructuredControlFlow;
+    use kirin_test_languages::ScfFunctionLanguage as L;
+
+    use super::*;
+
+    /// A loop whose induction variable `%i` has no uses.
+    const LOOP: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
+specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+      %p = add %lo, %hi -> i64;
+      yield %p;
+    } -> i64;
+    ret %r;
+  }
+}
+";
+
+    /// At a statement in a single-block body, narrows the block's `i64`
+    /// arguments to `i32`, so the loop body's `add` changes `%i` once.
+    struct NarrowBodyArguments;
+
+    impl StatementRule<L> for NarrowBodyArguments {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let Some(StatementParent::Block(block)) = *stmt.parent(stage) else {
+                return Ok(WalkResult::Advance);
+            };
+            let block_info = block.expect_info(stage);
+            if !matches!(block_info.parent(), Some(BlockParent::Statement(_))) {
+                return Ok(WalkResult::Advance);
+            }
+            let arguments: Vec<SSAValue> = block_info
+                .arguments()
+                .iter()
+                .map(|&argument| SSAValue::from(argument))
+                .filter(|argument| argument.expect_info(stage).ty() == &ArithType::I64)
+                .collect();
+            for argument in arguments {
+                rewriter.set_ssa_type(argument, ArithType::I32)?;
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// Counts its visits to an `scf.for` whose body argument is `i32`.
+    struct CountNarrowedLoops(Rc<Cell<usize>>);
+
+    impl StatementRule<L> for CountNarrowedLoops {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let L::Scf(StructuredControlFlow::For(op)) = stmt.expect_info(stage).definition()
+            else {
+                return Ok(WalkResult::Advance);
+            };
+            if op
+                .body()
+                .expect_info(stage)
+                .arguments()
+                .iter()
+                .any(|&argument| {
+                    SSAValue::from(argument).expect_info(stage).ty() == &ArithType::I32
+                })
+            {
+                self.0.set(self.0.get() + 1);
+            }
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// The loop is visited before its body, where `%i` is narrowed; the
+    /// change puts the loop back on the worklist, so it is seen narrowed in
+    /// the same sweep and again in the sweep that confirms the fixpoint.
+    #[test]
+    fn retyping_an_unused_block_argument_revisits_the_block_s_owner() {
+        let seen = Rc::new(Cell::new(0));
+        let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new())
+            .expect("an empty rule set is valid");
+        rules.add_statement_rule(NativeRule::new("narrow", |_| NarrowBodyArguments));
+        let counter = Rc::clone(&seen);
+        rules.add_statement_rule(NativeRule::new("count", move |_| {
+            CountNarrowedLoops(Rc::clone(&counter))
+        }));
+
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program.parse(LOOP).expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        let driver = RewriteDriver::new(&rules);
+        let summary = program
+            .run_pass(stage, |rewriter| driver.run(rewriter))
+            .expect("the pass succeeds");
+        assert_eq!(summary.sweeps, 2);
+        assert_eq!(seen.get(), 2);
+    }
 }
