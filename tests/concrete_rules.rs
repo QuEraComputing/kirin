@@ -6,6 +6,8 @@ use kirin_function::{Call, CallLike};
 use kirin_interpreter::{ConcreteInterpreter, ConcreteRules, ConcreteStep, InterpreterError};
 use kirin_test_languages::GraphFunctionLanguage as Op;
 
+#[path = "concrete_rules/prepared.rs"]
+mod prepared;
 #[path = "concrete_rules/resume.rs"]
 mod resume;
 #[path = "concrete_rules/stages.rs"]
@@ -114,51 +116,6 @@ fn operand_only_rules_still_check_result_arity() {
             actual: 0
         }
     ));
-}
-
-#[test]
-fn deep_calls_suspend_on_the_driver_stack() {
-    struct Countdown;
-    impl ConcreteRules<Op, ()> for Countdown {
-        type Value = i64;
-        type Error = InterpreterError;
-
-        fn evaluate(
-            &mut self,
-            op: &Op,
-            args: Product<i64>,
-        ) -> Result<ConcreteStep<i64, ()>, InterpreterError> {
-            match op {
-                Op::Call(Call::Named(c)) if args[0] > 0 => Ok(ConcreteStep::Call {
-                    symbol: c.target(),
-                    args: [args[0] - 1].into_iter().collect(),
-                    continuation: (),
-                }),
-                Op::Call(_) => Ok(ConcreteStep::Values(args)),
-                Op::Return(_) => Ok(ConcreteStep::Return(args)),
-                _ => Err(InterpreterError::Custom("unexpected operation")),
-            }
-        }
-    }
-
-    let mut program = Program::<StageInfo<Op>>::new();
-    ParseProgramText::parse(
-        &mut program,
-        r#"
-stage @test fn @main(i64) -> i64;
-
-specialize @test fn @main(i64) -> i64 block ^body(%x: i64) {
-  %v = call.named @main(%x) -> i64;
-  ret %v;
-}
-"#,
-    )
-    .unwrap();
-    let result = ConcreteInterpreter::new(&program)
-        .with_rules(&mut Countdown)
-        .call_by_name("test", "main", [4_096])
-        .unwrap();
-    assert_eq!(result.as_slice(), &[0]);
 }
 
 #[test]

@@ -12,3 +12,5 @@ pub use frames::{
 pub use interp::{ConcreteInterpreter, ConcreteInterpreterCore};
 pub use rule_linker::RuleLinker;
 pub use rules::{ConcreteRules, ConcreteStep};
+mod prepared;
+pub use prepared::PreparedRules;
