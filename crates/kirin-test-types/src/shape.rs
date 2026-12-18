@@ -32,9 +32,12 @@ pub enum Shape {
     Boxed(Size),
     #[chumsky(format = "Pair[[{0}, {1}]]")]
     Pair(Size, Size),
-    #[chumsky(format = "Map{{ {from} -> {to} }}")]
-    Map { from: Size, to: Size },
+    #[chumsky(format = "Map[[{from} -> {to}]]")]
+    Map { to: Size, from: Size },
 }
+
+// This name also exists in the Chumsky prelude.
+type Input = i64;
 
 /// Type-enum formats that exercise literal spelling and token boundaries.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, HasParser)]
@@ -47,7 +50,7 @@ pub enum TokenFormat {
     #[chumsky(format = "1 . 2")]
     DottedLiteral,
     #[chumsky(format = "{0}.{1}")]
-    DottedPair(i64, i64),
+    DottedPair(Input, i64),
     #[chumsky(format = "left 3.{0}")]
     DottedLeft(i64),
     #[chumsky(format = "right {0}.4")]
@@ -126,4 +129,26 @@ pub enum Slot<T> {
     Empty,
     #[chumsky(format = "Slot[[{0}]]")]
     Filled(T),
+}
+
+/// An operator whose printed form could start a comment next to a slash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[chumsky(crate = kirin_chumsky)]
+pub enum SlashOperator {
+    #[chumsky(format = "/")]
+    Divide,
+    #[chumsky(format = "*")]
+    Multiply,
+}
+
+/// Paths with literal slashes on either side of an interpolated operator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, HasParser)]
+#[chumsky(crate = kirin_chumsky)]
+pub enum SlashPath {
+    #[chumsky(format = "path")]
+    Bare,
+    #[chumsky(format = "path / {0}")]
+    With(SlashOperator),
+    #[chumsky(format = "trail {0} /")]
+    TrailingSlash(SlashOperator),
 }

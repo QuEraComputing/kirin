@@ -29,19 +29,29 @@ where
     where
         __I: ::kirin::parsers::TokenInput<'t>,
     {
-        use kirin::parsers::chumsky::prelude::*;
-        choice([
-            just(::kirin::parsers::Token::Identifier("Slot"))
-                .ignored()
-                .then(just(::kirin::parsers::Token::LBracket).ignored())
-                .then(<T as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
-                .then(just(::kirin::parsers::Token::RBracket).ignored())
-                .map(|(((_, _), __field0), _)| Slot::Filled(__field0))
-                .boxed(),
-            just(::kirin::parsers::Token::Identifier("empty"))
-                .ignored()
-                .to(Slot::Empty)
-                .boxed(),
+        use kirin::parsers::chumsky::prelude::Parser as _;
+        ::kirin::parsers::chumsky::prelude::choice([
+            {
+                use kirin::parsers::Token;
+                ::kirin::parsers::chumsky::prelude::just(Token::Identifier("Slot"))
+            }
+            .then_ignore({
+                use kirin::parsers::Token;
+                ::kirin::parsers::chumsky::prelude::just(::kirin::parsers::Token::LBracket)
+            })
+            .ignore_then(<T as ::kirin::parsers::HasParser<'t>>::parser::<__I>())
+            .then_ignore({
+                use kirin::parsers::Token;
+                ::kirin::parsers::chumsky::prelude::just(::kirin::parsers::Token::RBracket)
+            })
+            .map(|__field0| Slot::Filled(__field0))
+            .boxed(),
+            {
+                use kirin::parsers::Token;
+                ::kirin::parsers::chumsky::prelude::just(Token::Identifier("empty"))
+            }
+            .to(Slot::Empty)
+            .boxed(),
         ])
         .labelled("slot")
         .boxed()

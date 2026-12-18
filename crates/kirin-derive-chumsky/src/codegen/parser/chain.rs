@@ -25,7 +25,7 @@ fn named_field(name: &syn::Ident, value: TokenStream) -> TokenStream {
 }
 
 /// Represents a part of the parser chain.
-enum ParserPart {
+pub(in crate::codegen) enum ParserPart {
     /// A token parser (literal tokens to match)
     Token(TokenStream),
     /// A field parser (parses a field value)
@@ -34,40 +34,22 @@ enum ParserPart {
     OptionalSection(Vec<ParserPart>),
 }
 
-pub(super) struct ParserChain {
+pub(in crate::codegen) struct ParserChain {
     pub parser: TokenStream,
     pub pattern: TokenStream,
     pub optional_bindings: TokenStream,
 }
 
-impl Syntax<'_> {
-    /// Builds a parser chain from the format string and field occurrences.
-    pub(super) fn build_parser_chain(
-        &self,
-        format: &Format<'_>,
-        occurrences: &[FieldOccurrence<'_>],
+impl ParserChain {
+    /// Builds a parser and matching binding pattern from a flat sequence.
+    pub(in crate::codegen) fn from_flat_parts(
+        parts: &[ParserPart],
         crate_path: &syn::Path,
-        ir_type: &syn::Path,
-    ) -> ParserChain {
-        let mut occurrence_iter = occurrences.iter();
-        let mut parser_parts: Vec<ParserPart> = Vec::new();
-
-        let mut optional_bindings = TokenStream::new();
-        self.collect_parser_parts(
-            format.elements(),
-            None,
-            &mut occurrence_iter,
-            &mut parser_parts,
-            crate_path,
-            ir_type,
-        );
-
-        let parts =
-            Self::flatten_optional_sections(parser_parts, crate_path, &mut optional_bindings);
-        ParserChain {
-            parser: Self::build_chain_from_flat_parts(&parts, crate_path),
-            pattern: build_pattern(&Self::field_names(&parts)),
-            optional_bindings,
+    ) -> Self {
+        Self {
+            parser: Self::parser_expr(parts, crate_path),
+            pattern: build_pattern(&Self::field_names(parts)),
+            optional_bindings: TokenStream::new(),
         }
     }
 
@@ -81,48 +63,8 @@ impl Syntax<'_> {
             .collect()
     }
 
-    /// An optional group yields one outer Option, regardless of its field count.
-    fn flatten_optional_sections(
-        parts: Vec<ParserPart>,
-        path: &syn::Path,
-        bindings: &mut TokenStream,
-    ) -> Vec<ParserPart> {
-        parts
-            .into_iter()
-            .enumerate()
-            .map(|(index, part)| {
-                let ParserPart::OptionalSection(inner) = part else {
-                    return part;
-                };
-                // Validation rejects nested optional sections.
-                let inner_parser = Self::build_chain_from_flat_parts(&inner, path);
-                let fields = Self::field_names(&inner);
-                let parser = quote! { (#inner_parser).or_not() };
-                match fields.as_slice() {
-                    [] => ParserPart::Token(quote! { #parser.ignored() }),
-                    [field] => ParserPart::Field(parser, field.clone()),
-                    fields => {
-                        let name = format_ident!("__optional_section_{index}");
-                        let pattern = build_pattern(fields);
-                        let absent = fields.iter().map(|_| quote! { None });
-                        bindings.extend(quote! {
-                            let (#(#fields),*) = match #name {
-                                Some(#pattern) => (#(Some(#fields)),*),
-                                None => (#(#absent),*),
-                            };
-                        });
-                        ParserPart::Field(parser, name)
-                    }
-                }
-            })
-            .collect()
-    }
-
     /// Builds a chained parser expression from a flat list of Token/Field parts.
-    fn build_chain_from_flat_parts(
-        parser_parts: &[ParserPart],
-        crate_path: &syn::Path,
-    ) -> TokenStream {
+    fn parser_expr(parser_parts: &[ParserPart], crate_path: &syn::Path) -> TokenStream {
         if parser_parts.is_empty() {
             return quote! { #crate_path::chumsky::prelude::empty() };
         }
@@ -179,6 +121,74 @@ impl Syntax<'_> {
 
         parser_expr.unwrap_or_else(|| quote! { #crate_path::chumsky::prelude::empty() })
     }
+}
+
+impl Syntax<'_> {
+    /// Builds a parser chain from the format string and field occurrences.
+    pub(super) fn build_parser_chain(
+        &self,
+        format: &Format<'_>,
+        occurrences: &[FieldOccurrence<'_>],
+        crate_path: &syn::Path,
+        ir_type: &syn::Path,
+    ) -> ParserChain {
+        let mut occurrence_iter = occurrences.iter();
+        let mut parser_parts: Vec<ParserPart> = Vec::new();
+
+        let mut optional_bindings = TokenStream::new();
+        self.collect_parser_parts(
+            format.elements(),
+            None,
+            &mut occurrence_iter,
+            &mut parser_parts,
+            crate_path,
+            ir_type,
+        );
+
+        let parts =
+            Self::flatten_optional_sections(parser_parts, crate_path, &mut optional_bindings);
+        ParserChain {
+            optional_bindings,
+            ..ParserChain::from_flat_parts(&parts, crate_path)
+        }
+    }
+
+    /// An optional group yields one outer Option, regardless of its field count.
+    fn flatten_optional_sections(
+        parts: Vec<ParserPart>,
+        path: &syn::Path,
+        bindings: &mut TokenStream,
+    ) -> Vec<ParserPart> {
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, part)| {
+                let ParserPart::OptionalSection(inner) = part else {
+                    return part;
+                };
+                // Validation rejects nested optional sections.
+                let inner_parser = ParserChain::parser_expr(&inner, path);
+                let fields = ParserChain::field_names(&inner);
+                let parser = quote! { (#inner_parser).or_not() };
+                match fields.as_slice() {
+                    [] => ParserPart::Token(quote! { #parser.ignored() }),
+                    [field] => ParserPart::Field(parser, field.clone()),
+                    fields => {
+                        let name = format_ident!("__optional_section_{index}");
+                        let pattern = build_pattern(fields);
+                        let absent = fields.iter().map(|_| quote! { None });
+                        bindings.extend(quote! {
+                            let (#(#fields),*) = match #name {
+                                Some(#pattern) => (#(Some(#fields)),*),
+                                None => (#(#absent),*),
+                            };
+                        });
+                        ParserPart::Field(parser, name)
+                    }
+                }
+            })
+            .collect()
+    }
 
     /// Collects parser parts from format elements, recursing into optional sections.
     ///
@@ -212,7 +222,7 @@ impl Syntax<'_> {
                         tokens = tokens.strip_suffix(&[T::EscapedLBrace]).unwrap_or(tokens);
                     }
                     if !tokens.is_empty() {
-                        parser_parts.push(ParserPart::Token(self.token_parser(tokens)));
+                        parser_parts.push(ParserPart::Token(token_parser(tokens, crate_path)));
                     }
                     after_region = false;
                 }
@@ -237,7 +247,7 @@ impl Syntax<'_> {
                     occurrence_iter
                         .next()
                         .expect("validation pairs :statements with :yields");
-                    let tail = tail.iter().map(|token| self.runtime_token(token));
+                    let tail = tail.iter().map(|token| runtime_token(token, crate_path));
                     parser_parts.push(ParserPart::Field(
                         quote! { #crate_path::ordered_region(&[#(#tail),*]) },
                         occurrence.var_name.clone(),
@@ -637,36 +647,34 @@ impl Syntax<'_> {
             .expect("validation ensures {sig:return} is present");
         quote! { #ir_path::Signature::new().takes(#inputs_var).returns_each(#return_var) }
     }
+}
 
-    /// The runtime token a format token matches. In the format string `{{`
-    /// is `EscapedLBrace`, but input text lexes a literal `{` as `LBrace`;
-    /// `[[` likewise stands for a literal `[`.
-    fn runtime_token(&self, token: &kirin_lexer::Token<'_>) -> TokenStream {
-        use kirin_lexer::Token as T;
-        let crate_path = &self.crate_path;
-        match token {
-            T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
-            T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
-            T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
-            T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-            other => quote! { #other },
-        }
+/// The runtime token a format token matches. Escaped delimiters in a format
+/// match the corresponding single delimiters in the input.
+fn runtime_token(token: &kirin_lexer::Token<'_>, crate_path: &syn::Path) -> TokenStream {
+    use kirin_lexer::Token as T;
+    match token {
+        T::EscapedLBrace => quote! { #crate_path::Token::LBrace },
+        T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
+        T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
+        T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
+        other => quote! { #other },
     }
+}
 
-    pub(super) fn token_parser(&self, tokens: &[kirin_lexer::Token<'_>]) -> TokenStream {
-        let crate_path = &self.crate_path;
-        let map_token = |tok: &kirin_lexer::Token<'_>| self.runtime_token(tok);
-
-        match tokens {
-            [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
-            [token] => {
-                let token = map_token(token);
-                quote! { #crate_path::chumsky::prelude::just(#token) }
-            }
-            _ => {
-                let tokens = tokens.iter().map(map_token);
-                quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
-            }
+pub(in crate::codegen) fn token_parser(
+    tokens: &[kirin_lexer::Token<'_>],
+    crate_path: &syn::Path,
+) -> TokenStream {
+    match tokens {
+        [] => quote! { #crate_path::chumsky::prelude::empty().ignored() },
+        [token] => {
+            let token = runtime_token(token, crate_path);
+            quote! { #crate_path::chumsky::prelude::just(#token) }
+        }
+        _ => {
+            let tokens = tokens.iter().map(|token| runtime_token(token, crate_path));
+            quote! { #crate_path::chumsky::prelude::just([#(#tokens),*]) }
         }
     }
 }

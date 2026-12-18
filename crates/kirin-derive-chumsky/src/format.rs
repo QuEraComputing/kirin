@@ -115,7 +115,8 @@
 //! and its `Display` prints the format with each field's own `Display`. Every
 //! field must appear exactly once in its variant's format, and each field type
 //! must implement `HasParser` (with itself as output) and `Display`. Statement
-//! syntax such as `$keyword`, `{:name}` and projections is not allowed.
+//! syntax such as `$keyword`, `{:name}` and projections is not allowed. Literal
+//! braces are reserved for statement bodies. Use `[[` and `]]` for brackets.
 //!
 //! The parser matches a format token by token, so whitespace between tokens
 //! is ignored, and it tries longer formats first, so variants may share a
@@ -134,7 +135,7 @@
 //! // Tuple and named fields, printed and parsed by their own type:
 //! "Boxed[[{0}]]"
 //! "Pair[[{0}, {1}]]"
-//! "Map{{ {from} -> {to} }}"
+//! "Map[[{from} -> {to}]]"
 //! ```
 //!
 //! The same derive covers value enums, such as the payload of a constant: a

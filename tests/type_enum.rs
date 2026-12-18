@@ -4,7 +4,8 @@
 use kirin::parsers::{HasParser, parse_ast};
 use kirin::prelude::*;
 use kirin_test_types::{
-    Marker, Scalar, Shape, SimpleType, Size, Slot, Tag, TokenFormat, TypeName, Wrapper,
+    Marker, Scalar, Shape, SimpleType, Size, SlashOperator, SlashPath, Slot, Tag, TokenFormat,
+    TypeName, Wrapper,
 };
 use kirin_test_utils::roundtrip;
 
@@ -32,7 +33,7 @@ fn every_variant_prints_the_text_it_parses() {
                 from: Size::Large,
                 to: Size::Small,
             },
-            "Map{large -> small}",
+            "Map[large -> small]",
         ),
     ];
     for (value, text) in cases {
@@ -58,6 +59,15 @@ fn adjacent_dot_literals_keep_their_token_boundaries() {
     assert_roundtrip(TokenFormat::SeparateDots, "a. .b");
     assert_roundtrip(TokenFormat::RangeAndDot, "a .. .b");
     assert_roundtrip(TokenFormat::DotAndEllipsis, "a. ... b");
+}
+
+#[test]
+fn interpolated_operators_do_not_start_comments() {
+    let path = parse_ast::<SlashPath>("path / /").unwrap().into_root();
+    assert_eq!(path, SlashPath::With(SlashOperator::Divide));
+    assert_roundtrip(path, "path/ /");
+    assert_roundtrip(SlashPath::With(SlashOperator::Multiply), "path/ *");
+    assert_roundtrip(SlashPath::TrailingSlash(SlashOperator::Divide), "trail / /");
 }
 
 #[test]
@@ -92,7 +102,7 @@ fn malformed_input_is_rejected() {
         "Boxed[]",
         "Pair[small]",
         "Pair[small large]",
-        "Map{small small}",
+        "Map[small small]",
         "unit unit",
     ] {
         assert!(parse_ast::<Shape>(text).is_err(), "accepted {text:?}");

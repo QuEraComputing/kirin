@@ -1,0 +1,5 @@
+error: the format of `Map` contains literal braces reserved for statement bodies. Use `[[` and `]]` for brackets
+ --> tests/compile-fail/type_enum_braces.rs:6:5
+  |
+6 |     Map { from: i64, to: i64 },
+  |     ^^^

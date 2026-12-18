@@ -3,8 +3,9 @@
 //! An enum without `#[kirin(type = ...)]` whose variants have only plain value
 //! fields (no `#[wraps]` or IR fields) is treated as a type enum and gets
 //! `Display`, `HasParser`, `DirectlyParsable`, and `PrettyPrintViaDisplay`.
-//! Variant formats use literal tokens and `{field}` interpolations. Recursive
-//! types are unsupported. A variant with exactly one unnamed field may
+//! Variant formats use literal tokens and `{field}` interpolations, with
+//! braces reserved for statement bodies. Recursive types are unsupported.
+//! A variant with exactly one unnamed field may
 //! omit its format, which defaults to `{0}`. `Display` prints each variant's
 //! format with its fields' own `Display`, so a value round-trips through the
 //! parser only if its fields print text their parsers accept.
@@ -24,6 +25,7 @@ use crate::ChumskyStatementAttrs;
 use crate::PrettyPrintLayout;
 use crate::codegen::format_for_statement;
 use crate::codegen::helpers::HasGlobalFormat;
+use crate::codegen::parser::{ParserChain, ParserPart, token_parser};
 use crate::codegen::pretty_print::statement::tokens_to_string_with_spacing;
 use crate::format::{Format, FormatElement, FormatOption};
 use crate::input::declares_ir_type;
@@ -35,8 +37,7 @@ use crate::input::declares_ir_type;
 /// One element of a type enum variant's format.
 #[derive(Debug, Clone)]
 enum Piece<'src> {
-    /// Literal tokens, with `{{`, `}}`, `[[` and `]]` already mapped to the
-    /// delimiters the input lexer produces for them.
+    /// Literal tokens in the format, including bracket escapes.
     Literal(Vec<Token<'src>>),
     /// An interpolated field, by its position in [`VariantFormat::fields`].
     Field(usize),
@@ -112,7 +113,23 @@ impl<'src> VariantFormat<'src> {
         for element in parsed.elements() {
             match element {
                 FormatElement::Token { tokens, .. } => {
-                    pieces.push(Piece::Literal(tokens.iter().map(unescape).collect()));
+                    for token in tokens {
+                        let message = match token {
+                            Token::LBrace
+                            | Token::RBrace
+                            | Token::EscapedLBrace
+                            | Token::EscapedRBrace => {
+                                "contains literal braces reserved for statement bodies. Use `[[` and `]]` for brackets"
+                            }
+                            Token::Error => "contains text the lexer can't read",
+                            _ => continue,
+                        };
+                        return Err(syn::Error::new(
+                            span,
+                            format!("the format of `{name}` {message}"),
+                        ));
+                    }
+                    pieces.push(Piece::Literal(tokens.clone()));
                 }
                 FormatElement::Field(field_ref, FormatOption::Default) => {
                     let position = collected
@@ -166,31 +183,11 @@ impl<'src> VariantFormat<'src> {
             ));
         }
 
-        let variant = Self {
+        Ok(Self {
             name: name.clone(),
             pieces,
             fields,
-        };
-        variant.check_tokens()?;
-        Ok(variant)
-    }
-
-    /// Returns an error if a literal holds text the lexer can't read, such as
-    /// `~`, which no input could match.
-    fn check_tokens(&self) -> syn::Result<()> {
-        let unreadable = self.pieces.iter().any(|piece| {
-            matches!(piece, Piece::Literal(tokens) if tokens.iter().any(|token| matches!(token, Token::Error)))
-        });
-        if unreadable {
-            return Err(syn::Error::new(
-                self.name.span(),
-                format!(
-                    "the format of `{}` contains text the lexer can't read",
-                    self.name
-                ),
-            ));
-        }
-        Ok(())
+        })
     }
 
     /// Returns whether the variant has no fields.
@@ -228,17 +225,6 @@ impl<'src> VariantFormat<'src> {
         } else {
             quote::quote! { #enum_name::#name(#(#bindings),*) }
         }
-    }
-}
-
-/// Maps a format-string escape to the token the input lexer produces for it.
-fn unescape<'src>(token: &Token<'src>) -> Token<'src> {
-    match token {
-        Token::EscapedLBrace => Token::LBrace,
-        Token::EscapedRBrace => Token::RBrace,
-        Token::EscapedLBracket => Token::LBracket,
-        Token::EscapedRBracket => Token::RBracket,
-        other => other.clone(),
     }
 }
 
@@ -332,11 +318,18 @@ impl VariantFormat<'_> {
             let prev_is_field = i > 0 && matches!(self.pieces[i - 1], Piece::Field(_));
             let next_is_field = matches!(self.pieces.get(i + 1), Some(Piece::Field(_)));
             match piece {
-                Piece::Literal(tokens) => push(Output::Text(tokens_to_string_with_spacing(
-                    tokens,
-                    prev_is_field,
-                    next_is_field,
-                ))),
+                Piece::Literal(tokens) => {
+                    let mut text =
+                        tokens_to_string_with_spacing(tokens, prev_is_field, next_is_field);
+                    // A field can print a slash or star, forming a comment with a literal slash.
+                    if prev_is_field && tokens.first() == Some(&Token::Slash) {
+                        text.insert(0, ' ');
+                    }
+                    if next_is_field && tokens.last() == Some(&Token::Slash) {
+                        text.push(' ');
+                    }
+                    push(Output::Text(text));
+                }
                 Piece::Field(position) => {
                     if prev_is_field {
                         push(Output::Text(" ".to_string()));
@@ -417,32 +410,29 @@ impl VariantFormat<'_> {
     /// Generates a parser for this variant: each literal token is matched
     /// with `just`, each field with its type's `HasParser` impl.
     fn parser(&self, enum_name: &syn::Ident, crate_path: &syn::Path) -> TokenStream {
-        let mut parts: Vec<(TokenStream, TokenStream)> = Vec::new();
-        for piece in &self.pieces {
-            match piece {
+        let parts: Vec<_> = self
+            .pieces
+            .iter()
+            .map(|piece| match piece {
                 Piece::Literal(tokens) => {
-                    parts.extend(tokens.iter().map(|token| {
-                        (quote! { just(#crate_path::#token).ignored() }, quote! { _ })
-                    }))
+                    let parser = token_parser(tokens, crate_path);
+                    ParserPart::Token(quote! {{ use #crate_path::Token; #parser }})
                 }
                 Piece::Field(position) => {
                     let field = &self.fields[*position];
                     let ty = &field.ty;
-                    let binding = &field.binding;
-                    parts.push((
+                    ParserPart::Field(
                         quote! { <#ty as #crate_path::HasParser<'t>>::parser::<__I>() },
-                        quote! { #binding },
-                    ));
+                        field.binding.clone(),
+                    )
                 }
-            }
-        }
-
-        let mut parts = parts.into_iter();
-        let (mut chain, mut pattern) = parts.next().expect("a type enum format is not empty");
-        for (parser, binding) in parts {
-            chain = quote! { #chain.then(#parser) };
-            pattern = quote! { (#pattern, #binding) };
-        }
+            })
+            .collect();
+        let ParserChain {
+            parser: chain,
+            pattern,
+            ..
+        } = ParserChain::from_flat_parts(&parts, crate_path);
 
         let constructor = self.constructor(enum_name);
         if self.is_unit() {
@@ -486,8 +476,8 @@ fn parser_body(
             }
         });
         return quote! {
-            use #crate_path::chumsky::prelude::*;
-            select! {
+            use #crate_path::chumsky::prelude::Parser as _;
+            #crate_path::chumsky::prelude::select! {
                 #(#select_arms),*
             }
             .labelled(#label)
@@ -503,8 +493,8 @@ fn parser_body(
     let label = (!variants.iter().any(VariantFormat::starts_with_field))
         .then(|| quote! { .labelled(#label) });
     quote! {
-        use #crate_path::chumsky::prelude::*;
-        choice([#(#parsers),*])
+        use #crate_path::chumsky::prelude::Parser as _;
+        #crate_path::chumsky::prelude::choice([#(#parsers),*])
             #label
             .boxed()
     }
@@ -812,7 +802,7 @@ mod tests {
                 Boxed(Inner),
                 #[chumsky(format = "Pair[[{0}, {1}]]")]
                 Pair(Inner, Inner),
-                #[chumsky(format = "Named{{ {first} -> {second} }}")]
+                #[chumsky(format = "Named[[{first} -> {second}]]")]
                 Named { first: Inner, second: Inner },
             }
         };
