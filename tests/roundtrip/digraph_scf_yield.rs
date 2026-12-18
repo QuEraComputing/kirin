@@ -48,17 +48,6 @@ fn case_b() {
     Program::<StageInfo<WithScf>>::new().parse(SOURCE).unwrap();
 }
 
-impl From<If<ArithType>> for WithScf {
-    fn from(op: If<ArithType>) -> Self {
-        Self::Scf(StructuredControlFlow::If(op))
-    }
-}
-impl From<Yield<ArithType>> for WithScf {
-    fn from(op: Yield<ArithType>) -> Self {
-        Self::Scf(StructuredControlFlow::Yield(op))
-    }
-}
-
 #[test]
 fn case_c() {
     use ArithType::I64;

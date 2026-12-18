@@ -336,7 +336,7 @@ fn build_fn_body(
 
         let #statement_id = stage
             .statement()
-            .definition(<Lang as ::core::convert::From<#self_ty>>::from(#constructor))
+            .definition(<#self_ty as #crate_path::Embed<Lang, Route>>::embed(#constructor))
             .new();
 
         #build_result_path {
@@ -440,9 +440,13 @@ pub(super) fn build_fn_for_statement(
     let constructor_fn = super::constructor::constructor_fn(info, input);
     let fn_tokens = quote! {
         #[allow(clippy::too_many_arguments)]
-        pub fn #build_fn_name<Lang>(stage: &mut impl #crate_path::AsBuildStage<Lang>, #(#inputs),*) -> #build_result_path
+        pub fn #build_fn_name<Lang, Route>(
+            stage: &mut impl #crate_path::AsBuildStage<Lang>,
+            #(#inputs),*
+        ) -> #build_result_path
         where
-            Lang: #crate_path::Dialect + ::core::convert::From<#self_ty>,
+            Lang: #crate_path::Dialect,
+            #self_ty: #crate_path::Embed<Lang, Route>,
             Lang::Type: From<#ir_type>
             #placeholder_bound
             #resolution_bound

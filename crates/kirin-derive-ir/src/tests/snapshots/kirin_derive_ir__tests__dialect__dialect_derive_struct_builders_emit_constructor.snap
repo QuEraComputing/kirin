@@ -839,12 +839,13 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> ::kirin::ir::IsEdge for Constant
 #[automatically_derived]
 impl<T: CompileTimeValue, Ty: CompileTimeValue> Constant<T, Ty> {
     #[allow(clippy::too_many_arguments)]
-    pub fn new<Lang>(
+    pub fn new<Lang, Route>(
         stage: &mut impl ::kirin::ir::AsBuildStage<Lang>,
         value: impl Into<T>,
     ) -> constant_build_result::Constant
     where
-        Lang: ::kirin::ir::Dialect + ::core::convert::From<Constant<T, Ty>>,
+        Lang: ::kirin::ir::Dialect,
+        Constant<T, Ty>: ::kirin::ir::Embed<Lang, Route>,
         Lang::Type: From<Ty>,
     {
         let stage = &mut stage.as_build_stage();
@@ -857,7 +858,7 @@ impl<T: CompileTimeValue, Ty: CompileTimeValue> Constant<T, Ty> {
                 .new();
             let constant_statement_id = stage
                 .statement()
-                .definition(<Lang as ::core::convert::From<Constant<T, Ty>>>::from(
+                .definition(<Constant<T, Ty> as ::kirin::ir::Embed<Lang, Route>>::embed(
                     Self {
                         value: value,
                         result: result,

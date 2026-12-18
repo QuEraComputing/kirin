@@ -14,7 +14,9 @@
 /// several routes, as a language holding both `Lexical` and `Lexical`'s
 /// `Return` does, or one wrapping `Tuple` with
 /// `#[wraps(lift_project_from(NewTuple<..>))]` does for `NewTuple`, the call
-/// is ambiguous.
+/// is ambiguous. A hand-written `impl From<Return<..>> for L` on a language
+/// wrapping `Lexical` is such a second route too; derived builders and rules
+/// reach `Return` through `Lexical` without it.
 ///
 /// It is implemented on the statement rather than the language so that, in
 /// a call whose statement type is still unknown, the compiler waits for the

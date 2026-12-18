@@ -1,3 +1,4 @@
+use kirin::ir::Embed;
 use kirin::prelude::*;
 use kirin_interpreter::Interpretable;
 
@@ -189,7 +190,7 @@ where
 
 impl<Lang, T> CallTargetBuilder<'_, Lang, T>
 where
-    Lang: Dialect + From<Call<T>>,
+    Lang: Dialect,
     T: CompileTimeValue,
 {
     pub fn args(mut self, args: impl Into<Vec<SSAValue>>) -> Self {
@@ -230,7 +231,10 @@ where
         self
     }
 
-    pub fn insert(mut self) -> call_build_result::Call {
+    pub fn insert<Route>(mut self) -> call_build_result::Call
+    where
+        Call<T>: Embed<Lang, Route>,
+    {
         let results: Vec<ResultValue> = self
             .results
             .into_iter()
@@ -242,7 +246,7 @@ where
         let id = self
             .stage
             .statement()
-            .definition(Lang::from(definition))
+            .definition(Embed::<Lang, Route>::embed(definition))
             .new();
         call_build_result::Call { id, results }
     }
