@@ -79,8 +79,9 @@ impl<'a, L: Dialect> SSAKindIndex<'a, L> {
 }
 
 /// One index slot: the owner's arena position and a tagged result, argument
-/// or port position, eight bytes in total. A kind whose owner or position
-/// does not fit is marked wide and read back from the stage.
+/// or port position, eight bytes in total. Every arena position fits in the
+/// owner; a kind whose position does not fit is marked wide and read back
+/// from the stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PackedKind {
     owner: u32,
@@ -135,7 +136,7 @@ impl PackedKind {
 
     #[inline]
     fn decode(self) -> Option<Decoded> {
-        let owner = Id(self.owner as usize);
+        let owner = Id::from_raw(self.owner as usize);
         let position = (self.tagged & Self::POSITION_MASK) as usize;
         let kind = match self.tagged >> Self::TAG_SHIFT {
             Self::RESULT => SSAKind::Result(owner.into(), position),
@@ -165,17 +166,23 @@ mod tests {
     #[test]
     fn packs_every_kind_and_marks_wide_ones() {
         let narrow = [
-            SSAKind::Result(Statement::from(Id(u32::MAX as usize)), 0),
-            SSAKind::BlockArgument(Block::from(Id(3)), PackedKind::POSITION_MASK as usize),
-            SSAKind::Port(PortParent::DiGraph(DiGraph::from(Id(5))), 2),
-            SSAKind::Port(PortParent::UnGraph(UnGraph::from(Id(7))), 1),
+            SSAKind::Result(Statement::from(Id::from_raw(u32::MAX as usize - 1)), 0),
+            SSAKind::BlockArgument(
+                Block::from(Id::from_raw(3)),
+                PackedKind::POSITION_MASK as usize,
+            ),
+            SSAKind::Port(PortParent::DiGraph(DiGraph::from(Id::from_raw(5))), 2),
+            SSAKind::Port(PortParent::UnGraph(UnGraph::from(Id::from_raw(7))), 1),
         ];
         for kind in narrow {
             assert_eq!(roundtrip(kind), Some(kind));
         }
         let wide = [
-            SSAKind::Result(Statement::from(Id(u32::MAX as usize + 1)), 0),
-            SSAKind::BlockArgument(Block::from(Id(0)), PackedKind::POSITION_MASK as usize + 1),
+            SSAKind::Result(
+                Statement::from(Id::from_raw(0)),
+                PackedKind::POSITION_MASK as usize + 1,
+            ),
+            SSAKind::BlockArgument(Block::from(Id::from_raw(0)), usize::MAX),
         ];
         for kind in wide {
             assert!(matches!(
@@ -190,7 +197,10 @@ mod tests {
     #[test]
     fn wide_kinds_are_read_back_from_the_stage() {
         let mut stage = StageInfo::<TestLang>::default();
-        let kind = SSAKind::Result(Statement::from(Id(u32::MAX as usize + 1)), 0);
+        let kind = SSAKind::Result(
+            Statement::from(Id::from_raw(0)),
+            PackedKind::POSITION_MASK as usize + 1,
+        );
         let value = stage
             .ssas
             .alloc_with_id(|id| Some(SSAInfo::new(id, None, TestType::I32, kind)));
@@ -200,7 +210,7 @@ mod tests {
     #[test]
     fn indexes_arena_positions_after_compaction() {
         let mut stage = StageInfo::<TestLang>::default();
-        let kind = SSAKind::BlockArgument(Block::from(Id(0)), 0);
+        let kind = SSAKind::BlockArgument(Block::from(Id::from_raw(0)), 0);
         // Deletion leaves the old payload in place until compaction.
         let dead = stage
             .ssas

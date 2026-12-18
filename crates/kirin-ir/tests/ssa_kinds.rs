@@ -3,7 +3,10 @@
 mod common;
 
 use common::{BuilderDialect, TestType, make_split, new_stage};
-use kirin_ir::{FinalizeError, GetInfo, Rewriter, SSAKind, SSAValue, StageInfo, verify_derived};
+use kirin_ir::{
+    Builder, BuilderSSAKind, FinalizeError, GetInfo, ResolutionInfo, Rewriter, SSAKind, SSAValue,
+    StageInfo, verify_derived,
+};
 
 #[test]
 fn resolved_kinds_keep_slot_positions_across_holes() {
@@ -55,11 +58,25 @@ fn rebuilding_after_rewrites_tracks_tombstones_and_new_results() {
     assert_eq!(rw.stage().ssa_kind_index().get(unbound), None);
     drop(rw);
 
-    let (next, c, d) = stage.with_builder(|builder| {
-        let results = make_split(builder);
-        let _block = builder.block().stmt(results.0).new();
-        results
-    });
+    let (next, c, d) = stage
+        .with_builder(|builder| {
+            // `make_split` takes a `BuilderStageInfo`; a session lends a `Builder`.
+            let result = |builder: &mut Builder<'_, BuilderDialect>, index| {
+                builder
+                    .ssa()
+                    .ty(TestType::I32)
+                    .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(index)))
+                    .new()
+            };
+            let (c, d) = (result(builder, 0), result(builder, 1));
+            let next = builder
+                .statement()
+                .definition(BuilderDialect::Split(c.into(), d.into()))
+                .new();
+            let _block = builder.block().stmt(next).new();
+            (next, c, d)
+        })
+        .unwrap();
     let kinds = stage.ssa_kind_index();
     for id in [a, b, SSAValue::from(unbound)] {
         assert_eq!(kinds.get(id), None);
@@ -77,7 +94,18 @@ fn unresolved_values_do_not_gain_a_definition() {
         matches!(builder.finalize(), Err(FinalizeError::UnresolvedSSA(id)) if id == unresolved)
     );
     let mut stage = StageInfo::<BuilderDialect>::default();
-    let missing = stage.with_builder(|builder| builder.block_argument().index(0));
-    assert!(stage.ssa_arena().get(missing).unwrap().is_none());
+    // A session that leaves the value unresolved fails and is undone.
+    let mut missing = None;
+    let err = stage
+        .with_builder(|builder| missing = Some(builder.block_argument().index(0)))
+        .unwrap_err();
+    let missing = missing.unwrap();
+    assert!(matches!(err, FinalizeError::UnresolvedSSA(id) if id == missing));
+    assert!(
+        stage
+            .ssa_arena()
+            .get(missing)
+            .is_none_or(|info| info.is_none())
+    );
     assert_eq!(stage.ssa_kind_index().get(missing), None);
 }
