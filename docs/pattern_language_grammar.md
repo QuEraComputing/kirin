@@ -217,5 +217,10 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 - Type matching (type variables, op type schemes)
 - Attributes (compile-time value fields, e.g. [`Constant::value`](../crates/kirin-constant/src/lib.rs#L14)) are not matchable yet.
 - `Option` fields, and matching a `Vec` field of any length (a `_` standing for the whole list).
+- Statements with body fields (`Block` or `CFG`, e.g. `scf.if`, `scf.for`): `match_stmt![..]` and
+  `create![..]` have no syntax for a body, so these statements can be neither matched nor built.
+- Statements inside a `#[wraps]` enum, such as `CallNamed` in `Call` or `Unpack` in `Tuple`. The
+  language converts only from the enum (`From<Call>`, not `From<CallNamed>`), so a rule naming
+  `CallNamed` does not compile.
 - Check native call argument types at compile time. They are checked when the rule runs
   ([`NativeArgument`](../crates/kirin-rewrite/src/driver/error.rs)).
