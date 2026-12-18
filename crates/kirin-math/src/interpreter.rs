@@ -32,6 +32,7 @@ impl<I, T> Interpretable<I, ForwardEval> for Math<T>
 where
     I: SparseForwardInterp,
     I::Value: MathValue,
+    <I::Value as MathValue>::Bool: Into<I::Value>,
     I::Error: From<MathTypeMismatch>,
     T: CompileTimeValue,
 {
@@ -74,9 +75,9 @@ where
             Math::Lgamma { x, result } => (*result, interp.read(*x)?.lgamma()),
             Math::Degrees { x, result } => (*result, interp.read(*x)?.degrees()),
             Math::Radians { x, result } => (*result, interp.read(*x)?.radians()),
-            Math::Isfinite { x, result } => (*result, interp.read(*x)?.isfinite()),
-            Math::Isinf { x, result } => (*result, interp.read(*x)?.isinf()),
-            Math::Isnan { x, result } => (*result, interp.read(*x)?.isnan()),
+            Math::Isfinite { x, result } => (*result, interp.read(*x)?.isfinite().map(Into::into)),
+            Math::Isinf { x, result } => (*result, interp.read(*x)?.isinf().map(Into::into)),
+            Math::Isnan { x, result } => (*result, interp.read(*x)?.isnan().map(Into::into)),
             Math::Ulp { x, result } => (*result, interp.read(*x)?.ulp()),
             Math::__Phantom(..) => unreachable!(),
         };

@@ -1,18 +1,14 @@
 use kirin::prelude::*;
 use kirin_interpreter::{ConcreteInterpreter, InterpreterError};
-use kirin_math::{
-    RealValue,
-    RealValue::{Bool, F32, F64},
-    interpreter::MathTypeMismatch,
-};
+use kirin_math::MathValue;
 use kirin_test_languages::MathLanguage;
 
-fn run(
+fn run<V: MathValue<Bool = bool> + Copy + From<bool>>(
     ty: &str,
     result: &str,
     expr: &str,
-    args: &[RealValue],
-) -> Result<RealValue, InterpreterError> {
+    args: &[V],
+) -> Result<V, InterpreterError> {
     let (params, inputs) = match args.len() {
         1 => (ty.to_owned(), format!("%x: {ty}")),
         2 => (format!("{ty}, {ty}"), format!("%x: {ty}, %y: {ty}")),
@@ -32,7 +28,7 @@ specialize @test fn @main({params}) -> {result} cfg {{
 "#
         ))
         .unwrap();
-    let output: Result<Product<RealValue>, InterpreterError> =
+    let output: Result<Product<V>, InterpreterError> =
         ConcreteInterpreter::new(&program).call_by_name("test", "main", args.iter().copied());
     let output = output?;
     let [value] = output.as_slice() else {
@@ -81,14 +77,9 @@ fn numeric_operations() {
         ("remainder %x, %y", 7.0, 2.0, -1.0),
     ];
     let check = |expr: &str, args: &[f64], expected: f64| {
-        let single = args.iter().map(|&x| F32(x as f32)).collect::<Vec<_>>();
-        let double = args.iter().copied().map(F64).collect::<Vec<_>>();
-        let F32(a) = run("f32", "f32", expr, &single).unwrap() else {
-            panic!("{expr}")
-        };
-        let F64(b) = run("f64", "f64", expr, &double).unwrap() else {
-            panic!("{expr}")
-        };
+        let single = args.iter().map(|&x| x as f32).collect::<Vec<_>>();
+        let a = run("f32", "f32", expr, &single).unwrap();
+        let b = run("f64", "f64", expr, args).unwrap();
         for (value, tol) in [(f64::from(a), 1e-6), (b, 1e-13)] {
             assert!(
                 (value - expected).abs() <= tol * expected.abs(),
@@ -102,18 +93,12 @@ fn numeric_operations() {
     for (expr, x, y, expected) in binary {
         check(expr, &[x, y], expected);
     }
-    assert_eq!(
-        run("f32", "f32", "ulp %x", &[F32(1.0)]),
-        Ok(F32(f32::EPSILON))
-    );
-    assert_eq!(
-        run("f64", "f64", "ulp %x", &[F64(1.0)]),
-        Ok(F64(f64::EPSILON))
-    );
+    assert_eq!(run("f32", "f32", "ulp %x", &[1.0_f32]), Ok(f32::EPSILON));
+    assert_eq!(run("f64", "f64", "ulp %x", &[1.0_f64]), Ok(f64::EPSILON));
 }
 
 #[test]
-fn predicates_and_errors() {
+fn predicates() {
     for (expr, x, expected) in [
         ("isfinite %x", 1.0, true),
         ("isfinite %x", f64::INFINITY, false),
@@ -123,15 +108,11 @@ fn predicates_and_errors() {
         ("isnan %x", 1.0, false),
     ] {
         assert_eq!(
-            run("f32", "bool", expr, &[F32(x as f32)]),
-            Ok(Bool(expected))
+            run("f32", "bool", expr, &[x as f32]),
+            Ok(f32::from(expected))
         );
-        assert_eq!(run("f64", "bool", expr, &[F64(x)]), Ok(Bool(expected)));
+        assert_eq!(run("f64", "bool", expr, &[x]), Ok(f64::from(expected)));
     }
-    assert_eq!(
-        run("bool", "f64", "sqrt %x", &[Bool(true)]),
-        Err(MathTypeMismatch.into())
-    );
 }
 
 #[test]
@@ -153,8 +134,8 @@ specialize @test fn @main(f64) -> bool cfg {
         .unwrap();
     let mut interp = ConcreteInterpreter::new(&program);
     for (input, expected) in [(-1.0, true), (1.0, false)] {
-        let result: Result<Product<RealValue>, InterpreterError> =
-            interp.call_by_name("test", "main", [F64(input)]);
-        assert_eq!(result.unwrap().as_slice(), &[Bool(expected)]);
+        let result: Result<Product<f64>, InterpreterError> =
+            interp.call_by_name("test", "main", [input]);
+        assert_eq!(result.unwrap().as_slice(), &[f64::from(expected)]);
     }
 }

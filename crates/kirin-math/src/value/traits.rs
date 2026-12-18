@@ -1,5 +1,7 @@
 /// Scalar operations on interpreter values. Invalid operands return `None`.
 pub trait MathValue: Sized {
+    type Bool;
+
     fn sin(self) -> Option<Self>;
     fn cos(self) -> Option<Self>;
     fn tan(self) -> Option<Self>;
@@ -33,8 +35,8 @@ pub trait MathValue: Sized {
     fn lgamma(self) -> Option<Self>;
     fn degrees(self) -> Option<Self>;
     fn radians(self) -> Option<Self>;
-    fn isfinite(self) -> Option<Self>;
-    fn isinf(self) -> Option<Self>;
-    fn isnan(self) -> Option<Self>;
+    fn isfinite(self) -> Option<Self::Bool>;
+    fn isinf(self) -> Option<Self::Bool>;
+    fn isnan(self) -> Option<Self::Bool>;
     fn ulp(self) -> Option<Self>;
 }

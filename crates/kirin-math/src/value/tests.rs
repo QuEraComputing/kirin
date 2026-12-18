@@ -1,9 +1,8 @@
-use super::{MathValue, RealValue};
+use super::MathValue;
 use crate::constants;
-use RealValue::{Bool, F32, F64};
 
 macro_rules! check_width {
-    ($test:ident, $float:ident, $value:ident) => {
+    ($test:ident, $float:ident) => {
         #[test]
         fn $test() {
             use constants::$float::{E, PI, TAU};
@@ -13,11 +12,10 @@ macro_rules! check_width {
             let nan = $float::NAN;
             let values = [0.0, -0.0, tiny, -tiny, max, -max, infinity, -infinity, nan];
 
-            for a in values.map($value) {
+            for a in values {
                 macro_rules! valid {
                     ($op:ident) => {
-                        assert!(a.$op().is_some(), "{}({a:?})", stringify!($op));
-                        assert_eq!(Bool(true).$op(), None);
+                        assert!(MathValue::$op(a).is_some(), "{}({a:?})", stringify!($op));
                     };
                 }
                 valid!(sin);
@@ -48,56 +46,58 @@ macro_rules! check_width {
                 valid!(degrees);
                 valid!(radians);
                 valid!(ulp);
-                valid!(isfinite);
-                valid!(isinf);
-                valid!(isnan);
+                assert_eq!(a.isfinite(), Some(a.is_finite()));
+                assert_eq!(a.isinf(), Some(a.is_infinite()));
+                assert_eq!(a.isnan(), Some(a.is_nan()));
 
-                for b in values.map($value) {
+                for b in values {
                     for op in [
-                        RealValue::atan2,
-                        RealValue::log,
-                        RealValue::pow,
-                        RealValue::copysign,
-                        RealValue::fmod,
-                        RealValue::remainder,
+                        <$float as MathValue>::atan2,
+                        <$float as MathValue>::log,
+                        <$float as MathValue>::pow,
+                        <$float as MathValue>::copysign,
+                        <$float as MathValue>::fmod,
+                        <$float as MathValue>::remainder,
                     ] {
                         assert!(op(a, b).is_some());
-                        assert_eq!(op(F32(1.0), F64(1.0)), None);
-                        assert_eq!(op(a, Bool(false)), None);
                     }
                 }
             }
 
-            let number = |result| match result {
-                Some($value(x)) => x,
-                other => panic!("unexpected result {other:?}"),
-            };
             assert_eq!(TAU, 2.0 * PI);
-            assert!((number($value(1.0).exp()) - E).abs() <= 2.0 * $float::EPSILON);
-            assert!(number($value(-1.0).sqrt()).is_nan());
-            assert!(number($value(2.0).asin()).is_nan());
-            assert!(number($value(-1.0).pow($value(0.5))).is_nan());
-            assert_eq!(number($value(1000.0).exp()), infinity);
-            assert_eq!(number($value(0.0).log2()), -infinity);
-            assert_eq!(number($value(1.0).atanh()), infinity);
-            assert_eq!(number($value(7.0).fmod($value(2.0))), 1.0);
-            assert_eq!(number($value(7.0).remainder($value(2.0))), -1.0);
-            assert_eq!(number($value(5.0).remainder($value(2.0))), 1.0);
-            assert_eq!(number($value(2.0).copysign($value(-0.0))), -2.0);
-            assert!(number($value(-0.0).sqrt()).is_sign_negative());
-            assert!(number($value(-0.0).fabs()).is_sign_positive());
-            assert_eq!(number($value(-0.0).ulp()), tiny);
-            assert_eq!(number($value(-tiny).ulp()), tiny);
-            assert_eq!(number($value(-1.0).ulp()), $float::EPSILON);
-            assert_eq!(number($value(-max).ulp()), max - max.next_down());
-            assert_eq!(number($value(-infinity).ulp()), infinity);
-            assert!(number($value(nan).ulp()).is_nan());
-            assert_eq!($value(nan).isnan(), Some(Bool(true)));
-            assert_eq!($value(-infinity).isinf(), Some(Bool(true)));
-            assert_eq!($value(tiny).isfinite(), Some(Bool(true)));
+            assert!((<$float as MathValue>::exp(1.0).unwrap() - E).abs() <= 2.0 * $float::EPSILON);
+            assert!(<$float as MathValue>::sqrt(-1.0).unwrap().is_nan());
+            assert!(<$float as MathValue>::asin(2.0).unwrap().is_nan());
+            assert!(<$float as MathValue>::pow(-1.0, 0.5).unwrap().is_nan());
+            assert_eq!(<$float as MathValue>::exp(1000.0).unwrap(), infinity);
+            assert_eq!(<$float as MathValue>::log2(0.0).unwrap(), -infinity);
+            assert_eq!(<$float as MathValue>::atanh(1.0).unwrap(), infinity);
+            assert_eq!(<$float as MathValue>::fmod(7.0, 2.0).unwrap(), 1.0);
+            assert_eq!(<$float as MathValue>::remainder(7.0, 2.0).unwrap(), -1.0);
+            assert_eq!(<$float as MathValue>::remainder(5.0, 2.0).unwrap(), 1.0);
+            assert_eq!(<$float as MathValue>::copysign(2.0, -0.0).unwrap(), -2.0);
+            assert!(
+                <$float as MathValue>::sqrt(-0.0)
+                    .unwrap()
+                    .is_sign_negative()
+            );
+            assert!(
+                <$float as MathValue>::fabs(-0.0)
+                    .unwrap()
+                    .is_sign_positive()
+            );
+            assert_eq!(<$float as MathValue>::ulp(-0.0).unwrap(), tiny);
+            assert_eq!(<$float as MathValue>::ulp(-tiny).unwrap(), tiny);
+            assert_eq!(<$float as MathValue>::ulp(-1.0).unwrap(), $float::EPSILON);
+            assert_eq!(
+                <$float as MathValue>::ulp(-max).unwrap(),
+                max - max.next_down()
+            );
+            assert_eq!(<$float as MathValue>::ulp(-infinity).unwrap(), infinity);
+            assert!(<$float as MathValue>::ulp(nan).unwrap().is_nan());
         }
     };
 }
 
-check_width!(single_precision, f32, F32);
-check_width!(double_precision, f64, F64);
+check_width!(single_precision, f32);
+check_width!(double_precision, f64);

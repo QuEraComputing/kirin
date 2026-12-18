@@ -1,22 +1,21 @@
 //! Scalar math operations and floating-point constants.
 //!
-//! Wrap `Math<T>` in a language with IR type `T`. Use [`RealValue`] for
-//! floating-point execution or implement [`MathValue`] on the interpreter's
-//! value type.
+//! Wrap `Math<T>` in a language with IR type `T`. The primitive `f32` and `f64`
+//! implementations of [`MathValue`] return boolean predicates. The interpreter
+//! stores these results as `0.0` for false and `1.0` for true.
 //!
 //! ```
-//! use kirin_math::{MathValue, RealValue::{Bool, F64}};
+//! use kirin_math::MathValue;
 //!
-//! let root = F64(-1.0).sqrt().unwrap();
-//! assert_eq!(root.isnan(), Some(Bool(true)));
-//! assert_eq!(Bool(true).sqrt(), None);
+//! let root = MathValue::sqrt(-1.0_f64).unwrap();
+//! assert_eq!(root.isnan(), Some(true));
 //! ```
 
 pub mod interpreter;
 mod value;
 
 use kirin::prelude::*;
-pub use value::{MathValue, RealValue};
+pub use value::MathValue;
 
 pub mod constants {
     pub mod f32 {
