@@ -23,9 +23,9 @@ pub struct KirinStructOptions {
     #[darling(default)]
     pub edge: bool,
     #[darling(default)]
-    pub branch_stmt: bool,
+    pub branch_statement: bool,
     #[darling(default)]
-    pub no_stmt_equivalence: bool,
+    pub no_statement_equivalence: bool,
 }
 
 /// Raw darling-parsed options for enum inputs.
@@ -50,9 +50,9 @@ pub struct KirinEnumOptions {
     #[darling(default)]
     pub edge: bool,
     #[darling(default)]
-    pub branch_stmt: bool,
+    pub branch_statement: bool,
     #[darling(default)]
-    pub no_stmt_equivalence: bool,
+    pub no_statement_equivalence: bool,
 }
 
 /// Per-variant/statement options from `#[kirin(...)]`.
@@ -180,11 +180,11 @@ pub struct GlobalOptions {
     pub terminator: bool,
     /// Whether the statement is an edge.
     pub edge: bool,
-    /// Whether the type implements `BranchStmt` by hand
-    /// (`#[kirin(branch_stmt)]`), so `#[derive(Dialect)]` must not generate it.
-    pub branch_stmt: bool,
-    /// Whether `#[derive(Dialect)]` skips the `StmtEquivalence` implementation.
-    pub no_stmt_equivalence: bool,
+    /// Whether the type implements `BranchStatement` by hand
+    /// (`#[kirin(branch_statement)]`), so `#[derive(Dialect)]` must not generate it.
+    pub branch_statement: bool,
+    /// Whether `#[derive(Dialect)]` skips the `StatementEquivalence` implementation.
+    pub no_statement_equivalence: bool,
 }
 
 impl FromDeriveInput for GlobalOptions {
@@ -224,8 +224,8 @@ impl From<KirinStructOptions> for GlobalOptions {
             speculatable: opts.speculatable,
             terminator: opts.terminator,
             edge: opts.edge,
-            branch_stmt: opts.branch_stmt,
-            no_stmt_equivalence: opts.no_stmt_equivalence,
+            branch_statement: opts.branch_statement,
+            no_statement_equivalence: opts.no_statement_equivalence,
         }
     }
 }
@@ -256,8 +256,8 @@ impl From<KirinEnumOptions> for GlobalOptions {
             speculatable: value.speculatable,
             terminator: value.terminator,
             edge: value.edge,
-            branch_stmt: value.branch_stmt,
-            no_stmt_equivalence: value.no_stmt_equivalence,
+            branch_statement: value.branch_statement,
+            no_statement_equivalence: value.no_statement_equivalence,
         }
     }
 }

@@ -6,11 +6,11 @@ use crate::{Dialect, Symbol};
 /// Statement kinds and cross-stage attribute comparison.
 ///
 /// `#[derive(Dialect)]` generates this implementation by default. Use
-/// `#[kirin(no_stmt_equivalence)]` to skip the implementation and its kind
+/// `#[kirin(no_statement_equivalence)]` to skip the implementation and its kind
 /// type, for example when a wrapped type lacks this trait or an attribute
 /// lacks `PartialEq`. The generated implementation for `#[wraps]` delegates
-/// to each wrapped type's `StmtEquivalence` implementation.
-pub trait StmtEquivalence: Dialect {
+/// to each wrapped type's `StatementEquivalence` implementation.
+pub trait StatementEquivalence: Dialect {
     /// Which kind a statement is, ignoring every field.
     ///
     /// The derive generates a `<Name>Kind` type with one variant per kind of
@@ -36,5 +36,9 @@ pub trait StmtEquivalence: Dialect {
     /// `self` and one of `other` and is expected to compare their names in
     /// the two symbol tables. Every other field is compared with `==`, so a
     /// symbol nested in such a field compares by its stage-local id.
-    fn same_stmt(&self, other: &Self, same_symbol: &mut dyn FnMut(Symbol, Symbol) -> bool) -> bool;
+    fn same_statement(
+        &self,
+        other: &Self,
+        same_symbol: &mut dyn FnMut(Symbol, Symbol) -> bool,
+    ) -> bool;
 }

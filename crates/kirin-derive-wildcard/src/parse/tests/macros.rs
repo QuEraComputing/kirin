@@ -7,13 +7,16 @@ use super::helpers::{
     arg_ids, arg_shapes, error, ids, kind_name, matched_parser, name, names, parser, tail,
 };
 
-// --- parse_stmt_macro ---
+// --- parse_statement_macro ---
 
 #[test]
-fn parse_stmt_macro_reads_the_statement_name_and_arguments() {
+fn parse_statement_macro_reads_the_statement_name_and_arguments() {
     let mut parser = parser();
     let (path, args) = parser
-        .parse_stmt_macro(&parse_quote!(match_stmt![Arith::add(x, y)]), StmtMacro::Match)
+        .parse_statement_macro(
+            &parse_quote!(match_stmt![Arith::add(x, y)]),
+            StmtMacro::Match,
+        )
         .unwrap();
     let expected: syn::Path = parse_quote!(Arith::add);
     assert_eq!(path, expected);
@@ -21,13 +24,15 @@ fn parse_stmt_macro_reads_the_statement_name_and_arguments() {
 }
 
 #[test]
-fn parse_stmt_macro_accepts_a_longer_dialect_path_and_a_raw_name() {
+fn parse_statement_macro_accepts_a_longer_dialect_path_and_a_raw_name() {
     for mac in [
         parse_quote!(match_stmt![kirin_arith::Arith::add(x, y)]),
         parse_quote!(match_stmt![Scf::r#if(c)]),
     ] {
         assert!(
-            parser().parse_stmt_macro(&mac, StmtMacro::Match).is_ok(),
+            parser()
+                .parse_statement_macro(&mac, StmtMacro::Match)
+                .is_ok(),
             "{}",
             quote::quote!(#mac)
         );
@@ -37,10 +42,10 @@ fn parse_stmt_macro_accepts_a_longer_dialect_path_and_a_raw_name() {
 /// A list `[..]` of arguments fills one field; its elements are arguments
 /// like any other, `_` included.
 #[test]
-fn parse_stmt_macro_reads_list_arguments_as_one_field() {
+fn parse_statement_macro_reads_list_arguments_as_one_field() {
     let mut parser = parser();
     let (_, args) = parser
-        .parse_stmt_macro(
+        .parse_statement_macro(
             &parse_quote!(match_stmt![Func::call(f, [a, _, b], [])]),
             StmtMacro::Match,
         )
@@ -54,9 +59,9 @@ fn parse_stmt_macro_reads_list_arguments_as_one_field() {
 }
 
 #[test]
-fn parse_stmt_macro_rejects_nested_lists() {
+fn parse_statement_macro_rejects_nested_lists() {
     assert_eq!(
-        error(parser().parse_stmt_macro(
+        error(parser().parse_statement_macro(
             &parse_quote!(match_stmt![Func::call([[a]])]),
             StmtMacro::Match
         )),
@@ -65,10 +70,13 @@ fn parse_stmt_macro_rejects_nested_lists() {
 }
 
 #[test]
-fn parse_stmt_macro_makes_each_underscore_its_own_anonymous_hole() {
+fn parse_statement_macro_makes_each_underscore_its_own_anonymous_hole() {
     let mut parser = parser();
     let (_, args) = parser
-        .parse_stmt_macro(&parse_quote!(match_stmt![Arith::add(_, _)]), StmtMacro::Match)
+        .parse_statement_macro(
+            &parse_quote!(match_stmt![Arith::add(_, _)]),
+            StmtMacro::Match,
+        )
         .unwrap();
     let model = parser.model;
     let [a, b] = arg_ids(&args)[..] else {
@@ -83,7 +91,7 @@ fn parse_stmt_macro_makes_each_underscore_its_own_anonymous_hole() {
 
 /// The checks on a statement's path name the macro the statement is named with.
 #[test]
-fn parse_stmt_macro_names_create_in_its_path_errors() {
+fn parse_statement_macro_names_create_in_its_path_errors() {
     let cases: [(syn::Macro, &str); 3] = [
         (
             parse_quote!(create![add(x)]),
@@ -100,7 +108,7 @@ fn parse_stmt_macro_names_create_in_its_path_errors() {
     ];
     for (mac, message) in cases {
         assert_eq!(
-            error(parser().parse_stmt_macro(&mac, StmtMacro::Create)),
+            error(parser().parse_statement_macro(&mac, StmtMacro::Create)),
             message
         );
     }
@@ -110,7 +118,7 @@ fn parse_stmt_macro_names_create_in_its_path_errors() {
 /// result types are not compared when matching, and a built statement's results
 /// get the placeholder type, so writing one is a syntax error.
 #[test]
-fn parse_stmt_macro_rejects_result_types() {
+fn parse_statement_macro_rejects_result_types() {
     for (mac, allowed) in [
         (
             parse_quote!(match_stmt![Arith::add(x, y) -> ArithType::I64]),
@@ -121,28 +129,33 @@ fn parse_stmt_macro_rejects_result_types() {
             StmtMacro::Create,
         ),
     ] {
-        assert!(parser().parse_stmt_macro(&mac, allowed).is_err());
+        assert!(parser().parse_statement_macro(&mac, allowed).is_err());
     }
 }
 
 /// Only `match_stmt![..]` initializes a `let` before `rewrite!`, and only
 /// `create![..]` one in its body.
 #[test]
-fn parse_stmt_macro_accepts_only_the_allowed_macro() {
+fn parse_statement_macro_accepts_only_the_allowed_macro() {
     assert_eq!(
-        error(parser().parse_stmt_macro(&parse_quote!(create![Arith::neg(x)]), StmtMacro::Match)),
+        error(
+            parser().parse_statement_macro(&parse_quote!(create![Arith::neg(x)]), StmtMacro::Match)
+        ),
         "only `match_stmt!` macro invocations are allowed as initializers before `rewrite!`, e.g. `let r = match_stmt![Arith::add(x, y)];`"
     );
     assert_eq!(
         error(
-            parser().parse_stmt_macro(&parse_quote!(match_stmt![Arith::neg(x)]), StmtMacro::Create)
+            parser().parse_statement_macro(
+                &parse_quote!(match_stmt![Arith::neg(x)]),
+                StmtMacro::Create
+            )
         ),
         "only `create!` macro invocations are allowed as initializers in the body of `rewrite!`, e.g. `let r = create![Arith::add(x, y)];`"
     );
 }
 
 #[test]
-fn parse_stmt_macro_rejects_malformed_invocations() {
+fn parse_statement_macro_rejects_malformed_invocations() {
     let cases: [(syn::Macro, &str); 7] = [
         (
             parse_quote!(other![add(x)]),
@@ -175,17 +188,17 @@ fn parse_stmt_macro_rejects_malformed_invocations() {
     ];
     for (mac, message) in cases {
         assert_eq!(
-            error(parser().parse_stmt_macro(&mac, StmtMacro::Match)),
+            error(parser().parse_statement_macro(&mac, StmtMacro::Match)),
             message
         );
     }
 }
 
 #[test]
-fn parse_stmt_macro_requires_a_call() {
+fn parse_statement_macro_requires_a_call() {
     assert!(
         parser()
-            .parse_stmt_macro(&parse_quote!(match_stmt![add]), StmtMacro::Match)
+            .parse_statement_macro(&parse_quote!(match_stmt![add]), StmtMacro::Match)
             .is_err()
     );
 }

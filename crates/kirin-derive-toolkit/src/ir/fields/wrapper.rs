@@ -8,8 +8,8 @@ use quote::quote;
 /// (usually another dialect's statement). The wrapper tracks which field
 /// holds the inner type, the delegated type, and how the field stores it.
 ///
-/// The field may store the dialect inline (`Stmt(Inner)`) or behind explicit
-/// `Box` layers (`Stmt(Box<Inner>)`). [`Wrapper::ty`] is always the delegated
+/// The field may store the dialect inline (`Statement(Inner)`) or behind explicit
+/// `Box` layers (`Statement(Box<Inner>)`). [`Wrapper::ty`] is always the delegated
 /// type (`Inner`), the type delegating traits are implemented on, while
 /// [`Wrapper::field_ty`] is the field's type as declared. Generated code
 /// converts between the two with [`Wrapper::store`], [`Wrapper::project`],
@@ -190,8 +190,8 @@ impl Wrapper {
         }
     }
 
-    /// For enum Lang<L: Dialect> { Stmt(L), ... }, this function identifies
-    /// variants like `Stmt(L)` where the wrapped type is a bare type param.
+    /// For enum Lang<L: Dialect> { Statement(L), ... }, this function identifies
+    /// variants like `Statement(L)` where the wrapped type is a bare type param.
     ///
     /// The derive treats such a variant specially, for two reasons:
     /// - In the generated impls, `L` is only known to implement what its

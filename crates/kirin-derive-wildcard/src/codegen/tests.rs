@@ -250,11 +250,11 @@ fn results_leaves_an_anonymous_value_unnamed() {
     assert_eq!(code.to_string().matches(". name").count(), 1, "{code}");
 }
 
-// --- dialect_stmt ---
+// --- dialect_statement ---
 
-/// The code `dialect_stmt` generates for the rule's first statement, a dialect
+/// The code `dialect_statement` generates for the rule's first statement, a dialect
 /// statement.
-fn first_dialect_stmt(item: &syn::ItemFn) -> (String, String, syn::Ident) {
+fn first_dialect_statement(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
@@ -266,7 +266,7 @@ fn first_dialect_stmt(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     else {
         panic!("expected a dialect statement");
     };
-    let tokens = codegen.dialect_stmt(stmt, path, args, result_fields);
+    let tokens = codegen.dialect_statement(stmt, path, args, result_fields);
     let statement = codegen.statement_ident(stmt);
     (
         tokens.to_string(),
@@ -276,14 +276,14 @@ fn first_dialect_stmt(item: &syn::ItemFn) -> (String, String, syn::Ident) {
 }
 
 #[test]
-fn dialect_stmt_builds_with_the_dialect_constructor() {
+fn dialect_statement_builds_with_the_dialect_constructor() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
-    let (tokens, results, statement) = first_dialect_stmt(&item);
+    let (tokens, results, statement) = first_dialect_statement(&item);
     let definition = quote! {
         let #statement = stage
             .statement()
@@ -300,14 +300,14 @@ fn dialect_stmt_builds_with_the_dialect_constructor() {
 }
 
 #[test]
-fn dialect_stmt_maps_a_raw_name_and_keeps_the_dialect_path() {
+fn dialect_statement_maps_a_raw_name_and_keeps_the_dialect_path() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![scf::Scf::r#if(c)];
             replace!(r, c)
         }
     );
-    let (tokens, _, _) = first_dialect_stmt(&item);
+    let (tokens, _, _) = first_dialect_statement(&item);
     let constructor = quote!(scf::Scf::new_if).to_string();
     assert!(tokens.contains(&constructor), "{tokens}");
 }
@@ -315,14 +315,14 @@ fn dialect_stmt_maps_a_raw_name_and_keeps_the_dialect_path() {
 /// A list `[..]` of arguments or results is passed as one `Vec`, spelled out
 /// so an empty list has a type.
 #[test]
-fn dialect_stmt_passes_each_list_as_a_vec() {
+fn dialect_statement_passes_each_list_as_a_vec() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let (q, [r]) = match_stmt![Func::call(f, [x, y], [])];
             replace!(q, x)
         }
     );
-    let (tokens, results, statement) = first_dialect_stmt(&item);
+    let (tokens, results, statement) = first_dialect_statement(&item);
     let definition = quote! {
         let #statement = stage
             .statement()

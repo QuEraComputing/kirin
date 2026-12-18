@@ -1,20 +1,20 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-use super::generate::{FieldNames, Stmt, StmtEquivalenceCodegen};
+use super::generate::{FieldNames, StatementEquivalenceCodegen, Stmt};
 
 /// The generated `Kind` of one input.
 pub(super) struct Kind {
     /// The kind type's definition and impls; empty for a `#[wraps]` struct,
     /// which uses the wrapped type's kind.
     pub(super) definition: TokenStream,
-    /// The type `StmtEquivalence::Kind` is set to.
+    /// The type `StatementEquivalence::Kind` is set to.
     pub(super) ty: TokenStream,
-    /// The body of `StmtEquivalence::kind`.
+    /// The body of `StatementEquivalence::kind`.
     pub(super) body: TokenStream,
 }
 
-impl StmtEquivalenceCodegen<'_> {
+impl StatementEquivalenceCodegen<'_> {
     pub(super) fn kind(&self) -> Kind {
         let name = &self.input.name;
         let kind_name = format_ident!("{}Kind", name);
@@ -36,10 +36,10 @@ impl StmtEquivalenceCodegen<'_> {
                     let inner = wrapper.borrow(quote!(#ours));
                     Kind {
                         definition: TokenStream::new(),
-                        ty: quote! { <#ty as #krate::StmtEquivalence>::Kind },
+                        ty: quote! { <#ty as #krate::StatementEquivalence>::Kind },
                         body: quote! {
                             let Self { #member: #ours, .. } = self;
-                            <#ty as #krate::StmtEquivalence>::kind(#inner)
+                            <#ty as #krate::StatementEquivalence>::kind(#inner)
                         },
                     }
                 }
@@ -112,7 +112,7 @@ impl StmtEquivalenceCodegen<'_> {
                 let inner = wrapper.borrow(quote!(#ours));
                 quote! {
                     #path { #member: #ours, .. } => #kind_name::#variant(
-                        <#ty as #krate::StmtEquivalence>::kind(#inner)
+                        <#ty as #krate::StatementEquivalence>::kind(#inner)
                     )
                 }
             }
@@ -140,7 +140,7 @@ impl StmtEquivalenceCodegen<'_> {
             match &stmt.definition.wraps {
                 Some(wrapper) => {
                     let ty = &wrapper.ty;
-                    quote! { #variant(<#ty as #krate::StmtEquivalence>::Kind) }
+                    quote! { #variant(<#ty as #krate::StatementEquivalence>::Kind) }
                 }
                 None => quote! { #variant },
             }

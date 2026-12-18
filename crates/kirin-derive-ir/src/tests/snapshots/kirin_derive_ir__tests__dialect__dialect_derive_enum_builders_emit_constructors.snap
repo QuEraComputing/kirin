@@ -1338,7 +1338,7 @@ impl<T: CompileTimeValue> ::kirin::ir::HasCallableBody for Arith<T> {
     }
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::BranchStmt for Arith<T> {
+impl<T: CompileTimeValue> ::kirin::ir::BranchStatement for Arith<T> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Add {
@@ -1385,20 +1385,20 @@ enum ArithKind {
     CondBr,
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::StmtEquivalence for Arith<T>
+impl<T: CompileTimeValue> ::kirin::ir::StatementEquivalence for Arith<T>
 where
     Arith<T>: ::kirin::ir::Dialect,
     std::marker::PhantomData<T>: ::core::cmp::PartialEq,
 {
     type Kind = ArithKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Add { .. } => ArithKind::Add,
             Self::CondBr { .. } => ArithKind::CondBr,
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

@@ -130,13 +130,13 @@ impl RuleModel {
     /// Whether `id` corresponds to the result of a `match_stmt![..]` in the
     /// match, rather than a hole, a native result, or a statement a `rewrite!`
     /// body builds.
-    pub fn is_matched_stmt_result(&self, id: ValueId) -> bool {
-        self.is_matched_stmt(self.value(id).stmt)
+    pub fn is_matched_statement_result(&self, id: ValueId) -> bool {
+        self.is_matched_statement(self.value(id).stmt)
     }
 
     /// Whether `stmt` corresponds to a `match_stmt![..]` in the match, rather
     /// than a hole, a native call, or a statement a `rewrite!` body builds.
-    pub fn is_matched_stmt(&self, stmt: StmtId) -> bool {
+    pub fn is_matched_statement(&self, stmt: StmtId) -> bool {
         self.body.contains(&stmt) && matches!(self.statement(stmt).kind, StmtKind::Dialect { .. })
     }
 

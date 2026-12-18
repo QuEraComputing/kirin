@@ -9,7 +9,7 @@ use crate::PatternStatement;
 /// is ended by its [`Rewrite`](crate::Rewrite), so a matched terminator of
 /// `L` is an ordinary statement of it. That is why the `Dialect` traits are derived one by one
 /// instead of with `#[derive(Dialect)]`, which would delegate `is_terminator`
-/// too. [`BranchStmt`] has no standalone derive, so it is implemented by hand.
+/// too. [`BranchStatement`] has no standalone derive, so it is implemented by hand.
 #[derive(
     Debug,
     Clone,
@@ -45,7 +45,7 @@ use crate::PatternStatement;
 #[wraps]
 #[kirin(type = L::Type)]
 pub enum PatternLanguage<L: Dialect> {
-    Stmt(L),
+    Statement(L),
     Wildcard(PatternStatement<L::Type>),
 }
 
@@ -56,7 +56,7 @@ impl<L: Dialect> PatternLanguage<L> {
     where
         Stmt: kirin::ir::Embed<L, Route>,
     {
-        Self::Stmt(stmt.embed())
+        Self::Statement(stmt.embed())
     }
 
     /// The wildcard statement `stmt` as a statement of the pattern, such as
@@ -77,24 +77,24 @@ impl<L: Dialect> Dialect for PatternLanguage<L> {
 impl<L: Dialect> IsTerminator for PatternLanguage<L> {
     fn is_terminator(&self) -> bool {
         match self {
-            Self::Stmt(_) => false,
+            Self::Statement(_) => false,
             Self::Wildcard(statement) => statement.is_terminator(),
         }
     }
 }
 
 /// Forwards to the wrapped statement, matching the derived `HasSuccessors`.
-impl<L: Dialect> BranchStmt for PatternLanguage<L> {
+impl<L: Dialect> BranchStatement for PatternLanguage<L> {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match self {
-            Self::Stmt(stmt) => stmt.successor_operands(index),
+            Self::Statement(stmt) => stmt.successor_operands(index),
             Self::Wildcard(statement) => statement.successor_operands(index),
         }
     }
 
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
         match self {
-            Self::Stmt(stmt) => stmt.successor_operands_mut(index),
+            Self::Statement(stmt) => stmt.successor_operands_mut(index),
             Self::Wildcard(statement) => statement.successor_operands_mut(index),
         }
     }

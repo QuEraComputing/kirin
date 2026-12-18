@@ -79,7 +79,7 @@ pub(crate) enum StmtKind {
     Hole,
     /// A dialect statement: a statement of one of the dialects of the rule's
     /// language, as opposed to the wildcard statements the other kinds
-    /// become. It becomes a `PatternLanguage::Stmt` in the pattern.
+    /// become. It becomes a `PatternLanguage::Statement` in the pattern.
     ///
     /// `let r = match_stmt![Arith::mul(x, c)];`: the matching of a statement
     /// named by its `path`, `Arith::mul`, applied to `args`.

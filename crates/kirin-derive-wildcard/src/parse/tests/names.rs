@@ -70,31 +70,33 @@ fn resolve_does_not_check_whether_a_value_is_still_usable() {
     assert_eq!(parser.resolve_value(&parse_quote!(r)).unwrap(), r);
 }
 
-// --- resolve_stmt ---
+// --- resolve_statement ---
 
 #[test]
-fn resolve_stmt_takes_the_name_of_a_statement_or_of_one_of_its_results() {
+fn resolve_statement_takes_the_name_of_a_statement_or_of_one_of_its_results() {
     let parser =
         parser_matching(&[parse_quote!(let dm @ (q, rem) = match_stmt![Arith::divmod(x, y)];)]);
     let stmt = *parser.model().body().last().unwrap();
     for target in [parse_quote!(dm), parse_quote!(q), parse_quote!(rem)] {
-        assert_eq!(parser.resolve_stmt(&target, "misuse").unwrap(), stmt);
+        assert_eq!(parser.resolve_statement(&target, "misuse").unwrap(), stmt);
     }
 }
 
 #[test]
-fn resolve_stmt_names_a_statement_without_results() {
+fn resolve_statement_names_a_statement_without_results() {
     let parser = parser_matching(&[parse_quote!(let k @ () = match_stmt![Sink::sink(x)];)]);
     let stmt = *parser.model().body().last().unwrap();
     assert!(parser.model().statement(stmt).results.is_empty());
     assert_eq!(
-        parser.resolve_stmt(&parse_quote!(k), "misuse").unwrap(),
+        parser
+            .resolve_statement(&parse_quote!(k), "misuse")
+            .unwrap(),
         stmt
     );
 }
 
 #[test]
-fn resolve_stmt_rejects_anything_but_a_matched_statement() {
+fn resolve_statement_rejects_anything_but_a_matched_statement() {
     let parser = parser_matching(&[
         parse_quote!(let r = match_stmt![Arith::neg(x)];),
         parse_quote!(let k = f(x);),
@@ -107,7 +109,7 @@ fn resolve_stmt_rejects_anything_but_a_matched_statement() {
         parse_quote!(_),
         parse_quote!(a::b),
     ] {
-        assert_eq!(error(parser.resolve_stmt(&target, "misuse")), "misuse");
+        assert_eq!(error(parser.resolve_statement(&target, "misuse")), "misuse");
     }
 }
 

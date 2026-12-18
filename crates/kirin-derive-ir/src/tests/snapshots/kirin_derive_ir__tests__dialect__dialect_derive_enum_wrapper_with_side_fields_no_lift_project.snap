@@ -1214,14 +1214,14 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchStmt for MixedWraps {
+impl ::kirin::ir::BranchStatement for MixedWraps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Simple(field_0) => {
-                <SimpleOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
+                <SimpleOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
             Self::Wrapped { inner, tag } => {
-                <InnerOp as ::kirin::ir::BranchStmt>::successor_operands(inner, index)
+                <InnerOp as ::kirin::ir::BranchStatement>::successor_operands(inner, index)
             }
         }
     }
@@ -1231,10 +1231,10 @@ impl ::kirin::ir::BranchStmt for MixedWraps {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Simple(field_0) => {
-                <SimpleOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
+                <SimpleOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
             Self::Wrapped { inner, tag } => {
-                <InnerOp as ::kirin::ir::BranchStmt>::successor_operands_mut(inner, index)
+                <InnerOp as ::kirin::ir::BranchStatement>::successor_operands_mut(inner, index)
             }
         }
     }
@@ -1243,17 +1243,17 @@ impl ::kirin::ir::BranchStmt for MixedWraps {
 #[automatically_derived]
 enum MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
-    Simple(<SimpleOp as ::kirin::ir::StmtEquivalence>::Kind),
-    Wrapped(<InnerOp as ::kirin::ir::StmtEquivalence>::Kind),
+    Simple(<SimpleOp as ::kirin::ir::StatementEquivalence>::Kind),
+    Wrapped(<InnerOp as ::kirin::ir::StatementEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -1262,15 +1262,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -1283,15 +1283,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -1304,8 +1304,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for MixedWrapsKind
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -1315,35 +1315,35 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for MixedWraps
+impl ::kirin::ir::StatementEquivalence for MixedWraps
 where
-    SimpleOp: ::kirin::ir::StmtEquivalence,
-    InnerOp: ::kirin::ir::StmtEquivalence,
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
     MixedWraps: ::kirin::ir::Dialect,
 {
     type Kind = MixedWrapsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Simple { 0: __self_0, .. } => {
-                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Wrapped {
                 inner: __self_inner,
                 ..
-            } => MixedWrapsKind::Wrapped(<InnerOp as ::kirin::ir::StmtEquivalence>::kind(
+            } => MixedWrapsKind::Wrapped(<InnerOp as ::kirin::ir::StatementEquivalence>::kind(
                 __self_inner,
             )),
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Simple { 0: __self_0, .. }, Self::Simple { 0: __other_0, .. }) => {
-                (<SimpleOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<SimpleOp as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,
@@ -1361,7 +1361,7 @@ where
                     ..
                 },
             ) => {
-                (<InnerOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<InnerOp as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_inner,
                     __other_inner,
                     same_symbol,

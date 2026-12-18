@@ -760,7 +760,7 @@ impl ::kirin::ir::HasCallableBody for CallOp {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchStmt for CallOp {
+impl ::kirin::ir::BranchStatement for CallOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
             let _ = index;
@@ -782,16 +782,16 @@ impl ::kirin::ir::BranchStmt for CallOp {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct CallOpKind;
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for CallOp
+impl ::kirin::ir::StatementEquivalence for CallOp
 where
     CallOp: ::kirin::ir::Dialect,
 {
     type Kind = CallOpKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         CallOpKind
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

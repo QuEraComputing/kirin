@@ -1,16 +1,16 @@
 ---
-source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/statement_equivalence/tests.rs
 expression: generate(input)
 ---
 #[doc = "The kind of a [`Language`] statement."]
 #[automatically_derived]
 pub enum LanguageKind<T: CompileTimeValue>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
-    Arith(<Arith<T> as ::kirin::ir::StmtEquivalence>::Kind),
-    Constant(<Constant<T> as ::kirin::ir::StmtEquivalence>::Kind),
+    Arith(<Arith<T> as ::kirin::ir::StatementEquivalence>::Kind),
+    Constant(<Constant<T> as ::kirin::ir::StatementEquivalence>::Kind),
     #[doc(hidden)]
     __Phantom(
         ::core::convert::Infallible,
@@ -20,8 +20,8 @@ where
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::clone::Clone for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -30,15 +30,15 @@ where
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::marker::Copy for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::cmp::PartialEq for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -51,15 +51,15 @@ where
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::cmp::Eq for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::hash::Hash for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -73,8 +73,8 @@ where
 #[automatically_derived]
 impl<T: CompileTimeValue> ::core::fmt::Debug for LanguageKind<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -85,39 +85,39 @@ where
     }
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::StmtEquivalence for Language<T>
+impl<T: CompileTimeValue> ::kirin::ir::StatementEquivalence for Language<T>
 where
-    Arith<T>: ::kirin::ir::StmtEquivalence,
-    Constant<T>: ::kirin::ir::StmtEquivalence,
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
     Language<T>: ::kirin::ir::Dialect,
 {
     type Kind = LanguageKind<T>;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Arith { 0: __self_0, .. } => {
-                LanguageKind::Arith(<Arith<T> as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+                LanguageKind::Arith(<Arith<T> as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Constant { 0: __self_0, .. } => LanguageKind::Constant(
-                <Constant<T> as ::kirin::ir::StmtEquivalence>::kind(__self_0),
+                <Constant<T> as ::kirin::ir::StatementEquivalence>::kind(__self_0),
             ),
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Arith { 0: __self_0, .. }, Self::Arith { 0: __other_0, .. }) => {
-                (<Arith<T> as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<Arith<T> as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,
                 ))
             }
             (Self::Constant { 0: __self_0, .. }, Self::Constant { 0: __other_0, .. }) => {
-                (<Constant<T> as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<Constant<T> as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,

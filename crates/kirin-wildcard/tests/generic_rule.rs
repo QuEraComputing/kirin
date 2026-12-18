@@ -63,7 +63,7 @@ where
     };
     let neg = |operand: Statement, stmt: Statement| {
         let neg = Arith::new_neg(result(&stage, operand), result(&stage, stmt));
-        PatternLanguage::Stmt(Lang::from(neg))
+        PatternLanguage::Statement(Lang::from(neg))
     };
     assert_eq!(a.expect_info(&stage).definition(), &neg(x, a));
     assert_eq!(r.expect_info(&stage).definition(), &neg(a, r));

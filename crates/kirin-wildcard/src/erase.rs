@@ -1,10 +1,10 @@
 use kirin::prelude::*;
 
-use crate::StmtRef;
+use crate::StatementRef;
 
 /// Erases a matched statement.
 ///
-/// The statement is held as a [`StmtRef`] rather than through one of its
+/// The statement is held as a [`StatementRef`] rather than through one of its
 /// results, so a statement without results can be erased too.
 ///
 /// The statement's results must have no remaining uses when the erase runs:
@@ -17,7 +17,7 @@ use crate::StmtRef;
 #[kirin(builders, type = T)]
 pub struct Erase<T: CompileTimeValue> {
     #[kirin(into)]
-    target: StmtRef,
+    target: StatementRef,
     #[kirin(default)]
     marker: std::marker::PhantomData<T>,
 }

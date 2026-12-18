@@ -370,7 +370,7 @@ pub enum RewriteError {
     /// arguments, which the merge deletes.
     ReplacementIsMergedArgument { block: Block, value: SSAValue },
     /// `stmt` branches to a block through successor position `successor`, but
-    /// its [`BranchStmt`](crate::BranchStmt) gives no editable operand list for
+    /// its [`BranchStatement`](crate::BranchStatement) gives no editable operand list for
     /// that edge.
     NoSuccessorOperands { stmt: Statement, successor: usize },
     /// The operand list `stmt` forwards on successor `successor` has no slot at

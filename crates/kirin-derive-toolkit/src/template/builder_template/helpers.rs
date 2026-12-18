@@ -17,7 +17,7 @@ pub(super) struct StatementInfo {
 
 /// The statement's name in generated function names: its Rust name in snake
 /// case. So `Add` gives builder name `op_add` and constructor name `new_add`.
-fn stmt_name(statement: &ir::Statement<StandardLayout>) -> String {
+fn statement_name(statement: &ir::Statement<StandardLayout>) -> String {
     to_snake_case(statement.name.to_string())
 }
 
@@ -26,7 +26,11 @@ pub(super) fn build_fn_name(
     statement: &ir::Statement<StandardLayout>,
 ) -> syn::Ident {
     let default_name = if is_enum {
-        format_ident!("op_{}", stmt_name(statement), span = statement.name.span())
+        format_ident!(
+            "op_{}",
+            statement_name(statement),
+            span = statement.name.span()
+        )
     } else {
         format_ident!("new", span = statement.name.span())
     };
@@ -42,7 +46,11 @@ pub(super) fn build_fn_name(
 /// The name of the constructor returning the statement as a value:
 /// `new_{stmt}` for enum variants and structs alike.
 pub(super) fn constructor_name(statement: &ir::Statement<StandardLayout>) -> syn::Ident {
-    format_ident!("new_{}", stmt_name(statement), span = statement.name.span())
+    format_ident!(
+        "new_{}",
+        statement_name(statement),
+        span = statement.name.span()
+    )
 }
 
 fn build_result_module_name(input: &InputMeta) -> syn::Ident {

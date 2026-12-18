@@ -1,23 +1,23 @@
 ---
-source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/statement_equivalence/tests.rs
 expression: generate(input)
 ---
 #[doc = "The kind of a [`Language`] statement."]
 #[automatically_derived]
 pub enum LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
-    Stmts(<Stmts as ::kirin::ir::StmtEquivalence>::Kind),
-    Tagged(<Constant as ::kirin::ir::StmtEquivalence>::Kind),
+    Statements(<Statements as ::kirin::ir::StatementEquivalence>::Kind),
+    Tagged(<Constant as ::kirin::ir::StatementEquivalence>::Kind),
     Nop,
 }
 #[automatically_derived]
 impl ::core::clone::Clone for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -26,19 +26,19 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Stmts(a), Self::Stmts(b)) => a == b,
+            (Self::Statements(a), Self::Statements(b)) => a == b,
             (Self::Tagged(a), Self::Tagged(b)) => a == b,
             (Self::Nop, Self::Nop) => true,
             _ => false,
@@ -48,20 +48,20 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
         match self {
-            Self::Stmts(kind) => ::core::hash::Hash::hash(kind, state),
+            Self::Statements(kind) => ::core::hash::Hash::hash(kind, state),
             Self::Tagged(kind) => ::core::hash::Hash::hash(kind, state),
             Self::Nop => {}
         }
@@ -70,48 +70,48 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for LanguageKind
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
-            Self::Stmts(kind) => f.debug_tuple("Stmts").field(kind).finish(),
+            Self::Statements(kind) => f.debug_tuple("Statements").field(kind).finish(),
             Self::Tagged(kind) => f.debug_tuple("Tagged").field(kind).finish(),
             Self::Nop => f.write_str("Nop"),
         }
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for Language
+impl ::kirin::ir::StatementEquivalence for Language
 where
-    Stmts: ::kirin::ir::StmtEquivalence,
-    Constant: ::kirin::ir::StmtEquivalence,
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
     Language: ::kirin::ir::Dialect,
 {
     type Kind = LanguageKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Stmts { 0: __self_0, .. } => {
-                LanguageKind::Stmts(<Stmts as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+            Self::Statements { 0: __self_0, .. } => {
+                LanguageKind::Statements(<Statements as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Tagged {
                 inner: __self_inner,
                 ..
-            } => LanguageKind::Tagged(<Constant as ::kirin::ir::StmtEquivalence>::kind(
+            } => LanguageKind::Tagged(<Constant as ::kirin::ir::StatementEquivalence>::kind(
                 __self_inner,
             )),
             Self::Nop { .. } => LanguageKind::Nop,
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
-            (Self::Stmts { 0: __self_0, .. }, Self::Stmts { 0: __other_0, .. }) => {
-                (<Stmts as ::kirin::ir::StmtEquivalence>::same_stmt(
+            (Self::Statements { 0: __self_0, .. }, Self::Statements { 0: __other_0, .. }) => {
+                (<Statements as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,
@@ -129,7 +129,7 @@ where
                     ..
                 },
             ) => {
-                (<Constant as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<Constant as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_inner,
                     __other_inner,
                     same_symbol,

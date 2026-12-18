@@ -14,7 +14,7 @@ pub(crate) enum Name {
     /// A value: a hole, a result of a statement, or a result of a native call.
     Value(ValueId),
     /// A statement itself, named by `let s @ (..) = match_stmt![..]`.
-    Stmt(StmtId),
+    Statement(StmtId),
 }
 
 impl RuleParser {
@@ -24,7 +24,7 @@ impl RuleParser {
     pub(super) fn resolve_value(&mut self, name: &syn::Ident) -> syn::Result<ValueId> {
         match self.names.get(&name.unraw().to_string()).copied() {
             Some(Name::Value(id)) => Ok(id),
-            Some(Name::Stmt(_)) => Err(syn::Error::new_spanned(
+            Some(Name::Statement(_)) => Err(syn::Error::new_spanned(
                 name,
                 format!("`{name}` names a statement, not a value: use one of its results"),
             )),
@@ -42,7 +42,11 @@ impl RuleParser {
     /// the statement producing the result is returned.
     ///
     /// Fails with message `misuse` if `target` is not such a name, e.g. a hole.
-    pub(super) fn resolve_stmt(&self, target: &syn::Expr, misuse: &str) -> syn::Result<StmtId> {
+    pub(super) fn resolve_statement(
+        &self,
+        target: &syn::Expr,
+        misuse: &str,
+    ) -> syn::Result<StmtId> {
         // Defer creating error to only when it is needed
         let misuse = || syn::Error::new_spanned(target, misuse);
 
@@ -55,12 +59,12 @@ impl RuleParser {
         };
 
         let stmt = match self.names.get(&name.unraw().to_string()) {
-            Some(&Name::Stmt(stmt)) => stmt,
+            Some(&Name::Statement(stmt)) => stmt,
             Some(&Name::Value(id)) => self.model.value(id).stmt,
             None => return Err(misuse()),
         };
         // Should not resolve for statements inside the rewrite block
-        if !self.model.is_matched_stmt(stmt) {
+        if !self.model.is_matched_statement(stmt) {
             return Err(misuse());
         }
         Ok(stmt)
@@ -127,7 +131,7 @@ impl RuleParser {
         let stmt = self.model.add_statement(span, kind, values);
         if let Some(name) = stmt_name {
             self.names
-                .insert(name.unraw().to_string(), Name::Stmt(stmt));
+                .insert(name.unraw().to_string(), Name::Statement(stmt));
         }
         for &id in &self.model.statement(stmt).results {
             if let Some(name) = &self.model.value(id).name {

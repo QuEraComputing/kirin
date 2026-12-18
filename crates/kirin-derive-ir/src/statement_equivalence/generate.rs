@@ -9,7 +9,7 @@ pub(crate) fn generate(
     vis: &syn::Visibility,
     crate_path: &syn::Path,
 ) -> TokenStream {
-    StmtEquivalenceCodegen::new(input, vis, crate_path).generate()
+    StatementEquivalenceCodegen::new(input, vis, crate_path).generate()
 }
 
 /// One statement of the derive input: the struct, or one enum variant.
@@ -30,7 +30,7 @@ impl Stmt<'_> {
 }
 
 /// The generator for the matching portion of one `#[derive(Dialect)]`.
-pub(super) struct StmtEquivalenceCodegen<'a> {
+pub(super) struct StatementEquivalenceCodegen<'a> {
     pub(super) input: &'a Input<StandardLayout>,
     /// The visibility of the input, given to the generated kind type.
     pub(super) vis: &'a syn::Visibility,
@@ -41,7 +41,7 @@ pub(super) struct StmtEquivalenceCodegen<'a> {
     pub(super) has_hidden_variants: bool,
 }
 
-impl<'a> StmtEquivalenceCodegen<'a> {
+impl<'a> StatementEquivalenceCodegen<'a> {
     fn new(
         input: &'a Input<StandardLayout>,
         vis: &'a syn::Visibility,
@@ -95,20 +95,20 @@ impl<'a> StmtEquivalenceCodegen<'a> {
         let where_clause = self.where_clause(&predicates);
         let kind = self.kind();
         let (kind_definition, kind_ty, kind_body) = (&kind.definition, &kind.ty, &kind.body);
-        let same_stmt_body = self.same_stmt_body();
+        let same_statement_body = self.same_statement_body();
         quote! {
             #kind_definition
 
             #[automatically_derived]
-            impl #impl_generics #krate::StmtEquivalence for #name #ty_generics #where_clause {
+            impl #impl_generics #krate::StatementEquivalence for #name #ty_generics #where_clause {
                 type Kind = #kind_ty;
 
-                fn kind(&self) -> <Self as #krate::StmtEquivalence>::Kind {
+                fn kind(&self) -> <Self as #krate::StatementEquivalence>::Kind {
                     #kind_body
                 }
 
                 #[allow(unused_variables)]
-                fn same_stmt(
+                fn same_statement(
                     &self,
                     other: &Self,
                     same_symbol: &mut dyn FnMut(
@@ -116,13 +116,13 @@ impl<'a> StmtEquivalenceCodegen<'a> {
                         #krate::Symbol,
                     ) -> bool,
                 ) -> bool {
-                    #same_stmt_body
+                    #same_statement_body
                 }
             }
         }
     }
 
-    /// `Wrapped: StmtEquivalence` for each type a `#[wraps]` delegates to.
+    /// `Wrapped: StatementEquivalence` for each type a `#[wraps]` delegates to.
     pub(super) fn wrapper_predicates(&self) -> Vec<TokenStream> {
         let krate = &self.krate;
         self.stmts
@@ -130,7 +130,7 @@ impl<'a> StmtEquivalenceCodegen<'a> {
             .filter_map(|stmt| stmt.definition.wraps.as_ref())
             .map(|wrapper| {
                 let ty = &wrapper.ty;
-                quote! { #ty: #krate::StmtEquivalence }
+                quote! { #ty: #krate::StatementEquivalence }
             })
             .collect()
     }

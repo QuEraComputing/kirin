@@ -321,7 +321,9 @@ fn parse_pat_rejects_at_outside_a_statement() {
     let message = "`@` can only name the statement of a `match_stmt![..]`, e.g. `let s @ (q, r) = match_stmt![..]`";
     assert_eq!(error(RuleParser::parse_pat(&parse_quote!(x @ _))), message);
     assert_eq!(
-        error(RuleParser::parse_stmt_pat(&parse_quote!(s @ (q @ _, r)))),
+        error(RuleParser::parse_statement_pat(
+            &parse_quote!(s @ (q @ _, r))
+        )),
         message
     );
     assert_eq!(
@@ -331,11 +333,11 @@ fn parse_pat_rejects_at_outside_a_statement() {
 }
 
 #[test]
-fn parse_stmt_pat_splits_the_statement_name_from_its_results() {
-    let (name, results, _) = RuleParser::parse_stmt_pat(&parse_quote!(dm @ (q, _))).unwrap();
+fn parse_statement_pat_splits_the_statement_name_from_its_results() {
+    let (name, results, _) = RuleParser::parse_statement_pat(&parse_quote!(dm @ (q, _))).unwrap();
     assert_eq!(name.unwrap(), "dm");
     assert_eq!(results.len(), 2);
-    let (name, results, _) = RuleParser::parse_stmt_pat(&parse_quote!((q, r))).unwrap();
+    let (name, results, _) = RuleParser::parse_statement_pat(&parse_quote!((q, r))).unwrap();
     assert!(name.is_none());
     assert_eq!(results.len(), 2);
 }
@@ -343,7 +345,7 @@ fn parse_stmt_pat_splits_the_statement_name_from_its_results() {
 /// Each element of a statement's pattern fills one result field: a name or
 /// `_` a single one, `[..]` a list.
 #[test]
-fn parse_stmt_pat_reads_the_result_fields() {
+fn parse_statement_pat_reads_the_result_fields() {
     let cases: [(syn::Pat, usize, Vec<Option<usize>>); 6] = [
         (parse_quote!(r), 1, vec![None]),
         (parse_quote!(()), 0, vec![]),
@@ -353,17 +355,17 @@ fn parse_stmt_pat_reads_the_result_fields() {
         (parse_quote!(s @ [r]), 1, vec![Some(1)]),
     ];
     for (pat, count, expected) in cases {
-        let (_, results, fields) = RuleParser::parse_stmt_pat(&pat).unwrap();
+        let (_, results, fields) = RuleParser::parse_statement_pat(&pat).unwrap();
         assert_eq!(results.len(), count, "{}", quote::quote!(#pat));
         assert_eq!(shapes(&fields), expected, "{}", quote::quote!(#pat));
     }
 }
 
 #[test]
-fn parse_stmt_pat_rejects_lists_inside_lists() {
+fn parse_statement_pat_rejects_lists_inside_lists() {
     let message = "a list `[..]` of results holds only names and `_`";
     for pat in [parse_quote!([[a]]), parse_quote!([(a, b)])] {
-        assert_eq!(error(RuleParser::parse_stmt_pat(&pat)), message);
+        assert_eq!(error(RuleParser::parse_statement_pat(&pat)), message);
     }
 }
 

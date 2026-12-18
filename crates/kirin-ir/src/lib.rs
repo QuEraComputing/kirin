@@ -16,7 +16,7 @@ mod project;
 mod rewrite;
 mod signature;
 mod stage;
-mod stmt_equivalence;
+mod statement_equivalence;
 #[cfg(test)]
 mod testing;
 
@@ -45,10 +45,10 @@ pub use embed::Embed;
 pub use fields::{HasArgumentFields, HasResultFields, ValueField};
 pub use intern::InternTable;
 pub use language::{
-    BranchStmt, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG, HasCFGMut,
-    HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors, HasSuccessorsMut,
-    HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge, IsPure,
-    IsSpeculatable, IsTerminator,
+    BranchStatement, Dialect, HasArguments, HasArgumentsMut, HasBlocks, HasBlocksMut, HasCFG,
+    HasCFGMut, HasDigraphs, HasDigraphsMut, HasResults, HasResultsMut, HasSuccessors,
+    HasSuccessorsMut, HasSymbols, HasSymbolsMut, HasUngraphs, HasUngraphsMut, IsConstant, IsEdge,
+    IsPure, IsSpeculatable, IsTerminator,
 };
 pub use lattice::{FiniteLattice, HasBottom, HasTop, Lattice, TypeLattice, Widen};
 pub use module_symbols::{HasModuleSymbols, ModuleSymbolError, ModuleSymbolRef};
@@ -78,14 +78,14 @@ pub use stage::{
     StageDispatchMiss, StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta,
     StagePassError, StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
 };
-pub use stmt_equivalence::StmtEquivalence;
+pub use statement_equivalence::StatementEquivalence;
 
 /// Re-exports of the most commonly used types for dialect authors.
 pub mod prelude {
     pub use crate::{
-        Block, Body, BranchStmt, Builder, BuilderStageInfo, CFG, CompileStage, Dialect, Function,
-        GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue, SSAValue,
-        Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
+        Block, Body, BranchStatement, Builder, BuilderStageInfo, CFG, CompileStage, Dialect,
+        Function, GetInfo, HasCallableBody, HasSignature, HasStageInfo, Program, ResultValue,
+        SSAValue, Signature, SignatureSemantics, StageInfo, StageMeta, Statement,
     };
     pub use crate::{
         CompileTimeValue, Embed, HasProduct, Placeholder, Product, Project, ProjectError,

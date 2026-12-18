@@ -11,7 +11,7 @@ use quote::quote;
 ///
 /// Structs bind their wrapped field with `let Self #pattern = self;`; enum
 /// variants already have it bound by the generated `match`.
-fn branch_stmt_body(
+fn branch_statement_body(
     stmt_ctx: &StatementContext<'_, StandardLayout>,
     full_trait_path: &syn::Path,
     trait_method: &syn::Ident,
@@ -43,7 +43,7 @@ fn branch_stmt_body(
     }
 }
 
-fn branch_stmt_method(
+fn branch_statement_method(
     crate_path: &syn::Path,
     name: &str,
     mutable: bool,
@@ -53,7 +53,7 @@ fn branch_stmt_method(
     full_trait_path
         .segments
         .push(syn::PathSegment::from(syn::Ident::new(
-            "BranchStmt",
+            "BranchStatement",
             proc_macro2::Span::call_site(),
         )));
     let trait_method: syn::Ident = from_str(name);
@@ -65,10 +65,10 @@ fn branch_stmt_method(
     let (struct_path, struct_method) = (full_trait_path.clone(), trait_method.clone());
     let pattern = Custom::separate(
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_stmt_body(stmt_ctx, &struct_path, &struct_method, true, mutable)
+            branch_statement_body(stmt_ctx, &struct_path, &struct_method, true, mutable)
         },
         move |_ctx: &DeriveContext<'_, StandardLayout>, stmt_ctx| {
-            branch_stmt_body(stmt_ctx, &full_trait_path, &trait_method, false, mutable)
+            branch_statement_body(stmt_ctx, &full_trait_path, &trait_method, false, mutable)
         },
     );
     MethodSpec {
@@ -82,22 +82,24 @@ fn branch_stmt_method(
     }
 }
 
-/// Create a `TraitImplTemplate` that generates `impl BranchStmt for Type`.
+/// Create a `TraitImplTemplate` that generates `impl BranchStatement for Type`.
 ///
 /// Wrapper statements forward to the wrapped type; every other statement
-/// forwards no operands. Dialects marked `#[kirin(branch_stmt)]` implement the
+/// forwards no operands. Dialects marked `#[kirin(branch_statement)]` implement the
 /// trait by hand, and the caller skips this template for them.
-pub(crate) fn branch_stmt_template(crate_path: &syn::Path) -> TraitImplTemplate<StandardLayout> {
-    let trait_path: syn::Path = from_str("BranchStmt");
+pub(crate) fn branch_statement_template(
+    crate_path: &syn::Path,
+) -> TraitImplTemplate<StandardLayout> {
+    let trait_path: syn::Path = from_str("BranchStatement");
     let default_crate: syn::Path = from_str("::kirin::ir");
     TraitImplTemplate::new(trait_path, default_crate)
-        .method(branch_stmt_method(
+        .method(branch_statement_method(
             crate_path,
             "successor_operands",
             false,
             quote! { ::core::option::Option<&[#crate_path::SSAValue]> },
         ))
-        .method(branch_stmt_method(
+        .method(branch_statement_method(
             crate_path,
             "successor_operands_mut",
             true,

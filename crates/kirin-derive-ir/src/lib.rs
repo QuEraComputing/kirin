@@ -23,13 +23,13 @@ extern crate proc_macro;
 use proc_macro::TokenStream;
 use syn::parse_macro_input;
 
-mod branch_stmt;
+mod branch_statement;
 mod generate;
 mod has_callable_body;
 mod has_signature;
 mod module_symbols;
 mod project;
-mod stmt_equivalence;
+mod statement_equivalence;
 
 #[cfg(test)]
 mod tests;

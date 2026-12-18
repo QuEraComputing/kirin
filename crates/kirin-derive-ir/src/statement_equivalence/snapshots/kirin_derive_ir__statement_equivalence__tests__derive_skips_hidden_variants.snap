@@ -1,27 +1,27 @@
 ---
-source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/statement_equivalence/tests.rs
 expression: generate(input)
 ---
-#[doc = "The kind of a [`Stmts`] statement."]
+#[doc = "The kind of a [`Statements`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum StmtsKind {
+pub enum StatementsKind {
     Neg,
 }
 #[automatically_derived]
-impl<T: CompileTimeValue> ::kirin::ir::StmtEquivalence for Stmts<T>
+impl<T: CompileTimeValue> ::kirin::ir::StatementEquivalence for Statements<T>
 where
-    Stmts<T>: ::kirin::ir::Dialect,
+    Statements<T>: ::kirin::ir::Dialect,
 {
-    type Kind = StmtsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    type Kind = StatementsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Neg { .. } => StmtsKind::Neg,
+            Self::Neg { .. } => StatementsKind::Neg,
             _ => unreachable!(),
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

@@ -14,7 +14,7 @@ impl RuleCodegen {
                 path,
                 args,
                 result_fields,
-            } => self.dialect_stmt(id, path, args, result_fields),
+            } => self.dialect_statement(id, path, args, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -109,7 +109,7 @@ impl RuleCodegen {
     /// statement declaring its fields in another order fails to compile. A
     /// list `[..]` is passed as a `Vec` of them, so a list where the statement
     /// has a single value, or the reverse, fails to compile too.
-    pub(super) fn dialect_stmt(
+    pub(super) fn dialect_statement(
         &self,
         stmt: StmtId,
         path: &syn::Path,

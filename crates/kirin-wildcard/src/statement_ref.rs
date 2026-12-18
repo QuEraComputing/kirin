@@ -5,9 +5,9 @@ use kirin::prelude::*;
 /// statement without results can be named too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 
-pub struct StmtRef(pub(crate) Statement);
+pub struct StatementRef(pub(crate) Statement);
 
-impl From<Statement> for StmtRef {
+impl From<Statement> for StatementRef {
     fn from(stmt: Statement) -> Self {
         Self(stmt)
     }
@@ -19,7 +19,7 @@ impl From<Statement> for StmtRef {
 /// apart, as in `wildcard.erase 'effect %n' (#2)`. The quote collapses the
 /// statement's nested bodies to `{...}` (see
 /// [`Document::print_statement_abbreviated`]).
-impl PrettyPrint for StmtRef {
+impl PrettyPrint for StatementRef {
     fn namespaced_pretty_print<'a, L: Dialect + PrettyPrint>(
         &self,
         doc: &'a Document<'a, L>,

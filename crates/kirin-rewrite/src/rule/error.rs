@@ -24,10 +24,10 @@ pub enum RuleErrorKind {
     RootNotInLanguage,
     /// A matched statement owns blocks, CFGs, graphs, or successors, which
     /// the matcher does not compare yet.
-    MatchedStmtWithBodies { position: usize },
+    MatchedStatementWithBodies { position: usize },
     /// A statement of the language in the pattern body is not the root or
     /// one of its producers, so nothing would match it.
-    UnmatchedStmt { position: usize },
+    NotRootProducer { position: usize },
     /// An operand of a matched statement is neither a hole nor the result of
     /// a matched statement.
     UnsupportedOperand { position: usize },
@@ -43,7 +43,7 @@ pub enum RuleErrorKind {
     EraseNotMatched { position: usize },
     /// The statement built at this position of the rewrite body owns blocks,
     /// CFGs, graphs, or successors, which the driver cannot build yet.
-    BuiltStmtWithBodies { position: usize },
+    BuiltStatementWithBodies { position: usize },
     /// The statement built at this position of the rewrite body is a
     /// terminator. The driver inserts it before the root or into the root's
     /// graph, and neither can hold a terminator.
@@ -103,11 +103,11 @@ impl fmt::Display for RuleError {
             RuleErrorKind::RootNotInLanguage => {
                 write!(f, "the root is not a statement of the matched language")
             }
-            RuleErrorKind::MatchedStmtWithBodies { position } => write!(
+            RuleErrorKind::MatchedStatementWithBodies { position } => write!(
                 f,
                 "the matched statement at position {position} owns bodies or successors, which cannot be matched yet"
             ),
-            RuleErrorKind::UnmatchedStmt { position } => write!(
+            RuleErrorKind::NotRootProducer { position } => write!(
                 f,
                 "the statement at position {position} is neither the root nor one of its producers"
             ),
@@ -133,7 +133,7 @@ impl fmt::Display for RuleError {
                 f,
                 "the `erase` at position {position} of the rewrite body does not name a matched statement"
             ),
-            RuleErrorKind::BuiltStmtWithBodies { position } => write!(
+            RuleErrorKind::BuiltStatementWithBodies { position } => write!(
                 f,
                 "the statement built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
             ),

@@ -2,13 +2,13 @@ use kirin_derive_toolkit::ir::fields::{Collection, FieldCategory};
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use super::generate::{FieldNames, Stmt, StmtEquivalenceCodegen};
+use super::generate::{FieldNames, StatementEquivalenceCodegen, Stmt};
 
-impl StmtEquivalenceCodegen<'_> {
-    /// The body of `StmtEquivalence::same_stmt`: one match arm per kind
+impl StatementEquivalenceCodegen<'_> {
+    /// The body of `StatementEquivalence::same_statement`: one match arm per kind
     /// of statement, taken when both statements are of that kind.
-    pub(super) fn same_stmt_body(&self) -> TokenStream {
-        let arms = self.stmts.iter().map(|stmt| self.same_stmt_arm(stmt));
+    pub(super) fn same_statement_body(&self) -> TokenStream {
+        let arms = self.stmts.iter().map(|stmt| self.same_statement_arm(stmt));
         let fallback =
             (self.stmts.len() != 1 || self.has_hidden_variants).then(|| quote! { _ => false, });
         quote! {
@@ -21,7 +21,7 @@ impl StmtEquivalenceCodegen<'_> {
 
     /// The arm comparing two statements that are both `stmt`, binding only
     /// the fields it compares.
-    fn same_stmt_arm(&self, stmt: &Stmt<'_>) -> TokenStream {
+    fn same_statement_arm(&self, stmt: &Stmt<'_>) -> TokenStream {
         let mut self_fields = Vec::new();
         let mut other_fields = Vec::new();
         let mut checks = Vec::new();
@@ -45,8 +45,7 @@ impl StmtEquivalenceCodegen<'_> {
                 wrapper.borrow(quote!(#ours)),
                 wrapper.borrow(quote!(#theirs)),
             );
-            let check =
-                quote! { <#ty as #krate::StmtEquivalence>::same_stmt(#ours, #theirs, same_symbol) };
+            let check = quote! { <#ty as #krate::StatementEquivalence>::same_statement(#ours, #theirs, same_symbol) };
             bind(&names, check);
         }
         for field in stmt.definition.iter_all_fields() {

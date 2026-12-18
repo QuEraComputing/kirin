@@ -30,7 +30,7 @@ fn stmt(
         .into();
     stage
         .statement()
-        .definition(PatternLanguage::Stmt(make(result)))
+        .definition(PatternLanguage::Statement(make(result)))
         .new();
     (statement, result)
 }
@@ -103,7 +103,7 @@ fn add_zero_built_on_generic_pattern_language() {
     };
     assert_eq!(pattern.root(&stage), Some(add_zero.root));
 
-    let PatternLanguage::Stmt(L::Arith(Arith::Add { lhs, rhs, .. })) =
+    let PatternLanguage::Statement(L::Arith(Arith::Add { lhs, rhs, .. })) =
         add_zero.root.expect_info(&stage).definition()
     else {
         panic!("the root should be `L`'s own `add`");
@@ -135,7 +135,7 @@ wildcard.pattern @add_zero block ^bb {
 /// `PatternLanguage<L>` through `L`'s own `From<Arith<_>>`, which also infers
 /// `Arith`'s type parameter. This is the shape `#[rewrite_rule]` generates.
 #[test]
-fn stmt_built_with_generated_constructor() {
+fn statement_built_with_generated_constructor() {
     let mut stage = BuilderStageInfo::<P>::default();
     let x = Hole::<ArithType>::new(&mut stage);
     let y = Hole::<ArithType>::new(&mut stage);
@@ -150,13 +150,13 @@ fn stmt_built_with_generated_constructor() {
         .into();
     stage
         .statement()
-        .definition(PatternLanguage::Stmt(<L as From<_>>::from(Arith::new_add(
-            x.result, y.result, r,
-        ))))
+        .definition(PatternLanguage::Statement(<L as From<_>>::from(
+            Arith::new_add(x.result, y.result, r),
+        )))
         .new();
     let stage = stage.finalize().expect("pattern should finalize");
 
-    let PatternLanguage::Stmt(L::Arith(Arith::Add { lhs, rhs, result })) =
+    let PatternLanguage::Statement(L::Arith(Arith::Add { lhs, rhs, result })) =
         statement.expect_info(&stage).definition()
     else {
         panic!("expected `L`'s own `add`");

@@ -1336,17 +1336,17 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchStmt for CompositeOps {
+impl ::kirin::ir::BranchStatement for CompositeOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Alpha(field_0) => {
-                <AlphaOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
+                <AlphaOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
             Self::Beta(field_0) => {
-                <BetaOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
+                <BetaOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
             Self::Gamma(field_0) => {
-                <GammaOp as ::kirin::ir::BranchStmt>::successor_operands(field_0, index)
+                <GammaOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
         }
     }
@@ -1356,13 +1356,13 @@ impl ::kirin::ir::BranchStmt for CompositeOps {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Alpha(field_0) => {
-                <AlphaOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
+                <AlphaOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
             Self::Beta(field_0) => {
-                <BetaOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
+                <BetaOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
             Self::Gamma(field_0) => {
-                <GammaOp as ::kirin::ir::BranchStmt>::successor_operands_mut(field_0, index)
+                <GammaOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
         }
     }
@@ -1475,24 +1475,24 @@ where
         >>::wrap(stmt))
     }
 }
-#[doc = "Which [`CompositeOps`] operation a statement is."]
+#[doc = "The kind of a [`CompositeOps`] statement."]
 #[automatically_derived]
 enum CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
-    Alpha(<AlphaOp as ::kirin::ir::StmtEquivalence>::Kind),
-    Beta(<BetaOp as ::kirin::ir::StmtEquivalence>::Kind),
-    Gamma(<GammaOp as ::kirin::ir::StmtEquivalence>::Kind),
+    Alpha(<AlphaOp as ::kirin::ir::StatementEquivalence>::Kind),
+    Beta(<BetaOp as ::kirin::ir::StatementEquivalence>::Kind),
+    Gamma(<GammaOp as ::kirin::ir::StatementEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -1501,17 +1501,17 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -1525,17 +1525,17 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -1549,9 +1549,9 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for CompositeOpsKind
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -1562,50 +1562,50 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for CompositeOps
+impl ::kirin::ir::StatementEquivalence for CompositeOps
 where
-    AlphaOp: ::kirin::ir::StmtEquivalence,
-    BetaOp: ::kirin::ir::StmtEquivalence,
-    GammaOp: ::kirin::ir::StmtEquivalence,
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
     CompositeOps: ::kirin::ir::Dialect,
 {
     type Kind = CompositeOpsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Alpha { 0: __self_0, .. } => {
-                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+                CompositeOpsKind::Alpha(<AlphaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Beta { 0: __self_0, .. } => {
-                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+                CompositeOpsKind::Beta(<BetaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Gamma { 0: __self_0, .. } => {
-                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::StmtEquivalence>::kind(__self_0))
+                CompositeOpsKind::Gamma(<GammaOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Alpha { 0: __self_0, .. }, Self::Alpha { 0: __other_0, .. }) => {
-                (<AlphaOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<AlphaOp as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,
                 ))
             }
             (Self::Beta { 0: __self_0, .. }, Self::Beta { 0: __other_0, .. }) => {
-                (<BetaOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<BetaOp as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,
                 ))
             }
             (Self::Gamma { 0: __self_0, .. }, Self::Gamma { 0: __other_0, .. }) => {
-                (<GammaOp as ::kirin::ir::StmtEquivalence>::same_stmt(
+                (<GammaOp as ::kirin::ir::StatementEquivalence>::same_statement(
                     __self_0,
                     __other_0,
                     same_symbol,

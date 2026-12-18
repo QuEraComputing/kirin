@@ -125,7 +125,7 @@ impl<L: Dialect> CheckedRule<L> {
         if !body.contains(&root) {
             return Err(error(RuleErrorKind::RootNotInBody));
         }
-        let (matched, bound_holes) = Self::matched_stmts(stage, root, &body).map_err(error)?;
+        let (matched, bound_holes) = Self::matched_statements(stage, root, &body).map_err(error)?;
         let checks = Self::pattern_checks(stage, &natives, &body, &matched).map_err(error)?;
         let (actions, erases_root, builds_from_root) = Self::rewrite_actions(
             stage,
@@ -155,7 +155,7 @@ impl<L: Dialect> CheckedRule<L> {
     /// holes, which matching binds. Rejects a matched statement that is not
     /// one of the language, owns bodies or successors, or reads an operand
     /// that is neither a hole nor the result of a statement of the language.
-    fn matched_stmts(
+    fn matched_statements(
         stage: &StageInfo<PatternLanguage<L>>,
         root: Statement,
         body: &[Statement],
@@ -168,11 +168,12 @@ impl<L: Dialect> CheckedRule<L> {
             if !matched.insert(stmt) {
                 continue;
             }
-            let PatternLanguage::Stmt(definition) = stmt.expect_info(stage).definition() else {
+            let PatternLanguage::Statement(definition) = stmt.expect_info(stage).definition()
+            else {
                 return Err(RuleErrorKind::RootNotInLanguage);
             };
             if owns_bodies(definition) {
-                return Err(RuleErrorKind::MatchedStmtWithBodies {
+                return Err(RuleErrorKind::MatchedStatementWithBodies {
                     position: position(stmt),
                 });
             }
@@ -181,7 +182,7 @@ impl<L: Dialect> CheckedRule<L> {
                     Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
                         holes.insert(hole);
                     }
-                    Some((producer, PatternLanguage::Stmt(_))) => pending.push(producer),
+                    Some((producer, PatternLanguage::Statement(_))) => pending.push(producer),
                     _ => {
                         return Err(RuleErrorKind::UnsupportedOperand {
                             position: position(stmt),
@@ -206,9 +207,9 @@ impl<L: Dialect> CheckedRule<L> {
         let mut checks = Vec::new();
         for (position, &stmt) in body.iter().enumerate() {
             match stmt.expect_info(stage).definition() {
-                PatternLanguage::Stmt(_) if matched.contains(&stmt) => {}
-                PatternLanguage::Stmt(_) => {
-                    return Err(RuleErrorKind::UnmatchedStmt { position });
+                PatternLanguage::Statement(_) if matched.contains(&stmt) => {}
+                PatternLanguage::Statement(_) => {
+                    return Err(RuleErrorKind::NotRootProducer { position });
                 }
                 PatternLanguage::Wildcard(PatternStatement::Hole(_)) => {}
                 PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => {
@@ -265,9 +266,9 @@ impl<L: Dialect> CheckedRule<L> {
         let mut earlier = HashSet::new();
         for (position, stmt) in rewrite_body.statements(stage).enumerate() {
             match stmt.expect_info(stage).definition() {
-                PatternLanguage::Stmt(definition) => {
+                PatternLanguage::Statement(definition) => {
                     if owns_bodies(definition) {
-                        return Err(RuleErrorKind::BuiltStmtWithBodies { position });
+                        return Err(RuleErrorKind::BuiltStatementWithBodies { position });
                     }
                     if definition.is_terminator() {
                         return Err(RuleErrorKind::BuiltTerminator { position });

@@ -1,11 +1,11 @@
 ---
-source: crates/kirin-derive-ir/src/stmt_equivalence/tests.rs
+source: crates/kirin-derive-ir/src/statement_equivalence/tests.rs
 expression: generate(input)
 ---
-#[doc = "The kind of a [`Stmts`] statement."]
+#[doc = "The kind of a [`Statements`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum StmtsKind {
+pub enum StatementsKind {
     Neg,
     Scale,
     Pack,
@@ -14,23 +14,23 @@ pub enum StmtsKind {
     Names,
 }
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for Stmts
+impl ::kirin::ir::StatementEquivalence for Statements
 where
-    Stmts: ::kirin::ir::Dialect,
+    Statements: ::kirin::ir::Dialect,
 {
-    type Kind = StmtsKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    type Kind = StatementsKind;
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Neg { .. } => StmtsKind::Neg,
-            Self::Scale { .. } => StmtsKind::Scale,
-            Self::Pack { .. } => StmtsKind::Pack,
-            Self::Global { .. } => StmtsKind::Global,
-            Self::Maybe { .. } => StmtsKind::Maybe,
-            Self::Names { .. } => StmtsKind::Names,
+            Self::Neg { .. } => StatementsKind::Neg,
+            Self::Scale { .. } => StatementsKind::Scale,
+            Self::Pack { .. } => StatementsKind::Pack,
+            Self::Global { .. } => StatementsKind::Global,
+            Self::Maybe { .. } => StatementsKind::Maybe,
+            Self::Names { .. } => StatementsKind::Names,
         }
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

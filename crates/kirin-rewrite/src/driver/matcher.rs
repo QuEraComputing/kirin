@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use kirin_ir::{
     Dialect, GetInfo, HasResults, ResultValue, SSAKind, SSAValue, StageInfo, Statement,
-    StmtEquivalence,
+    StatementEquivalence,
 };
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
@@ -23,7 +23,7 @@ pub(crate) struct Match {
 impl Match {
     /// Match `rule` rooted at `stmt`, then run its checks. `Ok(None)` if the
     /// structure does not match or a check fails.
-    pub(crate) fn find<L: StmtEquivalence>(
+    pub(crate) fn find<L: StatementEquivalence>(
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,
         stage: &StageInfo<L>,
@@ -91,11 +91,11 @@ impl Match {
     /// Match pattern statement `pattern` against IR statement `stmt`, then
     /// its producers against `stmt`'s.
     ///
-    /// Two statements match when [`StmtEquivalence::same_stmt`] holds: they are
+    /// Two statements match when [`StatementEquivalence::same_statement`] holds: they are
     /// the same kind of statement with the same attributes, with stage-local
     /// symbols compared by name through their respective tables. Statements
     /// with bodies or successors are rejected when the rule is built.
-    fn match_statement<L: StmtEquivalence>(
+    fn match_statement<L: StatementEquivalence>(
         &mut self,
         patterns: &StageInfo<PatternLanguage<L>>,
         stage: &StageInfo<L>,
@@ -118,11 +118,12 @@ impl Match {
             return false;
         };
         let concrete = info.definition();
-        let PatternLanguage::Stmt(definition) = pattern.expect_info(patterns).definition() else {
+        let PatternLanguage::Statement(definition) = pattern.expect_info(patterns).definition()
+        else {
             return false;
         };
 
-        // Step 1: compare the statement kind and its attributes. `same_stmt`
+        // Step 1: compare the statement kind and its attributes. `same_statement`
         // also checks that each operand and result field holds as many values
         // on both sides, so the `zip`s below pair them all.
         let same_symbol = &mut |pattern_symbol, symbol| {
@@ -131,7 +132,7 @@ impl Match {
                 .resolve(pattern_symbol)
                 .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
         };
-        if !definition.same_stmt(concrete, same_symbol) {
+        if !definition.same_statement(concrete, same_symbol) {
             return false;
         }
 
@@ -157,7 +158,7 @@ impl Match {
                         return false;
                     }
                 }
-                PatternLanguage::Stmt(_) => {
+                PatternLanguage::Statement(_) => {
                     // The operand must be the same result of the IR statement
                     // matching `producer`, which binds it.
                     let (Some(SSAKind::Result(_, want)), Some(SSAKind::Result(defining, index))) = (

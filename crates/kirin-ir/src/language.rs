@@ -135,9 +135,9 @@ pub trait IsEdge {
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// statements forward operands marks itself `#[kirin(branch_stmt)]` and
+/// statements forward operands marks itself `#[kirin(branch_statement)]` and
 /// implements this trait by hand.
-pub trait BranchStmt {
+pub trait BranchStatement {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
 }
@@ -179,7 +179,7 @@ pub trait Dialect:
     + IsPure
     + IsSpeculatable
     + IsEdge
-    + BranchStmt
+    + BranchStatement
     + Clone
     + PartialEq
     + std::fmt::Debug

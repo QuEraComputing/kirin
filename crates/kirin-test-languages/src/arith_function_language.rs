@@ -80,12 +80,12 @@ mod interpreter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kirin_ir::{Block, BranchStmt, Id, SSAValue, Successor, TestSSAValue};
+    use kirin_ir::{Block, BranchStatement, Id, SSAValue, Successor, TestSSAValue};
 
-    /// The derive-generated `BranchStmt` forwards a `#[wraps]` variant to the
+    /// The derive-generated `BranchStatement` forwards a `#[wraps]` variant to the
     /// wrapped dialect's hand-written implementation.
     #[test]
-    fn branch_stmt_forwards_through_wrapped_control_flow() {
+    fn branch_statement_forwards_through_wrapped_control_flow() {
         let args: Vec<SSAValue> = vec![TestSSAValue(1).into(), TestSSAValue(2).into()];
         let mut op = ArithFunctionLanguage::ControlFlow(ControlFlow::Branch {
             target: Successor::from_block(Block::from(Id::from(TestSSAValue(10)))),

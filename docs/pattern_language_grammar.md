@@ -204,7 +204,7 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | `match_stmt!` only before `rewrite!`, `create!` only in its body | macro |
 | built statements in a rewrite block are unnamed (no `s @` in a `rewrite!` body) | macro |
 | statement arguments are all $\textsf{ir}$ (no match-time native results) | macro |
-| a built statement owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStmtWithBodies`, `BuiltTerminator`) |
+| a built statement owns no bodies or successors and is not a terminator | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStatementWithBodies`, `BuiltTerminator`) |
 | a built statement's operands are bound: a hole a matched statement reads, a matched result, or an earlier result of the rewrite body | macro (unread holes, in its verification pass); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro

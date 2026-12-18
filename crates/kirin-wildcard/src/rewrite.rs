@@ -1,18 +1,18 @@
 use kirin::prelude::*;
 
-use crate::StmtRef;
+use crate::StatementRef;
 
 /// Terminates a [`Pattern`](crate::Pattern) body, naming the root of the
 /// match and holding the replacement actions in its body.
 ///
-/// The root is held as a [`StmtRef`] rather than through one of its results,
+/// The root is held as a [`StatementRef`] rather than through one of its results,
 /// so a statement without results can be the root too.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, PrettyPrint)]
 #[chumsky(format = "$rewrite {root} {body}")]
 #[kirin(terminator, builders, type = T)]
 pub struct Rewrite<T: CompileTimeValue> {
     #[kirin(into)]
-    root: StmtRef,
+    root: StatementRef,
     body: Block,
     #[kirin(default)]
     marker: std::marker::PhantomData<T>,

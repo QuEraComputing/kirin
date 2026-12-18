@@ -744,7 +744,7 @@ impl ::kirin::ir::HasCallableBody for Nop {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchStmt for Nop {
+impl ::kirin::ir::BranchStatement for Nop {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         {
             let _ = index;
@@ -766,16 +766,16 @@ impl ::kirin::ir::BranchStmt for Nop {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct NopKind;
 #[automatically_derived]
-impl ::kirin::ir::StmtEquivalence for Nop
+impl ::kirin::ir::StatementEquivalence for Nop
 where
     Nop: ::kirin::ir::Dialect,
 {
     type Kind = NopKind;
-    fn kind(&self) -> <Self as ::kirin::ir::StmtEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         NopKind
     }
     #[allow(unused_variables)]
-    fn same_stmt(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,

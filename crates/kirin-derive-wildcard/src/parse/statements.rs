@@ -140,8 +140,8 @@ impl RuleParser {
             }
             syn::Expr::Macro(syn::ExprMacro { mac, .. }) => {
                 // Reading the pattern binds no names, so it can come first.
-                let (stmt_name, values, result_fields) = Self::parse_stmt_pat(&local.pat)?;
-                let (path, args) = self.parse_stmt_macro(mac, allowed)?;
+                let (stmt_name, values, result_fields) = Self::parse_statement_pat(&local.pat)?;
+                let (path, args) = self.parse_statement_macro(mac, allowed)?;
                 let kind = StmtKind::Dialect {
                     path,
                     args,
@@ -163,18 +163,18 @@ impl RuleParser {
     /// names the statement `s` and binds its results with `(q, r)` (`s @ ()`
     /// for a statement without results); any other pattern only binds the
     /// results. Also returns how the results fill the statement's result fields
-    /// (see [`Self::parse_stmt_results`]).
-    pub(super) fn parse_stmt_pat(
+    /// (see [`Self::parse_statement_results`]).
+    pub(super) fn parse_statement_pat(
         pat: &syn::Pat,
     ) -> syn::Result<(Option<syn::Ident>, Vec<Binding>, Vec<ResultField>)> {
         if let syn::Pat::Ident(ident) = pat
             && let Some((_, results)) = &ident.subpat
         {
             let name = Self::parse_ident(ident)?;
-            let (values, fields) = Self::parse_stmt_results(results)?;
+            let (values, fields) = Self::parse_statement_results(results)?;
             return Ok((Some(name), values, fields));
         }
-        let (values, fields) = Self::parse_stmt_results(pat)?;
+        let (values, fields) = Self::parse_statement_results(pat)?;
         Ok((None, values, fields))
     }
 
@@ -182,7 +182,7 @@ impl RuleParser {
     /// they fill, in order: `r` or `_` fills one field, `[a, b]` fills a list
     /// field with two values, and a tuple's elements fill fields one after
     /// the other, so `(q, [a, b])` fills a single field, then a list.
-    fn parse_stmt_results(pat: &syn::Pat) -> syn::Result<(Vec<Binding>, Vec<ResultField>)> {
+    fn parse_statement_results(pat: &syn::Pat) -> syn::Result<(Vec<Binding>, Vec<ResultField>)> {
         match pat {
             syn::Pat::Slice(list) => {
                 let mut values = vec![];
@@ -205,7 +205,7 @@ impl RuleParser {
                 let mut values = vec![];
                 let mut fields = vec![];
                 for elem in &tuple.elems {
-                    let (elem_values, elem_fields) = Self::parse_stmt_results(elem)?;
+                    let (elem_values, elem_fields) = Self::parse_statement_results(elem)?;
                     values.extend(elem_values);
                     fields.extend(elem_fields);
                 }
@@ -404,7 +404,7 @@ impl RuleParser {
     /// with the `allowed` macro: `match_stmt![Dialect::stmt(args..)]` matching
     /// it, or `create![Dialect::stmt(args..)]` building it. Returns the
     /// statement's path and its arguments, one per argument field.
-    pub(super) fn parse_stmt_macro(
+    pub(super) fn parse_statement_macro(
         &mut self,
         mac: &syn::Macro,
         allowed: StmtMacro,
@@ -436,7 +436,7 @@ impl RuleParser {
                 "function call must be a path",
             ));
         };
-        let path = Self::parse_stmt_path(func, allowed)?;
+        let path = Self::parse_statement_path(func, allowed)?;
 
         let mut args = vec![];
         for arg in &call.args {
@@ -462,7 +462,7 @@ impl RuleParser {
     /// Check that `path` names a statement as `Dialect::stmt`, with `stmt` the
     /// snake-case name of the dialect's variant or struct: the code generated
     /// for the rule calls the dialect's `new_stmt` constructor.
-    fn parse_stmt_path(path: &syn::ExprPath, named_with: StmtMacro) -> syn::Result<syn::Path> {
+    fn parse_statement_path(path: &syn::ExprPath, named_with: StmtMacro) -> syn::Result<syn::Path> {
         let macro_name = named_with.name();
         let must_name_dialect = || {
             let message = match named_with {
@@ -541,7 +541,7 @@ impl RuleParser {
         };
         // The root is parsed before the body, so it cannot name a statement the
         // body builds.
-        let root = self.resolve_stmt(
+        let root = self.resolve_statement(
             root_expr,
             "the root of the rewrite must be a `match_stmt![..]` matched before it, or one of its results",
         )?;
@@ -736,7 +736,7 @@ impl RuleParser {
             let [matched_expr] = args.as_slice() else {
                 return Err(syn::Error::new_spanned(mac, "expected `erase!(matched)`"));
             };
-            let target = self.resolve_stmt(
+            let target = self.resolve_statement(
                 matched_expr,
                 "`erase!` can only act on a `match_stmt![..]` before the rewrite, or one of its results",
             )?;
@@ -750,7 +750,7 @@ impl RuleParser {
                 ));
             };
             let matched = self.parse_use(matched_expr)?;
-            if !self.model().is_matched_stmt_result(matched.value) {
+            if !self.model().is_matched_statement_result(matched.value) {
                 return Err(syn::Error::new_spanned(
                     matched_expr,
                     "`replace!` can only act on the result of a `match_stmt![..]` before the rewrite",

@@ -43,7 +43,7 @@
 //! that they are unused. Erasing a statement whose results are still used
 //! fails the rewrite, and the pass quarantines the stage.
 //!
-//! `rewrite` and `erase` hold a [`StmtRef`], the `Statement` id of the
+//! `rewrite` and `erase` hold a [`StatementRef`], the `Statement` id of the
 //! statement they act on, so they can name a statement without results. It
 //! prints as the statement's first result, or for a statement without
 //! results as the quoted statement, with nested bodies collapsed to `{...}`,
@@ -88,7 +88,7 @@ mod pattern;
 mod pattern_rule;
 mod replace;
 mod rewrite;
-mod stmt_ref;
+mod statement_ref;
 mod walk;
 
 pub use constraint::Constraint;
@@ -103,7 +103,7 @@ pub use pattern::Pattern;
 pub use pattern_rule::PatternRule;
 pub use replace::Replace;
 pub use rewrite::Rewrite;
-pub use stmt_ref::StmtRef;
+pub use statement_ref::StatementRef;
 pub use walk::{Advance, Interrupt, Skip, WalkResultOf};
 
 /// What a native function computing a rewrite body's walk result returns;

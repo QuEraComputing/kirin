@@ -61,7 +61,9 @@ fn neg_rewritten_by(
     let r = result(stage, stage.statement_arena().next_id());
     let neg = stage
         .statement()
-        .definition(PatternLanguage::<L>::Stmt(L::from(Arith::new_neg(x, r))))
+        .definition(PatternLanguage::<L>::Statement(L::from(Arith::new_neg(
+            x, r,
+        ))))
         .new();
     let stmts = body(stage, x, r);
     let rw = stmts
@@ -84,7 +86,7 @@ fn built_neg(stage: &mut Stage, operand: SSAValue) -> (Statement, ResultValue) {
     let s = result(stage, stage.statement_arena().next_id());
     let stmt = stage
         .statement()
-        .definition(PatternLanguage::<L>::Stmt(L::from(Arith::new_neg(
+        .definition(PatternLanguage::<L>::Statement(L::from(Arith::new_neg(
             operand, s,
         ))))
         .new();
@@ -140,7 +142,7 @@ fn a_built_terminator_rejects_the_rule() {
         neg_rewritten_by(stage, |stage, x, r| {
             let ret = stage
                 .statement()
-                .definition(PatternLanguage::<L>::Stmt(L::from(
+                .definition(PatternLanguage::<L>::Statement(L::from(
                     Return::<ArithType>::new_return(vec![x]),
                 )))
                 .new();
@@ -158,7 +160,7 @@ fn a_built_statement_with_a_cfg_rejects_the_rule() {
             let body = stage.cfg().add_block(entry).new();
             let function = stage
                 .statement()
-                .definition(PatternLanguage::<L>::Stmt(L::Function {
+                .definition(PatternLanguage::<L>::Statement(L::Function {
                     body,
                     sig: Signature::new().returns(ArithType::placeholder()),
                 }))
@@ -166,7 +168,10 @@ fn a_built_statement_with_a_cfg_rejects_the_rule() {
             vec![function, Replace::<ArithType>::new(stage, r, x).id]
         })
     });
-    assert_eq!(kind, RuleErrorKind::BuiltStmtWithBodies { position: 0 });
+    assert_eq!(
+        kind,
+        RuleErrorKind::BuiltStatementWithBodies { position: 0 }
+    );
 }
 
 /// Run `rules` over `source`, a program of stage `@s`: the printed result,
@@ -384,11 +389,11 @@ fn a_built_statement_naming_a_symbol_the_stage_lacks_fails_the_run() {
         let bar = stage.symbol_table_mut().intern("bar".to_string());
         let root = stage
             .statement()
-            .definition(PatternLanguage::Stmt(named_call(foo)))
+            .definition(PatternLanguage::Statement(named_call(foo)))
             .new();
         let built = stage
             .statement()
-            .definition(PatternLanguage::Stmt(named_call(bar)))
+            .definition(PatternLanguage::Statement(named_call(bar)))
             .new();
         let rewrite_body = stage.block().stmt(built).new();
         let rewrite = Rewrite::<ArithType>::new(stage, root, rewrite_body);

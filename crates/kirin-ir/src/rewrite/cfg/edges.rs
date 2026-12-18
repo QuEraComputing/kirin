@@ -61,7 +61,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// (`index == len` appends), and insert the matching operand into every
     /// incoming edge.
     ///
-    /// Edges are found through [`BranchStmt`](crate::BranchStmt): for each
+    /// Edges are found through [`BranchStatement`](crate::BranchStatement): for each
     /// predecessor whose terminator has `block` as a successor,
     /// `forwarded(stmt, successor)` gives the value that edge passes for the
     /// new argument, where `stmt` is that terminator and `successor` is the
@@ -115,7 +115,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
     /// Remove argument `index` of `block`, tombstoning it, and remove the
     /// matching operand from every incoming edge (found through
-    /// [`BranchStmt`](crate::BranchStmt)). The argument must have no uses.
+    /// [`BranchStatement`](crate::BranchStatement)). The argument must have no uses.
     ///
     /// Rejects, leaving the stage untouched, if `index` is out of range, the
     /// argument is still used, an incoming edge has no editable operand list,

@@ -361,7 +361,7 @@ on the interpreter or the rewrite scheduler.
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
 | **`HoleProducer`** | The pattern-arena statements realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
-| **`StmtEquivalence`** | The generated IR trait that exposes statement kinds for rule indexing and compares statement attributes across stages. |
+| **`StatementEquivalence`** | The generated IR trait that exposes statement kinds for rule indexing and compares statement attributes across stages. |
 | **`Kind`** | A fieldless mirror of a statement's variant; equality is id-independent, so it keys the root-statement index (`HashMap<Kind, _>`). |
 | **`NativeRule`** | An executable Rust rule (metadata + restricted in-place mutation through `Rewriter`) for transformations not expressible as declarative data; a permanent escape hatch, not scaffolding. |
 | **`RuleSet`** | An explicitly assembled, deterministically ordered collection of declarative and native rules available to one driver run. |
@@ -1919,7 +1919,7 @@ stage remains valid.
 | `splice_cfg_after` | Move every block of `source`, in order, into `anchor`'s `Cfg` right after `anchor`; ids, arguments, statements, terminators and the edges between them are unchanged. `source` is left empty and not erased. | `ChangedBlockList` for `source`, then for the destination, then `SplicedCfg` | `source` live; `anchor` a live block of a `Cfg` list, not in `source` and not nested in its blocks; an empty `source` moves nothing |
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, one `PlacedStatement` per statement moved from `succ` (the terminator last), `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
-| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchStmt`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
+| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchStatement`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
 
 Built on these operations, outside `kirin-ir`: `kirin_function::inline::inline_calls`
 inlines one level of calls in a CFG to specialized functions in the same stage,
@@ -2109,7 +2109,7 @@ axis — hence the column.
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
 | `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
-| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchStmt` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
+| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchStatement` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
 | `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing | `erase_statement`, `create`/`insert`, `replace_statement` |
@@ -2471,8 +2471,8 @@ Recommended components:
 
 ```text
 kirin-ir
-  stmt_equivalence
-    StmtEquivalence
+  statement_equivalence
+    StatementEquivalence
   rewrite
     Rewriter
     MutationEvent
@@ -2537,7 +2537,7 @@ Owns one frozen rule arena, a validated `PatternStatement` root, and an ordered
 replacement partition. The LHS pattern is the root's transitive ordinary-
 producer closure; the root's `L::Kind` is also the rule-index key, so no
 separate root-statement metadata exists. A smart constructor checks once that
-the root is live and a `PatternLanguage::Stmt`, then freezes the arena.
+the root is live and a `PatternLanguage::Statement`, then freezes the arena.
 Declarative rules therefore always have a concrete root kind; only native rules
 may request the unindexed `any` bucket.
 
@@ -2600,7 +2600,7 @@ pub struct Match {
 `RewriteRule::root` is instead a `PatternStatement`; the distinct wrapper is
 load-bearing because both arenas otherwise use the same raw `Statement(Id)`
 type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
-lockstep. The `PatternLanguage` layer handles hole producers; a `Stmt(l)` arm
+lockstep. The `PatternLanguage` layer handles hole producers; a `Statement(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
 [Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
@@ -2876,17 +2876,17 @@ covers `Block` **and** `Cfg` bodies, because a block inside a `Cfg` is still a
   `replace_statement` replaces one, and `create` at
   `InsertionPoint::Terminator` closes a block that has none.
 - [x] Add the grouped statement-owned `HasCfgEdges` view that preserves each
-  successor together with its forwarded arguments. Landed as the `BranchStmt`
+  successor together with its forwarded arguments. Landed as the `BranchStatement`
   trait (after MLIR's `BranchOpInterface`): a `Dialect` supertrait whose
   `successor_operands(index)` / `successor_operands_mut(index)` give the
   operands forwarded to each successor. `#[derive(Dialect)]` generates it
   (forwarding through `#[wraps]`, `None` otherwise); branch dialects opt out
-  with `#[kirin(branch_stmt)]` and implement it by hand, as `kirin-cf` does.
+  with `#[kirin(branch_statement)]` and implement it by hand, as `kirin-cf` does.
 - [x] **`Cfg` block-list surgery**: append/insert/erase/split/merge blocks,
   retarget successors, insert/erase block arguments across incoming edges.
   Emits `ChangedBlockList` / `ChangedCfg`. This is the capability
   [Level 5](#level-5-cfg-fragment) assumes and the one no earlier milestone
-  named. Edge operands are edited through `BranchStmt`. `split_block` leaves the
+  named. Edge operands are edited through `BranchStatement`. `split_block` leaves the
   original block unterminated, and the caller closes it with `create` at
   `InsertionPoint::Terminator`.
 - [x] `DiGraph` body surgery: insert/erase nodes with petgraph topology and
@@ -3016,7 +3016,7 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
 - `UnGraph`s are not cleaned, by design: their nodes consume wires but are not
   consumed, so there is no "unused" to test.
 - Statement matching compares the pattern statement with the candidate through
-  `StmtEquivalence::same_stmt`, with stage-local symbols compared by name
+  `StatementEquivalence::same_statement`, with stage-local symbols compared by name
   through the two symbol tables. Only `Symbol`, `Option<Symbol>` and
   `Vec<Symbol>` fields are compared by name; a symbol nested in another field
   type compares by its stage-local id and can match a different name.
@@ -3151,7 +3151,7 @@ with the wildcard statements is a generic wrapper in `kirin-wildcard`:
 
 ```rust,ignore
 pub enum PatternLanguage<L: Dialect> {
-    Stmt(L),               // reuse the real dialect statements as-is
+    Statement(L),               // reuse the real dialect statements as-is
     Wildcard(HoleProducer),  // ?_ (anonymous) / ?x (named) hole producers
 }
 ```
@@ -3163,7 +3163,7 @@ none of which exist for wildcard statements. Required property answers are
 unreachable-by-construction defaults, not semantic facts optimizers may rely
 on. The prototype must also add a stage-level SSA sigil mode: shared rendering
 and parsing currently hard-code `%`, while pattern stages require `?` on
-ordinary `Stmt(L)` operands and results as well as hole producers.
+ordinary `Statement(L)` operands and results as well as hole producers.
 
 The design side is settled and the two documents are reconciled (the
 "Wildcard and Pattern Dialect" section now describes the `HoleProducer`
@@ -3185,18 +3185,18 @@ and implements `PartialEq`/`Eq`/`Hash`/`Debug` — kind equality is plain `==`,
 the root-statement index is an ordinary `HashMap<Kind, _>`, and `{:?}` prints a
 readable statement identity.
 
-**Decision:** define `StmtEquivalence` in `kirin-ir` and have
+**Decision:** define `StatementEquivalence` in `kirin-ir` and have
 `#[derive(Dialect)]` generate its implementation alongside the other IR
 traits. Derived dialects get the associated `Kind` type, `kind()`, and
-field-wise `same_stmt()` through the same derive and crate path. The kind enum
+field-wise `same_statement()` through the same derive and crate path. The kind enum
 nests through composite `#[wraps]` languages. Use
-`#[kirin(no_stmt_equivalence)]` on a derived dialect to skip matching
+`#[kirin(no_statement_equivalence)]` on a derived dialect to skip matching
 generation when its fields or wrapped types cannot support it. A dialect
-can also implement `StmtEquivalence` by hand.
+can also implement `StatementEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
 compares them directly. The driver uses `kind()` to skip incompatible pattern
-rules, and the matcher calls `same_stmt()` before binding SSA values. The driver
+rules, and the matcher calls `same_statement()` before binding SSA values. The driver
 builds a statement by cloning the pattern statement and overwriting its operand,
 result and symbol slots through the `Dialect` `_mut` iterators.
 
@@ -3277,7 +3277,7 @@ prior art for one input to matching.
   of a sum type: a variant's name/kind is the **statement kind**, and its
   ordered typed fields support generated field-wise comparison and
   construction remapping. This is the Julia analogue of the proposed generated
-  `StmtEquivalence` contract (companion §1).
+  `StatementEquivalence` contract (companion §1).
 - Moshi keeps this descriptor separate from the generated concrete type and its
   `@match` support. That mirrors this note's argument that `Debug` / `PartialEq`
   / text are not a stable matching ABI: the rewrite-facing comparison and

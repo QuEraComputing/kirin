@@ -1343,7 +1343,7 @@ impl ::kirin::ir::HasCallableBody for ValueFieldsOp {
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for ValueFieldsOp {
+impl ::kirin::ir::BranchStatement for ValueFieldsOp {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Named {
@@ -1384,7 +1384,7 @@ impl ::kirin::ir::BranchOp for ValueFieldsOp {
         }
     }
 }
-#[doc = "Which [`ValueFieldsOp`] operation a statement is."]
+#[doc = "The kind of a [`ValueFieldsOp`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum ValueFieldsOpKind {
@@ -1392,19 +1392,19 @@ enum ValueFieldsOpKind {
     Tuple,
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for ValueFieldsOp
+impl ::kirin::ir::StatementEquivalence for ValueFieldsOp
 where
     ValueFieldsOp: ::kirin::ir::Dialect,
 {
     type Kind = ValueFieldsOpKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Named { .. } => ValueFieldsOpKind::Named,
             Self::Tuple { .. } => ValueFieldsOpKind::Tuple,
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
+    fn same_statement(
         &self,
         other: &Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
