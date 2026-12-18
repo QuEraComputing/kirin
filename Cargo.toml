@@ -27,6 +27,7 @@ members = [
   "crates/kirin-interpreter",
   "crates/kirin-interval",
   "crates/kirin-ir",
+  "crates/kirin-layout",
   "crates/kirin-lexer",
   "crates/kirin-liveness",
   "crates/kirin-prettyless",

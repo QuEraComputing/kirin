@@ -137,6 +137,9 @@ For user-defined dialects not in this table, ask the user for domain context dur
 - `kirin-demand` — strong liveness: interprocedural per-SSA-value demand (`DemandAnalysis`, sparse backward; facts per reached callable context)
 - `kirin-liveness` — classic per-point liveness (`DenseLiveness`, dense backward, intraprocedural)
 
+**Diagnostics:**
+- `kirin-layout` — opt-in layout and stage storage diagnostics (`IrLayout` slot sizes, `StageReport` arena slots and spilled lists); never a dependency of normal builds
+
 **Testing:**
 - `kirin-test-types` — Pure test type definitions (`UnitType`, `SimpleType`, `Value`)
 - `kirin-test-languages` — Test language/dialect enums (`SimpleLanguage`, `ArithFunctionLanguage`, etc.)

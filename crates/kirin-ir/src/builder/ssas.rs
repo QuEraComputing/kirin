@@ -135,6 +135,16 @@ impl<L: Dialect> SSAMut<'_, L> {
 }
 
 impl<L: Dialect> BuilderSSAs<L> {
+    /// The stage's values, typed and resolved.
+    pub(crate) fn finished(&self) -> &Arena<SSAValue, Option<SSAInfo<L>>> {
+        &self.finished
+    }
+
+    /// The values created since, numbered after [`finished`](Self::finished).
+    pub(crate) fn layer(&self) -> &Arena<SSAValue, BuilderSSAInfo<L>> {
+        &self.layer
+    }
+
     /// The id the next value will get.
     pub(crate) fn next_id(&self) -> SSAValue {
         SSAValue::from(Id::from_raw(

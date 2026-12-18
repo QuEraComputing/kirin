@@ -73,9 +73,9 @@ pub use signature::{
 #[doc(hidden)]
 pub use smallvec::smallvec as __smallvec;
 pub use stage::{
-    HasStageInfo, StageAction, StageActionMut, StageArenas, StageDispatch, StageDispatchMiss,
-    StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta, StagePassError,
-    StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
+    HasStageInfo, ListStorage, StageAction, StageActionMut, StageArenas, StageDispatch,
+    StageDispatchMiss, StageDispatchMut, StageDispatchRequiredError, StageInfo, StageMeta,
+    StagePassError, StageStatus, SupportsStageDispatch, SupportsStageDispatchMut,
 };
 
 /// Re-exports of the most commonly used types for dialect authors.
