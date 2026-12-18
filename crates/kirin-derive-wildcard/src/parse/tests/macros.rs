@@ -12,12 +12,9 @@ use super::helpers::{
 #[test]
 fn parse_op_reads_the_op_name_and_arguments() {
     let mut parser = parser();
-    let kind = parser
+    let (path, args) = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(x, y)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { path, args, .. } = kind else {
-        panic!("expected an op");
-    };
     let expected: syn::Path = parse_quote!(Arith::add);
     assert_eq!(path, expected);
     assert_eq!(names(&parser.model, &arg_ids(&args)), ["x", "y"]);
@@ -42,15 +39,12 @@ fn parse_op_accepts_a_longer_dialect_path_and_a_raw_op() {
 #[test]
 fn parse_op_reads_list_arguments_as_one_field() {
     let mut parser = parser();
-    let kind = parser
+    let (_, args) = parser
         .parse_op(
             &parse_quote!(match_stmt![Func::call(f, [a, _, b], [])]),
             OpMacro::Op,
         )
         .unwrap();
-    let StmtKind::Op { args, .. } = kind else {
-        panic!("expected an op");
-    };
     assert_eq!(arg_shapes(&args), [None, Some(3), Some(0)]);
     let values = arg_ids(&args);
     assert_eq!(values.len(), 4);
@@ -70,12 +64,9 @@ fn parse_op_rejects_nested_lists() {
 #[test]
 fn parse_op_makes_each_underscore_its_own_anonymous_hole() {
     let mut parser = parser();
-    let kind = parser
+    let (_, args) = parser
         .parse_op(&parse_quote!(match_stmt![Arith::add(_, _)]), OpMacro::Op)
         .unwrap();
-    let StmtKind::Op { args, .. } = kind else {
-        panic!("expected an op");
-    };
     let model = parser.model;
     let [a, b] = arg_ids(&args)[..] else {
         panic!("expected two arguments");

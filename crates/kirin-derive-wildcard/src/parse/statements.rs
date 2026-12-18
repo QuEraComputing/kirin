@@ -139,11 +139,14 @@ impl RuleParser {
                 (kind, None, values)
             }
             syn::Expr::Macro(syn::ExprMacro { mac, .. }) => {
-                let mut kind = self.parse_op(mac, allowed)?;
-                let (op_name, values, fields) = Self::parse_op_pat(&local.pat)?;
-                if let StmtKind::Op { result_fields, .. } = &mut kind {
-                    *result_fields = fields;
-                }
+                // Reading the pattern binds no names, so it can come first.
+                let (op_name, values, result_fields) = Self::parse_op_pat(&local.pat)?;
+                let (path, args) = self.parse_op(mac, allowed)?;
+                let kind = StmtKind::Op {
+                    path,
+                    args,
+                    result_fields,
+                };
                 (kind, op_name, values)
             }
             expr => {
@@ -399,8 +402,13 @@ impl RuleParser {
 
     /// Parse the initializer of a `let` binding an op's results, named with
     /// the `allowed` macro: `match_stmt![Dialect::op(args..)]` matching it, or
-    /// `create![Dialect::op(args..)]` building it.
-    pub(super) fn parse_op(&mut self, mac: &syn::Macro, allowed: OpMacro) -> syn::Result<StmtKind> {
+    /// `create![Dialect::op(args..)]` building it. Returns the op's path and
+    /// its arguments, one per argument field.
+    pub(super) fn parse_op(
+        &mut self,
+        mac: &syn::Macro,
+        allowed: OpMacro,
+    ) -> syn::Result<(syn::Path, Vec<Arg>)> {
         if OpMacro::of(mac) != Some(allowed) {
             let message = match allowed {
                 OpMacro::Op => {
@@ -448,12 +456,7 @@ impl RuleParser {
             }
             args.push(Arg::List(values, list.span()));
         }
-        Ok(StmtKind::Op {
-            path,
-            args,
-            // Filled in from the `let` pattern by `parse_local`.
-            result_fields: vec![],
-        })
+        Ok((path, args))
     }
 
     /// Check that `path` names an op as `Dialect::op`, with `op` the snake-case
