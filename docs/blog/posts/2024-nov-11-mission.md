@@ -85,7 +85,7 @@ def qft(qreg: qasm2.QReg, n: int, k: int):
     return qreg
 ```
 
-Below, you can see what this immediately compiles to. While we aren’t going to dive too deeply into what the output means, the interested readers can learn more about it in [Kirin’s documentation](https://queracomputing.github.io/kirin/latest/101/).
+Below, you can see what this immediately compiles to. While we aren’t going to dive too deeply into what the output means, the interested readers can learn more about it in [Kirin’s documentation](https://bloqade.quera.com/tools/kirin/guides/101/).
 
 <figure markdown="span">
   ![QFT IR](qft-code.png){ width="800" }
@@ -117,7 +117,7 @@ Kirin, the compiler infrastructure, helps you define the compilers for different
 
 ## **Example: Extending an eDSL to support parallel gates with Kirin**
 
-Suppose you have an existing quantum circuit language (in OpenQASM 2) and would like to add **parallel gates**—a concept that your hardware supports but the original language doesn’t. The neutral-atom quantum computers at QuEra are capable of a high degree of parallelism, which calls for a parallel dialect that provides the semantics of parallel gates. For example, you can write a [GHZ state preparation circuit using parallel gates](https://bloqade.quera.com/latest/digital/examples/ghz/) with a shorter circuit depth compared to a typical serial execution. This parallelism is also what makes our device powerful in implementing certain transversal gates that are desirable for quantum error correction (QEC).
+Suppose you have an existing quantum circuit language (in OpenQASM 2) and would like to add **parallel gates**—a concept that your hardware supports but the original language doesn’t. The neutral-atom quantum computers at QuEra are capable of a high degree of parallelism, which calls for a parallel dialect that provides the semantics of parallel gates. For example, you can write a [GHZ state preparation circuit using parallel gates](https://bloqade.quera.com/docs/program/tutorials/ghz-state-preparation-with-parallelism/) with a shorter circuit depth compared to a typical serial execution. This parallelism is also what makes our device powerful in implementing certain transversal gates that are desirable for quantum error correction (QEC).
 
 To support parallel gates with Kirin, you would:
 
@@ -181,7 +181,7 @@ By open-sourcing both our quantum eDSLs (Bloqade) and infrastructure (Kirin), we
 ```bash
 pip install kirin-toolchain
 ```
-- **Documentation and Examples**: Visit our [docs site](https://queracomputing.github.io/kirin/latest/) for a getting-started guide and examples.
+- **Documentation and Examples**: Visit our [docs site](https://bloqade.quera.com/tools/kirin/) for a getting-started guide and examples.
 
 ## Community
 
