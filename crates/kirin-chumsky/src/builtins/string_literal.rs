@@ -14,13 +14,7 @@ macro_rules! impl_string_literal {
             type Output = Self;
 
             fn parser<I: $crate::TokenInput<'t>>() -> $crate::BoxedParser<'t, I, Self> {
-                use $crate::chumsky::Parser as _;
-                <::std::string::String as $crate::HasParser>::parser()
-                    .try_map(|text, span| {
-                        text.parse::<Self>()
-                            .map_err(|err| $crate::chumsky::error::Rich::custom(span, err))
-                    })
-                    .boxed()
+                $crate::FieldParser::string_literal()
             }
         }
 
