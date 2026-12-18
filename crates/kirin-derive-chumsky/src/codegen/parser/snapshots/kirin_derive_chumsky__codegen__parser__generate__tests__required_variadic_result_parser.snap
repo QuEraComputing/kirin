@@ -32,12 +32,12 @@ where
                                 .collect::<::std::vec::Vec<_>>(),
                         ),
                 )
-                .try_map(|(__result_names, tail_type), span| {
+                .try_map_with(|(__result_names, tail_type), extra| {
                     let __inferred_type: ::core::option::Option<SimpleType> = None;
                     if __inferred_type.is_none() && __result_names.len() != 1usize + tail_type.len()
                     {
                         return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                            span,
+                            extra.span(),
                             "result names and result types have different lengths",
                         ));
                     }

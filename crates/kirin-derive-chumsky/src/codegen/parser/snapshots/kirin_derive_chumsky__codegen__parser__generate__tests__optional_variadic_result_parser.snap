@@ -34,12 +34,12 @@ where
                         .or_not(),
                     ),
                 )
-                .try_map(|(__result_names, results_type), span| {
+                .try_map_with(|(__result_names, results_type), extra| {
                     let __inferred_type: ::core::option::Option<SimpleType> =
                         if results_type.is_none() && __result_names.len() > 0usize {
                             if !<SimpleType as kirin_chumsky::HasParser<'t>>::INFER_RESULT_TYPES {
                                 return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                                    span,
+                                    extra.span(),
                                     "result types are required: the IR type does not set \
                                      `HasParser::INFER_RESULT_TYPES`",
                                 ));
@@ -53,7 +53,7 @@ where
                         && __result_names.len() != 0usize + results_type.len()
                     {
                         return Err(kirin_chumsky::chumsky::error::Rich::custom(
-                            span,
+                            extra.span(),
                             "result names and result types have different lengths",
                         ));
                     }
