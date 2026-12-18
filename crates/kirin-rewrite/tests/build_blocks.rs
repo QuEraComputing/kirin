@@ -26,6 +26,19 @@ fn neg_to_loop() {
     })
 }
 
+/// Replaces a `neg` with an `scf.if` whose then arm yields the `neg`'s own
+/// result: a statement in a built block reads the root.
+#[rewrite_rule(language = L)]
+fn neg_to_if_yielding_the_root() {
+    let r = match_stmt![Arith::neg(x)];
+    rewrite!(r, {
+        let [s] = create![If::r#if(x, { create![Yield::r#yield([r])] }, {
+            create![Yield::r#yield([x])]
+        },)];
+        replace!(r, s);
+    })
+}
+
 /// A block with a terminator before its last statement.
 #[rewrite_rule(language = L)]
 fn terminator_in_block() {
@@ -177,6 +190,27 @@ specialize @s fn @f (i64) -> i64 {
     ret %6;
   }
 }"
+    );
+}
+
+/// The built `if` would go before the root, so its arm would read `%r` ahead
+/// of its definition. The read is inside a block, so this fails only if the
+/// rule check carries it up from the block to the built statement.
+#[test]
+fn a_block_reading_the_root_in_a_block_fails_the_run() {
+    let rules = RuleSet::build(|stage| vec![neg_to_if_yielding_the_root(stage)]).unwrap();
+    let source = "stage @s fn @f(i64) -> i64;
+specialize @s fn @f(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %r = neg %x -> i64;
+    ret %r;
+  }
+}
+";
+    let error = run(&rules, source).unwrap_err();
+    assert!(
+        matches!(&error, DriverError::BuiltReadsRoot { rule, .. } if rule == "neg_to_if_yielding_the_root"),
+        "{error:?}"
     );
 }
 
