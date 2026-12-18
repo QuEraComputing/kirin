@@ -94,9 +94,9 @@ where
     type Kind = LanguageKind<T>;
     fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Arith { 0: __self_0, .. } => {
-                LanguageKind::Arith(<Arith<T> as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
+            Self::Arith { 0: __self_0, .. } => LanguageKind::Arith(
+                <Arith<T> as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
             Self::Constant { 0: __self_0, .. } => LanguageKind::Constant(
                 <Constant<T> as ::kirin::ir::StatementEquivalence>::kind(__self_0),
             ),

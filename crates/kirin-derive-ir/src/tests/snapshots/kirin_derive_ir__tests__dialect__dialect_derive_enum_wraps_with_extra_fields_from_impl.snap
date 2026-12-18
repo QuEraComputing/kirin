@@ -1324,9 +1324,9 @@ where
     type Kind = MixedWrapsKind;
     fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Simple { 0: __self_0, .. } => {
-                MixedWrapsKind::Simple(<SimpleOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
+            Self::Simple { 0: __self_0, .. } => MixedWrapsKind::Simple(
+                <SimpleOp as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
             Self::Wrapped {
                 inner: __self_inner,
                 ..

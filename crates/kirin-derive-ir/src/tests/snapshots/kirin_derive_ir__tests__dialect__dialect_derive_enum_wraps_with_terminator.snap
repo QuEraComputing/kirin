@@ -176,9 +176,9 @@ impl<'a> ::kirin::ir::HasResults<'a> for CfOps {
     #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsResultsIter::Branch(<BranchStatement as ::kirin::ir::HasResults>::results(field_0))
-            }
+            Self::Branch(field_0) => CfOpsResultsIter::Branch(
+                <BranchStatement as ::kirin::ir::HasResults>::results(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsResultsIter::Return(<ReturnOp as ::kirin::ir::HasResults>::results(field_0))
             }
@@ -344,9 +344,9 @@ impl<'a> ::kirin::ir::HasBlocks<'a> for CfOps {
     #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsBlocksIter::Branch(<BranchStatement as ::kirin::ir::HasBlocks>::blocks(field_0))
-            }
+            Self::Branch(field_0) => CfOpsBlocksIter::Branch(
+                <BranchStatement as ::kirin::ir::HasBlocks>::blocks(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsBlocksIter::Return(<ReturnOp as ::kirin::ir::HasBlocks>::blocks(field_0))
             }
@@ -624,9 +624,9 @@ impl<'a> ::kirin::ir::HasCFGMut<'a> for CfOps {
     #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsCFGMutIter::Branch(<BranchStatement as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0))
-            }
+            Self::Branch(field_0) => CfOpsCFGMutIter::Branch(
+                <BranchStatement as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsCFGMutIter::Return(<ReturnOp as ::kirin::ir::HasCFGMut>::cfgs_mut(field_0))
             }
@@ -904,9 +904,9 @@ impl<'a> ::kirin::ir::HasSymbols<'a> for CfOps {
     #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
-            Self::Branch(field_0) => {
-                CfOpsSymbolsIter::Branch(<BranchStatement as ::kirin::ir::HasSymbols>::symbols(field_0))
-            }
+            Self::Branch(field_0) => CfOpsSymbolsIter::Branch(
+                <BranchStatement as ::kirin::ir::HasSymbols>::symbols(field_0),
+            ),
             Self::Return(field_0) => {
                 CfOpsSymbolsIter::Return(<ReturnOp as ::kirin::ir::HasSymbols>::symbols(field_0))
             }
@@ -1027,7 +1027,9 @@ impl ::kirin::ir::IsTerminator for CfOps {
 impl ::kirin::ir::IsConstant for CfOps {
     fn is_constant(&self) -> bool {
         match self {
-            Self::Branch(field_0) => <BranchStatement as ::kirin::ir::IsConstant>::is_constant(field_0),
+            Self::Branch(field_0) => {
+                <BranchStatement as ::kirin::ir::IsConstant>::is_constant(field_0)
+            }
             Self::Return(field_0) => <ReturnOp as ::kirin::ir::IsConstant>::is_constant(field_0),
         }
     }
@@ -1130,7 +1132,9 @@ impl ::kirin::ir::BranchStatement for CfOps {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Branch(field_0) => {
-                <BranchStatement as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
+                <BranchStatement as ::kirin::ir::BranchStatement>::successor_operands(
+                    field_0, index,
+                )
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
@@ -1143,7 +1147,9 @@ impl ::kirin::ir::BranchStatement for CfOps {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Branch(field_0) => {
-                <BranchStatement as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
+                <BranchStatement as ::kirin::ir::BranchStatement>::successor_operands_mut(
+                    field_0, index,
+                )
             }
             Self::Return(field_0) => {
                 <ReturnOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
@@ -1305,12 +1311,12 @@ where
     type Kind = CfOpsKind;
     fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Branch { 0: __self_0, .. } => {
-                CfOpsKind::Branch(<BranchStatement as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
-            Self::Return { 0: __self_0, .. } => {
-                CfOpsKind::Return(<ReturnOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
+            Self::Branch { 0: __self_0, .. } => CfOpsKind::Branch(
+                <BranchStatement as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
+            Self::Return { 0: __self_0, .. } => CfOpsKind::Return(
+                <ReturnOp as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
         }
     }
     #[allow(unused_variables)]

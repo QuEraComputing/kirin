@@ -1124,9 +1124,13 @@ where
 impl<L: Dialect> ::kirin::ir::BranchStatement for PatternOps<L> {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
-            Self::Op(field_0) => <L as ::kirin::ir::BranchStatement>::successor_operands(field_0, index),
+            Self::Op(field_0) => {
+                <L as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
+            }
             Self::Hole(field_0) => {
-                <HoleOp<L::Type> as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
+                <HoleOp<L::Type> as ::kirin::ir::BranchStatement>::successor_operands(
+                    field_0, index,
+                )
             }
         }
     }
@@ -1139,7 +1143,9 @@ impl<L: Dialect> ::kirin::ir::BranchStatement for PatternOps<L> {
                 <L as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
             Self::Hole(field_0) => {
-                <HoleOp<L::Type> as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
+                <HoleOp<L::Type> as ::kirin::ir::BranchStatement>::successor_operands_mut(
+                    field_0, index,
+                )
             }
         }
     }
@@ -1289,7 +1295,11 @@ where
     ) -> bool {
         match (self, other) {
             (Self::Op { 0: __self_0, .. }, Self::Op { 0: __other_0, .. }) => {
-                (<L as ::kirin::ir::StatementEquivalence>::same_statement(__self_0, __other_0, same_symbol))
+                (<L as ::kirin::ir::StatementEquivalence>::same_statement(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                ))
             }
             (Self::Hole { 0: __self_0, .. }, Self::Hole { 0: __other_0, .. }) => {
                 (<HoleOp<L::Type> as ::kirin::ir::StatementEquivalence>::same_statement(

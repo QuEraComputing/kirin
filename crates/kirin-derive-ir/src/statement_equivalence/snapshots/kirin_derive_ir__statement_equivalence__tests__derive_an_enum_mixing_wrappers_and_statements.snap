@@ -91,9 +91,9 @@ where
     type Kind = LanguageKind;
     fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
-            Self::Statements { 0: __self_0, .. } => {
-                LanguageKind::Statements(<Statements as ::kirin::ir::StatementEquivalence>::kind(__self_0))
-            }
+            Self::Statements { 0: __self_0, .. } => LanguageKind::Statements(
+                <Statements as ::kirin::ir::StatementEquivalence>::kind(__self_0),
+            ),
             Self::Tagged {
                 inner: __self_inner,
                 ..
