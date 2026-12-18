@@ -1,0 +1,95 @@
+size,case,kernel,subject_ns,control_ns,ratio,subject_wins_of_8,verdict
+# size 4096: noise bands from A/A rows: container 0.180, graph 0.019
+4096,cfg,blocks,13087.84,12319.41,1.062,0,subject slower
+4096,cfg,definitions,52972.94,46177.62,1.147,0,subject slower
+4096,cfg,definitions_callback,45849.16,36347.56,1.261,0,subject slower
+4096,cfg,definitions_for_each,49437.62,42143.88,1.173,0,subject slower
+4096,cfg,dispatch,17516.14,17543.64,0.998,6,noise
+4096,cfg,inputs,34278.53,24878.34,1.378,0,subject slower
+4096,cfg,inputs_aa,25068.19,25033.66,1.001,4,a/a control
+4096,cfg,inputs_callback,25081.47,19850.67,1.264,0,subject slower
+4096,cfg,inputs_for_each,32743.20,19843.33,1.650,0,subject slower
+4096,cfg,outputs,18344.73,18240.98,1.006,2,noise
+4096,chain,blocks,10213.86,10060.27,1.015,1,noise
+4096,chain,build,1019562.50,1018067.50,1.001,5,noise
+4096,chain,definitions,50137.00,35185.44,1.425,0,subject slower
+4096,chain,definitions_callback,34888.97,23419.12,1.490,0,subject slower
+4096,chain,definitions_for_each,46130.75,32251.34,1.430,0,subject slower
+4096,chain,dispatch,10315.19,10346.59,0.997,3,noise
+4096,chain,inputs,36036.97,17196.78,2.096,0,subject slower
+4096,chain,inputs_aa,17149.58,17162.55,0.999,5,a/a control
+4096,chain,inputs_callback,17060.98,10499.55,1.625,0,subject slower
+4096,chain,inputs_for_each,38142.52,10489.79,3.636,0,subject slower
+4096,chain,outputs,10562.45,10491.52,1.007,1,noise
+4096,dag,blocks,10168.16,10037.75,1.013,0,noise
+4096,dag,definitions,64711.44,51137.03,1.265,0,subject slower
+4096,dag,definitions_callback,50992.00,38506.97,1.324,0,subject slower
+4096,dag,definitions_for_each,61046.44,49604.50,1.231,0,subject slower
+4096,dag,dispatch,10273.93,10270.42,1.000,3,noise
+4096,dag,inputs,35877.91,17119.73,2.096,0,subject slower
+4096,dag,inputs_aa,17166.77,17134.42,1.002,2,a/a control
+4096,dag,inputs_callback,17047.23,10418.94,1.636,0,subject slower
+4096,dag,inputs_for_each,38179.79,10480.26,3.643,0,subject slower
+4096,dag,outputs,10480.88,10364.95,1.011,0,noise
+4096,mixed,blocks,9988.77,9841.20,1.015,0,noise
+4096,mixed,definitions,39598.88,33326.34,1.188,0,subject slower
+4096,mixed,definitions_callback,33171.81,20960.36,1.583,0,subject slower
+4096,mixed,definitions_for_each,37342.28,27512.56,1.357,0,subject slower
+4096,mixed,dispatch,10268.23,10266.35,1.000,2,noise
+4096,mixed,inputs,29151.97,18023.78,1.617,0,subject slower
+4096,mixed,inputs_aa,18161.77,18119.72,1.002,5,a/a control
+4096,mixed,inputs_callback,17972.47,11251.98,1.597,0,subject slower
+4096,mixed,inputs_for_each,29550.55,11351.59,2.603,0,subject slower
+4096,mixed,outputs,10814.09,10730.03,1.008,0,noise
+4096,vec0,container,1704.22,1706.37,0.999,5,noise
+4096,vec1,container,4487.94,3376.96,1.329,0,inconclusive
+4096,vec16,container,11325.41,9179.55,1.234,0,inconclusive
+4096,vec4,container,5730.76,5620.09,1.020,1,noise
+4096,vec4,container_aa,5632.12,6735.37,0.836,8,a/a control
+# size 32000: noise bands from A/A rows: container 0.167, graph 0.027
+32000,cfg,blocks,149620.38,144374.00,1.036,0,subject slower
+32000,cfg,definitions,444696.00,395401.00,1.125,0,subject slower
+32000,cfg,definitions_callback,392283.50,312578.25,1.255,0,subject slower
+32000,cfg,definitions_for_each,419886.00,365706.00,1.148,0,subject slower
+32000,cfg,dispatch,178563.00,177720.38,1.005,3,noise
+32000,cfg,inputs,308278.38,233166.75,1.322,0,subject slower
+32000,cfg,inputs_aa,232866.88,236489.25,0.985,8,a/a control
+32000,cfg,inputs_callback,233698.25,199349.25,1.172,0,subject slower
+32000,cfg,inputs_for_each,291692.00,197634.25,1.476,0,subject slower
+32000,cfg,outputs,184352.88,183745.50,1.003,2,noise
+32000,chain,blocks,80187.75,79582.69,1.008,0,noise
+32000,chain,build,1286149.00,1288238.00,0.998,4,noise
+32000,chain,definitions,392468.50,274458.25,1.430,0,subject slower
+32000,chain,definitions_callback,280318.25,186331.75,1.504,0,subject slower
+32000,chain,definitions_for_each,360568.50,252491.00,1.428,0,subject slower
+32000,chain,dispatch,81031.44,81026.44,1.000,4,noise
+32000,chain,inputs,282613.25,134994.00,2.094,0,subject slower
+32000,chain,inputs_aa,135090.38,135641.75,0.996,5,a/a control
+32000,chain,inputs_callback,134044.12,81986.44,1.635,0,subject slower
+32000,chain,inputs_for_each,299924.50,83069.56,3.611,0,subject slower
+32000,chain,outputs,82449.56,82010.25,1.005,1,noise
+32000,dag,blocks,79703.94,79194.62,1.006,3,noise
+32000,dag,definitions,764397.00,610202.00,1.253,0,subject slower
+32000,dag,definitions_callback,619406.75,462643.50,1.339,0,subject slower
+32000,dag,definitions_for_each,718887.00,584656.50,1.230,0,subject slower
+32000,dag,dispatch,80877.62,80867.06,1.000,5,noise
+32000,dag,inputs,283257.00,134576.50,2.105,0,subject slower
+32000,dag,inputs_aa,135112.88,135657.88,0.996,6,a/a control
+32000,dag,inputs_callback,133792.88,81836.44,1.635,0,subject slower
+32000,dag,inputs_for_each,300506.44,83051.50,3.618,0,subject slower
+32000,dag,outputs,82157.00,82070.25,1.001,1,noise
+32000,mixed,blocks,80402.62,79662.06,1.009,2,noise
+32000,mixed,definitions,307928.25,258870.50,1.190,0,subject slower
+32000,mixed,definitions_callback,258935.75,165092.88,1.568,0,subject slower
+32000,mixed,definitions_for_each,295473.25,214878.25,1.375,0,subject slower
+32000,mixed,dispatch,85458.38,84760.88,1.008,1,noise
+32000,mixed,inputs,230935.62,142922.75,1.616,0,subject slower
+32000,mixed,inputs_aa,143236.75,143470.25,0.998,4,a/a control
+32000,mixed,inputs_callback,142429.69,88390.88,1.611,0,subject slower
+32000,mixed,inputs_for_each,234121.88,89757.69,2.608,0,subject slower
+32000,mixed,outputs,85586.50,84890.88,1.008,0,noise
+32000,vec0,container,1704.08,1703.36,1.000,1,noise
+32000,vec1,container,4488.88,3382.64,1.327,0,inconclusive
+32000,vec16,container,11334.80,9238.15,1.227,0,inconclusive
+32000,vec4,container,5718.10,5630.41,1.016,0,noise
+32000,vec4,container_aa,5638.49,6738.53,0.837,8,a/a control
