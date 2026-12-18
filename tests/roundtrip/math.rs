@@ -6,6 +6,35 @@ use kirin_test_utils::roundtrip;
 type M = Math<SimpleType>;
 
 #[test]
+fn math_constants_build_as_ir_constants() {
+    use kirin_arith::{ArithType, ArithValue};
+    use kirin_constant::Constant;
+    use kirin_math::constants;
+
+    type C = Constant<ArithValue, ArithType>;
+    let cases = [
+        (ArithValue::F32(constants::f32::PI), ArithType::F32),
+        (ArithValue::F32(constants::f32::E), ArithType::F32),
+        (ArithValue::F32(constants::f32::TAU), ArithType::F32),
+        (ArithValue::F64(constants::f64::PI), ArithType::F64),
+        (ArithValue::F64(constants::f64::E), ArithType::F64),
+        (ArithValue::F64(constants::f64::TAU), ArithType::F64),
+    ];
+
+    for (value, ty) in cases {
+        let mut builder = BuilderStageInfo::<C>::default();
+        let stmt = C::new(&mut builder, value.clone());
+        let stage = builder.finalize().unwrap();
+
+        let op = stmt.id.expect_info(&stage).definition();
+        assert!(op.is_constant());
+        assert_eq!(op.value, value);
+        let result = SSAValue::from(stmt.result);
+        assert_eq!(*result.expect_info(&stage).ty(), ty);
+    }
+}
+
+#[test]
 fn scalar_operations() {
     let operands = [("x", SimpleType::F64), ("y", SimpleType::F64)];
     let mut builder = BuilderStageInfo::<M>::default();
