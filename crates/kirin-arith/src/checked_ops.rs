@@ -1,11 +1,21 @@
 /// Safe division that returns `None` on division by zero instead of panicking.
 pub trait CheckedDiv: Sized {
     fn checked_div(self, rhs: Self) -> Option<Self>;
+
+    /// Whether division by this value returns `None` for every dividend.
+    fn div_always_traps(&self) -> bool {
+        false
+    }
 }
 
 /// Safe remainder that returns `None` on division by zero instead of panicking.
 pub trait CheckedRem: Sized {
     fn checked_rem(self, rhs: Self) -> Option<Self>;
+
+    /// Whether taking the remainder with this divisor returns `None` for every dividend.
+    fn rem_always_traps(&self) -> bool {
+        false
+    }
 }
 
 macro_rules! impl_checked_int {
@@ -15,10 +25,18 @@ macro_rules! impl_checked_int {
                 fn checked_div(self, rhs: Self) -> Option<Self> {
                     <$t>::checked_div(self, rhs)
                 }
+
+                fn div_always_traps(&self) -> bool {
+                    *self == 0
+                }
             }
             impl CheckedRem for $t {
                 fn checked_rem(self, rhs: Self) -> Option<Self> {
                     <$t>::checked_rem(self, rhs)
+                }
+
+                fn rem_always_traps(&self) -> bool {
+                    *self == 0
                 }
             }
         )*

@@ -107,6 +107,60 @@ fn scalar_ops_preserve_constants_and_lift_unknowns() {
 }
 
 #[test]
+fn checked_integer_div_rem_with_known_divisors() {
+    for (dividend, divisor, expected) in [
+        (Value::Top, 0, None),
+        (Value::Top, -1, Some(Value::Top)),
+        (Value::Bottom, 0, Some(Value::Bottom)),
+    ] {
+        assert_eq!(
+            dividend.clone().checked_div(Value::Const(divisor)),
+            expected
+        );
+        assert_eq!(dividend.checked_rem(Value::Const(divisor)), expected);
+    }
+}
+
+#[test]
+fn checked_float_div_rem_with_zero_divisors() {
+    type Float = ConstPropValue<f64>;
+
+    for divisor in [0.0, -0.0] {
+        assert_eq!(
+            Float::Top.checked_div(Float::Const(divisor)),
+            Some(Float::Top)
+        );
+        assert_eq!(
+            Float::Top.checked_rem(Float::Const(divisor)),
+            Some(Float::Top)
+        );
+    }
+}
+
+#[test]
+fn fixed_point_division_with_unknown_dividend_stays_top() {
+    // The stored integer is scaled by 1/128, so 0.5 is representable but 1 is not.
+    #[derive(Debug, PartialEq)]
+    struct Fixed(i8);
+
+    impl CheckedDiv for Fixed {
+        fn checked_div(self, rhs: Self) -> Option<Self> {
+            let quotient = (i16::from(self.0) * 128).checked_div(i16::from(rhs.0))?;
+            i8::try_from(quotient).ok().map(Self)
+        }
+    }
+
+    type Fact = ConstPropValue<Fixed>;
+
+    assert_eq!(Fixed(64).checked_div(Fixed(64)), None);
+    assert_eq!(Fixed(0).checked_div(Fixed(64)), Some(Fixed(0)));
+    assert_eq!(
+        Fact::Top.checked_div(Fact::Const(Fixed(64))),
+        Some(Fact::Top)
+    );
+}
+
+#[test]
 fn scalar_arithmetic_overflow_becomes_unknown() {
     assert_eq!(Value::Const(i64::MAX) + Value::Const(1), Value::Top);
     assert_eq!(Value::Const(i64::MIN) - Value::Const(1), Value::Top);
