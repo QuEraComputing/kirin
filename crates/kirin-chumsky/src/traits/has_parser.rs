@@ -52,6 +52,16 @@ pub trait HasRegions {
 pub trait HasDialectParser<'t>: Sized {
     type Output: Clone + PartialEq + Debug + HasRegions;
 
+    /// Whether this parser can parse a statement with this head, so a host
+    /// may try it out of declaration order. `None`, the default, means
+    /// unknown: a host then tries it in declaration order. The derive
+    /// implements it; a handwritten parser need not.
+    #[doc(hidden)]
+    #[inline]
+    fn admits(_head: &crate::StatementHead<'_>) -> Option<crate::Admission> {
+        None
+    }
+
     /// Parse one statement whose keyword carries the wrapper `namespace`.
     fn namespaced_parser<I>(namespace: &[&'static str]) -> BoxedParser<'t, I, Self::Output>
     where

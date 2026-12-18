@@ -1,68 +1,92 @@
-//! Dispatch generated statement parsers by their leading keyword.
+//! Route a statement to the alternatives its head admits.
+use super::routing::{Admission, MAX_PATH, StatementHead};
 use crate::{BoxedParser, ParserError, Token, TokenInput};
 use chumsky::{error::RichPattern, input::InputRef, label::LabelError, prelude::*};
 
 use std::sync::OnceLock;
 
+/// The earlier alternatives whose rejection routing remembers.
+const MAX_SKIP: usize = 32;
+
 type Factory<'t, I, O> = fn(&[&'static str]) -> BoxedParser<'t, I, O>;
 
-/// What `select` reads ahead of a statement: its keyword, the identifier
-/// after a dot following it, and the number of result names.
-type Head<'t> = (&'t str, Option<&'t str>, usize);
-
-/// Read the result names, the namespace and the keyword, then try the
-/// first variant that can match them. The actual parser still checks every
-/// token. Keep ordered choice for ambiguous prefixes, overloaded statements
-/// and diagnostic recovery.
-///
-/// `select` returns the variant and the earlier variants that must run
-/// before it, in declaration order. A failed parse records its errors, and
-/// Chumsky keeps the span and found token of the first error recorded at the
-/// furthest position; a failing `try_map` also discards the errors recorded
-/// before it. An earlier variant is skipped only when it fails at the
-/// keyword, before the selected variant can stop, and discards nothing, so
-/// errors come out as if the alternatives ran in declaration order. If the
-/// selected variant fails, the others run in declaration order. Without a
-/// candidate, every alternative runs in declaration order.
-///
-/// `factories` holds the `keyword_count` variants, then the tail.
+/// What an alternative does with a statement head, or `None` if unknown.
 #[doc(hidden)]
-pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
+pub type Route = for<'a, 'b> fn(&'a StatementHead<'b>) -> Option<Admission>;
+
+/// Ordered choice over `factories` that reads the statement's head first
+/// and tries the first alternative whose route admits it. The parsers still
+/// check every token, and the result is that of ordered choice.
+///
+/// Chumsky keeps the span and found token of the first error recorded at
+/// the furthest position, and a failing `try_map` drops the errors recorded
+/// before it (`erases`). An earlier alternative is skipped until the
+/// selected one has run only when it rejects the head before the selected
+/// one can fail, and erases nothing; the selected one must erase nothing
+/// either. Every other earlier alternative, including one whose route is
+/// unknown, runs first in declaration order. If the selected one fails, the
+/// rest run in declaration order. Without a head or an admitting route,
+/// every alternative runs in declaration order.
+#[doc(hidden)]
+pub fn routed_choice<'t, I: TokenInput<'t>, O: 't>(
     namespace: &[&'static str],
-    keyword_count: usize,
-    select: fn(&str, Option<&str>, usize) -> Option<(usize, &'static [usize])>,
+    routes: &[Route],
     factories: &[Factory<'t, I, O>],
 ) -> BoxedParser<'t, I, O> {
+    assert_eq!(routes.len(), factories.len());
     // A small input may use only one operation from a large dialect.
     // Build each alternative on its first attempt, then reuse it for the
     // lifetime of this parser, including recovery after a failed match.
     let namespace = namespace.to_vec();
+    let routes = routes.to_vec();
     let alternatives: Vec<_> = factories
         .iter()
         .map(|&make| (make, OnceLock::new()))
         .collect();
     custom::<_, I, _, ParserError<'t>>(move |input| {
         let start = input.save();
-        let selected = head(input, &namespace).and_then(|(key, suffix, n)| select(key, suffix, n));
+        let mut words = [""; MAX_PATH];
+        let read = head(input, &mut words);
         input.rewind(start);
-        // Without a candidate, every alternative runs in declaration order:
-        // ordered choice records the run's failures before a later
-        // alternative runs, and they can lie beyond where that one stops.
-        // Probing the tail first would also parse it twice per wrapper level.
-        let (selected, before) = match selected {
-            Some((i, before)) => (Some(i), before),
-            None => (None, &[][..]),
+        let head =
+            read.map(|(results, len)| StatementHead::new(results, &words[..len], &namespace));
+        let n = alternatives.len();
+        // Evaluate each route once, up to the first that admits the head,
+        // and remember where each earlier non-erasing route rejects it.
+        // Positions are small; an earlier route past `MAX_SKIP` always runs.
+        let mut rejects_at = [u8::MAX; MAX_SKIP];
+        let mut selected = None;
+        if let Some(head) = &head {
+            for (i, route) in routes.iter().enumerate() {
+                match route(head) {
+                    Some(Admission::Admits { fail, erases }) => {
+                        selected = Some((i, fail, erases));
+                        break;
+                    }
+                    Some(Admission::Rejects {
+                        fail,
+                        erases: false,
+                    }) if i < MAX_SKIP => {
+                        rejects_at[i] = u8::try_from(fail).unwrap_or(u8::MAX);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let skipped = |j: usize| match selected {
+            Some((_, fail, false)) => rejects_at.get(j).is_some_and(|&f| usize::from(f) < fail),
+            _ => false,
         };
-        let (parsers, tail) = alternatives.split_at(keyword_count);
-        let first = before.iter().chain(&selected).map(|&i| &parsers[i]);
-        let rest = parsers
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| Some(i) != selected && !before.contains(&i))
-            .map(|(_, alternative)| alternative);
+        let first = selected.map_or(n, |(i, ..)| i);
+        let order = (0..first)
+            .filter(|&j| !skipped(j))
+            .chain(selected.map(|(i, ..)| i))
+            .chain((0..first).filter(|&j| skipped(j)))
+            .chain(first + 1..n);
         // Parse through or_not so Chumsky retains earlier failures when
         // an alternative is rejected. InputRef::parse otherwise takes them.
-        for (make, cell) in first.chain(rest).chain(tail) {
+        for i in order {
+            let (make, cell) = &alternatives[i];
             let parser = cell.get_or_init(|| make(&namespace));
             if let Some(value) = input.parse(parser.or_not())? {
                 return Ok(value);
@@ -71,20 +95,6 @@ pub fn keyword_choice<'t, I: TokenInput<'t>, O: 't>(
         Err(no_match(input))
     })
     .boxed()
-}
-
-/// Construct the fallback parsers together when first needed.
-#[doc(hidden)]
-pub fn deferred_choice<'t, I: TokenInput<'t>, O: 't, P: Parser<'t, I, O, ParserError<'t>> + 't>(
-    namespace: &[&'static str],
-    make: fn(&[&'static str]) -> P,
-) -> impl Parser<'t, I, O, ParserError<'t>> + use<'t, I, O, P> {
-    let namespace = namespace.to_vec();
-    let cell = OnceLock::new();
-    custom::<_, I, _, ParserError<'t>>(move |input| {
-        let parser = cell.get_or_init(|| make(&namespace));
-        input.parse(parser.or_not())?.ok_or_else(|| no_match(input))
-    })
 }
 
 // The alternatives contributed their own diagnostics through or_not.
@@ -100,13 +110,14 @@ fn no_match<'t, I: TokenInput<'t>>(
     )
 }
 
-/// Read the head of a statement, or `None` if no keyword variant under
-/// `namespace` can parse it: the result names are malformed, or the
-/// namespace or the keyword is missing.
+/// Read the number of result names and the dotted identifiers after them
+/// into `words`. `None` if the result names are malformed, no identifier
+/// follows them, a dot is not followed by an identifier, or the path is
+/// longer than `words`.
 fn head<'t, I: TokenInput<'t>>(
     input: &mut InputRef<'t, '_, I, ParserError<'t>>,
-    namespace: &[&str],
-) -> Option<Head<'t>> {
+    words: &mut [&'t str; MAX_PATH],
+) -> Option<(usize, usize)> {
     let mut results = 0;
     if matches!(input.peek(), Some(Token::SSAValue(_))) {
         loop {
@@ -119,20 +130,16 @@ fn head<'t, I: TokenInput<'t>>(
             }
         }
     }
-    for part in namespace {
-        if !matches!(input.next(), Some(Token::Identifier(id)) if id == *part) {
+    let mut len = 0;
+    loop {
+        let Some(Token::Identifier(word)) = input.next() else {
             return None;
+        };
+        *words.get_mut(len)? = word;
+        len += 1;
+        if !matches!(input.peek(), Some(Token::Dot)) {
+            return Some((results, len));
         }
-        if !matches!(input.next(), Some(Token::Dot)) {
-            return None;
-        }
+        input.next();
     }
-    let Some(Token::Identifier(keyword)) = input.next() else {
-        return None;
-    };
-    let suffix = match (input.next(), input.next()) {
-        (Some(Token::Dot), Some(Token::Identifier(suffix))) => Some(suffix),
-        _ => None,
-    };
-    Some((keyword, suffix, results))
 }

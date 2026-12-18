@@ -156,6 +156,7 @@ kirin-test-languages = { workspace = true, features = [
   "namespaced-language",
   "optional-spacing-language",
   "parser",
+  "scf-function-language",
   "pretty",
   "simple-language",
   "struct-language",
@@ -181,4 +182,9 @@ required-features = ["serde", "parser", "pretty"]
 [[example]]
 name = "constprop"
 path = "benchmarks/constprop/rust/main.rs"
+required-features = ["serde", "parser", "pretty"]
+
+[[example]]
+name = "parse"
+path = "benchmarks/parse/rust/main.rs"
 required-features = ["serde", "parser", "pretty"]

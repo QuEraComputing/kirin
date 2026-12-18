@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
-assertion_line: 303
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -9,6 +8,18 @@ where
     SimpleType: kirin_chumsky::HasParser<'t, Output = SimpleType> + 't,
 {
     type Output = SkipAST;
+    #[inline]
+    fn admits(
+        head: &kirin_chumsky::StatementHead<'_>,
+    ) -> ::core::option::Option<kirin_chumsky::Admission> {
+        ::core::option::Option::Some(head.keyword(
+            "skip",
+            ::core::option::Option::None,
+            0usize,
+            false,
+            false,
+        ))
+    }
     #[inline]
     fn namespaced_parser<I>(
         namespace: &[&'static str],

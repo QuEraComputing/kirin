@@ -119,6 +119,12 @@ pub use ast::*;
 pub use function_text::*;
 pub use module_text::*;
 pub use parsers::*;
+// Used by derived parsers only, so kept out of `parsers` and the prelude.
+#[doc(hidden)]
+pub use parsers::{
+    dispatch::{Route, routed_choice},
+    routing::{Admission, StatementHead},
+};
 pub use token_batch::TokenBatch;
 pub use traits::*;
 

@@ -2,7 +2,7 @@
 
 mod chain;
 mod dialect_emit_ir;
-mod dispatch;
 mod generate;
 mod impl_gen;
 mod parser_emit_ir;
+mod routing;

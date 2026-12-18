@@ -11,6 +11,15 @@ where
 {
     type Output = MyLanguageAST<'t>;
     #[inline]
+    fn admits(
+        head: &::kirin::parsers::StatementHead<'_>,
+    ) -> ::core::option::Option<::kirin::parsers::Admission> {
+        ::kirin::parsers::Admission::choice([
+            <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::admits(&head.enter("arith")),
+            <CfOps as ::kirin::parsers::HasDialectParser<'t>>::admits(head),
+        ])
+    }
+    #[inline]
     fn namespaced_parser<I>(
         namespace: &[&'static str],
     ) -> ::kirin::parsers::BoxedParser<'t, I, Self::Output>
@@ -18,19 +27,7 @@ where
         I: ::kirin::parsers::TokenInput<'t>,
     {
         use kirin::parsers::chumsky::prelude::*;
-        ::kirin::parsers::chumsky::prelude::choice((
-            {
-                let mut __ns: ::std::vec::Vec<&'static str> = namespace.to_vec();
-                __ns.push("arith");
-                <ArithOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(&__ns)
-                    .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Arith(inner) })
-            },
-            ::kirin::parsers::deferred_choice(namespace, |namespace| {
-                <CfOps as ::kirin::parsers::HasDialectParser<'t>>::namespaced_parser::<I>(namespace)
-                    .map(|inner| -> MyLanguageAST<'t> { MyLanguageAST::Cf(inner) })
-            }),
-        ))
-        .boxed()
+        :: kirin :: parsers :: routed_choice (namespace , & [| head : & :: kirin :: parsers :: StatementHead < '_ > | < ArithOps as :: kirin :: parsers :: HasDialectParser < 't >> :: admits (& head . enter ("arith")) , | head : & :: kirin :: parsers :: StatementHead < '_ > | < CfOps as :: kirin :: parsers :: HasDialectParser < 't >> :: admits (head)] , & [| namespace | { let mut __ns : :: std :: vec :: Vec < & 'static str > = namespace . to_vec () ; __ns . push ("arith") ; < ArithOps as :: kirin :: parsers :: HasDialectParser < 't >> :: namespaced_parser :: < I > (& __ns) . map (| inner | -> MyLanguageAST < 't > { MyLanguageAST :: Arith (inner) }) } . boxed () , | namespace | < CfOps as :: kirin :: parsers :: HasDialectParser < 't >> :: namespaced_parser :: < I > (namespace) . map (| inner | -> MyLanguageAST < 't > { MyLanguageAST :: Cf (inner) }) . boxed ()] ,) . boxed ()
     }
 }
 #[automatically_derived]
