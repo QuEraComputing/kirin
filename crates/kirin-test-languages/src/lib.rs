@@ -15,6 +15,10 @@ mod field_container_language;
 pub use field_container_language::{FieldContainerLanguage, SizedSamples};
 #[cfg(feature = "graph-function-language")]
 mod graph_function_language;
+#[cfg(feature = "math-language")]
+mod math_language;
+#[cfg(feature = "math-language")]
+pub use math_language::MathLanguage;
 #[cfg(feature = "namespaced-language")]
 mod namespaced_language;
 #[cfg(feature = "optional-spacing-language")]
