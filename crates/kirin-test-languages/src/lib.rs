@@ -27,6 +27,8 @@ mod scf_function_language;
 mod simple_language;
 #[cfg(feature = "struct-language")]
 mod struct_language;
+#[cfg(feature = "tuple-function-language")]
+mod tuple_function_language;
 #[cfg(feature = "simple-language")]
 mod typed_operand_language;
 #[cfg(feature = "ungraph-language")]
@@ -56,6 +58,8 @@ pub use scf_function_language::ScfFunctionLanguage;
 pub use simple_language::SimpleLanguage;
 #[cfg(feature = "struct-language")]
 pub use struct_language::StructLanguage;
+#[cfg(feature = "tuple-function-language")]
+pub use tuple_function_language::TupleFunctionLanguage;
 #[cfg(feature = "simple-language")]
 pub use typed_operand_language::TypedOperandLanguage;
 #[cfg(feature = "ungraph-language")]
