@@ -793,6 +793,26 @@ impl ::core::convert::From<InnerOp> for WrapperOp {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::embed::Wraps<InnerOp, ::kirin::ir::embed::At<0usize>> for WrapperOp {
+    fn wrap(stmt: InnerOp) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for WrapperOp
+where
+    InnerOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(<InnerOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::TryProjectTo<InnerOp> for WrapperOp {
     type Error = ::kirin::ir::ProjectError;
     fn try_project_to(self) -> ::core::result::Result<InnerOp, Self::Error> {

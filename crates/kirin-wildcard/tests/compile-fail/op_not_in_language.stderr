@@ -1,19 +1,22 @@
-error[E0277]: the trait bound `OnlyConstants: From<Arith<_>>` is not satisfied
+error[E0277]: the language `OnlyConstants` does not hold the statement `Arith<_>`
   --> tests/compile-fail/op_not_in_language.rs:17:32
    |
 15 | #[rewrite_rule(language = OnlyConstants)]
-   | ----------------------------------------- in this attribute macro expansion
+   | -----------------------------------------
+   | |
+   | required by a bound introduced by this call
+   | in this attribute macro expansion
 16 | fn rule() {
 17 |     let r = match_stmt![Arith::neg(x)];
-   |                         -----  ^^^ unsatisfied trait bound
-   |                         |
-   |                         required by a bound introduced by this call
+   |                                ^^^ the trait `Embed<OnlyConstants, _>` is not implemented for `Arith<_>`
    |
-help: the trait `From<Arith<_>>` is not implemented for `OnlyConstants`
-      but trait `From<Constant<ArithValue, ArithType>>` is implemented for it
-  --> tests/compile-fail/op_not_in_language.rs:8:45
+   = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<OnlyConstants, R>`
+note: required by a bound in `PatternLanguage::<L>::stmt`
+  --> src/language.rs
    |
- 8 | #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect)]
-   |                                             ^^^^^^^
-   = help: for that trait implementation, expected `Constant<ArithValue, ArithType>`, found `Arith<_>`
-   = note: this error originates in the attribute macro `rewrite_rule` which comes from the expansion of the derive macro `Dialect` (in Nightly builds, run with -Z macro-backtrace for more info)
+   |     pub fn stmt<Stmt, Route>(stmt: Stmt) -> Self
+   |            ---- required by a bound in this associated function
+   |     where
+   |         Stmt: kirin::ir::Embed<L, Route>,
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `PatternLanguage::<L>::stmt`
+   = note: this error originates in the attribute macro `rewrite_rule` (in Nightly builds, run with -Z macro-backtrace for more info)

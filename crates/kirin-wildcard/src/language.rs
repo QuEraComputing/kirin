@@ -1,16 +1,13 @@
 use kirin::prelude::*;
 
-use crate::{
-    Advance, Constraint, Erase, Hole, Interrupt, NativeCall, Pattern, PatternStatement, Replace,
-    Rewrite, Skip, WalkResultOf,
-};
+use crate::PatternStatement;
 
 /// The language a pattern is written in: the ops of `L`, reused as-is, plus
 /// the [`PatternStatement`]s.
 ///
 /// Derives every property in Dialect except [`IsTerminator`]: a pattern body
-/// is ended by its [`Rewrite`], so a matched terminator of `L` is an ordinary
-/// statement of it. That is why the `Dialect` traits are derived one by one
+/// is ended by its [`Rewrite`](crate::Rewrite), so a matched terminator of
+/// `L` is an ordinary statement of it. That is why the `Dialect` traits are derived one by one
 /// instead of with `#[derive(Dialect)]`, which would delegate `is_terminator`
 /// too. [`BranchOp`] has no standalone derive, so it is implemented by hand.
 #[derive(
@@ -49,23 +46,27 @@ use crate::{
 #[kirin(type = L::Type)]
 pub enum PatternLanguage<L: Dialect> {
     Op(L),
-    // Each wildcard op's generated builder (`Hole::new`, ...) requires
-    // `From<Hole<_>>` on the stage's language; these bridge through
-    // `PatternStatement`.
-    #[wraps(lift_project_from(
-        Pattern<L::Type>,
-        Hole<L::Type>,
-        NativeCall<L::Type>,
-        Constraint<L::Type>,
-        Replace<L::Type>,
-        Erase<L::Type>,
-        Rewrite<L::Type>,
-        Advance<L::Type>,
-        Skip<L::Type>,
-        Interrupt<L::Type>,
-        WalkResultOf<L::Type>
-    ))]
     Wildcard(PatternStatement<L::Type>),
+}
+
+impl<L: Dialect> PatternLanguage<L> {
+    /// `stmt` as a statement of the pattern: a statement of `L`, or of a
+    /// dialect `L` wraps, as `NewTuple` is a statement of `Tuple`.
+    pub fn stmt<Stmt, Route>(stmt: Stmt) -> Self
+    where
+        Stmt: kirin::ir::Embed<L, Route>,
+    {
+        Self::Op(stmt.embed())
+    }
+
+    /// The wildcard statement `stmt` as a statement of the pattern, such as
+    /// a `Hole` or a `NativeCall`.
+    pub fn wildcard<Stmt>(stmt: Stmt) -> Self
+    where
+        PatternStatement<L::Type>: From<Stmt>,
+    {
+        Self::Wildcard(PatternStatement::from(stmt))
+    }
 }
 
 impl<L: Dialect> Dialect for PatternLanguage<L> {

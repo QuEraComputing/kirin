@@ -1168,6 +1168,26 @@ impl ::kirin::ir::TryProjectTo<AddOp> for ArithLanguage {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::embed::Wraps<AddOp, ::kirin::ir::embed::At<0usize>> for ArithLanguage {
+    fn wrap(stmt: AddOp) -> Self {
+        <Self as ::core::convert::From<AddOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for ArithLanguage
+where
+    AddOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<AddOp>>::from(<AddOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<SubOp> for ArithLanguage {
     fn from(from: SubOp) -> Self {
         ArithLanguage::Sub(from)
@@ -1181,6 +1201,26 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
             ArithLanguage::Sub(inner) => Ok(inner),
             _ => Err(::kirin::ir::ProjectError::InvalidVariant),
         }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::embed::Wraps<SubOp, ::kirin::ir::embed::At<1usize>> for ArithLanguage {
+    fn wrap(stmt: SubOp) -> Self {
+        <Self as ::core::convert::From<SubOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for ArithLanguage
+where
+    SubOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<SubOp>>::from(<SubOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
     }
 }
 #[doc = "Which [`ArithLanguage`] operation a statement is."]

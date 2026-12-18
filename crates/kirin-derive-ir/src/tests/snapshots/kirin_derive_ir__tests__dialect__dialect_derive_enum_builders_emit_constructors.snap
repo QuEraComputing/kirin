@@ -1159,13 +1159,14 @@ impl<T: CompileTimeValue> ::kirin::ir::IsEdge for Arith<T> {
 #[automatically_derived]
 impl<T: CompileTimeValue> Arith<T> {
     #[allow(clippy::too_many_arguments)]
-    pub fn op_add<Lang>(
+    pub fn op_add<Lang, Route>(
         stage: &mut impl ::kirin::ir::AsBuildStage<Lang>,
         lhs: impl Into<SSAValue>,
         rhs: impl Into<SSAValue>,
     ) -> arith_build_result::Add
     where
-        Lang: ::kirin::ir::Dialect + ::core::convert::From<Arith<T>>,
+        Lang: ::kirin::ir::Dialect,
+        Arith<T>: ::kirin::ir::Embed<Lang, Route>,
         Lang::Type: From<T>,
         T: ::kirin::ir::Placeholder,
     {
@@ -1180,12 +1181,14 @@ impl<T: CompileTimeValue> Arith<T> {
                 .new();
             let add_statement_id = stage
                 .statement()
-                .definition(<Lang as ::core::convert::From<Arith<T>>>::from(Self::Add {
-                    lhs: lhs,
-                    rhs: rhs,
-                    result: result,
-                    marker: marker,
-                }))
+                .definition(<Arith<T> as ::kirin::ir::Embed<Lang, Route>>::embed(
+                    Self::Add {
+                        lhs: lhs,
+                        rhs: rhs,
+                        result: result,
+                        marker: marker,
+                    },
+                ))
                 .new();
             arith_build_result::Add {
                 id: add_statement_id,
@@ -1210,13 +1213,14 @@ impl<T: CompileTimeValue> Arith<T> {
         }
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn op_cond_br<Lang>(
+    pub fn op_cond_br<Lang, Route>(
         stage: &mut impl ::kirin::ir::AsBuildStage<Lang>,
         condition: impl Into<SSAValue>,
         target: impl Into<Successor>,
     ) -> arith_build_result::CondBr
     where
-        Lang: ::kirin::ir::Dialect + ::core::convert::From<Arith<T>>,
+        Lang: ::kirin::ir::Dialect,
+        Arith<T>: ::kirin::ir::Embed<Lang, Route>,
         Lang::Type: From<T>,
     {
         let stage = &mut stage.as_build_stage();
@@ -1225,7 +1229,7 @@ impl<T: CompileTimeValue> Arith<T> {
             let target: Successor = target.into();
             let condbr_statement_id = stage
                 .statement()
-                .definition(<Lang as ::core::convert::From<Arith<T>>>::from(
+                .definition(<Arith<T> as ::kirin::ir::Embed<Lang, Route>>::embed(
                     Self::CondBr {
                         condition: condition,
                         target: target,

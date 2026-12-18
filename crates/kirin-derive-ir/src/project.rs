@@ -5,11 +5,12 @@ use kirin_derive_toolkit::{
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Generate `TryFrom` and `TryProjectTo` impls for pure wrapper dialects.
+/// Generate `From`, `Wraps` and `TryProjectTo` impls for pure wrapper dialects.
 ///
-/// - **Pure wrapper enum** (all variants have `#[wraps]`): generates one `TryFrom<InnerTy>`
-///   impl on the enum for each wrapped type, and one `TryProjectTo<InnerTy>` impl on the enum
-///   for each variant.
+/// - **Pure wrapper enum** (all variants have `#[wraps]`): generates one `From<InnerTy>`
+///   impl on the enum for each wrapped type, with its `Wraps` impls (`kirin_ir::embed`), and
+///   one `TryProjectTo<InnerTy>` impl on the enum for each variant. With `#[kirin(builders)]`,
+///   the builder template emits the `From` and `Wraps` impls instead.
 /// - **Wrapper struct** (struct with `#[wraps]`): same, for the single inner type.
 /// - **Non-pure-wrapper enum or non-wrapper struct**: emits nothing — Into/Project algebra
 ///   is only derivable when the dialect is a transparent composition of sub-dialects.
@@ -17,8 +18,9 @@ pub(crate) fn generate_project(ir: &Input<StandardLayout>, crate_path: &syn::Pat
     let name = &ir.name;
     let builder = LiftProjectImplBuilder::new(name, &ir.generics, crate_path);
     // When `#[kirin(builders)]` is enabled, the builder template emits
-    // `impl From<Inner> for Self` for each wrapper variant. Skip emitting
-    // it here to avoid coherence conflicts; otherwise emit it ourselves.
+    // `impl From<Inner> for Self` for each wrapper variant, with its `Wraps`
+    // impls. Skip emitting them here to avoid coherence conflicts; otherwise
+    // emit them ourselves.
     let emit_direct_from = ir.attrs.builder.is_none();
 
     match &ir.data {
@@ -34,7 +36,8 @@ pub(crate) fn generate_project(ir: &Input<StandardLayout>, crate_path: &syn::Pat
 
             data.variants
                 .iter()
-                .map(|variant| {
+                .enumerate()
+                .map(|(index, variant)| {
                     let wrapper = variant.wraps.as_ref().unwrap();
                     let variant_name = &variant.name;
                     let inner_ty = &wrapper.ty;
@@ -50,13 +53,19 @@ pub(crate) fn generate_project(ir: &Input<StandardLayout>, crate_path: &syn::Pat
                         if data.variants.len() > 1 && wrapper.wraps_bare_type_param(&ir.generics) {
                             TokenStream::new()
                         } else {
-                            builder.direct(
+                            let wraps = if emit_direct_from {
+                                wrapper.wraps_impls(name, &ir.generics, index, crate_path)
+                            } else {
+                                TokenStream::new()
+                            };
+                            let direct = builder.direct(
                                 &constructor,
                                 &pattern,
                                 &projected,
                                 inner_ty,
                                 emit_direct_from,
-                            )
+                            );
+                            quote! { #direct #wraps }
                         };
                     let bridge = wrapper
                         .lift_project_from
@@ -111,6 +120,7 @@ pub(crate) fn generate_project(ir: &Input<StandardLayout>, crate_path: &syn::Pat
                 .collect::<TokenStream>();
 
             let from_impl = if emit_direct_from {
+                let wraps = wrapper.wraps_impls(name, &ir.generics, 0, crate_path);
                 quote! {
                     #[automatically_derived]
                     impl #impl_generics ::core::convert::From<#inner_ty> for #name #ty_generics
@@ -120,6 +130,8 @@ pub(crate) fn generate_project(ir: &Input<StandardLayout>, crate_path: &syn::Pat
                             #lift_body
                         }
                     }
+
+                    #wraps
                 }
             } else {
                 quote! {}
@@ -161,7 +173,8 @@ pub(crate) fn generate_wrapper_enum_direct(
     let impls = data
         .variants
         .iter()
-        .map(|variant| {
+        .enumerate()
+        .map(|(index, variant)| {
             // Validates the shape; the wrapper view below unboxes like `#[wraps]`.
             SingleField::from_fields(&variant.fields)?;
             let field = variant.fields.iter().next().expect("one field");
@@ -172,7 +185,10 @@ pub(crate) fn generate_wrapper_enum_direct(
             let fields = wrapper.single_field(quote!(inner));
             let project_pattern = quote! { Self::#variant_name #fields };
             let projected = wrapper.project(quote!(inner));
-            Ok(builder.direct(&lift_body, &project_pattern, &projected, &wrapper.ty, true))
+            let direct =
+                builder.direct(&lift_body, &project_pattern, &projected, &wrapper.ty, true);
+            let wraps = wrapper.wraps_impls(name, &input.generics, index, crate_path);
+            Ok(quote! { #direct #wraps })
         })
         .collect::<syn::Result<Vec<_>>>()?;
 

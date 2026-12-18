@@ -14,9 +14,11 @@ pub fn rule(
         .new();
     let statement_0 = stage
         .statement()
-        .definition(::kirin_wildcard::Hole::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_hole(value_x))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::Hole::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_hole(value_x)),
+        )
         .new();
     let value_a: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -25,11 +27,11 @@ pub fn rule(
         .new();
     let statement_1 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
                 value_a,
-            )),
+            ),
         ))
         .new();
     let value_2: ::kirin_wildcard::__private::ir::ResultValue = stage
@@ -38,9 +40,11 @@ pub fn rule(
         .new();
     let statement_2 = stage
         .statement()
-        .definition(::kirin_wildcard::Hole::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_hole(value_2))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::Hole::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_hole(value_2)),
+        )
         .new();
     let value_r: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -49,12 +53,12 @@ pub fn rule(
         .new();
     let statement_3 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_add(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_add(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_2),
                 value_r,
-            )),
+            ),
         ))
         .new();
     let value_4: ::kirin_wildcard::__private::ir::ResultValue = stage
@@ -63,13 +67,15 @@ pub fn rule(
         .new();
     let statement_4 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("is_power_of_two"),
-            ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
-            ::std::vec![value_4],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("is_power_of_two"),
+                ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
+                ::std::vec![value_4],
+            )),
+        )
         .new();
     let statement_5 = ::kirin_wildcard::Constraint::<
         <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
@@ -82,13 +88,15 @@ pub fn rule(
         .new();
     let statement_6 = stage
         .statement()
-        .definition(::kirin_wildcard::NativeCall::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_native_call(
-            ::std::string::String::from("math::log2"),
-            ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
-            ::std::vec![value_k],
-        ))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::NativeCall::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_native_call(
+                ::std::string::String::from("math::log2"),
+                ::std::vec![<::kirin_wildcard::__private::ir::SSAValue>::from(value_x)],
+                ::std::vec![value_k],
+            )),
+        )
         .new();
     let value_n: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -97,11 +105,11 @@ pub fn rule(
         .new();
     let statement_7 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_k),
                 value_n,
-            )),
+            ),
         ))
         .new();
     let statement_8 = ::kirin_wildcard::Replace::<

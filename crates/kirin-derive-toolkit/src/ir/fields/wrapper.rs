@@ -211,6 +211,51 @@ impl Wrapper {
                 .get_ident()
                 .is_some_and(|ident| generics.type_params().any(|param| param.ident == *ident))
     }
+
+    /// The `Wraps` impls of `name` for this wrapper, the `variant`th variant
+    /// of an enum or a `#[wraps]` struct (variant 0): `Wraps<Inner, At<..>>`
+    /// for the wrapped type, and `Wraps<Stmt, Via<.., R>>` for each `Stmt`
+    /// the wrapped type holds by `R`. Both convert through
+    /// `From<Inner> for name`, so they are emitted next to that impl.
+    pub fn wraps_impls(
+        &self,
+        name: &syn::Ident,
+        generics: &syn::Generics,
+        variant: usize,
+        crate_path: &syn::Path,
+    ) -> TokenStream {
+        let inner = &self.ty;
+        let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
+        let inner_wraps = quote! { #crate_path::embed::Wraps<__KirinStmt, __KirinRoute> };
+
+        let mut generics = generics.clone();
+        generics.params.push(syn::parse_quote!(__KirinStmt));
+        generics.params.push(syn::parse_quote!(__KirinRoute));
+        generics
+            .make_where_clause()
+            .predicates
+            .push(syn::parse_quote!(#inner: #inner_wraps));
+        let (deep_impl_generics, _, deep_where_clause) = generics.split_for_impl();
+
+        quote! {
+            #[automatically_derived]
+            impl #impl_generics #crate_path::embed::Wraps<#inner, #crate_path::embed::At<#variant>>
+                for #name #ty_generics #where_clause
+            {
+                fn wrap(stmt: #inner) -> Self {
+                    <Self as ::core::convert::From<#inner>>::from(stmt)
+                }
+            }
+            #[automatically_derived]
+            impl #deep_impl_generics #crate_path::embed::Wraps<__KirinStmt, #crate_path::embed::Via<#variant, __KirinRoute>>
+                for #name #ty_generics #deep_where_clause
+            {
+                fn wrap(stmt: __KirinStmt) -> Self {
+                    <Self as ::core::convert::From<#inner>>::from(<#inner as #inner_wraps>::wrap(stmt))
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

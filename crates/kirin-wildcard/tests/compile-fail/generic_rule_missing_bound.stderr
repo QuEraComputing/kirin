@@ -1,49 +1,45 @@
-error[E0277]: the trait bound `L: From<Arith<_>>` is not satisfied
+error[E0277]: the language `L` does not hold the statement `Arith<_>`
  --> tests/compile-fail/generic_rule_missing_bound.rs:9:32
   |
 7 | #[rewrite_rule(language = L)]
-  | ----------------------------- in this attribute macro expansion
+  | -----------------------------
+  | |
+  | required by a bound introduced by this call
+  | in this attribute macro expansion
 8 | fn double_neg<L>() {
 9 |     let a = match_stmt![Arith::neg(x)];
-  |                         -----  ^^^ the trait `From<Arith<_>>` is not implemented for `L`
-  |                         |
-  |                         required by a bound introduced by this call
+  |                                ^^^ the trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, _>` is not implemented for `Arith<_>`
   |
-help: `T` implements trait `From<T>`
- --> $RUST/core/src/convert/mod.rs
+  = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<L, R>`
+note: required by a bound in `PatternLanguage::<L>::stmt`
+ --> src/language.rs
   |
-  |   const impl<T> From<T> for T {
-  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<T>`
-  |
- ::: $RUST/core/src/num/nonzero.rs
-  |
-  | / const impl<T> From<NonZero<T>> for T
-  | | where
-  | |     T: ZeroablePrimitive,
-  | |_________________________^ `From<NonZero<T>>`
+  |     pub fn stmt<Stmt, Route>(stmt: Stmt) -> Self
+  |            ---- required by a bound in this associated function
+  |     where
+  |         Stmt: kirin::ir::Embed<L, Route>,
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `PatternLanguage::<L>::stmt`
   = note: this error originates in the attribute macro `rewrite_rule` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `L: From<Arith<_>>` is not satisfied
+error[E0277]: the language `L` does not hold the statement `Arith<_>`
   --> tests/compile-fail/generic_rule_missing_bound.rs:10:32
    |
  7 | #[rewrite_rule(language = L)]
-   | ----------------------------- in this attribute macro expansion
+   | -----------------------------
+   | |
+   | required by a bound introduced by this call
+   | in this attribute macro expansion
 ...
 10 |     let r = match_stmt![Arith::neg(a)];
-   |                         -----  ^^^ the trait `From<Arith<_>>` is not implemented for `L`
-   |                         |
-   |                         required by a bound introduced by this call
+   |                                ^^^ the trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, _>` is not implemented for `Arith<_>`
    |
-help: `T` implements trait `From<T>`
-  --> $RUST/core/src/convert/mod.rs
+   = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<L, R>`
+note: required by a bound in `PatternLanguage::<L>::stmt`
+  --> src/language.rs
    |
-   |   const impl<T> From<T> for T {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<T>`
-   |
-  ::: $RUST/core/src/num/nonzero.rs
-   |
-   | / const impl<T> From<NonZero<T>> for T
-   | | where
-   | |     T: ZeroablePrimitive,
-   | |_________________________^ `From<NonZero<T>>`
+   |     pub fn stmt<Stmt, Route>(stmt: Stmt) -> Self
+   |            ---- required by a bound in this associated function
+   |     where
+   |         Stmt: kirin::ir::Embed<L, Route>,
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `PatternLanguage::<L>::stmt`
    = note: this error originates in the attribute macro `rewrite_rule` (in Nightly builds, run with -Z macro-backtrace for more info)

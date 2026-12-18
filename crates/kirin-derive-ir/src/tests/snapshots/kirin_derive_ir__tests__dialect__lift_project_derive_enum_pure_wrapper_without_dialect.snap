@@ -19,6 +19,26 @@ impl ::kirin::ir::TryProjectTo<InnerOp> for WrapperLanguage {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::embed::Wraps<InnerOp, ::kirin::ir::embed::At<0usize>> for WrapperLanguage {
+    fn wrap(stmt: InnerOp) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for WrapperLanguage
+where
+    InnerOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<InnerOp>>::from(<InnerOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<LeafOp> for WrapperLanguage {
     fn from(from: LeafOp) -> Self {
         let from = <InnerOp as ::core::convert::From<LeafOp>>::from(from);
@@ -51,5 +71,25 @@ impl ::kirin::ir::TryProjectTo<OtherOp> for WrapperLanguage {
             WrapperLanguage::Other(inner) => Ok(inner),
             _ => Err(::kirin::ir::ProjectError::InvalidVariant),
         }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::embed::Wraps<OtherOp, ::kirin::ir::embed::At<1usize>> for WrapperLanguage {
+    fn wrap(stmt: OtherOp) -> Self {
+        <Self as ::core::convert::From<OtherOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for WrapperLanguage
+where
+    OtherOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<OtherOp>>::from(<OtherOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
     }
 }

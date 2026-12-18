@@ -11,9 +11,11 @@ use quote::quote;
 /// - Per-statement `new_*()` constructors returning the statement as a value
 ///   without allocating result SSA values.
 /// - A result module with typed return structs
-/// - `From` impls for wrapper variants
+/// - `From` impls for wrapper variants, each with its `Wraps` impls
+///   (`kirin_ir::embed`)
 ///
-/// Activated by `#[kirin(builders)]` on the type. Skips wrapper variants (emits `From` impls instead).
+/// Activated by `#[kirin(builders)]` on the type. Skips wrapper variants (emits `From` and
+/// `Wraps` impls instead).
 pub struct BuilderTemplate {
     default_crate_path: syn::Path,
 }
@@ -64,11 +66,13 @@ impl BuilderTemplate {
         }
 
         let info = Self::build_statement_info(meta, &data.0);
-        if info.wrapper.is_some() {
-            return Ok(helpers::from_impl(meta, &info));
+        let crate_path = self.full_crate_path(meta);
+        if let Some(wrapper) = &info.wrapper {
+            let from = helpers::from_impl(meta, &info);
+            let wraps = wrapper.wraps_impls(&meta.name, &meta.generics, 0, &crate_path);
+            return Ok(quote! { #from #wraps });
         }
 
-        let crate_path = self.full_crate_path(meta);
         let build_result_mod = helpers::build_result_module(meta, &info, &data.0, &crate_path);
         let build_fn = helpers::build_fn_for_statement(&info, meta, &crate_path, false)
             .unwrap_or_else(|err| err.write_errors());
@@ -113,10 +117,17 @@ impl BuilderTemplate {
         let from_impls: Vec<_> = data
             .variants
             .iter()
-            .filter(|stmt| stmt.wraps.is_some())
-            .map(|stmt| {
+            .enumerate()
+            .filter(|(_, stmt)| stmt.wraps.is_some())
+            .map(|(variant, stmt)| {
                 let info = Self::build_statement_info(meta, stmt);
-                helpers::from_impl(meta, &info)
+                let from = helpers::from_impl(meta, &info);
+                let wraps = stmt
+                    .wraps
+                    .as_ref()
+                    .expect("filtered to #[wraps] variants")
+                    .wraps_impls(&meta.name, &meta.generics, variant, &crate_path);
+                quote! { #from #wraps }
             })
             .collect();
 

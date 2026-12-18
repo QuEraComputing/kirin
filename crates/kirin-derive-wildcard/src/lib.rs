@@ -48,6 +48,10 @@ use proc_macro::TokenStream;
 /// of the generic parameters. This allows the rule to apply to any language
 /// that implement the `where` bounds the rule describes. Normally, these are
 /// the dialects the rule should apply to  e.g. `L: From<Arith<L::Type>>`.
+/// A statement inside a dialect the language wraps, as `NewTuple` is inside
+/// `Tuple`, is named with `Embed` and a route parameter instead:
+/// `fn rule<L, R>() where NewTuple<L::Type>: Embed<L, R>`, called as
+/// `rule::<MyLanguage, _>`.
 #[proc_macro_attribute]
 pub fn rewrite_rule(attr: TokenStream, item: TokenStream) -> TokenStream {
     match rewrite_rule::expand(attr.into(), item.into()) {

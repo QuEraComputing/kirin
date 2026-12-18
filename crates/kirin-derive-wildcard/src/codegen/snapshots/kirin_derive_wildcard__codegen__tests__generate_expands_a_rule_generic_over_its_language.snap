@@ -21,9 +21,11 @@ where
         .new();
     let statement_0 = stage
         .statement()
-        .definition(::kirin_wildcard::Hole::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_hole(value_a))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::Hole::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_hole(value_a)),
+        )
         .new();
     let value_na: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -32,11 +34,11 @@ where
         .new();
     let statement_1 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
                 value_na,
-            )),
+            ),
         ))
         .new();
     let value_b: ::kirin_wildcard::__private::ir::ResultValue = stage
@@ -46,9 +48,11 @@ where
         .new();
     let statement_2 = stage
         .statement()
-        .definition(::kirin_wildcard::Hole::<
-            <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
-        >::new_hole(value_b))
+        .definition(
+            ::kirin_wildcard::PatternLanguage::<L>::wildcard(::kirin_wildcard::Hole::<
+                <L as ::kirin_wildcard::__private::ir::Dialect>::Type,
+            >::new_hole(value_b)),
+        )
         .new();
     let value_nb: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -57,11 +61,11 @@ where
         .new();
     let statement_3 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Arith::new_neg(
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+            Arith::new_neg(
                 <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
                 value_nb,
-            )),
+            ),
         ))
         .new();
     let value_r: ::kirin_wildcard::__private::ir::ResultValue = stage
@@ -71,13 +75,11 @@ where
         .new();
     let statement_4 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Cmp::new_eq(
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_na),
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_nb),
-                value_r,
-            )),
-        ))
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(Cmp::new_eq(
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_na),
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_nb),
+            value_r,
+        )))
         .new();
     let value_eq: ::kirin_wildcard::__private::ir::ResultValue = stage
         .statement_result()
@@ -86,13 +88,11 @@ where
         .new();
     let statement_5 = stage
         .statement()
-        .definition(::kirin_wildcard::PatternLanguage::<L>::Op(
-            ::core::convert::From::from(Cmp::new_eq(
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
-                <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
-                value_eq,
-            )),
-        ))
+        .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(Cmp::new_eq(
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_a),
+            <::kirin_wildcard::__private::ir::SSAValue>::from(value_b),
+            value_eq,
+        )))
         .new();
     let statement_6 = ::kirin_wildcard::Replace::<
         <L as ::kirin_wildcard::__private::ir::Dialect>::Type,

@@ -81,6 +81,7 @@ impl RuleCodegen {
     /// is named after the rule's name for it unless it is `_`.
     pub(super) fn hole(&self, stmt: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let ty = self.ir_type();
         let stage = self.stage_ident();
 
@@ -90,15 +91,19 @@ impl RuleCodegen {
             #declare_results
             let #statement = #stage
                 .statement()
-                .definition(#krate::Hole::<#ty>::new_hole(#(#result_values),*))
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #krate::Hole::<#ty>::new_hole(#(#result_values),*)
+                ))
                 .new();
         }
     }
 
     /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a
-    /// `rewrite!` body: an op of the language, as `PatternLanguage::Op(..)`,
-    /// built by the dialect's generated constructor `Arith::new_mul(x, c, r)`
-    /// and converted into the pattern's language via its `From` impl.
+    /// `rewrite!` body: an op of the language, built by the dialect's
+    /// generated constructor `Arith::new_mul(x, c, r)` and passed to
+    /// `PatternLanguage::stmt`, which converts it with `Embed`, so the
+    /// statement may sit in a dialect the language wraps, as `NewTuple` sits
+    /// in `Tuple`.
     ///
     /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
     /// op declaring its fields in another order fails to compile. A list
@@ -127,11 +132,6 @@ impl RuleCodegen {
         let span = Span::mixed_site().located_at(name.span());
         *name = format_ident!("new_{}", name.unraw(), span = span);
 
-        // The call to `from` for converting to the pattern's language is
-        // spanned at the op to report there when the language does not
-        // contain that op's dialect.
-        let into_language = quote_spanned! {path.span()=> ::core::convert::From::from };
-
         let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         let operand_ty = quote!(#ir::SSAValue);
@@ -159,13 +159,15 @@ impl RuleCodegen {
                 }
             })
             .collect::<Vec<_>>();
+        // `PatternLanguage::stmt` is spanned at the statement's path to report
+        // there when the language does not hold the statement.
+        let pattern_stmt =
+            quote_spanned! {path.span()=> #krate::PatternLanguage::<#language>::stmt };
         quote! {
             #declare_results
             let #statement = #stage
                 .statement()
-                .definition(#krate::PatternLanguage::<#language>::Op(#into_language(
-                    #constructor(#(#operands,)* #(#results),*)
-                )))
+                .definition(#pattern_stmt(#constructor(#(#operands,)* #(#results),*)))
                 .new();
         }
     }
@@ -194,6 +196,7 @@ impl RuleCodegen {
     ) -> TokenStream {
         let name = RuleModel::native_name(func);
         let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
@@ -204,10 +207,12 @@ impl RuleCodegen {
             #declare_results
             let #statement = #stage
                 .statement()
-                .definition(#krate::NativeCall::<#ty>::new_native_call(
-                    ::std::string::String::from(#name),
-                    ::std::vec![#(#operands),*],
-                    ::std::vec![#(#result_values),*],
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #krate::NativeCall::<#ty>::new_native_call(
+                        ::std::string::String::from(#name),
+                        ::std::vec![#(#operands),*],
+                        ::std::vec![#(#result_values),*],
+                    )
                 ))
                 .new();
         }
