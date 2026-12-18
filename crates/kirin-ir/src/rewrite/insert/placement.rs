@@ -182,7 +182,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                         .get_info_mut(self.stage)
                         .expect("graph is live in this stage");
                     for consumer in consumers {
-                        if info.node_idx_of(consumer).is_some() {
+                        if info.is_node(consumer) {
                             info.add_edge(stmt, consumer, result);
                         }
                     }

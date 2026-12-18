@@ -31,8 +31,8 @@ pub struct UnGraphExtra {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GraphMember {
-    /// A petgraph node, at this index.
-    Node(NodeIndex),
+    /// A node, with a stable petgraph index when topology is retained.
+    Node(Option<NodeIndex>),
     /// An `UnGraph` edge statement, whose results are wires. It has no
     /// petgraph node; a `DiGraph` never has one.
     Edge,
@@ -67,8 +67,8 @@ pub(crate) type MemberMap = IndexMap<Statement, GraphMember, FxBuildHasher>;
 ///
 /// `members` holds every member, nodes and `UnGraph` edge statements, with
 /// O(1) lookup and insert and order-preserving O(members) removal; `graph`
-/// holds the connectivity between the
-/// nodes. The `graph_topology` edits keep the two in lockstep.
+/// optionally mirrors connectivity. Borrow a graph's view to query the same
+/// incidences regardless of storage.
 ///
 /// Use the type aliases [`DiGraphInfo`](super::DiGraphInfo) and
 /// [`UnGraphInfo`](super::UnGraphInfo) rather than naming this type directly.
@@ -89,7 +89,7 @@ pub struct GraphInfo<L: Dialect, D: EdgeType, Extra> {
     pub(crate) edge_count: usize,
     /// Written only through the `graph_topology` edits, which keep it in
     /// lockstep with `members` (hence `pub(super)`).
-    pub(super) graph: StableGraph<Statement, SSAValue, D>,
+    pub(super) graph: Option<StableGraph<Statement, SSAValue, D>>,
     /// Every member and how it is stored. Written only through the
     /// `graph_topology` edits, alongside `graph`. Serialized with it.
     pub(super) members: MemberMap,
@@ -113,11 +113,17 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
             name,
             ports,
             edge_count,
-            graph: StableGraph::default(),
+            graph: Some(StableGraph::default()),
             members: MemberMap::default(),
             extra,
             _marker: std::marker::PhantomData,
         }
+    }
+
+    /// Only for fresh, empty bodies, before any nodes have indices.
+    pub(crate) fn omit_topology(&mut self) {
+        debug_assert!(self.members.is_empty());
+        self.graph = None;
     }
 
     /// The parent statement that owns this graph, if any.
@@ -150,10 +156,11 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         &self.ports[self.edge_count..]
     }
 
-    /// A reference to the underlying petgraph. A `StableGraph`: removing a
-    /// node leaves the other nodes' indices unchanged.
-    pub fn graph(&self) -> &StableGraph<Statement, SSAValue, D> {
-        &self.graph
+    /// The stored topology, if requested when constructing the body. Removing
+    /// a node leaves the remaining indices unchanged. Use the graph's
+    /// `view(stage)` for storage-independent queries or materialization.
+    pub fn graph(&self) -> Option<&StableGraph<Statement, SSAValue, D>> {
+        self.graph.as_ref()
     }
 
     /// Raw access to the petgraph half, so tests can forge a member map and
@@ -161,7 +168,7 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
     /// `graph_topology` lockstep.
     #[cfg(test)]
     pub(crate) fn graph_mut(&mut self) -> &mut StableGraph<Statement, SSAValue, D> {
-        &mut self.graph
+        self.graph.as_mut().expect("test requires stored topology")
     }
 
     /// Every member with how it is stored, in member order: statement id
@@ -200,6 +207,16 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         self.members.get(&stmt).copied()
     }
 
+    /// Whether this statement is a node, independent of topology storage.
+    pub fn is_node(&self, stmt: Statement) -> bool {
+        matches!(self.member(stmt), Some(GraphMember::Node(_)))
+    }
+
+    /// Dense position in member order. Stable until a member is removed.
+    pub fn member_index(&self, stmt: Statement) -> Option<usize> {
+        self.members.get_index_of(&stmt)
+    }
+
     /// The node members, in member order.
     pub fn nodes(&self) -> impl Iterator<Item = Statement> + '_ {
         self.members().filter_map(|(stmt, member)| match member {
@@ -208,10 +225,10 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         })
     }
 
-    /// The petgraph node of member statement `stmt`, if it is a node.
+    /// The stored petgraph index, if present. For membership use [`Self::is_node`].
     pub fn node_idx_of(&self, stmt: Statement) -> Option<NodeIndex> {
         match self.member(stmt)? {
-            GraphMember::Node(node) => Some(node),
+            GraphMember::Node(node) => node,
             GraphMember::Edge => None,
         }
     }

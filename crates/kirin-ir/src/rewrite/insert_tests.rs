@@ -21,7 +21,7 @@ use crate::{
 /// `graph`'s edges as `(producer, consumer, value)`, in petgraph's order.
 /// Parallel edges show up as repeats.
 fn edges(stage: &StageInfo<TestLang>, graph: DiGraph) -> Vec<(Statement, Statement, SSAValue)> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     petgraph
         .edge_references()
         .map(|edge| {
@@ -118,7 +118,7 @@ fn ungraph_edges(
     stage: &StageInfo<TestLang>,
     graph: UnGraph,
 ) -> Vec<(Statement, Statement, SSAValue)> {
-    let petgraph = graph.expect_info(stage).graph();
+    let petgraph = graph.expect_info(stage).graph().unwrap();
     petgraph
         .edge_references()
         .map(|edge| {

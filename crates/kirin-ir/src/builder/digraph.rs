@@ -8,6 +8,7 @@ pub struct DiGraphBuilder<'a, L: Dialect> {
     stage: &'a mut BuilderStageInfo<L>,
     parent: Option<Statement>,
     name: Option<String>,
+    retain_topology: bool,
     ports: Vec<(L::Type, Option<String>)>,
     captures: Vec<(L::Type, Option<String>)>,
     nodes: Vec<Statement>,
@@ -20,11 +21,19 @@ impl<'a, L: Dialect> DiGraphBuilder<'a, L> {
             stage,
             parent: None,
             name: None,
+            retain_topology: true,
             ports: Vec::new(),
             captures: Vec::new(),
             nodes: Vec::new(),
             yields: Vec::new(),
         }
+    }
+
+    /// Keep membership and uses but omit the persistent petgraph. The
+    /// graph's `view(stage)` still supports traversal and materialization.
+    pub fn without_topology(mut self) -> Self {
+        self.retain_topology = false;
+        self
     }
 
     pub fn parent(mut self, stmt: Statement) -> Self {
@@ -106,7 +115,7 @@ impl<'a, L: Dialect> DiGraphBuilder<'a, L> {
         super::graph_common::resolve_and_replace(self.stage, &self.nodes, &allocated, "digraph");
 
         let name_symbol = self.name.map(|n| self.stage.nodes.symbols.intern(n));
-        let info = DiGraphInfo::from_parts(
+        let mut info = DiGraphInfo::from_parts(
             id,
             self.parent,
             name_symbol,
@@ -114,6 +123,9 @@ impl<'a, L: Dialect> DiGraphBuilder<'a, L> {
             allocated.edge_count,
             self.yields,
         );
+        if !self.retain_topology {
+            info.omit_topology();
+        }
         let _ = self.stage.nodes.digraphs.alloc(info);
         self.stage
             .add_graph_members(StatementParent::DiGraph(id), &self.nodes);

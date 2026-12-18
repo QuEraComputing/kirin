@@ -7,7 +7,7 @@ use petgraph::graph::NodeIndex;
 use petgraph::visit::EdgeRef;
 use rustc_hash::FxHashSet;
 
-use super::graph::{GraphInfo, GraphMember, MemberRole};
+use super::graph::{GraphInfo, GraphMember, MemberMap, MemberRole};
 use crate::{DiGraphInfo, Dialect, SSAValue, Statement, UnGraphInfo};
 
 impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
@@ -23,11 +23,15 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         members: &[(Statement, MemberRole)],
         edges: &[(Statement, Statement, SSAValue)],
     ) {
-        self.graph.clear();
+        if let Some(graph) = &mut self.graph {
+            graph.clear();
+        }
         self.members.clear();
         for &(stmt, role) in members {
             let member = match role {
-                MemberRole::Node => GraphMember::Node(self.graph.add_node(stmt)),
+                MemberRole::Node => {
+                    GraphMember::Node(self.graph.as_mut().map(|graph| graph.add_node(stmt)))
+                }
                 MemberRole::Edge => GraphMember::Edge,
             };
             self.members.insert(stmt, member);
@@ -43,7 +47,7 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         if self.members.contains_key(&stmt) {
             return false;
         }
-        let node = self.graph.add_node(stmt);
+        let node = self.graph.as_mut().map(|graph| graph.add_node(stmt));
         self.members.insert(stmt, GraphMember::Node(node));
         true
     }
@@ -57,7 +61,9 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         };
         self.members.shift_remove(&stmt);
         // A `StableGraph` leaves the other nodes where they are.
-        self.graph.remove_node(node);
+        if let (Some(graph), Some(node)) = (&mut self.graph, node) {
+            graph.remove_node(node);
+        }
         true
     }
 
@@ -70,7 +76,9 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         self.members.retain(|stmt, member| match *member {
             GraphMember::Node(node) if stmts.contains(stmt) => {
                 // A `StableGraph` leaves the other nodes where they are.
-                graph.remove_node(node);
+                if let (Some(graph), Some(node)) = (graph.as_mut(), node) {
+                    graph.remove_node(node);
+                }
                 false
             }
             _ => true,
@@ -79,26 +87,34 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
 
     /// Add an edge between members `a` and `b` (from `a` to `b` if directed).
     fn insert_edge(&mut self, a: Statement, b: Statement, value: SSAValue) {
-        let (a, b) = (self.expect_node_idx_of(a), self.expect_node_idx_of(b));
-        self.graph.add_edge(a, b, value);
+        if let Some(graph) = &mut self.graph {
+            let [a, b] = Self::node_indices(&self.members, [a, b]);
+            graph.add_edge(a, b, value);
+        }
     }
 
     /// Remove an edge carrying `value` between members `a` and `b` (from `a`
     /// to `b` if directed), returning whether there was one. Of several such
     /// parallel edges, only one is removed.
     fn delete_edge(&mut self, a: Statement, b: Statement, value: SSAValue) -> bool {
-        let (a, b) = (self.expect_node_idx_of(a), self.expect_node_idx_of(b));
-        let edge = self
-            .graph
+        // The caller already established this edge existed from the old
+        // operand or endpoint pair. Topology events describe logical edits.
+        let Some(graph) = &mut self.graph else {
+            return true;
+        };
+        let [a, b] = Self::node_indices(&self.members, [a, b]);
+        let edge = graph
             .edges_connecting(a, b)
             .find(|edge| *edge.weight() == value)
             .map(|edge| edge.id());
-        edge.is_some_and(|edge| self.graph.remove_edge(edge).is_some())
+        edge.is_some_and(|edge| graph.remove_edge(edge).is_some())
     }
 
-    fn expect_node_idx_of(&self, stmt: Statement) -> NodeIndex {
-        self.node_idx_of(stmt)
-            .unwrap_or_else(|| panic!("{stmt:?} is not a graph member"))
+    fn node_indices(members: &MemberMap, nodes: [Statement; 2]) -> [NodeIndex; 2] {
+        nodes.map(|stmt| match members[&stmt] {
+            GraphMember::Node(Some(index)) => index,
+            _ => panic!("{stmt:?} is not a stored node"),
+        })
     }
 }
 
@@ -202,9 +218,9 @@ mod tests {
 
     /// Every map entry points at its own node, and every node has an entry.
     fn assert_map_in_sync(info: &DiGraphInfo<LangA>) {
-        assert_eq!(info.members.len(), info.graph().node_count());
-        for node in info.graph().node_indices() {
-            assert_eq!(info.node_idx_of(info.graph()[node]), Some(node));
+        assert_eq!(info.members.len(), info.graph().unwrap().node_count());
+        for node in info.graph().unwrap().node_indices() {
+            assert_eq!(info.node_idx_of(info.graph().unwrap()[node]), Some(node));
         }
     }
 
@@ -213,7 +229,7 @@ mod tests {
         let mut info = empty_digraph();
         assert!(info.add_node(stmt(0)));
         assert!(!info.add_node(stmt(0)));
-        assert_eq!(info.graph().node_count(), 1);
+        assert_eq!(info.graph().unwrap().node_count(), 1);
         assert_map_in_sync(&info);
     }
 
@@ -244,7 +260,7 @@ mod tests {
         info.add_edge(stmt(1), stmt(2), value(11));
 
         assert!(info.remove_node(stmt(1)));
-        assert_eq!(info.graph().edge_count(), 0);
+        assert_eq!(info.graph().unwrap().edge_count(), 0);
         assert_map_in_sync(&info);
     }
 
@@ -263,7 +279,7 @@ mod tests {
         let members: Vec<Statement> = info.members().map(|(stmt, _)| stmt).collect();
         assert_eq!(members, [stmt(1), stmt(2), stmt(4)]);
         assert_eq!(info.node_idx_of(stmt(4)), last);
-        assert_eq!(info.graph().edge_count(), 2);
+        assert_eq!(info.graph().unwrap().edge_count(), 2);
         assert_map_in_sync(&info);
     }
 
@@ -280,6 +296,7 @@ mod tests {
         assert!(info.remove_edge(stmt(0), stmt(1), value(10)));
         let mut weights: Vec<_> = info
             .graph()
+            .unwrap()
             .edge_references()
             .map(|e| *e.weight())
             .collect();
@@ -289,7 +306,7 @@ mod tests {
         assert!(info.remove_edge(stmt(0), stmt(1), value(10)));
         assert!(!info.remove_edge(stmt(0), stmt(1), value(10)));
         assert!(!info.remove_edge(stmt(1), stmt(0), value(11)));
-        assert_eq!(info.graph().edge_count(), 1);
+        assert_eq!(info.graph().unwrap().edge_count(), 1);
     }
 
     fn empty_ungraph() -> UnGraphInfo<LangA> {
@@ -314,7 +331,7 @@ mod tests {
 
         assert_eq!(info.member(stmt(1)), Some(GraphMember::Edge));
         assert_eq!(info.node_idx_of(stmt(1)), None);
-        assert_eq!(info.graph().node_count(), 2);
+        assert_eq!(info.graph().unwrap().node_count(), 2);
         assert_eq!(info.edge_statements().collect::<Vec<_>>(), [stmt(1)]);
         assert_eq!(info.nodes().collect::<Vec<_>>(), [stmt(0), stmt(2)]);
 
@@ -325,7 +342,10 @@ mod tests {
         assert!(info.remove_node(stmt(0)));
         let members: Vec<_> = info.members().map(|(stmt, _)| stmt).collect();
         assert_eq!(members, [stmt(1), stmt(2)]);
-        assert_eq!(info.graph()[info.node_idx_of(stmt(2)).unwrap()], stmt(2));
+        assert_eq!(
+            info.graph().unwrap()[info.node_idx_of(stmt(2)).unwrap()],
+            stmt(2)
+        );
         assert!(info.remove_edge_member(stmt(1)));
         assert_eq!(info.members().count(), 1);
     }

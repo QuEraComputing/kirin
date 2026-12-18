@@ -22,6 +22,10 @@ pub(in crate::derived) fn derive_digraphs<L: Dialect>(
     for (stmt, item, graph) in members_of(stage, since, findings, as_digraph, is_live_digraph) {
         let topology = table.get_mut(graph).expect("sized like the digraph arena");
         topology.members.push((stmt, MemberRole::Node));
+        // The independent use pass still checks all operand slots.
+        if stage.nodes.digraphs[graph].graph().is_none() {
+            continue;
+        }
         for &value in item.definition.arguments() {
             if let Some(producer) = producer_in(stage, value, StatementParent::DiGraph(graph)) {
                 topology.edges.push((producer, stmt, value));
@@ -95,7 +99,7 @@ pub(in crate::derived) fn derive_ungraphs<L: Dialect>(
     for (graph, graph_wires) in wires.iter() {
         for (&value, occurrences) in graph_wires {
             match occurrences.as_slice() {
-                &[(a, _), (b, _)] => table
+                &[(a, _), (b, _)] if stage.nodes.ungraphs[graph].graph().is_some() => table
                     .get_mut(graph)
                     .expect("sized like the ungraph arena")
                     .edges

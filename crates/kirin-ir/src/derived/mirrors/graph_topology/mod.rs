@@ -1,5 +1,5 @@
 //! The graph mirror of every `DiGraph` and `UnGraph`: its member map and its
-//! petgraph, derived from each statement's authoritative `parent` and
+//! optional petgraph, derived from each statement's authoritative `parent` and
 //! operands.
 //!
 //! - Members are the live statements parented to the graph, in id order. An
@@ -11,6 +11,9 @@
 //!   `edge_count` ports. Each node operand slot reading it is an endpoint; a
 //!   wire with exactly two is one edge between those nodes, and a wire with
 //!   more is a [`Finding::UnGraphDegreeExceeded`](crate::Finding).
+//!
+//! Omitting the petgraph skips construction of the expected edges as well.
+//! Undirected endpoint counting remains mandatory for the degree check.
 
 mod derive;
 mod table;

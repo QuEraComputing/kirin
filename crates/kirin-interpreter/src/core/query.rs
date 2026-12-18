@@ -233,19 +233,14 @@ where
         stage: CompileStage,
         info: &StageInfo<L>,
     ) -> Result<Self::Output, Self::Error> {
-        let graph_info = self
-            .0
-            .get_info(info)
-            .ok_or(InterpreterError::MissingDiGraph {
-                stage,
-                graph: self.0,
-            })?;
-        let order = petgraph::algo::toposort(graph_info.graph(), None)
+        let graph_info = self.0.view(info).ok_or(InterpreterError::MissingDiGraph {
+            stage,
+            graph: self.0,
+        })?;
+        let topology = graph_info.materialize();
+        let order = petgraph::algo::toposort(topology.as_ref(), None)
             .map_err(|_| InterpreterError::GraphHasCycle(self.0))?;
-        let schedule = order
-            .into_iter()
-            .map(|node| graph_info.graph()[node])
-            .collect();
+        let schedule = order.into_iter().map(|node| topology[node]).collect();
         Ok(GraphWalkPlan {
             ports: graph_info.ports().to_vec(),
             schedule,
@@ -609,24 +604,8 @@ where
                 }
                 (statements, Vec::new())
             }
-            Body::DiGraph(graph) => (
-                graph
-                    .expect_info(info)
-                    .graph()
-                    .node_weights()
-                    .copied()
-                    .collect(),
-                Vec::new(),
-            ),
-            Body::UnGraph(graph) => (
-                graph
-                    .expect_info(info)
-                    .graph()
-                    .node_weights()
-                    .copied()
-                    .collect(),
-                Vec::new(),
-            ),
+            Body::DiGraph(graph) => (graph.expect_info(info).nodes().collect(), Vec::new()),
+            Body::UnGraph(graph) => (graph.expect_info(info).nodes().collect(), Vec::new()),
         };
 
         for &statement in &statements {

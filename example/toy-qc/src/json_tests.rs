@@ -27,7 +27,7 @@ fn file_corpus_preserves_circuit_and_zx_graph_connectivity() {
                         stage
                             .ungraph_arena()
                             .iter()
-                            .any(|g| g.graph().edge_count() > 0)
+                            .any(|g| g.graph().unwrap().edge_count() > 0)
                     );
                 }
             }

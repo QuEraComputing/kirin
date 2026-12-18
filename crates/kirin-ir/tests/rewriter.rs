@@ -265,7 +265,7 @@ fn replace_all_uses_maintains_def_use_index_including_yields() {
     }
     assert_eq!(dg.expect_info(&stage).yields()[0], real_b);
     // `real_b` is not a member result, so the slot carries no edge any more.
-    assert_eq!(dg.expect_info(&stage).graph().edge_count(), 0);
+    assert_eq!(dg.expect_info(&stage).graph().unwrap().edge_count(), 0);
 
     // Statement operands, the graph edge `s_src → consumer` the operand slot
     // no longer carries, and graph yields each get a granular event, then the
@@ -1471,7 +1471,7 @@ fn replace_uses_if_separates_a_digraph_operand_from_its_yield() {
     );
     assert_eq!(dg.expect_info(&stage).yields()[0], b);
     assert_eq!(used(&stage, consumer), a);
-    assert_eq!(dg.expect_info(&stage).graph().edge_count(), 1);
+    assert_eq!(dg.expect_info(&stage).graph().unwrap().edge_count(), 1);
     assert_eq!(uses_set(&stage, a), HashSet::from([so(consumer, 0)]));
     verify_derived(&stage).unwrap();
 
@@ -1489,7 +1489,7 @@ fn replace_uses_if_separates_a_digraph_operand_from_its_yield() {
             MutationEvent::ReplacedUses { old: a, new: b },
         ]
     );
-    assert_eq!(dg.expect_info(&stage).graph().edge_count(), 0);
+    assert_eq!(dg.expect_info(&stage).graph().unwrap().edge_count(), 0);
     verify_derived(&stage).unwrap();
 }
 

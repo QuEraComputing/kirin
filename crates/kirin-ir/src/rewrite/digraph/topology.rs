@@ -1,5 +1,5 @@
-use crate::arena::{GetInfo, GetInfoMut};
-use crate::{DiGraph, Dialect, SSAKind, SSAValue, Statement};
+use crate::arena::GetInfoMut;
+use crate::{DiGraph, Dialect, SSAValue, Statement};
 
 use crate::rewrite::rewriter::Rewriter;
 
@@ -12,11 +12,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         graph: DiGraph,
         value: SSAValue,
     ) -> Option<Statement> {
-        let SSAKind::Result(producer, _) = *value.get_info(self.stage)?.kind() else {
-            return None;
-        };
-        let info = graph.get_info(self.stage)?;
-        info.node_idx_of(producer).map(|_| producer)
+        graph.view(self.stage)?.producer(value)
     }
 
     /// Mirror a new operand slot of member `consumer` reading `value`.

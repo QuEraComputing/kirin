@@ -15,7 +15,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         // For an edge statement, this means no node reads its wires.
         self.ensure_results_unused(stmt)?;
 
-        let is_node = graph.expect_info(self.stage).node_idx_of(stmt).is_some();
+        let is_node = graph.expect_info(self.stage).is_node(stmt);
         if is_node {
             // A node: each wire it read loses its endpoints. The edge changes
             // only when the count crosses 2: 2 → 1 (or 2 → 0 for a self-loop)

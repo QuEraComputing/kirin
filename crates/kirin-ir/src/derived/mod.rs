@@ -17,7 +17,7 @@
 //!     into the non-terminator chain and the terminator that sits outside it;
 //!  4. [`CFGInfo::blocks`](crate::node::CFGInfo) summarizes a CFG's block list. This mirrors the
 //!     `prev`/`next` links on the blocks parented to that CFG;
-//!  5. The member map and petgraph of every [`DiGraphInfo`](crate::DiGraphInfo) and
+//!  5. The member map and optional petgraph of every [`DiGraphInfo`](crate::DiGraphInfo) and
 //!     [`UnGraphInfo`](crate::UnGraphInfo). These mirror the statements parented to the
 //!     graph and the value-derived connectivity between them (see
 //!     [`graph_topology`](self::mirrors::graph_topology)).

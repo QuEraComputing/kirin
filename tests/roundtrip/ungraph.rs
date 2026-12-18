@@ -104,10 +104,10 @@ fn assert_port_edge(program: &GraphProgram) {
     let (stage, ug) = test_stage_and_ungraph(program);
     let info = ug.expect_info(stage);
     let port = SSAValue::from(info.edge_ports()[0]);
-    let weights: Vec<SSAValue> = info.graph().edge_weights().copied().collect();
+    let weights: Vec<SSAValue> = info.graph().unwrap().edge_weights().copied().collect();
     assert_eq!(weights, [port]);
-    for node in info.graph().node_indices() {
-        assert_eq!(info.node_idx_of(info.graph()[node]), Some(node));
+    for node in info.graph().unwrap().node_indices() {
+        assert_eq!(info.node_idx_of(info.graph().unwrap()[node]), Some(node));
     }
     kirin::ir::verify_derived(stage).unwrap();
 }
@@ -129,8 +129,34 @@ fn test_ungraph_json_restores_graph_mirror() {
         restored_info.members().collect::<Vec<_>>(),
         ug.expect_info(stage).members().collect::<Vec<_>>()
     );
-    assert_eq!(restored_info.graph().node_count(), 2);
+    assert_eq!(restored_info.graph().unwrap().node_count(), 2);
     kirin::ir::verify_derived(restored_stage).unwrap();
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn json_preserves_an_ungraph_without_stored_topology() {
+    let mut b = kirin::ir::BuilderStageInfo::<UngraphTestLanguage>::default();
+    let port = b.graph_port().index(0);
+    let node = b
+        .statement()
+        .definition(UngraphTestLanguage::NodeA(NodeA { param: port, port }))
+        .new();
+    let g = b
+        .ungraph()
+        .without_topology()
+        .port(SimpleType::Any)
+        .node(node)
+        .new();
+    let json = serde_json::to_string(&b.finalize().unwrap()).unwrap();
+    let stage: StageInfo<UngraphTestLanguage> = serde_json::from_str(&json).unwrap();
+    let view = g.view(&stage).unwrap();
+    assert!(view.graph().is_none());
+    assert_eq!(
+        view.edges().collect::<Vec<_>>(),
+        [(node, node, view.edge_ports()[0].into())]
+    );
+    kirin::ir::verify_derived(&stage).unwrap();
 }
 
 #[test]
@@ -236,5 +262,5 @@ fn test_ungraph_wire_inserted_after_its_reader_roundtrips() {
     let info = stage.ungraph_arena().iter().next().unwrap();
     assert_eq!(info.edge_statements().count(), 3);
     // %w0 joins both nodes; %w1 and the new wire have one reader each.
-    assert_eq!(info.graph().edge_count(), 1);
+    assert_eq!(info.graph().unwrap().edge_count(), 1);
 }

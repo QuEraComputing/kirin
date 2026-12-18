@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(info.edge_ports().len(), 1);
         assert_eq!(info.capture_ports().len(), 1);
         assert_eq!(info.edge_statements().count(), 1);
-        assert_eq!(info.graph().node_count(), 2);
+        assert_eq!(info.graph().unwrap().node_count(), 2);
     }
 
     /// Compound node wrapping an ungraph body — verifies HasUngraphs and
@@ -332,13 +332,17 @@ mod tests {
         let stage = stage.finalize().unwrap();
         let outer_info = outer_ug.expect_info(&stage);
         assert_eq!(
-            outer_info.graph().node_count(),
+            outer_info.graph().unwrap().node_count(),
             2,
             "outer has NodeA + compound"
         );
 
         let inner_info = inner_ug.expect_info(&stage);
-        assert_eq!(inner_info.graph().node_count(), 1, "inner has NodeB");
+        assert_eq!(
+            inner_info.graph().unwrap().node_count(),
+            1,
+            "inner has NodeB"
+        );
     }
 
     // --- Into/Project roundtrip tests (derive-generated impls) ---

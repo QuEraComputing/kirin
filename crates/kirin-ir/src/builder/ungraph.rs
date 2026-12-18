@@ -15,6 +15,7 @@ pub struct UnGraphBuilder<'a, L: Dialect> {
     stage: &'a mut BuilderStageInfo<L>,
     parent: Option<Statement>,
     name: Option<String>,
+    retain_topology: bool,
     ports: Vec<(L::Type, Option<String>)>,
     captures: Vec<(L::Type, Option<String>)>,
     edge_stmts: Vec<Statement>,
@@ -27,11 +28,19 @@ impl<'a, L: Dialect> UnGraphBuilder<'a, L> {
             stage,
             parent: None,
             name: None,
+            retain_topology: true,
             ports: Vec::new(),
             captures: Vec::new(),
             edge_stmts: Vec::new(),
             nodes: Vec::new(),
         }
+    }
+
+    /// Keep membership and uses but omit the persistent petgraph. The
+    /// graph's `view(stage)` still supports traversal and materialization.
+    pub fn without_topology(mut self) -> Self {
+        self.retain_topology = false;
+        self
     }
 
     pub fn parent(mut self, stmt: Statement) -> Self {
@@ -108,13 +117,16 @@ impl<'a, L: Dialect> UnGraphBuilder<'a, L> {
         super::graph_common::resolve_and_replace(self.stage, &all_stmts, &allocated, "ungraph");
 
         let name_symbol = self.name.map(|n| self.stage.nodes.symbols.intern(n));
-        let info = UnGraphInfo::from_parts(
+        let mut info = UnGraphInfo::from_parts(
             id,
             self.parent,
             name_symbol,
             allocated.all_ports,
             allocated.edge_count,
         );
+        if !self.retain_topology {
+            info.omit_topology();
+        }
         let _ = self.stage.nodes.ungraphs.alloc(info);
         self.stage
             .add_graph_members(StatementParent::UnGraph(id), &self.edge_stmts);
