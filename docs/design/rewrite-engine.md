@@ -20,7 +20,7 @@ The rewrite engine should not be modeled as `Interpretable<I, DCE>` or
 `Interpretable<I, ConstantFold>` as its primary extension point. That would
 make rewrites opaque statement-local code again, which is the main limitation
 of Kirin-python. The primary rewrite representation should be **rules as data**:
-Kirin-like pattern IR plus wildcard producer statements and ordered replacement
+Kirin-like pattern IR plus hole producer statements and ordered replacement
 actions. Applicability constraints and semantic proof backends are future
 extensions, not requirements for the first draft.
 
@@ -285,7 +285,7 @@ with that subsystem.
 
 Owns inspectable rule data rather than mutation or scheduling:
 
-- wildcard producer statements and bindings;
+- hole producer statements and bindings;
 - the frozen rule arena, rooted match closure, and replacement partition;
 - `RewriteRule` (renamed from the earlier `PatternRule` proposal);
 - parsing, printing, serialization, inspection, and diffing.
@@ -332,12 +332,12 @@ on the interpreter or the rewrite scheduler.
 | **rewrite** | A compiler edit that replaces, inserts, deletes, or rewires IR. |
 | **rewrite rule** | A description of when an edit applies and what edit to perform. |
 | **rules as data** | Rewrite rules represented as inspectable data instead of opaque Rust/Python functions. |
-| **pattern IR** | A Kirin IR fragment used as the left-hand side of a rule. It may contain wildcard producer statements. |
+| **pattern IR** | A Kirin IR fragment used as the left-hand side of a rule. It may contain hole producer statements. |
 | **`?` vs `%` sigil** | `?name` marks a value in `kirin-wildcard` **pattern** text; `%name` marks a concrete `kirin-ir` SSA value. The sigil identifies which arena the text describes, not whether the value is a hole. Unlike `egg`/`Semgrep`, `?` is **not** a hole marker — every pattern value carries it. |
 | **pattern value** | Any value inside a pattern, written `?name`. Matching binds every named pattern value to a concrete IR value. |
 | **binding** | A map from pattern entities to concrete IR ids, produced by a successful match. Example: matching `?r = arith.add ?x, ?zero` yields `?x → SSAValue(4)`, `?zero → SSAValue(7)`, `?r → SSAValue(9)`. Anonymous `?_` is the only pattern value with no binding. |
 | **matched value** | A pattern value with a defining line in the pattern (`?zero = constant 0`). Its defining statement is part of the match, so the rule may erase or rewrite it. |
-| **hole** | A pattern value defined in the arena by a `WildcardOp` producer. Shorthand text may show it only as an operand and omit that producer line. The matcher accepts whatever value occupies the slot without inspecting its concrete definition, so the rule may read the value but must not touch what defines it. |
+| **hole** | A pattern value defined in the arena by a `HoleProducer` statement. Shorthand text may show it only as an operand and omit that producer line. The matcher accepts whatever value occupies the slot without inspecting its concrete definition, so the rule may read the value but must not touch what defines it. |
 | **anonymous hole** | `?_`: a hole that deliberately records no binding, so nothing can refer to it. Each `?_` occurrence is independent. |
 | **root statement** | The statement where a pattern is anchored. Example: `arith.add` for an add-zero rule. |
 | **constraint hook (future)** | A named native predicate used by a later pattern system for non-structural conditions, such as `is_power_of_two`. It is outside the first draft. |
@@ -360,7 +360,7 @@ on the interpreter or the rewrite scheduler.
 | **tombstone** | A deleted arena slot retained until a later compaction pass. |
 | **IdMap** | The old-id to new-id map returned by arena compaction/GC. |
 | **Use** | An element of the def-use index (`SSAInfo::uses`): `StatementOperand { stmt, index }` or `DiGraphYield { graph, index }`. |
-| **`WildcardOp`** | The pattern-arena producer statements realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
+| **`HoleProducer`** | The pattern-arena statements realizing holes under Option A: `Anonymous` (prints `?_`) and `Named` (prints `?x`). |
 | **`StmtEquivalence`** | The generated IR trait that exposes statement kinds for rule indexing and compares statement attributes across stages. |
 | **`Kind`** | A fieldless mirror of a statement's variant; equality is id-independent, so it keys the root-statement index (`HashMap<Kind, _>`). |
 | **`NativeRule`** | An executable Rust rule (metadata + restricted in-place mutation through `Rewriter`) for transformations not expressible as declarative data; a permanent escape hatch, not scaffolding. |
@@ -731,10 +731,10 @@ operand field. Operand slots stay ordinary pattern-arena SSA ids; the
 value:
 
 ```rust
-// kirin-wildcard: the wildcard producer statements. Their results are
+// kirin-wildcard: the hole producer statements. Their results are
 // ordinary pattern-arena SSA values; other statements reference them through
 // normal operands.
-pub enum WildcardOp {
+pub enum HoleProducer {
     Anonymous { result: ResultValue }, // defines a fresh `?_`
     Named { result: ResultValue },     // defines `?x` / `?c`
 }
@@ -749,7 +749,7 @@ is a dead hole, while multiple uses would accidentally impose identity between
 occurrences that `?_` promises are independent.
 
 Then a rule is an IR fragment using ordinary dialect statements whose operands
-may refer to `WildcardOp` results. Because the pattern arena is SSA, **every**
+may refer to `HoleProducer` results. Because the pattern arena is SSA, **every**
 pattern value needs something that defines it — so every hole gets a producer
 line, not just the ones a constraint mentions:
 
@@ -842,7 +842,7 @@ likely way to mislead someone learning the model.
 invent others; anything else is a later wildcard kind and marks the rule as
 deferred:
 
-| Spelling | `WildcardOp` variant | Prints as | Status |
+| Spelling | `HoleProducer` variant | Prints as | Status |
 |---|---|---|---|
 | `wildcard.anonymous` | `Anonymous { result }` | `?_` | first draft |
 | `wildcard.named "name"` | `Named { result }` | `?name` | first draft |
@@ -2600,7 +2600,7 @@ pub struct Match {
 `RewriteRule::root` is instead a `PatternStatement`; the distinct wrapper is
 load-bearing because both arenas otherwise use the same raw `Statement(Id)`
 type. The matcher walks `StageInfo<PatternLanguage<L>>` and `StageInfo<L>` in
-lockstep. The `PatternLanguage` layer handles wildcard producers; a `Stmt(l)` arm
+lockstep. The `PatternLanguage` layer handles hole producers; a `Stmt(l)` arm
 unwraps to `&L` and uses generated `&L`-versus-`&L` field-wise comparison. That
 contract is the resolution of
 [Gap 2](#gap-2--rewrite-facing-matching-contract--resolved-core-ir)
@@ -2758,7 +2758,7 @@ This is not rooted at a specific statement; it belongs in the `any` rule bucket.
 `wildcard.any_statement` is **not** one of the two first-draft value producers;
 it is a *statement*-level wildcard, listed under the later wildcard kinds in
 [Wildcard and Pattern Dialect](#wildcard-and-pattern-dialect). That is why this
-rule is deferred: `WildcardOp` as specified defines SSA values only, so matching
+rule is deferred: `HoleProducer` as specified defines SSA values only, so matching
 a whole statement generically needs a representation this design does not yet
 have.
 
@@ -3152,7 +3152,7 @@ with the wildcard statements is a generic wrapper in `kirin-wildcard`:
 ```rust,ignore
 pub enum PatternLanguage<L: Dialect> {
     Stmt(L),               // reuse the real dialect statements as-is
-    Wildcard(WildcardOp),  // ?_ (anonymous) / ?x (named) hole producers
+    Wildcard(HoleProducer),  // ?_ (anonymous) / ?x (named) hole producers
 }
 ```
 
@@ -3163,10 +3163,10 @@ none of which exist for wildcard statements. Required property answers are
 unreachable-by-construction defaults, not semantic facts optimizers may rely
 on. The prototype must also add a stage-level SSA sigil mode: shared rendering
 and parsing currently hard-code `%`, while pattern stages require `?` on
-ordinary `Stmt(L)` operands and results as well as wildcard producers.
+ordinary `Stmt(L)` operands and results as well as hole producers.
 
 The design side is settled and the two documents are reconciled (the
-"Wildcard and Pattern Dialect" section now describes the `WildcardOp` producer
+"Wildcard and Pattern Dialect" section now describes the `HoleProducer`
 model, not a lifted `PatternValue` operand field). **Remaining M4 work, not a
 spec gap:** the four-case type-level prototype in companion §6 (represent and
 print the four sample patterns) is a required gate *before* implementation
