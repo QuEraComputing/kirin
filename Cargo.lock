@@ -1039,6 +1039,7 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-demand",
+ "kirin-function",
  "kirin-interpreter",
  "kirin-liveness",
  "kirin-test-languages",

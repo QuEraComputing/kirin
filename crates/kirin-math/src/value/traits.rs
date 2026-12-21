@@ -1,42 +1,120 @@
 /// Scalar operations on interpreter values. Invalid operands return `None`.
+///
+/// Every operation defaults to `None`, so a value domain implements only the
+/// operations it supports. The interpreter reports an operation that returns
+/// `None` as [`MathTypeMismatch`](crate::interpreter::MathTypeMismatch).
 pub trait MathValue: Sized {
     type Bool;
 
-    fn sin(self) -> Option<Self>;
-    fn cos(self) -> Option<Self>;
-    fn tan(self) -> Option<Self>;
-    fn asin(self) -> Option<Self>;
-    fn acos(self) -> Option<Self>;
-    fn atan(self) -> Option<Self>;
-    fn atan2(self, x: Self) -> Option<Self>;
-    fn sinh(self) -> Option<Self>;
-    fn cosh(self) -> Option<Self>;
-    fn tanh(self) -> Option<Self>;
-    fn asinh(self) -> Option<Self>;
-    fn atanh(self) -> Option<Self>;
-    fn exp(self) -> Option<Self>;
-    fn expm1(self) -> Option<Self>;
-    fn log(self, base: Self) -> Option<Self>;
-    fn log10(self) -> Option<Self>;
-    fn log2(self) -> Option<Self>;
-    fn log1p(self) -> Option<Self>;
-    fn pow(self, y: Self) -> Option<Self>;
-    fn sqrt(self) -> Option<Self>;
-    fn ceil(self) -> Option<Self>;
-    fn floor(self) -> Option<Self>;
-    fn trunc(self) -> Option<Self>;
-    fn fabs(self) -> Option<Self>;
-    fn copysign(self, y: Self) -> Option<Self>;
-    fn fmod(self, y: Self) -> Option<Self>;
-    fn remainder(self, y: Self) -> Option<Self>;
-    fn erf(self) -> Option<Self>;
-    fn erfc(self) -> Option<Self>;
-    fn gamma(self) -> Option<Self>;
-    fn lgamma(self) -> Option<Self>;
-    fn degrees(self) -> Option<Self>;
-    fn radians(self) -> Option<Self>;
-    fn isfinite(self) -> Option<Self::Bool>;
-    fn isinf(self) -> Option<Self::Bool>;
-    fn isnan(self) -> Option<Self::Bool>;
-    fn ulp(self) -> Option<Self>;
+    fn sin(self) -> Option<Self> {
+        None
+    }
+    fn cos(self) -> Option<Self> {
+        None
+    }
+    fn tan(self) -> Option<Self> {
+        None
+    }
+    fn asin(self) -> Option<Self> {
+        None
+    }
+    fn acos(self) -> Option<Self> {
+        None
+    }
+    fn atan(self) -> Option<Self> {
+        None
+    }
+    fn atan2(self, _x: Self) -> Option<Self> {
+        None
+    }
+    fn sinh(self) -> Option<Self> {
+        None
+    }
+    fn cosh(self) -> Option<Self> {
+        None
+    }
+    fn tanh(self) -> Option<Self> {
+        None
+    }
+    fn asinh(self) -> Option<Self> {
+        None
+    }
+    fn atanh(self) -> Option<Self> {
+        None
+    }
+    fn exp(self) -> Option<Self> {
+        None
+    }
+    fn expm1(self) -> Option<Self> {
+        None
+    }
+    fn log(self, _base: Self) -> Option<Self> {
+        None
+    }
+    fn log10(self) -> Option<Self> {
+        None
+    }
+    fn log2(self) -> Option<Self> {
+        None
+    }
+    fn log1p(self) -> Option<Self> {
+        None
+    }
+    fn pow(self, _y: Self) -> Option<Self> {
+        None
+    }
+    fn sqrt(self) -> Option<Self> {
+        None
+    }
+    fn ceil(self) -> Option<Self> {
+        None
+    }
+    fn floor(self) -> Option<Self> {
+        None
+    }
+    fn trunc(self) -> Option<Self> {
+        None
+    }
+    fn fabs(self) -> Option<Self> {
+        None
+    }
+    fn copysign(self, _y: Self) -> Option<Self> {
+        None
+    }
+    fn fmod(self, _y: Self) -> Option<Self> {
+        None
+    }
+    fn remainder(self, _y: Self) -> Option<Self> {
+        None
+    }
+    fn erf(self) -> Option<Self> {
+        None
+    }
+    fn erfc(self) -> Option<Self> {
+        None
+    }
+    fn gamma(self) -> Option<Self> {
+        None
+    }
+    fn lgamma(self) -> Option<Self> {
+        None
+    }
+    fn degrees(self) -> Option<Self> {
+        None
+    }
+    fn radians(self) -> Option<Self> {
+        None
+    }
+    fn isfinite(self) -> Option<Self::Bool> {
+        None
+    }
+    fn isinf(self) -> Option<Self::Bool> {
+        None
+    }
+    fn isnan(self) -> Option<Self::Bool> {
+        None
+    }
+    fn ulp(self) -> Option<Self> {
+        None
+    }
 }
