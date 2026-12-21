@@ -93,7 +93,8 @@ pub(crate) enum StmtKind {
     /// `args` holds one [`Arg`] per argument field of the statement's
     /// constructor. The results are listed one value at a time in
     /// [`RuleStmt::results`]; `result_fields` says how they fill the
-    /// constructor's result fields, in order.
+    /// constructor's result fields, in order. A block written in
+    /// `create![..]` is an [`Arg::Block`].
     /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
     /// `One(x)` and `List([a, b])`, and result fields `One` and a `List`
     /// of 1.
@@ -136,6 +137,12 @@ pub(crate) enum StmtKind {
     /// The tail expression of a `rewrite!` body: how the driver goes on
     /// walking once the rewrite has run.
     WalkResult(WalkResult),
+    /// A block written in a `create![..]`: `{ .. }`, or `|i, acc| { .. }`
+    /// for a block with block arguments, which are its results. `stmts` are the
+    /// `create![..]`s it holds, in order; the last is its terminator, the
+    /// block's tail expression. The statement it is an argument of names it
+    /// with an [`Arg::Block`].
+    Block { stmts: Vec<StmtId> },
 }
 
 /// One argument field of a statement's constructor.
@@ -146,6 +153,9 @@ pub(crate) enum Arg {
     /// A list `[..]` of values, filling a `Vec` field. The span is the
     /// list's, for errors about the field.
     List(Vec<Use>, Span),
+    /// The [`StmtKind::Block`] statement `0`, filling a `Block` field. It
+    /// holds no values.
+    Block(StmtId),
 }
 
 impl Arg {
@@ -154,6 +164,7 @@ impl Arg {
         match self {
             Arg::One(value) => std::slice::from_ref(value),
             Arg::List(values, _) => values,
+            Arg::Block(_) => &[],
         }
     }
 }

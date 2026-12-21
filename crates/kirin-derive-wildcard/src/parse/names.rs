@@ -1,6 +1,6 @@
 //! What the names of a rule refer to while it is parsed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use proc_macro2::Span;
 use syn::ext::IdentExt;
@@ -20,13 +20,21 @@ pub(crate) enum Name {
 impl RuleParser {
     /// The value `name` refers to: its `let` binding, or else the value of a
     /// hole statement. If it is the first use of the name as a hole, it is
-    /// created, added to the body and shared by every later use.
+    /// created, added to the body and shared by every later use. In the
+    /// replacement, a name not bound by then is an error: matching would
+    /// never bind a hole first read there.
     pub(super) fn resolve_value(&mut self, name: &syn::Ident) -> syn::Result<ValueId> {
         match self.names.get(&name.unraw().to_string()).copied() {
             Some(Name::Value(id)) => Ok(id),
             Some(Name::Statement(_)) => Err(syn::Error::new_spanned(
                 name,
                 format!("`{name}` names a statement, not a value: use one of its results"),
+            )),
+            None if self.in_replacement => Err(syn::Error::new_spanned(
+                name,
+                format!(
+                    "`{name}` is not bound here: the replacement reads only names the match binds, or a `let` before it in the `rewrite!` body or in an enclosing block"
+                ),
             )),
             None => {
                 let id = self.add_hole(Some(name.clone()), name.span());
@@ -68,6 +76,23 @@ impl RuleParser {
             return Err(misuse());
         }
         Ok(stmt)
+    }
+
+    /// End the scope of a block in `create![..]`: forget the names it bound,
+    /// restoring `outer`, the names visible where it was written. The holes it
+    /// created are kept, since a hole belongs to the match.
+    pub(super) fn leave_scope(&mut self, outer: HashMap<String, Name>) {
+        let holes: Vec<_> = self
+            .names
+            .iter()
+            .filter(|(key, name)| {
+                !outer.contains_key(*key)
+                    && matches!(name, Name::Value(id) if self.model.is_hole(*id))
+            })
+            .map(|(key, name)| (key.clone(), *name))
+            .collect();
+        self.names = outer;
+        self.names.extend(holes);
     }
 
     /// Add a hole statement to the body and return its value: named for a

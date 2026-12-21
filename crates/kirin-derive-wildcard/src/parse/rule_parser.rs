@@ -16,6 +16,10 @@ pub(crate) struct RuleParser {
     /// What each name refers to so far: its `let` binding, or the hole
     /// created at its first use.
     pub(super) names: HashMap<String, Name>,
+    /// Whether the match is parsed and the replacement is being parsed. A
+    /// name first read here is an error rather than a new hole, as matching
+    /// binds only the holes the match reads.
+    pub(super) in_replacement: bool,
 }
 
 impl RuleParser {
@@ -37,6 +41,7 @@ impl RuleParser {
         }
 
         // Parse the statements in the rewrite section of the pattern
+        parser.in_replacement = true;
         let id = parser.parse_rewrite_statement(last)?;
         parser.push_body(id);
 
@@ -49,6 +54,7 @@ impl RuleParser {
         Self {
             model: RuleModel::new(name),
             names: HashMap::new(),
+            in_replacement: false,
         }
     }
 

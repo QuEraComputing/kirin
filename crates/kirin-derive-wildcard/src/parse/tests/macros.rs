@@ -340,7 +340,7 @@ fn parse_rewrite_statement_expands_a_lone_action_into_a_rewrite() {
 fn parse_replacement_accepts_lets_and_actions() {
     let mut parser = matched_parser();
     let compute = parser
-        .parse_replacement(&parse_quote!(let k = log2(val);))
+        .parse_replacement(&parse_quote!(let k = log2(x);))
         .unwrap();
     let built = parser
         .parse_replacement(&parse_quote!(let s = create![Bitwise::shl(x, k)];))
