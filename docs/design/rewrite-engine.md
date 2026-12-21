@@ -2560,7 +2560,9 @@ separate root-statement metadata exists. A smart constructor checks once that
 the root is live and a `PatternLanguage::Statement`, then freezes the arena.
 Declarative rules therefore always have a concrete root kind. A native rule
 is filed under the kinds it declares, or, declaring none, tried at every
-statement.
+statement. A declared kind is the language's, or that of a statement the
+language wraps at any depth, embedded with `Embed`: `[IfKind]` declares
+`scf.if`, and a rule generic over `L` bounds `IfKind: Embed<L::Kind, R>`.
 
 A later version may add applicability constraints and analysis requirements.
 

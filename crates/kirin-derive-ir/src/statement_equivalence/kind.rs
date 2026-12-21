@@ -1,3 +1,4 @@
+use kirin_derive_toolkit::ir::fields::Wrapper;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
@@ -191,6 +192,7 @@ impl StatementEquivalenceCodegen<'_> {
             let text = variant.map(ToString::to_string);
             quote! { Self::#variant(kind) => f.debug_tuple(#text).field(kind).finish() }
         });
+        let embeds = self.kind_embeds(kind_name);
         let debug_unit = unit.map(|stmt| {
             let variant = stmt.variant;
             let text = variant.map(ToString::to_string);
@@ -251,6 +253,49 @@ impl StatementEquivalenceCodegen<'_> {
                     }
                 }
             }
+
+            #embeds
         }
+    }
+
+    /// For each `#[wraps]` variant, the impls putting the wrapped type's kind
+    /// into the kind enum `kind_name`: `Embed` at `At`, and the `Wraps` impls
+    /// through which kinds nested deeper embed.
+    fn kind_embeds(&self, kind_name: &syn::Ident) -> TokenStream {
+        let krate = &self.krate;
+        let mut generics = self.input.generics.clone();
+        generics.where_clause = self.where_clause(&self.wrapper_predicates());
+        let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
+        let holder = quote! { #kind_name #ty_generics };
+        self.stmts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, stmt)| Some((index, stmt.variant, stmt.definition.wraps.as_ref()?)))
+            .map(|(index, variant, wrapper)| {
+                let ty = &wrapper.ty;
+                let inner = quote! { <#ty as #krate::StatementEquivalence>::Kind };
+                let build = quote! { Self::#variant };
+                let routes = Wrapper::route_impls(&holder, &inner, &build, &generics, index, krate);
+                // Not `From`: rustc cannot tell that the projected kind
+                // differs from the kind enum, so `From<Inner::Kind>` would overlap
+                // `impl<T> From<T> for T`. A bare type parameter's kind gets
+                // no `Embed` impl: the orphan rule rejects `Embed` implemented
+                // for `<L as StatementEquivalence>::Kind`.
+                let embed = (!wrapper.wraps_bare_type_param(&self.input.generics)).then(|| {
+                    quote! {
+                        #[automatically_derived]
+                        impl #impl_generics #krate::Embed<#holder, #krate::embed::At<#index>> for #inner #where_clause {
+                            fn embed(self) -> #holder {
+                                #kind_name::#variant(self)
+                            }
+                        }
+                    }
+                });
+                quote! {
+                    #embed
+                    #routes
+                }
+            })
+            .collect()
     }
 }

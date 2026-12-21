@@ -1299,6 +1299,94 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<ArithLanguageKind, ::kirin::ir::embed::At<0usize>>
+    for <AddOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> ArithLanguageKind {
+        ArithLanguageKind::Add(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <AddOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <AddOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Add(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+    <AddOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Add(
+            <<AddOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<ArithLanguageKind, ::kirin::ir::embed::At<1usize>>
+    for <SubOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> ArithLanguageKind {
+        ArithLanguageKind::Sub(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <SubOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <SubOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Sub(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+    <SubOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Sub(
+            <<SubOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for ArithLanguage
 where
     AddOp: ::kirin::ir::StatementEquivalence,

@@ -8,7 +8,7 @@ use kirin::prelude::*;
 use kirin_arith::{Arith, ArithKind, ArithType};
 use kirin_database::AnalysisCache;
 use kirin_ir::walk::WalkResult;
-use kirin_ir::{SSAKind, StatementEquivalence};
+use kirin_ir::{Embed, SSAKind, StatementEquivalence};
 use kirin_rewrite::{
     DriverError, NativeRule, PatternRule, RewriteDriver, RewriteSummary, RuleErrorKind, RuleSet,
     StatementRule,
@@ -562,13 +562,13 @@ fn add_of_neg() -> String {
 
 /// A native rule declared for `add` runs at `%r`'s `add`, turning it into a
 /// `sub`; declared for `neg` only, it is never tried there, and the program
-/// is unchanged.
+/// is unchanged. The kinds are `Arith`'s, which the language wraps.
 #[test]
 fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
     let mut rules = no_patterns();
     rules
         .add_statement_rule_for(
-            [Kind::Arith(ArithKind::Add)],
+            [ArithKind::Add],
             NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
         )
         .unwrap();
@@ -578,12 +578,37 @@ fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
     let mut rules = no_patterns();
     rules
         .add_statement_rule_for(
-            [Kind::Arith(ArithKind::Neg)],
+            [ArithKind::Neg],
             NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
         )
         .unwrap();
     let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
     assert_eq!(output, add_of_neg());
+}
+
+/// Declare `rule` for `add` in a set over any language wrapping `Arith`.
+fn add_for_add<M, Route, F, R>(rules: &mut RuleSet<M>, rule: NativeRule<F>)
+where
+    M: StatementEquivalence,
+    ArithKind: Embed<M::Kind, Route>,
+    F: Fn(&AnalysisCache) -> R + 'static,
+    R: StatementRule<M> + 'static,
+{
+    rules
+        .add_statement_rule_for([ArithKind::Add], rule)
+        .unwrap();
+}
+
+/// Code generic over the language declares `add` by `Arith`'s kind.
+#[test]
+fn generic_code_declares_a_wrapped_kind() {
+    let mut rules = no_patterns();
+    add_for_add(
+        &mut rules,
+        NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+    );
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
 }
 
 /// Rules declared for `add` and rules for every statement are tried at an
@@ -626,7 +651,10 @@ fn declared_native_rules_keep_their_place_in_the_rule_order() {
 fn a_native_rule_declaring_no_kinds_is_rejected() {
     let mut rules = no_patterns();
     let error = rules
-        .add_statement_rule_for([], NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub))
+        .add_statement_rule_for(
+            [] as [Kind; 0],
+            NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+        )
         .err()
         .expect("the rule is rejected");
     assert_eq!(error.rule.as_deref(), Some("add_of_neg_to_sub"));

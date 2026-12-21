@@ -85,6 +85,89 @@ where
     }
 }
 #[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::Embed<LanguageKind<T>, ::kirin::ir::embed::At<0usize>>
+    for <Arith<T> as ::kirin::ir::StatementEquivalence>::Kind
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> LanguageKind<T> {
+        LanguageKind::Arith(self)
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue>
+    ::kirin::ir::embed::Wraps<
+        <Arith<T> as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <Arith<T> as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Arith(stmt)
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue, __KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+    <Arith<T> as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Arith(
+            <<Arith<T> as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue> ::kirin::ir::Embed<LanguageKind<T>, ::kirin::ir::embed::At<1usize>>
+    for <Constant<T> as ::kirin::ir::StatementEquivalence>::Kind
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> LanguageKind<T> {
+        LanguageKind::Constant(self)
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue>
+    ::kirin::ir::embed::Wraps<
+        <Constant<T> as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <Constant<T> as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Constant(stmt)
+    }
+}
+#[automatically_derived]
+impl<T: CompileTimeValue, __KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for LanguageKind<T>
+where
+    Arith<T>: ::kirin::ir::StatementEquivalence,
+    Constant<T>: ::kirin::ir::StatementEquivalence,
+    <Constant<T> as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self :: Constant (< < Constant < T > as :: kirin :: ir :: StatementEquivalence > :: Kind as :: kirin :: ir :: embed :: Wraps < __KirinStmt , __KirinRoute > > :: wrap (stmt))
+    }
+}
+#[automatically_derived]
 impl<T: CompileTimeValue> ::kirin::ir::StatementEquivalence for Language<T>
 where
     Arith<T>: ::kirin::ir::StatementEquivalence,

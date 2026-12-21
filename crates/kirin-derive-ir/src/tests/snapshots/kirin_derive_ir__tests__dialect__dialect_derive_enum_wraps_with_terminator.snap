@@ -1302,6 +1302,89 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<CfOpsKind, ::kirin::ir::embed::At<0usize>>
+    for <BranchStatement as ::kirin::ir::StatementEquivalence>::Kind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CfOpsKind {
+        CfOpsKind::Branch(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <BranchStatement as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for CfOpsKind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <BranchStatement as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Branch(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for CfOpsKind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+    <BranchStatement as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self :: Branch (< < BranchStatement as :: kirin :: ir :: StatementEquivalence > :: Kind as :: kirin :: ir :: embed :: Wraps < __KirinStmt , __KirinRoute > > :: wrap (stmt))
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<CfOpsKind, ::kirin::ir::embed::At<1usize>>
+    for <ReturnOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CfOpsKind {
+        CfOpsKind::Return(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <ReturnOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for CfOpsKind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <ReturnOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Return(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for CfOpsKind
+where
+    BranchStatement: ::kirin::ir::StatementEquivalence,
+    ReturnOp: ::kirin::ir::StatementEquivalence,
+    <ReturnOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Return(
+            <<ReturnOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for CfOps
 where
     BranchStatement: ::kirin::ir::StatementEquivalence,

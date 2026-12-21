@@ -9,12 +9,11 @@ use kirin::prelude::*;
 use kirin_arith::Arith;
 use kirin_cf::ControlFlow;
 use kirin_database::AnalysisCache;
-use kirin_ir::StatementEquivalence;
 use kirin_ir::walk::{PreOrder, ReverseBFS, WalkOrder, WalkResult};
 use kirin_rewrite::{
     BlockRule, DriverError, NativeRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
 };
-use kirin_scf::{IfKind, StructuredControlFlow, StructuredControlFlowKind};
+use kirin_scf::{IfKind, StructuredControlFlow};
 use kirin_test_languages::ScfFunctionLanguage as L;
 use kirin_wildcard::PatternRule;
 
@@ -445,11 +444,10 @@ fn a_statement_rule_erasing_an_if_first_leaves_block_rules_no_arms() {
 /// duplicates in the function's block, owned by the function, are kept.
 #[test]
 fn a_block_rule_declared_for_a_kind_runs_on_its_blocks_only() {
-    type Kind = <L as StatementEquivalence>::Kind;
     let mut rules = no_rules();
     rules
         .add_block_rule_for(
-            [Kind::Scf(StructuredControlFlowKind::If(IfKind))],
+            [IfKind],
             NativeRule::new("dedup_neg", |_| DedupNeg::default()),
         )
         .unwrap();

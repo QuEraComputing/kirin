@@ -82,6 +82,89 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<LanguageKind, ::kirin::ir::embed::At<0usize>>
+    for <Statements as ::kirin::ir::StatementEquivalence>::Kind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> LanguageKind {
+        LanguageKind::Statements(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <Statements as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for LanguageKind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <Statements as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Statements(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for LanguageKind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+    <Statements as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self :: Statements (< < Statements as :: kirin :: ir :: StatementEquivalence > :: Kind as :: kirin :: ir :: embed :: Wraps < __KirinStmt , __KirinRoute > > :: wrap (stmt))
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<LanguageKind, ::kirin::ir::embed::At<1usize>>
+    for <Constant as ::kirin::ir::StatementEquivalence>::Kind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> LanguageKind {
+        LanguageKind::Tagged(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <Constant as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for LanguageKind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <Constant as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Tagged(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for LanguageKind
+where
+    Statements: ::kirin::ir::StatementEquivalence,
+    Constant: ::kirin::ir::StatementEquivalence,
+    <Constant as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Tagged(
+            <<Constant as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for Language
 where
     Statements: ::kirin::ir::StatementEquivalence,

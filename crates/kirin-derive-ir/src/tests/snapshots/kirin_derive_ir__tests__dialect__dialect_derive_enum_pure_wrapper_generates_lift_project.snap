@@ -1562,6 +1562,147 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<CompositeOpsKind, ::kirin::ir::embed::At<0usize>>
+    for <AlphaOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CompositeOpsKind {
+        CompositeOpsKind::Alpha(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <AlphaOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <AlphaOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Alpha(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+    <AlphaOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Alpha(
+            <<AlphaOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<CompositeOpsKind, ::kirin::ir::embed::At<1usize>>
+    for <BetaOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CompositeOpsKind {
+        CompositeOpsKind::Beta(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <BetaOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <BetaOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Beta(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+    <BetaOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Beta(
+            <<BetaOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<CompositeOpsKind, ::kirin::ir::embed::At<2usize>>
+    for <GammaOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CompositeOpsKind {
+        CompositeOpsKind::Gamma(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <GammaOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<2usize>,
+    > for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <GammaOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Gamma(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<2usize, __KirinRoute>>
+    for CompositeOpsKind
+where
+    AlphaOp: ::kirin::ir::StatementEquivalence,
+    BetaOp: ::kirin::ir::StatementEquivalence,
+    GammaOp: ::kirin::ir::StatementEquivalence,
+    <GammaOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Gamma(
+            <<GammaOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for CompositeOps
 where
     AlphaOp: ::kirin::ir::StatementEquivalence,

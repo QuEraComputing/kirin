@@ -1,4 +1,4 @@
-use kirin_ir::{BuilderStageInfo, Dialect, GetInfo, StageInfo, StatementEquivalence};
+use kirin_ir::{BuilderStageInfo, Dialect, Embed, GetInfo, StageInfo, StatementEquivalence};
 use kirin_wildcard::{PatternLanguage, PatternRule};
 use rustc_hash::FxHashMap;
 
@@ -153,15 +153,18 @@ impl<L: StatementEquivalence> RuleSet<L> {
     }
 
     /// Add a native statement rule as the last rule to try, at statements of
-    /// the kinds in `kinds` only. Fails with [`RuleErrorKind::NoRootKinds`] if
-    /// `kinds` is empty: a rule for every statement is added with
-    /// [`Self::add_statement_rule`].
-    pub fn add_statement_rule_for<F, R>(
+    /// the kinds in `kinds` only. A kind is `L`'s or that of a statement `L`
+    /// wraps, at any depth: `[IfKind]` declares `scf.if` in a language
+    /// wrapping `StructuredControlFlow`. Fails with
+    /// [`RuleErrorKind::NoRootKinds`] if `kinds` is empty: a rule for every
+    /// statement is added with [`Self::add_statement_rule`].
+    pub fn add_statement_rule_for<K, Route, F, R>(
         &mut self,
-        kinds: impl IntoIterator<Item = L::Kind>,
+        kinds: impl IntoIterator<Item = K>,
         rule: NativeRule<F>,
     ) -> Result<&mut Self, RuleError>
     where
+        K: Embed<L::Kind, Route>,
         F: Fn(&AnalysisCache) -> R + 'static,
         R: StatementRule<L> + 'static,
     {
@@ -170,20 +173,22 @@ impl<L: StatementEquivalence> RuleSet<L> {
                 Box::new(build(cache))
             })
         }));
-        self.push_native_for(kinds, rule)?;
+        self.push_native_for(kinds.into_iter().map(Embed::embed), rule)?;
         Ok(self)
     }
 
     /// Add a native block rule as the last rule to try, at statements of the
-    /// kinds in `kinds` only, the owners of the blocks it is handed. Fails
-    /// with [`RuleErrorKind::NoRootKinds`] if `kinds` is empty: a rule for
-    /// every statement is added with [`Self::add_block_rule`].
-    pub fn add_block_rule_for<F, R>(
+    /// kinds in `kinds` only, the owners of the blocks it is handed. A kind
+    /// is given as for [`Self::add_statement_rule_for`]. Fails with
+    /// [`RuleErrorKind::NoRootKinds`] if `kinds` is empty: a rule for every
+    /// statement is added with [`Self::add_block_rule`].
+    pub fn add_block_rule_for<K, Route, F, R>(
         &mut self,
-        kinds: impl IntoIterator<Item = L::Kind>,
+        kinds: impl IntoIterator<Item = K>,
         rule: NativeRule<F>,
     ) -> Result<&mut Self, RuleError>
     where
+        K: Embed<L::Kind, Route>,
         F: Fn(&AnalysisCache) -> R + 'static,
         R: BlockRule<L> + 'static,
     {
@@ -192,7 +197,7 @@ impl<L: StatementEquivalence> RuleSet<L> {
                 Box::new(build(cache))
             })
         }));
-        self.push_native_for(kinds, rule)?;
+        self.push_native_for(kinds.into_iter().map(Embed::embed), rule)?;
         Ok(self)
     }
 

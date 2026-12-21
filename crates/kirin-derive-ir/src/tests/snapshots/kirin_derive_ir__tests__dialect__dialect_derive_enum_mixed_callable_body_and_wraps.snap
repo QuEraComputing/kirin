@@ -1570,6 +1570,47 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<CallableLanguageKind, ::kirin::ir::embed::At<2usize>>
+    for <LambdaOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    LambdaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> CallableLanguageKind {
+        CallableLanguageKind::Lambda(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <LambdaOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<2usize>,
+    > for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <LambdaOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Lambda(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<2usize, __KirinRoute>>
+    for CallableLanguageKind
+where
+    LambdaOp: ::kirin::ir::StatementEquivalence,
+    <LambdaOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Lambda(
+            <<LambdaOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for CallableLanguage
 where
     LambdaOp: ::kirin::ir::StatementEquivalence,

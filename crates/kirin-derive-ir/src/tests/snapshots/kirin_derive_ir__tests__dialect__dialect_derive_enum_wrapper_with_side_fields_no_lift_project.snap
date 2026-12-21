@@ -1315,6 +1315,94 @@ where
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::Embed<MixedWrapsKind, ::kirin::ir::embed::At<0usize>>
+    for <SimpleOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> MixedWrapsKind {
+        MixedWrapsKind::Simple(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <SimpleOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <SimpleOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Simple(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+    <SimpleOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Simple(
+            <<SimpleOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<MixedWrapsKind, ::kirin::ir::embed::At<1usize>>
+    for <InnerOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> MixedWrapsKind {
+        MixedWrapsKind::Wrapped(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <InnerOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <InnerOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Wrapped(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for MixedWrapsKind
+where
+    SimpleOp: ::kirin::ir::StatementEquivalence,
+    InnerOp: ::kirin::ir::StatementEquivalence,
+    <InnerOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Wrapped(
+            <<InnerOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
 impl ::kirin::ir::StatementEquivalence for MixedWraps
 where
     SimpleOp: ::kirin::ir::StatementEquivalence,
