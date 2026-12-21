@@ -1148,11 +1148,11 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
 
     /// Run `rule`, then [`CountVisits`], over `source` from the root
     /// `pick_root` chooses among the statements under the function, in
-    /// pre-order: the visits of each sweep.
+    /// pre-order, the function first: the visits of each sweep.
     fn run_native<R: StatementRule<L> + Clone + 'static>(
         source: &str,
         rule: R,
-        pick_root: impl FnOnce(&[Statement]) -> Statement,
+        pick_root: impl FnOnce(&StageInfo<L>, &[Statement]) -> Statement,
     ) -> Vec<HashMap<Statement, usize>> {
         let visits: Visits = Rc::default();
         let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
@@ -1176,7 +1176,8 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
                     .map(|specialization| *specialization.definition())
                     .next()
                     .expect("the program has a function");
-                let root = pick_root(&PreOrder::schedule(rewriter.stage(), function));
+                let stmts = PreOrder::schedule(rewriter.stage(), function);
+                let root = pick_root(rewriter.stage(), &stmts);
                 driver.run_at(rewriter, root)
             })
             .expect("the pass succeeds");
@@ -1245,7 +1246,7 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     #[test]
     fn run_at_visits_built_bodies_in_its_root_and_not_those_outside_it() {
         let built = Built::default();
-        let visits = run_native(LOOP, IfBesideAndInLoop(built.clone()), |stmts| {
+        let visits = run_native(LOOP, IfBesideAndInLoop(built.clone()), |_, stmts| {
             let [_, for_stmt, ..] = stmts[..] else {
                 panic!("the function has a loop");
             };
@@ -1293,7 +1294,7 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     #[test]
     fn statements_in_an_inserted_copy_are_visited_in_the_sweep_that_copies_it() {
         let built = Built::default();
-        let visits = run_native(LOOP, CopyLoop(built.clone()), |stmts| stmts[0]);
+        let visits = run_native(LOOP, CopyLoop(built.clone()), |_, stmts| stmts[0]);
         let copied = built.inside.borrow();
         assert_eq!(copied.len(), 3, "the copy, its `add` and its `yield`");
         for stmt in copied.iter() {
@@ -1352,9 +1353,118 @@ specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
     #[test]
     fn statements_in_the_bodies_of_a_replacement_are_visited_in_the_sweep_that_replaces() {
         let built = Built::default();
-        let visits = run_native(ADD, AddToNestedIf(built.clone()), |stmts| stmts[0]);
+        let visits = run_native(ADD, AddToNestedIf(built.clone()), |_, stmts| stmts[0]);
         for stmt in built.inside.borrow().iter() {
             assert_eq!(visits[0].get(stmt), Some(&1), "{stmt:?}");
         }
+    }
+
+    /// A function whose entry holds a loop, `%z`, and the root: an `if` whose
+    /// then arm computes `%k`. The loop's body holds another `if`.
+    const LOOP_BESIDE_IF: &str = "stage @arith fn @f(i64) -> i64;
+specialize @arith fn @f(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %r = for %x..%x step %x iter_args() do block ^body(%i: i64) {
+      %n = if %x then block ^n_then {
+        yield %x;
+      } else block ^n_else {
+        yield %x;
+      } -> i64;
+      yield %i;
+    } -> i64;
+    %z = add %x, %x -> i64;
+    %a = if %x then block ^a_then {
+      %k = add %x, %x -> i64;
+      yield %k;
+    } else block ^a_else {
+      yield %x;
+    } -> i64;
+    ret %a;
+  }
+}
+";
+
+    /// At `%k`, moves `%z` into the then arm of the `if` in the loop's body,
+    /// then moves the loop in front of `%k`, into the root.
+    #[derive(Clone)]
+    struct MoveIntoLoopThenLoopIntoRoot(Built);
+
+    impl StatementRule<L> for MoveIntoLoopThenLoopIntoRoot {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            k: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let is_add_in_if = matches!(
+                k.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) && k.owner(stage).is_some_and(|owner| {
+                matches!(
+                    owner.expect_info(stage).definition(),
+                    L::Scf(StructuredControlFlow::If(_))
+                )
+            });
+            if !is_add_in_if || !self.0.first() {
+                return Ok(WalkResult::Advance);
+            }
+            let root = k.owner(stage).expect("`%k` is in the root");
+            let Some(StatementParent::Block(entry)) = *root.parent(stage) else {
+                panic!("the root is in the entry block");
+            };
+            let [for_stmt, z, ..] = entry.statements(stage).collect::<Vec<_>>()[..] else {
+                panic!("the entry holds the loop and `%z`");
+            };
+            let L::Scf(StructuredControlFlow::For(r#for)) =
+                for_stmt.expect_info(stage).definition()
+            else {
+                panic!("the entry starts with the loop");
+            };
+            let n = r#for
+                .body()
+                .statements(stage)
+                .next()
+                .expect("the loop body holds `%n`");
+            let L::Scf(StructuredControlFlow::If(n_if)) = n.expect_info(stage).definition() else {
+                panic!("the loop body starts with `%n`");
+            };
+            let n_yield = n_if
+                .then_block()
+                .terminator(stage)
+                .expect("`%n`'s then arm ends in a `yield`");
+            rewriter.move_before(z, n_yield)?;
+            rewriter.move_before(for_stmt, k)?;
+            *self.0.inside.borrow_mut() = vec![for_stmt];
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// One visit moves `%z` into a body nested in the loop, then the loop
+    /// into the root. The walk up from `%z` counts the loop before the
+    /// loop's own placement is handled, and the loop is still visited in
+    /// that sweep.
+    #[test]
+    fn a_loop_counted_on_the_walk_up_from_a_moved_statement_is_visited_when_placed() {
+        let built = Built::default();
+        let visits = run_native(
+            LOOP_BESIDE_IF,
+            MoveIntoLoopThenLoopIntoRoot(built.clone()),
+            |stage, stmts| {
+                let function = stmts[0];
+                *stmts
+                    .iter()
+                    .find(|stmt| {
+                        stmt.owner(stage) == Some(function)
+                            && matches!(
+                                stmt.expect_info(stage).definition(),
+                                L::Scf(StructuredControlFlow::If(_))
+                            )
+                    })
+                    .expect("the function holds the root `if`")
+            },
+        );
+        let moved = built.inside.borrow();
+        assert_eq!(moved.len(), 1, "the rule fired");
+        assert_eq!(visits[0].get(&moved[0]), Some(&1));
     }
 }
