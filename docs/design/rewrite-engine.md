@@ -104,7 +104,7 @@ flowchart TB
   subgraph L3["kirin-rewrite — matching &amp; scheduling"]
     RD["RewriteDriver<br/>Walk · Chain · Fixpoint"]:::partial
     WM["WildcardMatcher"]:::planned
-    RI["RuleIndex<br/>root-statement indexing"]:::done
+    RI["RuleSet<br/>root-kind index"]:::done
   end
 
   subgraph LDB["kirin-database — analysis caching"]
@@ -171,7 +171,7 @@ Diagram C.
 flowchart TB
   PUB["Owned StageInfo"] --> OWN["run_pass owns stage"]
   RR["RewriteRule<br/>(kirin-wildcard)"] --> M["WildcardMatcher<br/>(kirin-rewrite)"]
-  RI["RuleIndex root-statement"] --> M
+  RI["RuleSet root-kind index"] --> M
   OWN --> IRIN["Current in-place IR<br/>(operationally coherent,<br/>possibly verification-invalid)"]
   IRIN --> M
   M --> B["Bindings"]
@@ -258,7 +258,7 @@ kirin-database
   Analysis caching: Database, Analysis, Requirement
        ^
 kirin-rewrite
-  Matching, RuleIndex, scheduling, fixpoints
+  Matching, RuleSet root-kind index, scheduling, fixpoints
 ```
 
 The arrows mean "depends on": `kirin-wildcard` and `kirin-database` depend on
@@ -2597,9 +2597,9 @@ rule sets; v1 has no dynamic global rule discovery.
 
 `RuleSet` is not the same as Kirin-python's executable `Chain` combinator. It
 indexes its rules by root statement kind as they are added, which requires
-`L: StatementEquivalence`: for each kind, the positions of that kind's pattern rules
-and of every native rule, in set order. The driver tries the list for a
-statement's kind, under a walk, worklist, or fixpoint scheduling policy.
+`L: StatementEquivalence`. For each kind it keeps the positions of that kind's
+pattern rules and of every native rule, in set order. The driver tries the list
+for a statement's kind, under a walk, worklist, or fixpoint scheduling policy.
 
 ### `WildcardMatcher`
 
