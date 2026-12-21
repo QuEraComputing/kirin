@@ -7,7 +7,7 @@ use kirin_ir::{BuilderSSAKind, Placeholder};
 use kirin_rewrite::{DriverError, PatternRule, RewriteDriver, RuleErrorKind, RuleSet};
 use kirin_scf::{For, If, Yield};
 use kirin_test_languages::ScfFunctionLanguage as L;
-use kirin_wildcard::{Hole, Pattern, PatternLanguage, Replace, Rewrite, rewrite_rule};
+use kirin_wildcard::{Hole, Pattern, PatternLanguage, Replace, Rewrite, Skip, rewrite_rule};
 
 /// Replaces a `neg` with a loop whose body holds an `scf.if`: the `if` reads
 /// the loop variable, and its arms read a value the body computed before it.
@@ -98,6 +98,43 @@ fn a_block_not_ending_in_a_terminator_rejects_the_rule() {
         })
     });
     assert_eq!(kind, RuleErrorKind::BlockWithoutTerminator { position: 0 });
+}
+
+/// A block ending in a `skip`, a wildcard terminator, which fills the
+/// block's terminator slot. `#[rewrite_rule]` cannot write this; a rule built
+/// by hand can.
+#[test]
+fn a_block_ending_in_a_wildcard_terminator_rejects_the_rule() {
+    let kind = rejection(|stage| {
+        neg_rewritten_to_if(stage, |stage, x| {
+            let skip = Skip::<ArithType>::new(stage).id;
+            let block = stage.block().terminator(skip).new();
+            (block, arm(stage, x))
+        })
+    });
+    assert_eq!(kind, RuleErrorKind::WildcardInBlock { position: 0 });
+}
+
+/// A block holding a hole before its `yield`. `#[rewrite_rule]` cannot
+/// write this, as a block holds only `create![..]`; a rule built by hand
+/// can.
+#[test]
+fn a_block_holding_a_wildcard_statement_rejects_the_rule() {
+    let kind = rejection(|stage| {
+        neg_rewritten_to_if(stage, |stage, x| {
+            let block = stage.block().new();
+            let hole = Hole::<ArithType>::new(stage);
+            let r#yield = stage
+                .statement()
+                .definition(PatternLanguage::<L>::stmt(Yield::new_yield(vec![
+                    hole.result.into(),
+                ])))
+                .new();
+            stage.attach_statements_to_block(block, &[hole.id, r#yield], None);
+            (block, arm(stage, x))
+        })
+    });
+    assert_eq!(kind, RuleErrorKind::WildcardInBlock { position: 0 });
 }
 
 /// A statement in a block reading an argument of a block that does not

@@ -216,7 +216,7 @@ See [dialect-rewrite-rules.md](design/dialect-rewrite-rules.md).
 | a block holds only builds and ends in one, and its names are visible only inside it | macro |
 | statement arguments are all $\textsf{ir}$ (no match-time native results) | macro |
 | a built statement owns no CFGs, graphs or successors (blocks it may), and is not a terminator unless it ends a block | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BuiltStatementWithBodies`, `BuiltTerminator`) |
-| each block of a built statement ends in a terminator and has no other | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`BlockWithoutTerminator`, `TerminatorInBlock`) |
+| each block of a built statement holds only statements of the language, ends in a terminator and has no other | [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`WildcardInBlock`, `BlockWithoutTerminator`, `TerminatorInBlock`) |
 | a built statement's operands are bound: a hole a matched statement reads, a matched result, an earlier result of the rewrite body or of an enclosing block, or an argument of an enclosing block | macro (unread holes, in its verification pass; names in a block are visible only inside it); [`RuleSet::build`](../crates/kirin-rewrite/src/rule/rule_set.rs) (`UnboundOperand`) |
 | root, `replace` and `erase` targets are matched in `match_stmt!` statements| macro |
 | $\dagger$ and removal after `erase`: nothing used afterwards | macro

@@ -388,7 +388,7 @@ struct Scope<'a, L: Dialect> {
 enum BuildError {
     WithBodies,
     UnboundOperand,
-    UnexpectedStatement,
+    WildcardInBlock,
     BlockWithoutTerminator,
     TerminatorInBlock,
 }
@@ -400,7 +400,7 @@ impl BuildError {
         match self {
             Self::WithBodies => RuleErrorKind::BuiltStatementWithBodies { position },
             Self::UnboundOperand => RuleErrorKind::UnboundOperand { position },
-            Self::UnexpectedStatement => RuleErrorKind::UnexpectedAction { position },
+            Self::WildcardInBlock => RuleErrorKind::WildcardInBlock { position },
             Self::BlockWithoutTerminator => RuleErrorKind::BlockWithoutTerminator { position },
             Self::TerminatorInBlock => RuleErrorKind::TerminatorInBlock { position },
         }
@@ -454,11 +454,11 @@ impl<L: Dialect> Scope<'_, L> {
     /// with [`Self::check_built`] in the block's own scope, which adds the
     /// block's arguments and the statements before it. In the pattern,
     /// `PatternLanguage` reports every statement of `L` as a non-terminator,
-    /// so the `yield` ending a block is its last ordinary statement and the
-    /// block's terminator slot is empty.
+    /// so the `yield` ending a block is its last ordinary statement, and
+    /// only a wildcard terminator can fill the block's terminator slot.
     fn check_block(&self, block: Block) -> Result<bool, BuildError> {
         if block.terminator(self.stage).is_some() {
-            return Err(BuildError::UnexpectedStatement);
+            return Err(BuildError::WildcardInBlock);
         }
         let stmts: Vec<_> = block.statements(self.stage).collect();
         let mut inner = Scope {
@@ -475,7 +475,7 @@ impl<L: Dialect> Scope<'_, L> {
         for (index, &stmt) in stmts.iter().enumerate() {
             let PatternLanguage::Statement(definition) = stmt.expect_info(self.stage).definition()
             else {
-                return Err(BuildError::UnexpectedStatement);
+                return Err(BuildError::WildcardInBlock);
             };
             let last = index + 1 == stmts.len();
             match (definition.is_terminator(), last) {

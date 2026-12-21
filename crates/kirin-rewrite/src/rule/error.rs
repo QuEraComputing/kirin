@@ -57,6 +57,10 @@ pub enum RuleErrorKind {
     /// never bound.
     UnboundOperand { position: usize },
     /// A block of the statement built at this position of the rewrite body
+    /// holds a wildcard statement, such as a hole, an action or a walk
+    /// terminator. A built block holds only statements of the language.
+    WildcardInBlock { position: usize },
+    /// A block of the statement built at this position of the rewrite body
     /// does not end in a terminator.
     BlockWithoutTerminator { position: usize },
     /// A block of the statement built at this position of the rewrite body
@@ -152,6 +156,10 @@ impl fmt::Display for RuleError {
             RuleErrorKind::UnboundOperand { position } => write!(
                 f,
                 "an operand of the statement built at position {position} of the rewrite body, or of one in its blocks, is not bound by the match, an earlier statement or an enclosing block"
+            ),
+            RuleErrorKind::WildcardInBlock { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body holds a wildcard statement"
             ),
             RuleErrorKind::BlockWithoutTerminator { position } => write!(
                 f,
