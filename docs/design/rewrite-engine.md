@@ -104,7 +104,7 @@ flowchart TB
   subgraph L3["kirin-rewrite — matching &amp; scheduling"]
     RD["RewriteDriver<br/>Walk · Chain · Fixpoint"]:::partial
     WM["WildcardMatcher"]:::planned
-    RI["RuleIndex<br/>root-statement indexing"]:::planned
+    RI["RuleSet<br/>root-kind index"]:::done
   end
 
   subgraph LDB["kirin-database — analysis caching"]
@@ -171,7 +171,7 @@ Diagram C.
 flowchart TB
   PUB["Owned StageInfo"] --> OWN["run_pass owns stage"]
   RR["RewriteRule<br/>(kirin-wildcard)"] --> M["WildcardMatcher<br/>(kirin-rewrite)"]
-  RI["RuleIndex root-statement"] --> M
+  RI["RuleSet root-kind index"] --> M
   OWN --> IRIN["Current in-place IR<br/>(operationally coherent,<br/>possibly verification-invalid)"]
   IRIN --> M
   M --> B["Bindings"]
@@ -258,7 +258,7 @@ kirin-database
   Analysis caching: Database, Analysis, Requirement
        ^
 kirin-rewrite
-  Matching, RuleIndex, scheduling, fixpoints
+  Matching, RuleSet root-kind index, scheduling, fixpoints
 ```
 
 The arrows mean "depends on": `kirin-wildcard` and `kirin-database` depend on
@@ -1354,12 +1354,11 @@ derive expected mirrors and compare them with installed mirrors
 return StageInfo on success; quarantine it on any failure
 ```
 
-This is how `RewriteDriver` runs, except that it does not index rules by root
-statement yet. The worklist follows chains of edits, such as a fold whose
-result another rule folds, within one sweep. Edits the worklist does not
-follow, such as erasures and CFG edits, are seen by the next sweep, which
-starts from every statement again; correctness never depends on the worklist
-being complete.
+This is how `RewriteDriver` runs. The worklist follows chains of edits, such as
+a fold whose result another rule folds, within one sweep. Edits the worklist
+does not follow, such as erasures and CFG edits, are seen by the next sweep,
+which starts from every statement again; correctness never depends on the
+worklist being complete.
 
 A body built the way `new_block` documents is filled before its owner, so its
 statements record `CreatedStatement` first. The worklist therefore decides
@@ -2558,8 +2557,8 @@ replacement partition. The LHS pattern is the root's transitive ordinary-
 producer closure; the root's `L::Kind` is also the rule-index key, so no
 separate root-statement metadata exists. A smart constructor checks once that
 the root is live and a `PatternLanguage::Statement`, then freezes the arena.
-Declarative rules therefore always have a concrete root kind; only native rules
-may request the unindexed `any` bucket.
+Declarative rules therefore always have a concrete root kind; native rules are
+in the unindexed `any` bucket, tried at every statement.
 
 A later version may add applicability constraints and analysis requirements.
 
@@ -2596,9 +2595,11 @@ rules available to one driver invocation or program phase. A `RuleSet` does
 not own traversal or mutation. The compiler/program statically assembles all
 rule sets; v1 has no dynamic global rule discovery.
 
-`RuleSet` is not the same as Kirin-python's executable `Chain` combinator. The
-driver may index a rule set by root statement and apply its buckets under a
-walk, worklist, or fixpoint scheduling policy.
+`RuleSet` is not the same as Kirin-python's executable `Chain` combinator. It
+indexes its rules by root statement kind as they are added, which requires
+`L: StatementEquivalence`. For each kind it keeps the positions of that kind's
+pattern rules and of every native rule, in set order. The driver tries the list
+for a statement's kind, under a walk, worklist, or fixpoint scheduling policy.
 
 ### `WildcardMatcher`
 
@@ -3042,8 +3043,10 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   type compares by its stage-local id and can match a different name.
   Statements with bodies or successors are rejected; types are not compared
   (macro-built patterns use placeholder types). At each statement the driver
-  skips the pattern rules whose root statement has another `kind()`, comparing
-  kinds rule by rule in rule order; there is no hashed root-statement index.
+  tries only the rules `RuleSet` files under the statement's `kind()`: that
+  kind's pattern rules and the native rules, in set order. A rule replacing
+  the statement's definition with one of another kind moves the visit on to
+  the new kind's rules after it.
 - Rewrite bodies support `replace`, `erase`, native actions, and building
   statements (`create![..]`) that are not terminators, whose bodies are blocks,
   such as `scf.if` and `scf.for`; building statements with CFGs, graphs or
@@ -3094,8 +3097,7 @@ Designed in [`analysis-manager.md`](analysis-manager.md).
 - [ ] Parse/print basic rewrite rules. Printing works (`PrettyPrint`); parsing
   does not.
 - [x] Match single-statement patterns.
-- [ ] Index by root statement. The driver compares root kinds rule by rule;
-  there is no hashed index.
+- [x] Index by root statement.
 - [x] Run the replacement partition's steps in order through `Rewriter` right
   after each match, then push the owner, producers, and users of each
   rewritten statement onto the worklist.
@@ -3219,10 +3221,11 @@ generation when its fields or wrapped types cannot support it. A dialect
 can also implement `StatementEquivalence` by hand.
 
 Typed value fields stay inside ordinary `L`; the generated implementation
-compares them directly. The driver uses `kind()` to skip incompatible pattern
-rules, and the matcher calls `same_statement()` before binding SSA values. The driver
-builds a statement by cloning the pattern statement and overwriting its operand,
-result and symbol slots through the `Dialect` `_mut` iterators.
+compares them directly. `RuleSet` files pattern rules under their root's
+`kind()`, so the driver only tries the rules of a statement's kind, and the
+matcher calls `same_statement()` before binding SSA values. The driver builds a
+statement by cloning the pattern statement and overwriting its operand, result
+and symbol slots through the `Dialect` `_mut` iterators.
 
 ### Gap 3 — MutationEvent vocabulary vs implementation — RESOLVED DELIVERY RULE
 

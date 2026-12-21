@@ -188,7 +188,7 @@ impl Match {
 
     /// Run the pattern body's `native_call`s and `constraint`s, in order,
     /// for the match rooted at `root`.
-    fn check<L: Dialect>(
+    fn check<L: StatementEquivalence>(
         mut self,
         rules: &RuleSet<L>,
         rule: &CheckedRule<L>,

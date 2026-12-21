@@ -1076,6 +1076,7 @@ dependencies = [
  "kirin-test-languages",
  "kirin-tuple",
  "kirin-wildcard",
+ "rustc-hash",
 ]
 
 [[package]]
