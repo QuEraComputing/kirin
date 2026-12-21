@@ -96,10 +96,10 @@ impl CountVisits {
     }
 }
 
-impl StatementRule<L> for CountVisits {
+impl<D: Dialect> StatementRule<D> for CountVisits {
     fn apply(
         &mut self,
-        _rewriter: &mut Rewriter<'_, L>,
+        _rewriter: &mut Rewriter<'_, D>,
         stmt: Statement,
     ) -> Result<WalkResult, RewriteError> {
         *self.visits.borrow_mut()[self.sweep]
@@ -1074,5 +1074,397 @@ specialize @arith fn @h(i64) -> i64 cfg {
 
         let q = q.expect("the pass ran");
         assert_eq!(visits.borrow().get(&q), None);
+    }
+}
+
+/// Native rules that build statements with bodies by creating, copying or
+/// replacing: the statements in those bodies are visited in the sweep that
+/// builds them, unless they are built outside the root.
+mod built_bodies {
+    use std::cell::Cell;
+
+    use kirin_arith::ArithType;
+    use kirin_ir::{IRMap, InsertionPoint};
+    use kirin_scf::{If, StructuredControlFlow, Yield};
+    use kirin_test_languages::ScfFunctionLanguage as L;
+
+    use super::*;
+
+    /// A loop whose body computes `%p` before its `yield`.
+    const LOOP: &str = "stage @arith fn @f(i64, i64, i64) -> i64;
+specialize @arith fn @f(i64, i64, i64) -> i64 cfg {
+  ^entry(%lo: i64, %hi: i64, %s: i64) {
+    %r = for %lo..%hi step %s iter_args() do block ^body(%i: i64) {
+      %p = add %lo, %hi -> i64;
+      yield %i;
+    } -> i64;
+    ret %r;
+  }
+}
+";
+
+    /// Builds `if cond then { %a = add cond, cond; yield %a } else { yield
+    /// cond }` at `at`, its arms filled before the `if` is created, as
+    /// `new_block` documents. Returns the `if` and the statements of its arms.
+    fn build_if(
+        rewriter: &mut Rewriter<'_, L>,
+        at: InsertionPoint,
+        cond: SSAValue,
+    ) -> Result<Vec<Statement>, RewriteError> {
+        let then_body = rewriter.new_block([]);
+        let a = rewriter.new_result(ArithType::I64);
+        let add = rewriter.create(
+            InsertionPoint::BeforeTerminator(then_body),
+            Arith::new_add(cond, cond, a).into(),
+        )?;
+        let then_yield = rewriter.create(
+            InsertionPoint::Terminator(then_body),
+            L::Scf(StructuredControlFlow::Yield(Yield::new_yield(vec![
+                a.into(),
+            ]))),
+        )?;
+        let else_body = rewriter.new_block([]);
+        let else_yield = rewriter.create(
+            InsertionPoint::Terminator(else_body),
+            L::Scf(StructuredControlFlow::Yield(Yield::new_yield(vec![cond]))),
+        )?;
+        let result = rewriter.new_result(ArithType::I64);
+        let r#if = rewriter.create(
+            at,
+            L::Scf(StructuredControlFlow::If(If::new_if(
+                cond,
+                then_body,
+                else_body,
+                vec![result],
+            ))),
+        )?;
+        Ok(vec![r#if, add, then_yield, else_yield])
+    }
+
+    /// The statements of `stmt`'s bodies, at any depth, and `stmt`.
+    fn tree(stage: &StageInfo<L>, stmt: Statement) -> Vec<Statement> {
+        PreOrder::schedule(stage, stmt)
+    }
+
+    /// Run `rule`, then [`CountVisits`], over `source` from the root
+    /// `pick_root` chooses among the statements under the function, in
+    /// pre-order, the function first: the visits of each sweep.
+    fn run_native<R: StatementRule<L> + Clone + 'static>(
+        source: &str,
+        rule: R,
+        pick_root: impl FnOnce(&StageInfo<L>, &[Statement]) -> Statement,
+    ) -> Vec<HashMap<Statement, usize>> {
+        let visits: Visits = Rc::default();
+        let mut rules = RuleSet::<L>::build(|_| Vec::<PatternRule<L>>::new()).unwrap();
+        rules.add_statement_rule(NativeRule::new("build", move |_| rule.clone()));
+        let counting = Rc::clone(&visits);
+        rules.add_statement_rule(NativeRule::new("count_visits", move |_| {
+            CountVisits::new(&counting)
+        }));
+        let driver = RewriteDriver::new(&rules);
+
+        let mut program: Program<StageInfo<L>> = Program::new();
+        program.parse(source).expect("the program parses");
+        let stage = program.stage_by_name("arith").expect("the stage exists");
+        program
+            .run_pass(stage, |rewriter| {
+                let function = rewriter
+                    .stage()
+                    .staged_function_arena()
+                    .iter()
+                    .flat_map(|function| function.specializations())
+                    .map(|specialization| *specialization.definition())
+                    .next()
+                    .expect("the program has a function");
+                let stmts = PreOrder::schedule(rewriter.stage(), function);
+                let root = pick_root(rewriter.stage(), &stmts);
+                driver.run_at(rewriter, root)
+            })
+            .expect("the pass succeeds");
+        visits.take()
+    }
+
+    /// The statements a rule built, shared with the test, and whether it has
+    /// fired, so it fires once.
+    #[derive(Clone, Default)]
+    struct Built {
+        fired: Rc<Cell<bool>>,
+        inside: Rc<RefCell<Vec<Statement>>>,
+        outside: Rc<RefCell<Vec<Statement>>>,
+    }
+
+    impl Built {
+        /// Whether this is the first call: the rule fires only then.
+        fn first(&self) -> bool {
+            !self.fired.replace(true)
+        }
+    }
+
+    /// At the loop, builds an `if` with bodies before the loop and another
+    /// in the loop's body, before `%p`. Both are dummies: nothing reads
+    /// their results.
+    #[derive(Clone)]
+    struct IfBesideAndInLoop(Built);
+
+    impl StatementRule<L> for IfBesideAndInLoop {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let L::Scf(StructuredControlFlow::For(for_stmt)) = stmt.expect_info(stage).definition()
+            else {
+                return Ok(WalkResult::Advance);
+            };
+            if !self.0.first() {
+                return Ok(WalkResult::Advance);
+            }
+            let p = for_stmt
+                .body()
+                .statements(stage)
+                .next()
+                .expect("the loop body holds `%p`");
+            let lo = *stmt
+                .expect_info(stage)
+                .definition()
+                .arguments()
+                .next()
+                .expect("the loop has a lower bound");
+            let outside = build_if(rewriter, InsertionPoint::Before(stmt), lo)?;
+            let inside = build_if(rewriter, InsertionPoint::Before(p), lo)?;
+            *self.0.outside.borrow_mut() = outside;
+            *self.0.inside.borrow_mut() = inside;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// One visit of the root loop builds code with bodies both outside the
+    /// root and in it. The code in it is visited in that sweep; the code
+    /// outside, never. The outside arms hold two statements, so the second
+    /// is found outside through the first's walk.
+    #[test]
+    fn run_at_visits_built_bodies_in_its_root_and_not_those_outside_it() {
+        let built = Built::default();
+        let visits = run_native(LOOP, IfBesideAndInLoop(built.clone()), |_, stmts| {
+            let [_, for_stmt, ..] = stmts[..] else {
+                panic!("the function has a loop");
+            };
+            for_stmt
+        });
+        for stmt in built.inside.borrow().iter() {
+            assert_eq!(visits[0].get(stmt), Some(&1), "{stmt:?}");
+        }
+        for stmt in built.outside.borrow().iter() {
+            assert!(
+                visits.iter().all(|sweep| !sweep.contains_key(stmt)),
+                "{stmt:?}"
+            );
+        }
+    }
+
+    /// At the loop, inserts a copy of it before it.
+    #[derive(Clone)]
+    struct CopyLoop(Built);
+
+    impl StatementRule<L> for CopyLoop {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            if !matches!(
+                stmt.expect_info(stage).definition(),
+                L::Scf(StructuredControlFlow::For(_))
+            ) || !self.0.first()
+            {
+                return Ok(WalkResult::Advance);
+            }
+            let copy = rewriter.clone_statement(stmt, &mut IRMap::default())?;
+            rewriter.insert(InsertionPoint::Before(stmt), copy)?;
+            *self.0.inside.borrow_mut() = tree(rewriter.stage(), copy);
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// A copy of a statement with a body, inserted under the root: the
+    /// statements of the copy's body are visited in the sweep that copies
+    /// it.
+    #[test]
+    fn statements_in_an_inserted_copy_are_visited_in_the_sweep_that_copies_it() {
+        let built = Built::default();
+        let visits = run_native(LOOP, CopyLoop(built.clone()), |_, stmts| stmts[0]);
+        let copied = built.inside.borrow();
+        assert_eq!(copied.len(), 3, "the copy, its `add` and its `yield`");
+        for stmt in copied.iter() {
+            assert_eq!(visits[0].get(stmt), Some(&1), "{stmt:?}");
+        }
+    }
+
+    /// At an `add`, replaces it with an `if` whose then arm holds another
+    /// `if`, built by [`build_if`], so that arm's statements are created
+    /// before the inner `if` that owns them.
+    #[derive(Clone)]
+    struct AddToNestedIf(Built);
+
+    impl StatementRule<L> for AddToNestedIf {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            stmt: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let L::Arith(Arith::Add { lhs, result, .. }) =
+                *stmt.expect_info(rewriter.stage()).definition()
+            else {
+                return Ok(WalkResult::Advance);
+            };
+            if !self.0.first() {
+                return Ok(WalkResult::Advance);
+            }
+            let then_body = rewriter.new_block([]);
+            let mut inside = build_if(rewriter, InsertionPoint::BeforeTerminator(then_body), lhs)?;
+            inside.push(rewriter.create(
+                InsertionPoint::Terminator(then_body),
+                L::Scf(StructuredControlFlow::Yield(Yield::new_yield(vec![lhs]))),
+            )?);
+            let else_body = rewriter.new_block([]);
+            inside.push(rewriter.create(
+                InsertionPoint::Terminator(else_body),
+                L::Scf(StructuredControlFlow::Yield(Yield::new_yield(vec![lhs]))),
+            )?);
+            rewriter.replace_statement(
+                stmt,
+                L::Scf(StructuredControlFlow::If(If::new_if(
+                    lhs,
+                    then_body,
+                    else_body,
+                    vec![result],
+                ))),
+            )?;
+            *self.0.inside.borrow_mut() = inside;
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// A statement replaced by one with bodies, holding a body filled before
+    /// its owner was created: the statements of every body are visited in
+    /// the sweep that replaces it.
+    #[test]
+    fn statements_in_the_bodies_of_a_replacement_are_visited_in_the_sweep_that_replaces() {
+        let built = Built::default();
+        let visits = run_native(ADD, AddToNestedIf(built.clone()), |_, stmts| stmts[0]);
+        for stmt in built.inside.borrow().iter() {
+            assert_eq!(visits[0].get(stmt), Some(&1), "{stmt:?}");
+        }
+    }
+
+    /// A function whose entry holds a loop, `%z`, and the root: an `if` whose
+    /// then arm computes `%k`. The loop's body holds another `if`.
+    const LOOP_BESIDE_IF: &str = "stage @arith fn @f(i64) -> i64;
+specialize @arith fn @f(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %r = for %x..%x step %x iter_args() do block ^body(%i: i64) {
+      %n = if %x then block ^n_then {
+        yield %x;
+      } else block ^n_else {
+        yield %x;
+      } -> i64;
+      yield %i;
+    } -> i64;
+    %z = add %x, %x -> i64;
+    %a = if %x then block ^a_then {
+      %k = add %x, %x -> i64;
+      yield %k;
+    } else block ^a_else {
+      yield %x;
+    } -> i64;
+    ret %a;
+  }
+}
+";
+
+    /// At `%k`, moves `%z` into the then arm of the `if` in the loop's body,
+    /// then moves the loop in front of `%k`, into the root.
+    #[derive(Clone)]
+    struct MoveIntoLoopThenLoopIntoRoot(Built);
+
+    impl StatementRule<L> for MoveIntoLoopThenLoopIntoRoot {
+        fn apply(
+            &mut self,
+            rewriter: &mut Rewriter<'_, L>,
+            k: Statement,
+        ) -> Result<WalkResult, RewriteError> {
+            let stage = rewriter.stage();
+            let is_add_in_if = matches!(
+                k.expect_info(stage).definition(),
+                L::Arith(Arith::Add { .. })
+            ) && k.owner(stage).is_some_and(|owner| {
+                matches!(
+                    owner.expect_info(stage).definition(),
+                    L::Scf(StructuredControlFlow::If(_))
+                )
+            });
+            if !is_add_in_if || !self.0.first() {
+                return Ok(WalkResult::Advance);
+            }
+            let root = k.owner(stage).expect("`%k` is in the root");
+            let Some(StatementParent::Block(entry)) = *root.parent(stage) else {
+                panic!("the root is in the entry block");
+            };
+            let [for_stmt, z, ..] = entry.statements(stage).collect::<Vec<_>>()[..] else {
+                panic!("the entry holds the loop and `%z`");
+            };
+            let L::Scf(StructuredControlFlow::For(r#for)) =
+                for_stmt.expect_info(stage).definition()
+            else {
+                panic!("the entry starts with the loop");
+            };
+            let n = r#for
+                .body()
+                .statements(stage)
+                .next()
+                .expect("the loop body holds `%n`");
+            let L::Scf(StructuredControlFlow::If(n_if)) = n.expect_info(stage).definition() else {
+                panic!("the loop body starts with `%n`");
+            };
+            let n_yield = n_if
+                .then_block()
+                .terminator(stage)
+                .expect("`%n`'s then arm ends in a `yield`");
+            rewriter.move_before(z, n_yield)?;
+            rewriter.move_before(for_stmt, k)?;
+            *self.0.inside.borrow_mut() = vec![for_stmt];
+            Ok(WalkResult::Advance)
+        }
+    }
+
+    /// One visit moves `%z` into a body nested in the loop, then the loop
+    /// into the root. The walk up from `%z` counts the loop before the
+    /// loop's own placement is handled, and the loop is still visited in
+    /// that sweep.
+    #[test]
+    fn a_loop_counted_on_the_walk_up_from_a_moved_statement_is_visited_when_placed() {
+        let built = Built::default();
+        let visits = run_native(
+            LOOP_BESIDE_IF,
+            MoveIntoLoopThenLoopIntoRoot(built.clone()),
+            |stage, stmts| {
+                let function = stmts[0];
+                *stmts
+                    .iter()
+                    .find(|stmt| {
+                        stmt.owner(stage) == Some(function)
+                            && matches!(
+                                stmt.expect_info(stage).definition(),
+                                L::Scf(StructuredControlFlow::If(_))
+                            )
+                    })
+                    .expect("the function holds the root `if`")
+            },
+        );
+        let moved = built.inside.borrow();
+        assert_eq!(moved.len(), 1, "the rule fired");
+        assert_eq!(visits[0].get(&moved[0]), Some(&1));
     }
 }
