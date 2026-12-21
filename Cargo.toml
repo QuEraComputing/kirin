@@ -8,6 +8,7 @@ edition = "2024"
 resolver = "2"
 members = [
   "crates/kirin-arith",
+  "crates/kirin-math",
   "crates/kirin-array",
   "crates/kirin-bitwise",
   "crates/kirin-cf",
@@ -48,6 +49,7 @@ members = [
 rust-version = "1.98"
 
 [workspace.dependencies]
+libm = "0.2.16"
 darling = "0.23"
 derive-where = "1"
 manyhow = { version = "0.11", features = ["darling"] }
@@ -78,6 +80,7 @@ assert_cmd = "2"
 clap = { version = "4", features = ["derive"] }
 kirin = { path = ".", version = "0.1.0" }
 kirin-arith = { path = "crates/kirin-arith", version = "0.1.0" }
+kirin-math = { path = "crates/kirin-math", version = "0.1.0" }
 kirin-array = { path = "crates/kirin-array", version = "0.1.0" }
 kirin-bitwise = { path = "crates/kirin-bitwise", version = "0.1.0" }
 kirin-cf = { path = "crates/kirin-cf", version = "0.1.0" }
@@ -135,6 +138,7 @@ kirin-lexer = { path = "crates/kirin-lexer", version = "0.1.0", optional = true 
 [dev-dependencies]
 serde_json = "1.0"
 kirin-arith = { workspace = true }
+kirin-math = { workspace = true }
 kirin-bitwise = { workspace = true }
 kirin-cf = { workspace = true }
 kirin-cmp = { workspace = true }
@@ -147,6 +151,7 @@ kirin-array = { workspace = true }
 kirin-struct = { workspace = true }
 kirin-interpreter = { workspace = true, features = ["derive"] }
 kirin-test-languages = { workspace = true, features = [
+  "math-language",
   "module-symbol-language",
   "arith-function-language",
   "graph-function-language",
@@ -172,7 +177,7 @@ trybuild = { workspace = true }
 default = ["parser", "pretty"]
 parser = ["dep:chumsky", "dep:kirin-chumsky", "dep:kirin-lexer"]
 pretty = ["dep:kirin-prettyless"]
-serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-struct/serde", "kirin-tuple/serde"]
+serde = ["dep:serde", "kirin-ir/serde", "kirin-test-utils/serde", "kirin-test-languages/serde", "kirin-arith/serde", "kirin-math/serde", "kirin-bitwise/serde", "kirin-bool/serde", "kirin-cf/serde", "kirin-cmp/serde", "kirin-constant/serde", "kirin-function/serde", "kirin-scf/serde", "kirin-struct/serde", "kirin-tuple/serde"]
 
 [[example]]
 name = "json_roundtrip"

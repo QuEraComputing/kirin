@@ -10,6 +10,7 @@
 
 mod arith_type;
 mod arith_value;
+mod float;
 
 pub use arith_type::ArithType;
 pub use arith_value::{ArithConversionError, ArithValue};

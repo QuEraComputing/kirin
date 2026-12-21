@@ -10,6 +10,7 @@ mod digraph;
 mod digraph_scf_yield;
 mod field_containers;
 mod function;
+mod math;
 mod module;
 mod namespace;
 mod point_array;

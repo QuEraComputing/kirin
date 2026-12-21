@@ -157,7 +157,7 @@ impl Display for ArithValue {
     }
 }
 
-/// Error returned when an [`ArithValue`] cannot be losslessly converted to `i64`.
+/// Error returned when an [`ArithValue`] cannot be converted losslessly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArithConversionError {
     /// A human-readable description of the value that could not be converted.
@@ -168,7 +168,7 @@ impl std::fmt::Display for ArithConversionError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "ArithValue cannot be losslessly converted to i64: {}",
+            "ArithValue cannot be converted losslessly: {}",
             self.value
         )
     }
