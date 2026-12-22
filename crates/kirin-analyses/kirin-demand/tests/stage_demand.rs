@@ -200,7 +200,6 @@ specialize @test fn @main(i64) -> i64 cfg {
 /// The default [`SameStageLinker`] cannot resolve the call and fails.
 #[test]
 fn a_cross_stage_linker_follows_calls_into_another_stage() {
-    type G = GraphFunctionLanguage;
     let mut program: Program<StageInfo<G>> = Program::new();
     ParseProgramText::parse(
         &mut program,
@@ -256,4 +255,117 @@ specialize @lowered fn @id(i64) -> i64 block ^body(%a: i64) {
     assert!(demanded.is_demanded(y));
     db.get::<StageDemand<G>>(&source)
         .expect_err("the same-stage linker cannot resolve `@id`");
+}
+
+type G = GraphFunctionLanguage;
+
+/// `G`'s program from `input`, with a database running [`StageDemand`].
+fn graph_database(input: &str) -> (Database<StageInfo<G>>, CompileStage) {
+    let mut program: Program<StageInfo<G>> = Program::new();
+    ParseProgramText::parse(&mut program, input).expect("the program parses");
+    let stage = program.stage_by_name("test").expect("stage @test exists");
+    let mut db = Database::new(program);
+    db.register::<StageDemand<G>>();
+    (db, stage)
+}
+
+/// The values of `function`'s single-block CFG body: the block's arguments,
+/// then its statements' results.
+fn graph_values(db: &Database<StageInfo<G>>, stage: CompileStage, function: &str) -> Vec<SSAValue> {
+    let program = db.program();
+    let info = program.stage(stage).expect("the stage exists");
+    let function = program
+        .lookup_function_by_name(function)
+        .expect("the function exists");
+    let target = SameStageLinker
+        .resolve(program, stage, &Callee::Function(function))
+        .expect("the function has a specialization");
+    let Ok(Body::CFG(cfg)) = target.body(program) else {
+        panic!("the function has a CFG body")
+    };
+    let entry = cfg
+        .blocks(info)
+        .next()
+        .expect("the body has an entry block");
+    let args = entry
+        .expect_info(info)
+        .arguments()
+        .iter()
+        .copied()
+        .map(SSAValue::from);
+    let results = entry.statements(info).flat_map(|stmt| {
+        stmt.expect_info(info)
+            .definition()
+            .results()
+            .copied()
+            .map(SSAValue::from)
+            .collect::<Vec<_>>()
+    });
+    args.chain(results).collect()
+}
+
+/// `@pick` is a root with both outputs demanded, and `@main` requests only
+/// its first. The two requests are different contexts, so `@pick`'s root
+/// does not answer `@main`'s call: `%y` feeds only the unused output and
+/// stays undemanded, whichever root is solved first.
+#[test]
+fn a_partial_request_is_not_answered_by_a_full_one() {
+    let (db, stage) = graph_database(
+        "stage @test fn @pick(i64, i64) -> i64, i64;
+stage @test fn @main(i64, i64) -> i64;
+specialize @test fn @pick(i64, i64) -> i64, i64 cfg {
+  ^entry(%a: i64, %b: i64) {
+    ret %a, %b;
+  }
+}
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %r0, %r1 = call.named @pick(%x, %y) -> i64, i64;
+    ret %r0;
+  }
+}
+",
+    );
+    let demanded = db.get::<StageDemand<G>>(&stage).expect("the analysis runs");
+    let [a, b] = graph_values(&db, stage, "pick")[..] else {
+        panic!("two arguments")
+    };
+    let [x, y, r0, r1] = graph_values(&db, stage, "main")[..] else {
+        panic!("two arguments and two results")
+    };
+    assert!(demanded.is_demanded(a));
+    assert!(demanded.is_demanded(b));
+    assert!(demanded.is_demanded(x));
+    assert!(demanded.is_demanded(r0));
+    assert!(!demanded.is_demanded(y));
+    assert!(!demanded.is_demanded(r1));
+}
+
+/// `@main` uses every output of `@helper`, so solving `@main` also solves
+/// `@helper` with every output demanded, its own root's request. That root
+/// is then skipped, and `@helper`'s values still count as demanded.
+#[test]
+fn a_root_solved_as_a_callee_keeps_its_facts() {
+    let (db, stage) = graph_database(
+        "stage @test fn @main(i64) -> i64;
+stage @test fn @helper(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %r = call.named @helper(%x) -> i64;
+    ret %r;
+  }
+}
+specialize @test fn @helper(i64) -> i64 cfg {
+  ^entry(%y: i64) {
+    %z = neg %y -> i64;
+    ret %z;
+  }
+}
+",
+    );
+    let demanded = db.get::<StageDemand<G>>(&stage).expect("the analysis runs");
+    let mut values = graph_values(&db, stage, "main");
+    values.extend(graph_values(&db, stage, "helper"));
+    assert_eq!(values.len(), 4, "%x, %r, %y and %z");
+    assert!(values.into_iter().all(|value| demanded.is_demanded(value)));
 }

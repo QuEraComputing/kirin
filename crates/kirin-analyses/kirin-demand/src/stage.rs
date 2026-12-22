@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
 
 use kirin_database::{Analysis, AnalysisError, AnalysisKind, Database};
@@ -6,9 +6,11 @@ use kirin_interpreter::{
     Callee, InterpDispatch, InterpreterError, Linker, SameStageLinker, SparseBackwardTransfer,
     StageQuery, StrongDemand,
 };
-use kirin_ir::{CompileStage, Dialect, HasSignature, HasStageInfo, SSAValue, StageInfo, StageMeta};
+use kirin_ir::{
+    CompileStage, Dialect, HasSignature, HasStageInfo, Product, SSAValue, StageInfo, StageMeta,
+};
 
-use crate::{Demand, DemandAnalysis, OutputDemandAnalysis};
+use crate::{Demand, DemandAnalysis, DemandSummaryKey, OutputDemandAnalysis};
 
 /// Strong demand over a whole stage of language `L`: the values some function
 /// of the stage needs to compute what it returns or the effects it has.
@@ -22,6 +24,11 @@ use crate::{Demand, DemandAnalysis, OutputDemandAnalysis};
 /// A call is analyzed only when one of its results is demanded, so an
 /// argument of a call whose results are all unused is not demanded, even if
 /// the callee has effects that read it.
+///
+/// Each context, a function under one output request, is solved once across
+/// all roots: a root's analysis reuses the responses of the contexts earlier
+/// roots solved, and a root an earlier analysis already solved with every
+/// output demanded is skipped.
 ///
 /// It resolves calls with the linker `Lk`, [`SameStageLinker`] by default; a
 /// language whose calls cross stages uses
@@ -75,6 +82,9 @@ where
             .and_then(HasStageInfo::try_stage_info)
             .ok_or(AnalysisError::UnknownStage)?;
         let mut demanded = DemandedValues::default();
+        // The response of every context solved so far, for later analyses to
+        // reuse instead of solving it again.
+        let mut summaries: HashMap<DemandSummaryKey, Product<Demand>> = HashMap::new();
         let roots = info
             .staged_function_arena()
             .iter()
@@ -90,12 +100,31 @@ where
                     specialization.id()
                 ))
             })?;
-            let outputs = vec![Demand::Live; returns.len()];
+            let outputs: Product<Demand> = vec![Demand::Live; returns.len()].into_iter().collect();
+            let root = Callee::Specialized(specialization.id());
+            // A root an earlier analysis solved as a callee with every output
+            // demanded already has its facts collected.
+            let target = Lk::default()
+                .resolve(program, *stage, &root)
+                .map_err(AnalysisError::failed::<Self>)?;
+            if summaries.contains_key(&DemandSummaryKey::exact(target, outputs.clone())) {
+                continue;
+            }
             let analyzed = DemandAnalysis::<S, InterpreterError>::new(program)
                 .with_linker(Lk::default())
-                .analyze(*stage, Callee::Specialized(specialization.id()), outputs)
+                .with_summaries(&summaries)
+                .analyze(*stage, root, outputs)
                 .map_err(AnalysisError::failed::<Self>)?;
             for context in analyzed.contexts() {
+                // Skip the shared key a callee's requests fall into once its
+                // budget is used up (`outputs()` is `None`): its response
+                // covers only the requests this analysis sent it, so reusing
+                // it for another root could miss demand.
+                if context.outputs().is_some()
+                    && let Some(response) = analyzed.response(context)
+                {
+                    summaries.insert(context.clone(), response);
+                }
                 // SSA ids are per stage, so keep only this stage's contexts.
                 if analyzed
                     .callable_of(context)

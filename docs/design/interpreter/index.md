@@ -602,6 +602,7 @@ the requested outputs satisfies this. The shared key that a callee's requests
 fall into once its `SummaryBudget` is used up does not: its response covers
 only the requests that analysis happened to send it, and reusing it for a
 different request can miss demand, so it is never stored.
+`StageDemand` uses this to solve each context once across its roots.
 Rules dispatch on the transfer, as forward and dense rules do. Work carries its
 context, so
 the frame dispatching a rule supplies the context that rule's reads and local
