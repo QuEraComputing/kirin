@@ -7,7 +7,7 @@ use kirin_ir::{
 use kirin_wildcard::{PatternLanguage, PatternStatement};
 
 use super::DriverError;
-use crate::rule::{Step, native_call, producer};
+use crate::rule::{Step, is_rest, native_call, producer};
 use crate::{CheckedRule, NativeValue, RuleSet};
 
 /// A successful match of one rule: what each pattern value and matched
@@ -93,7 +93,8 @@ impl Match {
     ///
     /// Two statements match when [`StatementEquivalence::same_statement`] holds: they are
     /// the same kind of statement with the same attributes, with stage-local
-    /// symbols compared by name through their respective tables. Statements
+    /// symbols compared by name through their respective tables, and their
+    /// operand fields pair up (see [`Self::pair_operands`]). Statements
     /// with bodies or successors are rejected when the rule is built.
     fn match_statement<L: StatementEquivalence>(
         &mut self,
@@ -124,15 +125,19 @@ impl Match {
         };
 
         // Step 1: compare the statement kind and its attributes. `same_statement`
-        // also checks that each operand and result field holds as many values
-        // on both sides, so the `zip`s below pair them all.
+        // also checks that each result field holds as many values on both
+        // sides, so the `zip` below pairs them all, and hands over each
+        // operand field, whose values are paired here.
         let same_symbol = &mut |pattern_symbol, symbol| {
             patterns
                 .symbol_table()
                 .resolve(pattern_symbol)
                 .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
         };
-        let same_arguments = &mut |pattern: &[SSAValue], ir: &[SSAValue]| pattern.len() == ir.len();
+        let mut operands = Vec::new();
+        let same_arguments = &mut |pattern: &[SSAValue], ir: &[SSAValue]| {
+            Self::pair_operands(patterns, pattern, ir, &mut operands)
+        };
         if !definition.same_statement(concrete, same_symbol, same_arguments) {
             return false;
         }
@@ -149,7 +154,7 @@ impl Match {
         // Step 3: follow each operand. A hole takes whatever value is there;
         // a statement of the language must match the IR statement producing
         // that value.
-        for (&pattern_operand, &operand) in definition.arguments().zip(concrete.arguments()) {
+        for (pattern_operand, operand) in operands {
             let Some(producer) = producer(patterns, pattern_operand) else {
                 return false;
             };
@@ -175,6 +180,39 @@ impl Match {
                 _ => return false,
             }
         }
+        true
+    }
+
+    /// Pair the values of a pattern operand field, `pattern`, with those of
+    /// the IR statement's, `ir`, adding each pair to `operands`, or return
+    /// false if they cannot pair. Without a rest, the fields hold as many
+    /// values each. With one, `ir` holds at least the other pattern values:
+    /// those before the rest pair from the start of `ir` and those after it
+    /// from the end, and the rest stands for the values in between.
+    fn pair_operands<L: Dialect>(
+        patterns: &StageInfo<PatternLanguage<L>>,
+        pattern: &[SSAValue],
+        ir: &[SSAValue],
+        operands: &mut Vec<(SSAValue, SSAValue)>,
+    ) -> bool {
+        let Some(rest) = pattern.iter().position(|&value| is_rest(patterns, value)) else {
+            if pattern.len() != ir.len() {
+                return false;
+            }
+            operands.extend(pattern.iter().copied().zip(ir.iter().copied()));
+            return true;
+        };
+        let (before, after) = (&pattern[..rest], &pattern[rest + 1..]);
+        if ir.len() < before.len() + after.len() {
+            return false;
+        }
+        operands.extend(before.iter().copied().zip(ir.iter().copied()));
+        operands.extend(
+            after
+                .iter()
+                .copied()
+                .zip(ir[ir.len() - after.len()..].iter().copied()),
+        );
         true
     }
 

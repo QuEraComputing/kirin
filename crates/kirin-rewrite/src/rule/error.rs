@@ -31,6 +31,9 @@ pub enum RuleErrorKind {
     /// An operand of a matched statement is neither a hole nor the result of
     /// a matched statement.
     UnsupportedOperand { position: usize },
+    /// A matched statement has two `wildcard.rest`s in one operand list,
+    /// which leaves open which values each stands for.
+    TwoRestsInList { position: usize },
     /// A pattern-body statement that cannot appear there.
     UnexpectedStatement { position: usize },
     /// A `constraint` tests a value no `native_call` computed.
@@ -128,7 +131,11 @@ impl fmt::Display for RuleError {
             ),
             RuleErrorKind::UnsupportedOperand { position } => write!(
                 f,
-                "an operand of the statement at position {position} is neither a hole nor a matched result"
+                "an operand of the statement at position {position} is neither a hole, a rest nor a matched result"
+            ),
+            RuleErrorKind::TwoRestsInList { position } => write!(
+                f,
+                "an operand list of the statement at position {position} has two rests"
             ),
             RuleErrorKind::UnexpectedStatement { position } => {
                 write!(
