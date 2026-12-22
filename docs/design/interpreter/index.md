@@ -963,9 +963,17 @@ pub trait Frame<I: FrameEngine, F = Self>: Sized {
     fn resume_into(self, Self::Completion, &mut I) -> Result<FrameEffect<Self, Self::Completion, F>, I::Error>;
 }
 
-// The shared driver sees only the closed frame-stack-item enum.
-pub fn drive_frames<I: FrameEngine, F: Frame<I, F>>(engine: &mut I, frames: &mut Vec<F>)
-    -> Result<F::Completion, I::Error>;
+pub trait FrameStack {
+    type Item;
+    fn push_frame(&mut self, frame: Self::Item);
+    fn pop_frame(&mut self) -> Option<Self::Item>;
+}
+
+pub fn drive_frames<I: FrameEngine, F: Frame<I, F>>(
+    engine: &mut I,
+    frames: &mut impl FrameStack<Item = F>,
+) -> Result<F::Completion, I::Error>
+where I::Error: From<InterpreterError>;
 
 // Forward-specific capability surface: one component trait per kind of
 // traversal, plus two umbrellas — see "The forward capability model" above.
@@ -985,7 +993,7 @@ total-frame design coupled in the wrong direction:
 - a **member continuation** — `BlockFrame`, `CallFrame`, or a dialect-owned SCF
   frame. On `Continue`/`Push.parent`, it returns `Self`; it never constructs an
   enclosing enum variant;
-- a **frame stack item** — a value of the private closed enum stored in `Vec<F>`. The enum exhaustively
+- a **frame stack item** — a value of the private closed enum stored on the stack. The enum exhaustively
   dispatches to members and maps `FrameEffect<Self, C, FrameStackItem>` into
   `FrameEffect<FrameStackItem, C, FrameStackItem>` at one composition root. Members remain
   generic over this child type and require only narrow conversions such as
@@ -999,10 +1007,31 @@ boilerplate. Its repeated `From` and three-method dispatch arms are mechanical
 boilerplate, but remain handwritten during this prototype so the contract can
 stabilize before considering narrowly scoped code generation.
 
+**Stack storage.** `drive_frames` accepts any `FrameStack`: a growable LIFO
+stack with static push and pop. The shipped engines (`ConcreteInterpreterCore`
+and the fixpoint driver) keep a `Vec<F>` and do not expose the storage as a
+parameter; another storage is available only to an engine written directly on
+`drive_frames`. The framework implements `FrameStack` for `Vec` and forwards it
+through `Box` and `&mut`, so a boxed or borrowed stack (including
+`Box<dyn FrameStack<Item = F>>`) can be passed as is. Storage from another
+crate needs a local newtype. Frame types and dialect rules are independent of
+the storage choice. `FrameStack` is exported from the crate root only, not from
+the `engine` prelude.
+
+Every return from `drive_frames` leaves the stack empty: a successful run
+consumes it, and an error drops the failed run's unconsumed continuations
+before returning. An engine can therefore reuse its stack (and its capacity)
+across runs without clearing it, and a failed run's suspended parents are
+never resumed by the next root.
+
+Direct calls with a `Vec`, including `drive_frames::<I, F>`, keep their syntax.
+Storing the driver as a function pointer needs the stack type in the pointer
+signature.
+
 `Frame` is anchored only on `FrameEngine` (a total `Error`), **not** on the
 forward value engine `Interp` — so the frame protocol is decoupled from forward
 value interpretation and reusable by other analyses. Every `Interp` is a
-`FrameEngine` by blanket impl. The engine owns a `Vec<F>` and calls
+`FrameEngine` by blanket impl. The engine owns the stack and calls
 `drive_frames`, which pops the top frame, `step_into`s it, and applies the
 returned `FrameEffect`. The forward component traits above are the richer
 capability surfaces the *forward* frames call; each forward frame bounds only the
