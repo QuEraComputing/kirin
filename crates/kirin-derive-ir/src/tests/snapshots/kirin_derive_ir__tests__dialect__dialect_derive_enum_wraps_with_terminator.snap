@@ -1069,6 +1069,10 @@ impl ::kirin::ir::IsEdge for CfOps {
 impl ::kirin::ir::Dialect for CfOps {
     type Type = SimpleType;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <BranchOp as ::kirin::ir::Dialect>::register_resources(schema);
+        <ReturnOp as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for CfOps {

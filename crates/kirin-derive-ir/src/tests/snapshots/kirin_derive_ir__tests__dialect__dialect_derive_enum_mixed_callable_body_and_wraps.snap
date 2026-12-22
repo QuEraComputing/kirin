@@ -1418,6 +1418,9 @@ impl ::kirin::ir::IsEdge for CallableLanguage {
 impl ::kirin::ir::Dialect for CallableLanguage {
     type Type = SimpleType;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <LambdaOp as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for CallableLanguage {
