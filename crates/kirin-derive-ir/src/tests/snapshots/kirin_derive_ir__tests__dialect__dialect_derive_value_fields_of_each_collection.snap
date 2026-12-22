@@ -1404,31 +1404,45 @@ where
         }
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (
                 Self::Named {
+                    lhs: __self_lhs,
                     rest: __self_rest,
                     maybe: __self_maybe,
                     outs: __self_outs,
                     ..
                 },
                 Self::Named {
+                    lhs: __other_lhs,
                     rest: __other_rest,
                     maybe: __other_maybe,
                     outs: __other_outs,
                     ..
                 },
             ) => {
-                (__self_rest.len() == __other_rest.len())
-                    && (__self_maybe.is_some() == __other_maybe.is_some())
+                (same_arguments(
+                    ::core::slice::from_ref(__self_lhs),
+                    ::core::slice::from_ref(__other_lhs),
+                )) && (same_arguments(__self_rest.as_slice(), __other_rest.as_slice()))
+                    && (same_arguments(__self_maybe.as_slice(), __other_maybe.as_slice()))
                     && (__self_outs.len() == __other_outs.len())
             }
-            (Self::Tuple { .. }, Self::Tuple { .. }) => true,
+            (Self::Tuple { 0: __self_0, .. }, Self::Tuple { 0: __other_0, .. }) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_0),
+                    ::core::slice::from_ref(__other_0),
+                ))
+            }
             _ => false,
         }
     }

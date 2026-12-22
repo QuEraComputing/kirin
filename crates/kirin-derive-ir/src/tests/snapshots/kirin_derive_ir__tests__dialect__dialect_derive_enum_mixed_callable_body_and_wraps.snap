@@ -1627,10 +1627,14 @@ where
         }
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Function { .. }, Self::Function { .. }) => true,
@@ -1649,6 +1653,7 @@ where
                     __self_0,
                     __other_0,
                     same_symbol,
+                    same_arguments,
                 ))
             }
             _ => false,

@@ -30,25 +30,41 @@ where
         }
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
-            (Self::Neg { .. }, Self::Neg { .. }) => true,
+            (Self::Neg { x: __self_x, .. }, Self::Neg { x: __other_x, .. }) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_x),
+                    ::core::slice::from_ref(__other_x),
+                ))
+            }
             (
                 Self::Scale {
+                    x: __self_x,
                     factor: __self_factor,
                     ..
                 },
                 Self::Scale {
+                    x: __other_x,
                     factor: __other_factor,
                     ..
                 },
-            ) => (__self_factor == __other_factor),
+            ) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_x),
+                    ::core::slice::from_ref(__other_x),
+                )) && (__self_factor == __other_factor)
+            }
             (Self::Pack { xs: __self_xs, .. }, Self::Pack { xs: __other_xs, .. }) => {
-                (__self_xs.len() == __other_xs.len())
+                (same_arguments(__self_xs.as_slice(), __other_xs.as_slice()))
             }
             (
                 Self::Global {
@@ -74,7 +90,7 @@ where
                     (Some(a), Some(b)) => same_symbol(*a, *b),
                     (None, None) => true,
                     _ => false,
-                }) && (__self_x.is_some() == __other_x.is_some())
+                }) && (same_arguments(__self_x.as_slice(), __other_x.as_slice()))
             }
             (
                 Self::Names {

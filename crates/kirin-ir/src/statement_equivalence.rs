@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use crate::{Dialect, Symbol};
+use crate::{Dialect, SSAValue, Symbol};
 
 /// Statement kinds and cross-stage attribute comparison.
 ///
@@ -26,19 +26,24 @@ pub trait StatementEquivalence: Dialect {
     /// Whether `self` and `other` are the same kind of statement with the
     /// same attributes, comparing statements that may live in different stages.
     ///
-    /// Fields that hold arena ids (operands, results, blocks, successors
-    /// and bodies) are compared by how many each holds, not by the ids, as
-    /// ids from two stages never match. Pairing up the corresponding ids is
-    /// left to the caller: the rewrite matcher, for one, binds each pattern
-    /// operand and result to the statement's and follows the operands to
-    /// their producers.
+    /// Fields that hold arena ids (results, blocks, successors and bodies)
+    /// are compared by how many each holds, not by the ids, as ids from two
+    /// stages never match. Pairing up the corresponding ids is left to the
+    /// caller: the rewrite matcher, for one, binds each pattern operand and
+    /// result to the statement's and follows the operands to their producers.
+    /// Operand fields are compared through `same_arguments`, called once per
+    /// operand field in field order with the field's values in `self` and in
+    /// `other`, a single operand as a slice of one; comparing their lengths
+    /// is the plain comparison, and the matcher accepts other lengths for a
+    /// pattern list holding `wildcard.rest`.
     /// Symbols are compared through `same_symbol`, which takes a symbol of
     /// `self` and one of `other` and is expected to compare their names in
     /// the two symbol tables. Every other field is compared with `==`, so a
     /// symbol nested in such a field compares by its stage-local id.
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'a>(
+        &'a self,
+        other: &'a Self,
         same_symbol: &mut dyn FnMut(Symbol, Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(&'a [SSAValue], &'a [SSAValue]) -> bool,
     ) -> bool;
 }

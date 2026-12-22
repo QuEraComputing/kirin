@@ -793,24 +793,36 @@ where
         BinaryOpKind
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (
                 Self {
+                    result: __self_result,
                     lhs: __self_lhs,
                     rhs: __self_rhs,
                     ..
                 },
                 Self {
+                    result: __other_result,
                     lhs: __other_lhs,
                     rhs: __other_rhs,
                     ..
                 },
-            ) => (__self_lhs == __other_lhs) && (__self_rhs == __other_rhs),
+            ) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_result),
+                    ::core::slice::from_ref(__other_result),
+                )) && (__self_lhs == __other_lhs)
+                    && (__self_rhs == __other_rhs)
+            }
         }
     }
 }

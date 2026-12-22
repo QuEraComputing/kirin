@@ -154,9 +154,14 @@ fn constant(value: i64) -> Constant {
     }
 }
 
+/// Operand fields compared by how many values each holds.
+fn same_len(a: &[SSAValue], b: &[SSAValue]) -> bool {
+    a.len() == b.len()
+}
+
 /// `same_statement` with symbols compared by `==`.
 fn same<L: StatementEquivalence>(a: &L, b: &L) -> bool {
-    a.same_statement(b, &mut |a, b| a == b)
+    a.same_statement(b, &mut |a, b| a == b, &mut same_len)
 }
 
 #[test]
@@ -261,6 +266,30 @@ fn same_statement_compares_how_many_ids_a_field_holds() {
 }
 
 #[test]
+fn same_statement_compares_operand_fields_through_the_callback() {
+    let pack = |ids: &[usize]| Statements::Pack {
+        xs: ids.iter().copied().map(ssa).collect(),
+        result: result(9),
+    };
+    let by_eq = &mut |a, b| a == b;
+    assert!(pack(&[0, 1]).same_statement(&pack(&[2]), by_eq, &mut |_, _| true));
+
+    // Each operand field is handed over once, a single operand as a slice
+    // of one.
+    let neg = |x| Statements::Neg {
+        x: ssa(x),
+        result: result(9),
+    };
+    let mut fields = Vec::new();
+    let (a, b) = (neg(0), neg(1));
+    assert!(a.same_statement(&b, by_eq, &mut |ours, theirs| {
+        fields.push((ours.to_vec(), theirs.to_vec()));
+        true
+    }));
+    assert_eq!(fields, [(vec![ssa(0)], vec![ssa(1)])]);
+}
+
+#[test]
 fn same_statement_compares_symbols_through_the_callback() {
     // Symbols 1 and 2 stand for the same name in two symbol tables.
     let names = HashMap::from([(1, "f"), (2, "f"), (3, "g")]);
@@ -269,24 +298,24 @@ fn same_statement_compares_symbols_through_the_callback() {
         name: Symbol::from(id),
         result: result(0),
     };
-    assert!(global(1).same_statement(&global(2), &mut by_name));
-    assert!(!global(1).same_statement(&global(3), &mut by_name));
+    assert!(global(1).same_statement(&global(2), &mut by_name, &mut same_len));
+    assert!(!global(1).same_statement(&global(3), &mut by_name, &mut same_len));
 
     let maybe = |id: Option<usize>| Statements::Maybe {
         name: id.map(Symbol::from),
         x: None,
     };
-    assert!(maybe(Some(1)).same_statement(&maybe(Some(2)), &mut by_name));
-    assert!(!maybe(Some(1)).same_statement(&maybe(Some(3)), &mut by_name));
-    assert!(!maybe(Some(1)).same_statement(&maybe(None), &mut by_name));
-    assert!(maybe(None).same_statement(&maybe(None), &mut by_name));
+    assert!(maybe(Some(1)).same_statement(&maybe(Some(2)), &mut by_name, &mut same_len));
+    assert!(!maybe(Some(1)).same_statement(&maybe(Some(3)), &mut by_name, &mut same_len));
+    assert!(!maybe(Some(1)).same_statement(&maybe(None), &mut by_name, &mut same_len));
+    assert!(maybe(None).same_statement(&maybe(None), &mut by_name, &mut same_len));
 
     let list = |ids: &[usize]| Statements::Names {
         names: ids.iter().copied().map(Symbol::from).collect(),
     };
-    assert!(list(&[1, 3]).same_statement(&list(&[2, 3]), &mut by_name));
-    assert!(!list(&[1, 3]).same_statement(&list(&[3, 1]), &mut by_name));
-    assert!(!list(&[1]).same_statement(&list(&[1, 3]), &mut by_name));
+    assert!(list(&[1, 3]).same_statement(&list(&[2, 3]), &mut by_name, &mut same_len));
+    assert!(!list(&[1, 3]).same_statement(&list(&[3, 1]), &mut by_name, &mut same_len));
+    assert!(!list(&[1]).same_statement(&list(&[1, 3]), &mut by_name, &mut same_len));
 }
 
 #[test]

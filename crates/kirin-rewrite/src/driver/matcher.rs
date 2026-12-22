@@ -132,7 +132,8 @@ impl Match {
                 .resolve(pattern_symbol)
                 .is_some_and(|name| stage.symbol_table().resolve(symbol) == Some(name))
         };
-        if !definition.same_statement(concrete, same_symbol) {
+        let same_arguments = &mut |pattern: &[SSAValue], ir: &[SSAValue]| pattern.len() == ir.len();
+        if !definition.same_statement(concrete, same_symbol, same_arguments) {
             return false;
         }
 

@@ -45,7 +45,7 @@ impl StatementEquivalenceCodegen<'_> {
                 wrapper.borrow(quote!(#ours)),
                 wrapper.borrow(quote!(#theirs)),
             );
-            let check = quote! { <#ty as #krate::StatementEquivalence>::same_statement(#ours, #theirs, same_symbol) };
+            let check = quote! { <#ty as #krate::StatementEquivalence>::same_statement(#ours, #theirs, same_symbol, same_arguments) };
             bind(&names, check);
         }
         for field in stmt.definition.iter_all_fields() {
@@ -77,8 +77,8 @@ impl StatementEquivalenceCodegen<'_> {
 /// The comparison of one field, bound to `a` in `self` and `b` in `other`,
 /// or `None` if the field is not compared.
 ///
-/// Arena ids are compared by count, symbols through `same_symbol`, and
-/// everything else with `==`.
+/// Operands are compared through `same_arguments`, other arena ids by
+/// count, symbols through `same_symbol`, and everything else with `==`.
 fn field_check(
     category: FieldCategory,
     collection: &Collection,
@@ -86,8 +86,15 @@ fn field_check(
     b: &syn::Ident,
 ) -> Option<TokenStream> {
     match category {
-        FieldCategory::Argument
-        | FieldCategory::Result
+        FieldCategory::Argument => Some(match collection {
+            Collection::Single => quote! {
+                same_arguments(::core::slice::from_ref(#a), ::core::slice::from_ref(#b))
+            },
+            Collection::Vec | Collection::Option => quote! {
+                same_arguments(#a.as_slice(), #b.as_slice())
+            },
+        }),
+        FieldCategory::Result
         | FieldCategory::Block
         | FieldCategory::Successor
         | FieldCategory::CFG

@@ -14,6 +14,7 @@
 //! |-----------|-------------|
 //! | `wildcard.pattern @name block ^bb {..}` | Holds one pattern: the match statements followed by a `rewrite` |
 //! | `%x = wildcard.hole -> T` | Hole: matches any SSA value and binds it to `%x` |
+//! | `%r = wildcard.rest -> T` | Rest: in an operand list, `%r` stands for zero or more values |
 //! | `%k = wildcard.native_call "log2"(%c) -> T` | Calls a registered native function: computes values for a `constraint` in a pattern body, or computes results in a replacement body |
 //! | `wildcard.constraint %ok` | Fails the match unless `%ok`, computed by a `native_call`, is true |
 //! | `wildcard.replace %r with %x` | Redirects every use of the matched `%r` to `%x` |
@@ -87,6 +88,7 @@ mod native_call;
 mod pattern;
 mod pattern_rule;
 mod replace;
+mod rest;
 mod rewrite;
 mod statement_ref;
 mod walk;
@@ -102,6 +104,7 @@ pub use native_call::NativeCall;
 pub use pattern::Pattern;
 pub use pattern_rule::PatternRule;
 pub use replace::Replace;
+pub use rest::Rest;
 pub use rewrite::Rewrite;
 pub use statement_ref::StatementRef;
 pub use walk::{Advance, Interrupt, Skip, WalkResultOf};
@@ -142,4 +145,5 @@ pub enum PatternStatement<T: CompileTimeValue> {
     Skip(Skip<T>),
     Interrupt(Interrupt<T>),
     WalkResultOf(WalkResultOf<T>),
+    Rest(Rest<T>),
 }
