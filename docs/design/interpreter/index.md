@@ -371,6 +371,35 @@ beside the result on success. An error drops the engine, so a failed
 analysis's partial state can never be resumed or queried: callers build a new
 engine. The concrete interpreter keeps `&mut self` entry points.
 
+### Borrowing state for concrete execution
+
+A compiler interpreting a single-language `Program<StageInfo<L>>` may own
+a run-specific evaluator, even if another crate defines `L`. Implement
+`ConcreteRules<L>` on the evaluator and pass it by mutable reference.
+
+```rust
+let mut interp = ConcreteInterpreter::new(&program).with_rules(&mut rules);
+let result = interp.call_by_name("test", "main", [3])?;
+```
+
+This selects a concrete statement adapter in place of the standard
+`InterpDispatch` path. It borrows each operation and reads its operands
+into a `Product`. The evaluator returns `ConcreteStep::Values` for ordinary
+SSA results or `ConcreteStep::Return` for a block return. Graph frames
+continue to read declared yields. This API uses the same-stage linker.
+Use the standard dialect implementation for shared abstract semantics,
+CFG branches and custom linkers.
+
+To suspend a rule across a call, implement `ConcreteRules<L, K>` with a
+continuation type `K` and emit `ConcreteStep::Call { symbol, args, continuation }`.
+The body walker saves the result slots. A `RuleCall` frame pushes an ordinary
+`CallFrame`, then passes the returned product and continuation to `resume`.
+By default `resume` forwards the product to the original result slots. A
+custom implementation can transform it or request another call. Both
+nested and repeated calls run on the existing frame stack. The
+[tests](../../../tests/concrete_rules.rs) exercise a borrowed counter,
+two graph calls from one block instruction and deep recursion.
+
 ### Linkers: calling conventions as components
 
 ```rust

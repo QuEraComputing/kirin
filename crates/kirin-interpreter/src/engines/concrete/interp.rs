@@ -14,6 +14,7 @@ use crate::{
 };
 
 use super::frames::{CallRequest, FrameStackItem};
+use super::rules::ConcreteRules;
 
 /// The concrete engine's environments.
 ///
@@ -28,7 +29,8 @@ type ConcreteEnv<V> = EnvStore<Infallible, SSAValue, V>;
 /// Language crates keep `F` private and expose a domain-specific wrapper, as
 /// [`ConcreteInterpreter`] does for the framework-default composition. Member
 /// frames stay generic over `F` and never name or construct its variants.
-pub struct ConcreteInterpreterCore<'ir, S: StageMeta, V, E, Lk, F> {
+pub struct ConcreteInterpreterCore<'ir, S: StageMeta, V, E, Lk, F, R = ()> {
+    pub(super) rules: R,
     program: &'ir Program<S>,
     linker: Lk,
     env: ConcreteEnv<V>,
@@ -39,8 +41,8 @@ pub struct ConcreteInterpreterCore<'ir, S: StageMeta, V, E, Lk, F> {
     _marker: PhantomData<fn() -> E>,
 }
 
-type DefaultConcreteCore<'ir, S, V, E, Lk> =
-    ConcreteInterpreterCore<'ir, S, V, E, Lk, FrameStackItem<V, E>>;
+type DefaultConcreteCore<'ir, S, V, E, Lk, R, K> =
+    ConcreteInterpreterCore<'ir, S, V, E, Lk, FrameStackItem<V, E, K>, R>;
 
 /// Public concrete interpreter using the framework-default continuation
 /// composition (`Block`, `CFG`, `Call`, and `DiGraph`).
@@ -49,8 +51,16 @@ type DefaultConcreteCore<'ir, S, V, E, Lk> =
 /// language that adds dialect-owned continuations builds the same kind of
 /// wrapper around [`ConcreteInterpreterCore`] with its own private stack-item
 /// enum.
-pub struct ConcreteInterpreter<'ir, S: StageMeta, V, E, Lk = SameStageLinker> {
-    inner: DefaultConcreteCore<'ir, S, V, E, Lk>,
+pub struct ConcreteInterpreter<
+    'ir,
+    S: StageMeta,
+    V,
+    E,
+    Lk = SameStageLinker,
+    R = (),
+    K = Infallible,
+> {
+    inner: DefaultConcreteCore<'ir, S, V, E, Lk, R, K>,
 }
 
 impl<'ir, S: StageMeta, V, E> ConcreteInterpreter<'ir, S, V, E, SameStageLinker> {
@@ -61,13 +71,37 @@ impl<'ir, S: StageMeta, V, E> ConcreteInterpreter<'ir, S, V, E, SameStageLinker>
     }
 }
 
+impl<'ir, L: kirin_ir::Dialect, V, E> ConcreteInterpreter<'ir, kirin_ir::StageInfo<L>, V, E> {
+    /// Borrow a stateful evaluator for a single-language program. This replaces
+    /// the default dialect dispatch while retaining the concrete frame stack.
+    pub fn with_rules<K, R: ConcreteRules<L, K, Value = V, Error = E>>(
+        self,
+        rules: &mut R,
+    ) -> ConcreteInterpreter<'ir, kirin_ir::StageInfo<L>, V, E, SameStageLinker, &mut R, K> {
+        let inner = self.inner;
+        ConcreteInterpreter {
+            inner: ConcreteInterpreterCore {
+                program: inner.program,
+                linker: inner.linker,
+                env: inner.env,
+                frames: Vec::new(),
+                location: inner.location,
+                rules,
+                _marker: PhantomData,
+            },
+        }
+    }
+}
+
 impl<'ir, S: StageMeta, V, E, Lk> ConcreteInterpreter<'ir, S, V, E, Lk> {
     pub fn with_linker<Lk2>(self, linker: Lk2) -> ConcreteInterpreter<'ir, S, V, E, Lk2> {
         ConcreteInterpreter {
             inner: self.inner.with_linker(linker),
         }
     }
+}
 
+impl<'ir, S: StageMeta, V, E, Lk, R, K> ConcreteInterpreter<'ir, S, V, E, Lk, R, K> {
     pub fn program(&self) -> &'ir Program<S> {
         self.inner.program()
     }
@@ -78,6 +112,7 @@ impl<'ir, S: StageMeta, V, E, F> ConcreteInterpreterCore<'ir, S, V, E, SameStage
         Self {
             program,
             linker: SameStageLinker,
+            rules: (),
             env: EnvStore::new(),
             frames: Vec::new(),
             location: None,
@@ -86,12 +121,13 @@ impl<'ir, S: StageMeta, V, E, F> ConcreteInterpreterCore<'ir, S, V, E, SameStage
     }
 }
 
-impl<'ir, S: StageMeta, V, E, Lk, F> ConcreteInterpreterCore<'ir, S, V, E, Lk, F> {
+impl<'ir, S: StageMeta, V, E, Lk, F, R> ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R> {
     /// Swap the calling-convention component (the [`Linker`]).
-    pub fn with_linker<Lk2>(self, linker: Lk2) -> ConcreteInterpreterCore<'ir, S, V, E, Lk2, F> {
+    pub fn with_linker<Lk2>(self, linker: Lk2) -> ConcreteInterpreterCore<'ir, S, V, E, Lk2, F, R> {
         ConcreteInterpreterCore {
             program: self.program,
             linker,
+            rules: self.rules,
             env: self.env,
             frames: self.frames,
             location: self.location,
@@ -104,7 +140,7 @@ impl<'ir, S: StageMeta, V, E, Lk, F> ConcreteInterpreterCore<'ir, S, V, E, Lk, F
     }
 }
 
-impl<'ir, S, V, E, Lk, F> Interp for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> Interp for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
     S: StageMeta,
     V: Clone,
@@ -128,7 +164,7 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, F> Env for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> Env for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
     S: StageMeta,
     V: Clone,
@@ -156,9 +192,9 @@ where
 // into one impl block per capability so the components stay individually
 // nameable, and the blanket impl gives it `ForwardFrameEngine`/`ForwardFrameEngine`.
 
-impl<'ir, S, V, E, Lk, F> CallServices for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> CallServices for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
-    S: StageQuery + InterpDispatch<Self>,
+    S: StageQuery,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
@@ -210,9 +246,9 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, F> BlockQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> BlockQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
-    S: StageQuery + InterpDispatch<Self>,
+    S: StageQuery,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
@@ -235,9 +271,9 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, F> CFGQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> CFGQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
-    S: StageQuery + InterpDispatch<Self>,
+    S: StageQuery,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
@@ -247,9 +283,9 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, F> DiGraphQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> DiGraphQueries for ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
-    S: StageQuery + InterpDispatch<Self>,
+    S: StageQuery,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
@@ -263,9 +299,9 @@ where
     }
 }
 
-impl<'ir, S, V, E, Lk, F> ConcreteInterpreterCore<'ir, S, V, E, Lk, F>
+impl<'ir, S, V, E, Lk, F, R> ConcreteInterpreterCore<'ir, S, V, E, Lk, F, R>
 where
-    S: StageQuery + InterpDispatch<Self>,
+    S: StageQuery,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
@@ -339,9 +375,11 @@ where
 // proves the public wrapper's methods are supported without exposing that
 // representation in the wrapper's type parameters.
 #[allow(private_bounds)]
-impl<'ir, S, V, E, Lk> ConcreteInterpreter<'ir, S, V, E, Lk>
+impl<'ir, S, V, E, Lk, R, K> ConcreteInterpreter<'ir, S, V, E, Lk, R, K>
 where
-    S: StageQuery + InterpDispatch<DefaultConcreteCore<'ir, S, V, E, Lk>>,
+    S: StageQuery,
+    FrameStackItem<V, E, K>:
+        Frame<DefaultConcreteCore<'ir, S, V, E, Lk, R, K>, Completion = Completion<V>>,
     V: Clone,
     E: From<InterpreterError>,
     Lk: Linker<S>,
