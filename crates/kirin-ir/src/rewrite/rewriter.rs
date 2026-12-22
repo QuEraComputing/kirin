@@ -382,8 +382,8 @@ pub enum RewriteError {
     /// arguments, which the merge deletes.
     ReplacementIsMergedArgument { block: Block, value: SSAValue },
     /// `stmt` branches to a block through successor position `successor`, but
-    /// its [`BranchStatement`](crate::BranchStatement) gives no editable operand list for
-    /// that edge.
+    /// its [`BranchStatement`](crate::BranchStatement) returns `None` for that
+    /// edge. This means the dialect breaks the `BranchStatement` contract.
     NoSuccessorOperands { stmt: Statement, successor: usize },
     /// The operand list `stmt` forwards on successor `successor` has no slot at
     /// `index` (for insertion, `index` is past its end).
@@ -588,7 +588,7 @@ impl fmt::Display for RewriteError {
             RewriteError::NoSuccessorOperands { stmt, successor } => {
                 write!(
                     f,
-                    "{stmt:?} forwards no editable operands on successor {successor}"
+                    "{stmt:?} gives no operand list on successor {successor}, breaking the BranchStatement contract"
                 )
             }
             RewriteError::SuccessorOperandIndexOutOfRange {

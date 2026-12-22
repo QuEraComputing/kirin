@@ -77,12 +77,11 @@ fn session(stage: &mut Builder<'_, BuilderDialect>, built: &mut Built, rng: &mut
         targets.extend(&new_blocks);
         let terminator = match (rng.below(4), targets.is_empty() || readable.is_empty()) {
             (_, true) | (0, _) => BuilderDialect::Return,
-            (1, _) => BuilderDialect::Branch(Successor::from_block(rng.pick(&targets))),
-            (2, _) => BuilderDialect::CondBranch(
-                Successor::from_block(rng.pick(&targets)),
-                Successor::from_block(rng.pick(&targets)),
-            ),
-            _ => BuilderDialect::Jump(
+            (1, _) => BuilderDialect::branch_no_operands(rng.pick(&targets)),
+            (2, _) => {
+                BuilderDialect::cond_branch_no_operands(rng.pick(&targets), rng.pick(&targets))
+            }
+            _ => BuilderDialect::Branch(
                 Successor::from_block(rng.pick(&targets)),
                 vec![rng.pick(&readable)],
             ),
@@ -187,7 +186,7 @@ fn adding_a_reader_keeps_older_uses_in_order() {
             b.digraph().node(node).yield_value(x).new();
             let branch = b
                 .statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(entry)))
+                .definition(BuilderDialect::branch_no_operands(entry))
                 .new();
             b.block().terminator(branch).new();
         })
@@ -389,7 +388,7 @@ fn a_successor_naming_a_later_block_is_undone_with_its_session() {
             let future = b.block_arena().next_id();
             let jump = b
                 .statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .definition(BuilderDialect::branch_no_operands(future))
                 .new();
             b.attach_statements_to_block(block, &[], Some(jump));
         })
@@ -558,7 +557,7 @@ fn a_successor_naming_a_never_allocated_block_is_rejected() {
             Id::from(b.block_arena().next_id()).raw() + 1,
         )));
         named = Some(future);
-        BuilderDialect::Branch(Successor::from_block(future))
+        BuilderDialect::branch_no_operands(future)
     });
     assert!(
         matches!(findings.as_slice(), [Finding::DanglingSuccessor { target, .. }] if Some(*target) == named),
@@ -575,7 +574,7 @@ fn a_detached_terminator_naming_a_never_allocated_block_is_rejected() {
             let future = b.block_arena().next_id();
             named = Some(future);
             b.statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .definition(BuilderDialect::branch_no_operands(future))
                 .new();
         })
         .expect_err("the terminator targets a block that does not exist");

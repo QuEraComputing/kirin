@@ -151,7 +151,7 @@ fn inputs_and_statements_cover_every_operand() {
     let (compute, w) = make_compute(&mut stage, e);
     let jump = stage
         .statement()
-        .definition(Op::Jump(Successor::from_block(exit), vec![w]))
+        .definition(Op::Branch(Successor::from_block(exit), vec![w]))
         .new();
     let entry = stage
         .block()

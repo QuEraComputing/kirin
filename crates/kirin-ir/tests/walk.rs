@@ -718,7 +718,7 @@ fn merge_cfg() -> (StageInfo<BuilderDialect>, MergeCfg) {
     let x = stage.statement().definition(BuilderDialect::Nop).new();
     let br = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(b2)))
+        .definition(BuilderDialect::branch_no_operands(b2))
         .new();
     let b1 = stage.block().stmt(x).terminator(br).new();
     let cfg = stage.cfg().add_block(b2).add_block(b3).add_block(b1).new();

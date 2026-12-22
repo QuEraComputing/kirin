@@ -86,7 +86,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Reads only the predecessors' terminators, not the rest of their blocks.
     ///
     /// Rejects, leaving the stage untouched, if `index` is past the end of the
-    /// argument list, an incoming edge has no editable operand list
+    /// argument list, an incoming edge's `BranchStatement` gives no operand list
     /// ([`RewriteError::NoSuccessorOperands`]), an edge's operand list is
     /// shorter than `index`, or a forwarded value is not live.
     ///
@@ -145,8 +145,9 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ///
     /// Rejects, leaving the stage untouched, if `index` is out of range or
     /// the argument is still used. With `Rewrite`, also if `block` is not in a
-    /// CFG ([`RewriteError::BlockNotInCfg`]), an incoming edge has no editable
-    /// operand list, or an edge's operand list has no operand at `index`.
+    /// CFG ([`RewriteError::BlockNotInCfg`]), an incoming edge's
+    /// `BranchStatement` gives no operand list, or an edge's operand list has
+    /// no operand at `index`.
     /// With `Keep`, also if nothing owns `block` but this `Rewriter` did not
     /// create it ([`RewriteError::BodyNotDetached`]).
     ///
