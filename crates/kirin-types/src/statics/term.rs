@@ -176,8 +176,6 @@ pub enum StaticTerm<S: IndexKind, C> {
     /// `[x_1, …, x_n]`, a list of kind `[σ]` whose elements have base kind `σ`.
     /// The element kind is specified so that we can derive the kind of `[]`.
     Seq(BaseKind<S>, Vec<StaticTermId>),
-    /// `(T_1, …, T_n) → T`, of kind `type`.
-    Function(Vec<StaticTermId>, StaticTermId),
     /// `B ⊃ T`: a guarded type, usable only where `B` holds.
     Guard(StaticTermId, StaticTermId),
     /// `B ∧ T`: an asserting type, whose values establish `B`.
@@ -221,7 +219,6 @@ impl<S: IndexKind, C> Statics<S, C> {
             Free(x) => *x == var,
             Bound(_) | Lit(_) => false,
             Constructor(_, args) | Seq(_, args) => args.iter().any(|a| self.mentions(*a, var)),
-            Function(args, result) => args.iter().chain([result]).any(|a| self.mentions(*a, var)),
             Guard(p, t) | Assert(p, t) => self.mentions(*p, var) || self.mentions(*t, var),
             Forall(_, body) | Exists(_, body) => self.mentions(*body, var),
         }
@@ -247,7 +244,6 @@ impl<S: IndexKind, C: PartialEq> Statics<S, C> {
             (Lit(x), Lit(y)) => x == y,
             (Constructor(c, xs), Constructor(d, ys)) => c == d && all_eq(xs, ys),
             (Seq(s, xs), Seq(t, ys)) => s == t && all_eq(xs, ys),
-            (Function(xs, r), Function(ys, s)) => all_eq(xs, ys) && self.term_eq(*r, *s),
             (Guard(p, t), Guard(q, u)) | (Assert(p, t), Assert(q, u)) => {
                 self.term_eq(*p, *q) && self.term_eq(*t, *u)
             }
@@ -306,13 +302,6 @@ impl<S: IndexKind, C: Clone> Statics<S, C> {
                     .map(|item| map(self, item, depth))
                     .collect::<Result<_, _>>()?,
             ),
-            Function(args, result) => {
-                let args = args
-                    .into_iter()
-                    .map(|arg| map(self, arg, depth))
-                    .collect::<Result<_, _>>()?;
-                Function(args, map(self, result, depth)?)
-            }
             Guard(p, t) => Guard(map(self, p, depth)?, map(self, t, depth)?),
             Assert(p, t) => Assert(map(self, p, depth)?, map(self, t, depth)?),
             Forall(kind, body) => Forall(kind, map(self, body, depth + 1)?),
