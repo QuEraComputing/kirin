@@ -123,6 +123,7 @@ pub(super) fn ids(uses: &[Use]) -> Vec<ValueId> {
 pub(super) fn kind_name(model: &RuleModel, id: StmtId) -> &'static str {
     match model.statement(id).kind {
         StmtKind::Hole => "hole",
+        StmtKind::Rest => "rest",
         StmtKind::Dialect { .. } => "dialect",
         StmtKind::NativeCompute { .. } => "compute",
         StmtKind::Constraint { .. } => "constraint",

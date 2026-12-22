@@ -11,7 +11,8 @@ impl RuleModel {
     /// one error.
     ///
     /// The match must be exactly what matching needs: only the producers of
-    /// the rewrite's root, traversed through operands and stopping at holes.
+    /// the rewrite's root, traversed through operands and stopping at holes
+    /// and rests.
     /// Every statement in the match must therefore feed the root.
     ///
     /// The rewrite's body must also use nothing an earlier action of it
@@ -125,6 +126,7 @@ impl RuleModel {
                     }
                 }
                 StmtKind::Hole
+                | StmtKind::Rest
                 | StmtKind::Constraint { .. }
                 | StmtKind::Rewrite { .. }
                 | StmtKind::WalkResult(_)

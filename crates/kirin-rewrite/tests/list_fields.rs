@@ -1,14 +1,15 @@
 //! Statements with a list field, matched and built with a list `[..]` of
 //! values: the arguments of `func.return` and `tuple.new_tuple`, and the
-//! results of `tuple.unpack`.
+//! results of `tuple.unpack`. A `..` in a matched list stands for any
+//! number of values.
 
 use kirin::prelude::*;
 use kirin_arith::{Arith, ArithType};
 use kirin_function::Return;
-use kirin_rewrite::{DriverError, RewriteDriver, RuleSet};
+use kirin_rewrite::{DriverError, RewriteDriver, RuleErrorKind, RuleSet};
 use kirin_test_languages::ScfFunctionLanguage as L;
 use kirin_tuple::{NewTuple, Tuple, Unpack};
-use kirin_wildcard::rewrite_rule;
+use kirin_wildcard::{Pattern, PatternLanguage, PatternRule, Rest, Rewrite, rewrite_rule};
 
 /// `ret -(-x)` is `ret x`.
 #[rewrite_rule(language = L)]
@@ -84,6 +85,49 @@ fn erase_empty_unpack() {
     erase!(s)
 }
 
+/// [`return_of_double_neg`] for a `ret` of any length whose first value is
+/// `-(-x)`.
+#[rewrite_rule(language = L)]
+fn first_return_of_double_neg() {
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
+    let k @ () = match_stmt![Return::r#return([r, ..])];
+    rewrite!(k, {
+        replace!(r, x);
+    })
+}
+
+/// [`return_of_double_neg`] for a `ret` of any length whose last value is
+/// `-(-x)`.
+#[rewrite_rule(language = L)]
+fn last_return_of_double_neg() {
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
+    let k @ () = match_stmt![Return::r#return([.., r])];
+    rewrite!(k, {
+        replace!(r, x);
+    })
+}
+
+/// [`first_return_of_double_neg`] for a `ret` of at least two values.
+#[rewrite_rule(language = L)]
+fn first_of_two_or_more_returns_of_double_neg() {
+    let a = match_stmt![Arith::neg(x)];
+    let r = match_stmt![Arith::neg(a)];
+    let k @ () = match_stmt![Return::r#return([r, _, ..])];
+    rewrite!(k, {
+        replace!(r, x);
+    })
+}
+
+/// An `unpack` with no results of a `new_tuple` of any length is erased.
+#[rewrite_rule(language = L)]
+fn erase_empty_unpack_of_new_tuple() {
+    let t = match_stmt![NewTuple::new_tuple([..])];
+    let s @ [] = match_stmt![Unpack::unpack(t)];
+    erase!(s)
+}
+
 /// Run `rules` over `source`, a program of stage `@s`: the printed result,
 /// or the error.
 fn run(rules: &RuleSet<L>, source: &str) -> Result<String, DriverError> {
@@ -131,6 +175,141 @@ fn a_list_matches_only_as_many_values() {
     let rules = RuleSet::build(|stage| vec![return_of_double_neg_and_another(stage)]).unwrap();
     let printed = run(&rules, RETURN_OF_DOUBLE_NEG).unwrap();
     assert!(printed.contains("ret %r;"), "{printed}");
+}
+
+/// `ret -(-%x), %y, %y`.
+const FIRST_OF_THREE: &str = "stage @s fn @f(i64, i64) -> i64, i64, i64;
+specialize @s fn @f(i64, i64) -> i64, i64, i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %a = neg %x -> i64;
+    %r = neg %a -> i64;
+    ret %r, %y, %y;
+  }
+}
+";
+
+/// `ret %y, -(-%x)`.
+const LAST_OF_TWO: &str = "stage @s fn @f(i64, i64) -> i64, i64;
+specialize @s fn @f(i64, i64) -> i64, i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %a = neg %x -> i64;
+    %r = neg %a -> i64;
+    ret %y, %r;
+  }
+}
+";
+
+#[test]
+fn a_rest_matches_a_list_of_any_length_after_the_values_before_it() {
+    let rules = RuleSet::build(|stage| vec![first_return_of_double_neg(stage)]).unwrap();
+    let printed = run(&rules, RETURN_OF_DOUBLE_NEG).unwrap();
+    assert!(printed.contains("ret %x;"), "{printed}");
+    let printed = run(&rules, FIRST_OF_THREE).unwrap();
+    assert!(printed.contains("ret %x, %y, %y;"), "{printed}");
+}
+
+/// The values after a rest pair from the end of the list.
+#[test]
+fn values_after_a_rest_match_the_end_of_the_list() {
+    let rules = RuleSet::build(|stage| vec![last_return_of_double_neg(stage)]).unwrap();
+    let printed = run(&rules, LAST_OF_TWO).unwrap();
+    assert!(printed.contains("ret %y, %x;"), "{printed}");
+    let printed = run(&rules, FIRST_OF_THREE).unwrap();
+    assert!(printed.contains("ret %r, %y, %y;"), "{printed}");
+}
+
+/// A list with a rest still needs as many values as it names.
+#[test]
+fn a_rest_matches_only_lists_holding_the_other_values() {
+    let rules =
+        RuleSet::build(|stage| vec![first_of_two_or_more_returns_of_double_neg(stage)]).unwrap();
+    let printed = run(&rules, RETURN_OF_DOUBLE_NEG).unwrap();
+    assert!(printed.contains("ret %r;"), "{printed}");
+    let printed = run(&rules, FIRST_OF_THREE).unwrap();
+    assert!(printed.contains("ret %x, %y, %y;"), "{printed}");
+}
+
+#[test]
+fn a_lone_rest_matches_a_list_of_any_values() {
+    let rules = RuleSet::build(|stage| vec![erase_empty_unpack_of_new_tuple(stage)]).unwrap();
+    let printed = run(
+        &rules,
+        "stage @s fn @f(i64, i64) -> i64;
+specialize @s fn @f(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %t = new_tuple(%x, %y) -> i64;
+    unpack %t ->;
+    ret %x;
+  }
+}
+",
+    )
+    .unwrap();
+    assert!(!printed.contains("unpack"), "{printed}");
+}
+
+/// A `ret` of two rests, built by hand: `#[rewrite_rule]` allows one `..`
+/// per list.
+#[test]
+fn two_rests_in_one_list_reject_the_rule() {
+    let kind = RuleSet::build(|stage| {
+        let first = Rest::<ArithType>::new(stage);
+        let second = Rest::<ArithType>::new(stage);
+        let ret = stage
+            .statement()
+            .definition(PatternLanguage::<L>::stmt(Return::<ArithType>::new_return(
+                vec![first.result.into(), second.result.into()],
+            )))
+            .new();
+        let rw = stage.block().new();
+        let rewrite = Rewrite::<ArithType>::new(stage, ret, rw).id;
+        let body = stage
+            .block()
+            .stmt(first.id)
+            .stmt(second.id)
+            .stmt(ret)
+            .terminator(rewrite)
+            .new();
+        let name = stage.symbol_table_mut().intern("two_rests".to_string());
+        vec![PatternRule::new(
+            Pattern::<ArithType>::new(stage, name, body).id,
+        )]
+    })
+    .err()
+    .expect("the rule is rejected")
+    .kind;
+    assert_eq!(kind, RuleErrorKind::TwoRestsInList { position: 2 });
+}
+
+/// A statement with two operand lists may hold a rest in each.
+#[test]
+fn a_rest_in_each_of_two_lists_is_accepted() {
+    use kirin_test_languages::OptionalSpacingLanguage as Two;
+    RuleSet::build(|stage| {
+        let first = Rest::<ArithType>::new(stage);
+        let second = Rest::<ArithType>::new(stage);
+        let chain = stage
+            .statement()
+            .definition(PatternLanguage::<Two>::stmt(Two::CloseChain {
+                first: vec![first.result.into()],
+                second: vec![second.result.into()],
+            }))
+            .new();
+        let rw = stage.block().new();
+        let rewrite = Rewrite::<ArithType>::new(stage, chain, rw).id;
+        let body = stage
+            .block()
+            .stmt(first.id)
+            .stmt(second.id)
+            .stmt(chain)
+            .terminator(rewrite)
+            .new();
+        let name = stage.symbol_table_mut().intern("rest_per_list".to_string());
+        vec![PatternRule::new(
+            Pattern::<ArithType>::new(stage, name, body).id,
+        )]
+    })
+    .expect("one rest per list is allowed");
 }
 
 /// `new_tuple(%x, %y)` unpacked and returned.

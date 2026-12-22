@@ -4,7 +4,7 @@ mod native;
 mod rule_set;
 
 pub use checked_rule::CheckedRule;
-pub(crate) use checked_rule::{Step, native_call, producer};
+pub(crate) use checked_rule::{Step, is_rest, native_call, producer};
 pub use error::{RuleError, RuleErrorKind};
 pub(crate) use native::Recipe;
 pub use native::{BlockRule, NativeRule, StatementRule};

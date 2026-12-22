@@ -86,9 +86,9 @@ impl<L: Dialect> CheckedRule<L> {
     /// Check `rule`'s pattern and record its parts.
     ///
     /// The matched statements are the root and, through their operands, the
-    /// statements producing them, stopping at holes. Every other statement
-    /// of the language in the pattern body is rejected, as is anything the
-    /// driver cannot run yet.
+    /// statements producing them, stopping at holes and rests. Every other
+    /// statement of the language in the pattern body is rejected, as is
+    /// anything the driver cannot run yet.
     ///
     /// A rule may erase its root, which is recorded so the driver can check
     /// it against the walk order (see [`kirin_ir::walk`]). The other
@@ -150,10 +150,11 @@ impl<L: Dialect> CheckedRule<L> {
     }
 
     /// Collect the matched statements: the root and, through their operands,
-    /// the statements producing them, stopping at holes. Also returns those
-    /// holes, which matching binds. Rejects a matched statement that is not
-    /// one of the language, owns bodies or successors, or reads an operand
-    /// that is neither a hole nor the result of a statement of the language.
+    /// the statements producing them, stopping at holes and rests. Also
+    /// returns those holes, which matching binds. Rejects a matched statement
+    /// that is not one of the language, owns bodies or successors, reads an
+    /// operand that is neither a hole, a rest nor the result of a statement
+    /// of the language, or has two rests in one operand list.
     fn matched_statements(
         stage: &StageInfo<PatternLanguage<L>>,
         root: Statement,
@@ -176,17 +177,28 @@ impl<L: Dialect> CheckedRule<L> {
                     position: position(stmt),
                 });
             }
-            for &operand in definition.arguments() {
-                match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
-                    Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
-                        holes.insert(hole);
+            for field in definition.argument_fields() {
+                let mut rests = 0;
+                for &operand in field.values() {
+                    match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
+                        Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
+                            holes.insert(hole);
+                        }
+                        Some((_, PatternLanguage::Wildcard(PatternStatement::Rest(_)))) => {
+                            rests += 1;
+                        }
+                        Some((producer, PatternLanguage::Statement(_))) => pending.push(producer),
+                        _ => {
+                            return Err(RuleErrorKind::UnsupportedOperand {
+                                position: position(stmt),
+                            });
+                        }
                     }
-                    Some((producer, PatternLanguage::Statement(_))) => pending.push(producer),
-                    _ => {
-                        return Err(RuleErrorKind::UnsupportedOperand {
-                            position: position(stmt),
-                        });
-                    }
+                }
+                if rests > 1 {
+                    return Err(RuleErrorKind::TwoRestsInList {
+                        position: position(stmt),
+                    });
                 }
             }
         }
@@ -210,7 +222,9 @@ impl<L: Dialect> CheckedRule<L> {
                 PatternLanguage::Statement(_) => {
                     return Err(RuleErrorKind::NotRootProducer { position });
                 }
-                PatternLanguage::Wildcard(PatternStatement::Hole(_)) => {}
+                PatternLanguage::Wildcard(
+                    PatternStatement::Hole(_) | PatternStatement::Rest(_),
+                ) => {}
                 PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => {
                     // The call needs exactly one function: none or two
                     // reject the rule.
@@ -525,6 +539,16 @@ pub(crate) fn native_call<L: Dialect>(
         PatternLanguage::Wildcard(PatternStatement::NativeCall(call)) => call,
         _ => unreachable!("CheckedRule::new makes `Step::Native` only for native_calls"),
     }
+}
+
+/// Whether the pattern value `value` is a `wildcard.rest`'s result.
+pub(crate) fn is_rest<L: Dialect>(stage: &StageInfo<PatternLanguage<L>>, value: SSAValue) -> bool {
+    producer(stage, value).is_some_and(|p| {
+        matches!(
+            p.expect_info(stage).definition(),
+            PatternLanguage::Wildcard(PatternStatement::Rest(_))
+        )
+    })
 }
 
 /// The statement whose result `value` is, or `None` for a block argument or

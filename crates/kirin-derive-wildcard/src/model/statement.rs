@@ -77,6 +77,10 @@ pub(crate) enum StmtKind {
     /// the name's first use and placed in the body before the statement
     /// using it.
     Hole,
+    /// `..` in a list argument of a `match_stmt![..]`, standing for zero or
+    /// more values. Added where the `..` is written and placed in the body
+    /// before the statement using it; its one result marks the position.
+    Rest,
     /// A dialect statement: a statement of one of the dialects of the rule's
     /// language, as opposed to the wildcard statements the other kinds
     /// become. It becomes a `PatternLanguage::Statement` in the pattern.

@@ -791,10 +791,14 @@ where
         CallOpKind
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (
@@ -804,7 +808,7 @@ where
                 Self {
                     args: __other_args, ..
                 },
-            ) => (__self_args.len() == __other_args.len()),
+            ) => (same_arguments(__self_args.as_slice(), __other_args.as_slice())),
         }
     }
 }

@@ -108,12 +108,16 @@ impl<'a> StatementEquivalenceCodegen<'a> {
                 }
 
                 #[allow(unused_variables)]
-                fn same_statement(
-                    &self,
-                    other: &Self,
+                fn same_statement<'__kirin_a>(
+                    &'__kirin_a self,
+                    other: &'__kirin_a Self,
                     same_symbol: &mut dyn FnMut(
                         #krate::Symbol,
                         #krate::Symbol,
+                    ) -> bool,
+                    same_arguments: &mut dyn FnMut(
+                        &'__kirin_a [#krate::SSAValue],
+                        &'__kirin_a [#krate::SSAValue],
                     ) -> bool,
                 ) -> bool {
                     #same_statement_body

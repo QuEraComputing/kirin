@@ -10,6 +10,7 @@ impl RuleCodegen {
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
+            StmtKind::Rest => self.rest(id),
             StmtKind::Dialect {
                 path,
                 args,
@@ -82,8 +83,22 @@ impl RuleCodegen {
     /// is named after the rule's name for it unless it is `_`.
     pub(super) fn hole(&self, stmt: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
-        let language = &self.args.language;
         let ty = self.ir_type();
+        self.wildcard_value(stmt, quote! { #krate::Hole::<#ty>::new_hole })
+    }
+
+    /// Generate a `wildcard.rest` for the rest statement `stmt`, written `..`.
+    pub(super) fn rest(&self, stmt: StmtId) -> TokenStream {
+        let krate = &self.args.crate_path;
+        let ty = self.ir_type();
+        self.wildcard_value(stmt, quote! { #krate::Rest::<#ty>::new_rest })
+    }
+
+    /// Generate the wildcard statement `stmt`, built by `constructor` from
+    /// its one result.
+    fn wildcard_value(&self, stmt: StmtId, constructor: TokenStream) -> TokenStream {
+        let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let stage = self.stage_ident();
 
         let statement = self.statement_ident(stmt);
@@ -93,7 +108,7 @@ impl RuleCodegen {
             let #statement = #stage
                 .statement()
                 .definition(#krate::PatternLanguage::<#language>::wildcard(
-                    #krate::Hole::<#ty>::new_hole(#(#result_values),*)
+                    #constructor(#(#result_values),*)
                 ))
                 .new();
         }

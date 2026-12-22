@@ -1398,23 +1398,53 @@ where
         }
     }
     #[allow(unused_variables)]
-    fn same_statement(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (
                 Self::Add {
+                    lhs: __self_lhs,
+                    rhs: __self_rhs,
                     marker: __self_marker,
                     ..
                 },
                 Self::Add {
+                    lhs: __other_lhs,
+                    rhs: __other_rhs,
                     marker: __other_marker,
                     ..
                 },
-            ) => (__self_marker == __other_marker),
-            (Self::CondBr { .. }, Self::CondBr { .. }) => true,
+            ) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_lhs),
+                    ::core::slice::from_ref(__other_lhs),
+                )) && (same_arguments(
+                    ::core::slice::from_ref(__self_rhs),
+                    ::core::slice::from_ref(__other_rhs),
+                )) && (__self_marker == __other_marker)
+            }
+            (
+                Self::CondBr {
+                    condition: __self_condition,
+                    ..
+                },
+                Self::CondBr {
+                    condition: __other_condition,
+                    ..
+                },
+            ) => {
+                (same_arguments(
+                    ::core::slice::from_ref(__self_condition),
+                    ::core::slice::from_ref(__other_condition),
+                ))
+            }
             _ => false,
         }
     }

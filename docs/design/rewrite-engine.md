@@ -3046,6 +3046,10 @@ sweep recording no `MutationEvent`. Decisions to revisit in later milestones:
   through the two symbol tables. Only `Symbol`, `Option<Symbol>` and
   `Vec<Symbol>` fields are compared by name; a symbol nested in another field
   type compares by its stage-local id and can match a different name.
+  Operand fields go through its `same_arguments` callback, which the matcher
+  uses to pair each list on its own: a list holding a `wildcard.rest` (`..`)
+  matches any list with at least its other values, those before the rest
+  paired from the start and those after it from the end.
   Statements with bodies or successors are rejected; types are not compared
   (macro-built patterns use placeholder types). At each statement the driver
   tries only the rules `RuleSet` files under the statement's `kind()`: that
@@ -3109,8 +3113,9 @@ Designed in [`analysis-manager.md`](analysis-manager.md).
   rewritten statement onto the worklist.
 - [ ] Generate a CSE-specific typed equality/hash projection covering statement
   kind, typed value fields, operands, and result signature; exclude result ids
-  and explicitly non-semantic location/debug metadata. `StmtEquivalence` gives
-  a hashable `Kind` and field-wise `same_stmt`, but no hash over the fields.
+  and explicitly non-semantic location/debug metadata. `StatementEquivalence`
+  gives a hashable `Kind` and field-wise `same_statement`, but no hash over
+  the fields.
 - [x] Decide applicability by the structural pattern plus native constraints
   (`constraint`). Treat rules' semantic correctness as trusted compiler code.
 

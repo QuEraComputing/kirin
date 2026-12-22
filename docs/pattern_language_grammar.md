@@ -196,6 +196,12 @@ field holding exactly as many values, and `[]` an empty one; a statement whose r
 with no values is bound with `let [] = ..`. Lists do not nest, and a native call's `let` cannot use
 one: a native function's values are taken apart with tuples.
 
+In an argument list of a `match_stmt![..]`, `..` stands for zero or more values. The values before
+it match the start of the field and those after it its end, so `[r, ..]` matches a list starting
+with `r`, `[.., r]` one ending with it, `[r, _, ..]` one of at least two values, and `[..]` any list.
+A list holds at most one `..`, and a `create![..]` none, as it builds every value. In the pattern,
+`..` becomes `%rest = wildcard.rest`, whose value stands in the list where the `..` is.
+
 The macro defines a `language` parameter describing the kirin Dialect that the rule aims to match.
 The function may be generic, with `language = L` naming one of its generic parameters.
 This allows the rule to apply to any language that implement the `where` bounds the rule
