@@ -3,8 +3,8 @@ use std::marker::PhantomData;
 
 use kirin_database::{Analysis, AnalysisError, AnalysisKind, Database};
 use kirin_interpreter::{
-    Callee, InterpDispatch, InterpreterError, SameStageLinker, SparseBackwardTransfer, StageQuery,
-    StrongDemand,
+    Callee, InterpDispatch, InterpreterError, Linker, SameStageLinker, SparseBackwardTransfer,
+    StageQuery, StrongDemand,
 };
 use kirin_ir::{CompileStage, Dialect, HasSignature, HasStageInfo, SSAValue, StageInfo, StageMeta};
 
@@ -23,9 +23,13 @@ use crate::{Demand, DemandAnalysis, OutputDemandAnalysis};
 /// argument of a call whose results are all unused is not demanded, even if
 /// the callee has effects that read it.
 ///
-/// It resolves calls with [`SameStageLinker`] and reports
-/// [`InterpreterError`], so a language whose calls cross stages cannot use it.
-pub struct StageDemand<L>(PhantomData<fn() -> L>);
+/// It resolves calls with the linker `Lk`, [`SameStageLinker`] by default; a
+/// language whose calls cross stages uses
+/// [`CrossStageLinker`](kirin_interpreter::CrossStageLinker). Only the
+/// analyzed stage's values are collected: a callee in another stage gets its
+/// facts from that stage's own `StageDemand`. Errors are reported as
+/// [`InterpreterError`].
+pub struct StageDemand<L, Lk = SameStageLinker>(PhantomData<fn() -> (L, Lk)>);
 
 /// The values of one stage that [`StageDemand`] found demanded.
 #[derive(Debug, Default)]
@@ -42,12 +46,12 @@ impl DemandedValues {
     }
 }
 
-impl<L: 'static> AnalysisKind for StageDemand<L> {
+impl<L: 'static, Lk: 'static> AnalysisKind for StageDemand<L, Lk> {
     type Key = CompileStage;
     type Output = DemandedValues;
 }
 
-impl<S, L> Analysis<S> for StageDemand<L>
+impl<S, L, Lk> Analysis<S> for StageDemand<L, Lk>
 where
     S: StageMeta + StageQuery + HasStageInfo<L>,
     S: for<'ir> InterpDispatch<
@@ -57,11 +61,12 @@ where
             Demand,
             InterpreterError,
             OutputDemandAnalysis,
-            SameStageLinker,
+            Lk,
             StrongDemand,
         >,
     >,
     L: Dialect + HasSignature<L> + 'static,
+    Lk: Linker<S> + Default + 'static,
 {
     fn run(db: &Database<S>, stage: &CompileStage) -> Result<DemandedValues, AnalysisError> {
         let program = db.program();
@@ -87,6 +92,7 @@ where
             })?;
             let outputs = vec![Demand::Live; returns.len()];
             let analyzed = DemandAnalysis::<S, InterpreterError>::new(program)
+                .with_linker(Lk::default())
                 .analyze(*stage, Callee::Specialized(specialization.id()), outputs)
                 .map_err(AnalysisError::failed::<Self>)?;
             for context in analyzed.contexts() {

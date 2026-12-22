@@ -4,9 +4,9 @@ use kirin::ir::{HasCallableBody, HasResults};
 use kirin::prelude::{CompileStage, GetInfo, ParseProgramText, Program, SSAValue, StageInfo};
 use kirin_database::Database;
 use kirin_demand::StageDemand;
-use kirin_interpreter::{Body, Callee, Linker, SameStageLinker};
+use kirin_interpreter::{Body, Callee, CrossStageLinker, Linker, SameStageLinker};
 use kirin_ir::Rewriter;
-use kirin_test_languages::ArithFunctionLanguage as L;
+use kirin_test_languages::{ArithFunctionLanguage as L, GraphFunctionLanguage};
 
 type Db = Database<StageInfo<L>>;
 
@@ -192,4 +192,68 @@ specialize @test fn @main(i64) -> i64 cfg {
         .get::<StageDemand<L>>(&stage)
         .expect_err("a specialization without a signature fails the analysis");
     assert!(error.to_string().contains("has no signature"), "{error}");
+}
+
+/// `@id` is specialized only at `@lowered`, so `@main`'s call reaches it only
+/// through a cross-stage linker. With [`CrossStageLinker`], demand crosses
+/// the call: `@id` returns its parameter, so `@main`'s argument is demanded.
+/// The default [`SameStageLinker`] cannot resolve the call and fails.
+#[test]
+fn a_cross_stage_linker_follows_calls_into_another_stage() {
+    type G = GraphFunctionLanguage;
+    let mut program: Program<StageInfo<G>> = Program::new();
+    ParseProgramText::parse(
+        &mut program,
+        "stage @source fn @main(i64) -> i64;
+stage @source fn @id(i64) -> i64;
+stage @lowered fn @id(i64) -> i64;
+specialize @source fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    %y = call.named @id(%x) -> i64;
+    ret %y;
+  }
+}
+specialize @lowered fn @id(i64) -> i64 block ^body(%a: i64) {
+  ret %a;
+}
+",
+    )
+    .expect("the program parses");
+    let source = program
+        .stage_by_name("source")
+        .expect("stage @source exists");
+    let main = program
+        .lookup_function_by_name("main")
+        .expect("@main exists");
+    let target = SameStageLinker
+        .resolve(&program, source, &Callee::Function(main))
+        .expect("@main has a specialization at @source");
+    let Ok(Body::CFG(cfg)) = target.body(&program) else {
+        panic!("@main has a CFG body")
+    };
+    let info = program.stage(source).expect("the stage exists");
+    let entry = cfg.blocks(info).next().expect("@main has an entry block");
+    let x = SSAValue::from(entry.expect_info(info).arguments()[0]);
+    let call = entry.statements(info).next().expect("the call");
+    let [y] = call
+        .expect_info(info)
+        .definition()
+        .results()
+        .copied()
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("the call has one result")
+    };
+    let y = SSAValue::from(y);
+
+    let mut db = Database::new(program);
+    db.register::<StageDemand<G>>();
+    db.register::<StageDemand<G, CrossStageLinker>>();
+    let demanded = db
+        .get::<StageDemand<G, CrossStageLinker>>(&source)
+        .expect("the analysis runs");
+    assert!(demanded.is_demanded(x));
+    assert!(demanded.is_demanded(y));
+    db.get::<StageDemand<G>>(&source)
+        .expect_err("the same-stage linker cannot resolve `@id`");
 }
