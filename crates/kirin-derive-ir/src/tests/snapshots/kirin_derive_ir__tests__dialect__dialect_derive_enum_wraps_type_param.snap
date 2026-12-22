@@ -1270,6 +1270,78 @@ where
     }
 }
 #[automatically_derived]
+impl<L: Dialect>
+    ::kirin::ir::embed::Wraps<
+        <L as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for PatternOpsKind<L>
+where
+    L: ::kirin::ir::StatementEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <L as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Op(stmt)
+    }
+}
+#[automatically_derived]
+impl<L: Dialect, __KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for PatternOpsKind<L>
+where
+    L: ::kirin::ir::StatementEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::StatementEquivalence,
+    <L as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Op(
+            <<L as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl<L: Dialect> ::kirin::ir::Embed<PatternOpsKind<L>, ::kirin::ir::embed::At<1usize>>
+    for <HoleOp<L::Type> as ::kirin::ir::StatementEquivalence>::Kind
+where
+    L: ::kirin::ir::StatementEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> PatternOpsKind<L> {
+        PatternOpsKind::Hole(self)
+    }
+}
+#[automatically_derived]
+impl<L: Dialect>
+    ::kirin::ir::embed::Wraps<
+        <HoleOp<L::Type> as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for PatternOpsKind<L>
+where
+    L: ::kirin::ir::StatementEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <HoleOp<L::Type> as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Hole(stmt)
+    }
+}
+#[automatically_derived]
+impl<L: Dialect, __KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for PatternOpsKind<L>
+where
+    L: ::kirin::ir::StatementEquivalence,
+    HoleOp<L::Type>: ::kirin::ir::StatementEquivalence,
+    <HoleOp<L::Type> as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self :: Hole (< < HoleOp < L :: Type > as :: kirin :: ir :: StatementEquivalence > :: Kind as :: kirin :: ir :: embed :: Wraps < __KirinStmt , __KirinRoute > > :: wrap (stmt))
+    }
+}
+#[automatically_derived]
 impl<L: Dialect> ::kirin::ir::StatementEquivalence for PatternOps<L>
 where
     L: ::kirin::ir::StatementEquivalence,

@@ -1,7 +1,8 @@
 //! How a statement goes into a language that holds it, possibly several
-//! `#[wraps]` variants down: [`Embed`], and the routes the derives generate
-//! for it ([`Wraps`], [`At`], [`Via`], [`DirectFrom`]). Only [`Embed`] is
-//! re-exported at the crate root; the routes are inferred, never written.
+//! `#[wraps]` variants down, and a statement's kind into the language's kind:
+//! [`Embed`], and the routes the derives generate for it ([`Wraps`], [`At`],
+//! [`Via`], [`DirectFrom`]). Only [`Embed`] is re-exported at the crate root;
+//! the routes are inferred, never written.
 
 /// The statement `Self` goes into the language `L`, reached by `Route`.
 /// `stmt.embed()` builds the value of `L` holding `stmt`:
@@ -23,6 +24,14 @@
 /// wrapping `Lexical` is such a second route too; derived builders and rules
 /// reach `Return` through `Lexical` without it.
 ///
+/// Kinds go in the same way. The `Dialect` derive gives a language's
+/// [`StatementEquivalence::Kind`](crate::StatementEquivalence::Kind) the same
+/// [`Wraps`] impls for the kinds of its `#[wraps]` variants, so
+/// `ArithKind::Add.embed()` builds `L`'s kind holding it, and a rule generic
+/// over `L` names the kind with a bound `ArithKind: Embed<L::Kind, R>`. One
+/// level down, a kind goes in through an `Embed` impl at [`At`] rather than
+/// `From`, so kinds have no `From` impls.
+///
 /// It is implemented on the statement rather than the language so that, in
 /// a call whose statement type is still unknown, the compiler waits for the
 /// argument before choosing an impl: a generic language missing its bound
@@ -43,7 +52,9 @@ pub trait Embed<L, Route> {
 /// next to each `From<Inner>` they derive for a wrapping variant or struct:
 /// at [`At`] for the wrapped type `Inner`, and [`Via`] for what `Inner`
 /// holds in turn. It never holds `Self`, so it gives the routes
-/// [`DirectFrom`] does not.
+/// [`DirectFrom`] does not. The `Dialect` derive also implements it, at
+/// [`At`] and [`Via`], for a language's kind, holding the kinds of the
+/// wrapped types.
 pub trait Wraps<Stmt, Route> {
     fn wrap(stmt: Stmt) -> Self;
 }
@@ -52,7 +63,8 @@ pub trait Wraps<Stmt, Route> {
 pub struct DirectFrom;
 
 /// The [`Wraps`] route to the type the `VARIANT`th variant of an enum wraps;
-/// a `#[wraps]` struct is variant 0.
+/// a `#[wraps]` struct is variant 0. It is also the [`Embed`] route of a kind
+/// into the kind of the language wrapping its statements.
 pub struct At<const VARIANT: usize>;
 
 /// The route through the `VARIANT`th variant of an enum, or a `#[wraps]`

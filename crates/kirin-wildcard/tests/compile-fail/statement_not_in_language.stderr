@@ -11,6 +11,16 @@ error[E0277]: the language `OnlyConstants` does not hold the statement `Arith<_>
    |                                ^^^ the trait `Embed<OnlyConstants, _>` is not implemented for `Arith<_>`
    |
    = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<OnlyConstants, R>`
+   = help: the following other types implement trait `Embed<L, Route>`:
+             `<Constant<ArithValue, ArithType> as StatementEquivalence>::Kind` implements `Embed<OnlyConstantsKind, At<0>>`
+             `<kirin_wildcard::Advance<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<7>>`
+             `<kirin_wildcard::Constraint<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<3>>`
+             `<kirin_wildcard::Erase<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<5>>`
+             `<kirin_wildcard::Hole<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<1>>`
+             `<kirin_wildcard::Interrupt<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<9>>`
+             `<kirin_wildcard::NativeCall<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<2>>`
+             `<kirin_wildcard::Pattern<T> as StatementEquivalence>::Kind` implements `Embed<PatternStatementKind<T>, At<0>>`
+           and $N others
 note: required by a bound in `PatternLanguage::<L>::stmt`
   --> src/language.rs
    |

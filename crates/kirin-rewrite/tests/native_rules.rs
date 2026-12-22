@@ -1,15 +1,17 @@
 //! Native statement rules in the driver's sweeps: a fresh copy each sweep,
 //! tried in list order with pattern rules.
 
-use kirin::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use kirin_arith::{Arith, ArithType};
-use kirin_ir::SSAKind;
+use kirin::prelude::*;
+use kirin_arith::{Arith, ArithKind, ArithType};
+use kirin_database::AnalysisCache;
 use kirin_ir::walk::WalkResult;
+use kirin_ir::{Embed, SSAKind, StatementEquivalence};
 use kirin_rewrite::{
-    DriverError, NativeRule, PatternRule, RewriteDriver, RewriteSummary, RuleSet, StatementRule,
+    DriverError, NativeRule, PatternRule, RewriteDriver, RewriteSummary, RuleErrorKind, RuleSet,
+    StatementRule,
 };
 use kirin_test_languages::ArithFunctionLanguage as L;
 use kirin_wildcard::{PatternLanguage, rewrite_rule};
@@ -184,6 +186,24 @@ impl StatementRule<L> for EraseUsedSub {
         if let L::Arith(Arith::Sub { .. }) = stmt.expect_info(rewriter.stage()).definition() {
             rewriter.erase_statement(stmt)?;
         }
+        Ok(WalkResult::Advance)
+    }
+}
+
+/// Records its name in a shared log at every statement it is tried at,
+/// editing nothing.
+struct Record {
+    name: &'static str,
+    log: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl StatementRule<L> for Record {
+    fn apply(
+        &mut self,
+        _rewriter: &mut Rewriter<'_, L>,
+        _stmt: Statement,
+    ) -> Result<WalkResult, RewriteError> {
+        self.log.borrow_mut().push(self.name);
         Ok(WalkResult::Advance)
     }
 }
@@ -528,4 +548,115 @@ specialize @arith fn @f(i64, i64) -> i64 cfg {
             .expect("the program parses");
         program.sprint()
     });
+}
+
+/// The kind of `L`'s statements, which its crate does not export by name.
+type Kind = <L as StatementEquivalence>::Kind;
+
+/// The program [`ADD_OF_NEG`] parses to, unchanged.
+fn add_of_neg() -> String {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    program.parse(ADD_OF_NEG).expect("the program parses");
+    program.sprint()
+}
+
+/// A native rule declared for `add` runs at `%r`'s `add`, turning it into a
+/// `sub`; declared for `neg` only, it is never tried there, and the program
+/// is unchanged. The kinds are `Arith`'s, which the language wraps.
+#[test]
+fn a_native_rule_with_declared_kinds_runs_only_at_those_kinds() {
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for(
+            [ArithKind::Add],
+            NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+        )
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
+
+    let mut rules = no_patterns();
+    rules
+        .add_statement_rule_for(
+            [ArithKind::Neg],
+            NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+        )
+        .unwrap();
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert_eq!(output, add_of_neg());
+}
+
+/// Declare `rule` for `add` in a set over any language wrapping `Arith`.
+fn add_for_add<M, Route, F, R>(rules: &mut RuleSet<M>, rule: NativeRule<F>)
+where
+    M: StatementEquivalence,
+    ArithKind: Embed<M::Kind, Route>,
+    F: Fn(&AnalysisCache) -> R + 'static,
+    R: StatementRule<M> + 'static,
+{
+    rules
+        .add_statement_rule_for([ArithKind::Add], rule)
+        .unwrap();
+}
+
+/// Code generic over the language declares `add` by `Arith`'s kind.
+#[test]
+fn generic_code_declares_a_wrapped_kind() {
+    let mut rules = no_patterns();
+    add_for_add(
+        &mut rules,
+        NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+    );
+    let (output, _) = run_on(&rules, ADD_OF_NEG).unwrap();
+    assert!(output.contains("= sub %a, %y -> i64;"), "{output}");
+}
+
+/// Rules declared for `add` and rules for every statement are tried at an
+/// `add` in the order they were added, and only the latter at the other
+/// statements. `any_first` comes before the `add` list exists and `any`
+/// after it; `c`, declaring `add` twice, is tried once.
+#[test]
+fn declared_native_rules_keep_their_place_in_the_rule_order() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let record = |name| {
+        let log = log.clone();
+        move |_: &AnalysisCache| Record {
+            name,
+            log: log.clone(),
+        }
+    };
+    let add = Kind::Arith(ArithKind::Add);
+    let mut rules = no_patterns();
+    rules.add_statement_rule(NativeRule::new("any_first", record("any_first")));
+    rules
+        .add_statement_rule_for([add], NativeRule::new("a", record("a")))
+        .unwrap();
+    rules
+        .add_statement_rule_for([add], NativeRule::new("b", record("b")))
+        .unwrap();
+    rules.add_statement_rule(NativeRule::new("any", record("any")));
+    rules
+        .add_statement_rule_for([add, add], NativeRule::new("c", record("c")))
+        .unwrap();
+    run_on(&rules, ADD_OF_NEG).unwrap();
+    let at_add = ["any_first", "a", "b", "any", "c"];
+    let elsewhere = ["any_first", "any"];
+    // The function, `%a`'s `add`, `%n`'s `neg`, `%r`'s `add`, then the `ret`.
+    let visits = [&elsewhere[..], &at_add, &elsewhere, &at_add, &elsewhere];
+    assert_eq!(*log.borrow(), visits.concat());
+}
+
+/// A native rule declaring an empty list of kinds is rejected, naming it.
+#[test]
+fn a_native_rule_declaring_no_kinds_is_rejected() {
+    let mut rules = no_patterns();
+    let error = rules
+        .add_statement_rule_for(
+            [] as [Kind; 0],
+            NativeRule::new("add_of_neg_to_sub", |_| AddOfNegToSub),
+        )
+        .err()
+        .expect("the rule is rejected");
+    assert_eq!(error.rule.as_deref(), Some("add_of_neg_to_sub"));
+    assert_eq!(error.kind, RuleErrorKind::NoRootKinds);
 }

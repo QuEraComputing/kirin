@@ -224,8 +224,32 @@ impl Wrapper {
         variant: usize,
         crate_path: &syn::Path,
     ) -> TokenStream {
+        let (_, ty_generics, _) = generics.split_for_impl();
         let inner = &self.ty;
-        let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
+        Self::route_impls(
+            &quote! { #name #ty_generics },
+            &quote! { #inner },
+            &quote! { <Self as ::core::convert::From<#inner>>::from },
+            generics,
+            variant,
+            crate_path,
+        )
+    }
+
+    /// The `Wraps` impls of `holder` for `inner`, which the `variant`th variant
+    /// of an enum or a `#[wraps]` struct (variant 0) holds: `Wraps<inner, At<..>>`,
+    /// and `Wraps<T, Via<.., R>>` for each `T` that `inner` holds by `R`. Both
+    /// build `holder` by calling `build`, a function from `inner` to `holder`.
+    /// `generics`, with its where clause, are those of `holder`.
+    pub fn route_impls(
+        holder: &TokenStream,
+        inner: &TokenStream,
+        build: &TokenStream,
+        generics: &syn::Generics,
+        variant: usize,
+        crate_path: &syn::Path,
+    ) -> TokenStream {
+        let (impl_generics, _, where_clause) = generics.split_for_impl();
         let inner_wraps = quote! { #crate_path::embed::Wraps<__KirinStmt, __KirinRoute> };
 
         let mut generics = generics.clone();
@@ -240,18 +264,18 @@ impl Wrapper {
         quote! {
             #[automatically_derived]
             impl #impl_generics #crate_path::embed::Wraps<#inner, #crate_path::embed::At<#variant>>
-                for #name #ty_generics #where_clause
+                for #holder #where_clause
             {
                 fn wrap(stmt: #inner) -> Self {
-                    <Self as ::core::convert::From<#inner>>::from(stmt)
+                    #build(stmt)
                 }
             }
             #[automatically_derived]
             impl #deep_impl_generics #crate_path::embed::Wraps<__KirinStmt, #crate_path::embed::Via<#variant, __KirinRoute>>
-                for #name #ty_generics #deep_where_clause
+                for #holder #deep_where_clause
             {
                 fn wrap(stmt: __KirinStmt) -> Self {
-                    <Self as ::core::convert::From<#inner>>::from(<#inner as #inner_wraps>::wrap(stmt))
+                    #build(<#inner as #inner_wraps>::wrap(stmt))
                 }
             }
         }

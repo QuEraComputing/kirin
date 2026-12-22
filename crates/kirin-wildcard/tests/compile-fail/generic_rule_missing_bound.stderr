@@ -11,6 +11,16 @@ error[E0277]: the language `L` does not hold the statement `Arith<_>`
   |                                ^^^ the trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, _>` is not implemented for `Arith<_>`
   |
   = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<L, R>`
+  = help: the following other types implement trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, Route>`:
+            `<kirin_wildcard::Advance<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<7>>`
+            `<kirin_wildcard::Constraint<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<3>>`
+            `<kirin_wildcard::Erase<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<5>>`
+            `<kirin_wildcard::Hole<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<1>>`
+            `<kirin_wildcard::Interrupt<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<9>>`
+            `<kirin_wildcard::NativeCall<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<2>>`
+            `<kirin_wildcard::Pattern<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<0>>`
+            `<kirin_wildcard::Replace<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<4>>`
+          and $N others
 note: required by a bound in `PatternLanguage::<L>::stmt`
  --> src/language.rs
   |
@@ -34,6 +44,16 @@ error[E0277]: the language `L` does not hold the statement `Arith<_>`
    |                                ^^^ the trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, _>` is not implemented for `Arith<_>`
    |
    = note: a language holds `Arith<_>` by wrapping it, or a dialect containing it, in a `#[wraps]` variant; a generic language is bounded by `From<..>` or `Arith<_>: Embed<L, R>`
+   = help: the following other types implement trait `kirin_wildcard::__private::kirin_ir::embed::Embed<L, Route>`:
+             `<kirin_wildcard::Advance<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<7>>`
+             `<kirin_wildcard::Constraint<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<3>>`
+             `<kirin_wildcard::Erase<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<5>>`
+             `<kirin_wildcard::Hole<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<1>>`
+             `<kirin_wildcard::Interrupt<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<9>>`
+             `<kirin_wildcard::NativeCall<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<2>>`
+             `<kirin_wildcard::Pattern<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<0>>`
+             `<kirin_wildcard::Replace<T> as kirin_wildcard::__private::kirin_ir::statement_equivalence::StatementEquivalence>::Kind` implements `kirin_wildcard::__private::kirin_ir::embed::Embed<PatternStatementKind<T>, kirin_wildcard::__private::kirin_ir::embed::At<4>>`
+           and $N others
 note: required by a bound in `PatternLanguage::<L>::stmt`
   --> src/language.rs
    |
