@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-libm.workspace = true
+libm = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 kirin.workspace = true
 kirin-interpreter = { workspace = true }
@@ -13,8 +13,13 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 kirin-demand.workspace = true
+kirin-function.workspace = true
 kirin-liveness.workspace = true
 kirin-test-languages = { workspace = true, features = ["math-language"] }
 
 [features]
+default = ["libm"]
+# `MathValue` for the primitive `f32` and `f64` types; `libm` provides
+# `remainder`, `erf`, `erfc`, `gamma` and `lgamma`.
+libm = ["dep:libm"]
 serde = ["dep:serde", "kirin/serde"]
