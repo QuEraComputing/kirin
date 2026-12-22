@@ -30,6 +30,20 @@ impl<C, S, F> ConstPropValue<C, S, F> {
         }
     }
 
+    fn checked_with_divisor(
+        self,
+        rhs: Self,
+        op: impl FnOnce(C, C) -> Option<C>,
+        always_traps: impl FnOnce(&C) -> bool,
+    ) -> Option<Self> {
+        if !matches!(self, Self::Const(_) | Self::Bottom)
+            && rhs.as_const().is_some_and(always_traps)
+        {
+            return None;
+        }
+        self.checked_const(rhs, op)
+    }
+
     fn compare_const<B>(
         &self,
         rhs: &Self,
@@ -146,13 +160,13 @@ impl<C: BitXor<Output = C>, S, F> BitXor for ConstPropValue<C, S, F> {
 
 impl<C: CheckedDiv, S, F> CheckedDiv for ConstPropValue<C, S, F> {
     fn checked_div(self, rhs: Self) -> Option<Self> {
-        self.checked_const(rhs, C::checked_div)
+        self.checked_with_divisor(rhs, C::checked_div, C::div_always_traps)
     }
 }
 
 impl<C: CheckedRem, S, F> CheckedRem for ConstPropValue<C, S, F> {
     fn checked_rem(self, rhs: Self) -> Option<Self> {
-        self.checked_const(rhs, C::checked_rem)
+        self.checked_with_divisor(rhs, C::checked_rem, C::rem_always_traps)
     }
 }
 
