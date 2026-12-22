@@ -14,6 +14,14 @@ pub struct DemandSummaryKey {
 }
 
 impl DemandSummaryKey {
+    /// The key of `target`'s summary for exactly the request `outputs`.
+    pub(crate) fn exact(target: LinkTarget, outputs: Product<Demand>) -> Self {
+        Self {
+            target,
+            outputs: Some(outputs),
+        }
+    }
+
     /// The resolved callable analyzed by this summary.
     pub fn target(&self) -> LinkTarget {
         self.target

@@ -862,6 +862,7 @@ version = "0.1.0"
 dependencies = [
  "kirin",
  "kirin-arith",
+ "kirin-database",
  "kirin-interpreter",
  "kirin-ir",
  "kirin-test-languages",

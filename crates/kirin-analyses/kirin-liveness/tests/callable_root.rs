@@ -398,15 +398,42 @@ fn malformed_custom_targets_return_errors_without_panicking() {
     ));
 }
 
+/// An undirected graph says nothing about which way values flow, so demand
+/// treats everything in an `UnGraph` body as demanded: the parameter `%x`
+/// and the result `%y`, though nothing reads `%y`.
 #[test]
-fn unsupported_graph_roots_fail_instead_of_producing_empty_facts() {
+fn demand_treats_everything_in_an_ungraph_root_as_demanded() {
     let program = parse(GRAPH_PROGRAM);
-
     let (stage, callee) = function_callee(&program, "undirected");
-    assert!(matches!(
-        DemandAnalysis::<TestStage>::new(&program).analyze(stage, callee, [Demand::Live]),
-        Err(InterpreterError::NoDefaultWalker(Body::UnGraph(_)))
-    ));
+    let demand = DemandAnalysis::<TestStage>::new(&program)
+        .analyze(stage, callee, [Demand::Live])
+        .expect("demand analyzes an ungraph root");
+    let root = demand.root();
+    assert_eq!(demand.response(root).unwrap().as_slice(), &[Demand::Live]);
+    let target = demand.callable_of(root).expect("root context is selected");
+    let Ok(Body::UnGraph(graph)) = target.body(&program) else {
+        panic!("@undirected has an ungraph body")
+    };
+    let info = program.stage(stage).expect("stage info exists");
+    let values: Vec<SSAValue> = Body::UnGraph(graph)
+        .statements(info)
+        .expect("the graph is live")
+        .flat_map(|stmt| {
+            stmt.expect_info(info)
+                .definition()
+                .results()
+                .copied()
+                .map(SSAValue::from)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(values.len(), 1, "%y");
+    assert_eq!(demand.fact(root, values[0]), Some(&Demand::Live));
+}
+
+#[test]
+fn unsupported_graph_roots_fail_dense_liveness_instead_of_producing_empty_facts() {
+    let program = parse(GRAPH_PROGRAM);
 
     for name in ["directed", "undirected"] {
         let (stage, callee) = function_callee(&program, name);
