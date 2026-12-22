@@ -80,7 +80,10 @@ pub trait AbstractInterpreter: Interp {}
 /// [`SparseForwardEffect::Push`] carries a child; ordinary dialects do not name
 /// it.
 pub trait SparseForwardInterp:
-    Env<Anchor = SSAValue> + Interp<Effect = SparseForwardEffect<<Self as Interp>::Value, Self::Frame>>
+    Env<Anchor = SSAValue>
+    + Interp<
+        Effect = SparseForwardEffect<<Self as Interp>::Value, Self::Frame, <Self as Interp>::Error>,
+    >
 {
     /// The engine's child-continuation representation carried by
     /// [`SparseForwardEffect::Push`].
@@ -173,9 +176,9 @@ pub trait SparseForwardInterp:
     }
 }
 
-impl<V, F, I> SparseForwardInterp for I
+impl<V, F, E, I> SparseForwardInterp for I
 where
-    I: Env<Anchor = SSAValue> + Interp<Value = V, Effect = SparseForwardEffect<V, F>>,
+    I: Env<Anchor = SSAValue> + Interp<Value = V, Error = E, Effect = SparseForwardEffect<V, F, E>>,
     I::Semantics: SparseForwardSemantic,
 {
     type Frame = F;

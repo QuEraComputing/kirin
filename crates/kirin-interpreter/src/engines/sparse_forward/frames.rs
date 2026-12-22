@@ -31,13 +31,13 @@ use crate::{
 /// Completion payloads produced by the standard abstract frames.
 pub enum AbstractCompletion<V> {
     /// A pushed frame finished with these finish values, or `None` if no path
-    /// through it finished (e.g. it returned).
+    /// through it finished (e.g. it trapped or returned).
     Finished(Option<Product<V>>),
     /// The whole function body has been analyzed. The return product is in the
     /// engine's accumulator; this only signals the inner driver loop to stop.
     FunctionDone,
     /// A single CFG **block owner** finished its one-pass walk (M3b): the outgoing
-    /// CFG edges it took (empty for a `return`). Any return value was contributed
+    /// CFG edges it took (empty for a return or trap). Any return value was contributed
     /// to the engine's return accumulator during the walk.
     CFGBlock { edges: Vec<Edge<V>> },
 }
@@ -113,6 +113,13 @@ where
             _marker: PhantomData,
         }
     }
+
+    fn end_path(&self) -> AbstractCompletion<V> {
+        match self.mode {
+            BlockMode::StructuredBody => AbstractCompletion::Finished(None),
+            BlockMode::CFGBlock => AbstractCompletion::CFGBlock { edges: Vec::new() },
+        }
+    }
 }
 
 impl<I, F, V, E> Frame<I, F> for AbstractBlockFrame<V, E>
@@ -141,20 +148,12 @@ where
 
         match interp.run_statement(self.stage, statement, self.index)? {
             SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
+            SparseForwardEffect::Trap(_) => Ok(FrameEffect::Complete(self.end_path())),
             SparseForwardEffect::Return(values) => {
                 // A return contributes to the function's return accumulator in
                 // either mode; the block/body then completes.
                 interp.contribute_return(values)?;
-                match self.mode {
-                    BlockMode::StructuredBody => {
-                        Ok(FrameEffect::Complete(AbstractCompletion::Finished(None)))
-                    }
-                    BlockMode::CFGBlock => {
-                        Ok(FrameEffect::Complete(AbstractCompletion::CFGBlock {
-                            edges: Vec::new(),
-                        }))
-                    }
-                }
+                Ok(FrameEffect::Complete(self.end_path()))
             }
             SparseForwardEffect::Yield(values) => match self.mode {
                 BlockMode::StructuredBody => Ok(FrameEffect::Complete(
@@ -220,17 +219,7 @@ where
                 interp.bind_values(self.index, slots.as_slice(), values)?;
                 Ok(FrameEffect::Continue(self))
             }
-            // A nested push returned without finishing: this pass left via return.
-            // A structured body completes without a finish value; a CFG block owner
-            // completes as a returning block (no outgoing edges).
-            AbstractCompletion::Finished(None) => match self.mode {
-                BlockMode::StructuredBody => {
-                    Ok(FrameEffect::Complete(AbstractCompletion::Finished(None)))
-                }
-                BlockMode::CFGBlock => Ok(FrameEffect::Complete(AbstractCompletion::CFGBlock {
-                    edges: Vec::new(),
-                })),
-            },
+            AbstractCompletion::Finished(None) => Ok(FrameEffect::Complete(self.end_path())),
             AbstractCompletion::FunctionDone => Err(E::from(InterpreterError::Custom(
                 "block frame resumed with a function completion",
             ))),
@@ -353,6 +342,9 @@ where
 
         match interp.run_statement(self.stage, statement, self.index)? {
             SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
+            SparseForwardEffect::Trap(_) => {
+                Ok(FrameEffect::Complete(AbstractCompletion::Finished(None)))
+            }
             SparseForwardEffect::Push { frame, results } => {
                 self.resume_slots = Some(results);
                 Ok(FrameEffect::Push {
@@ -405,11 +397,9 @@ where
                 interp.bind_values(self.index, slots.as_slice(), values)?;
                 Ok(FrameEffect::Continue(self))
             }
-            // A nested push left via `return`. A digraph has no function-return
-            // convention, so this cannot be relayed.
-            AbstractCompletion::Finished(None) => Err(E::from(InterpreterError::Custom(
-                "return bubbled into a digraph body",
-            ))),
+            AbstractCompletion::Finished(None) => {
+                Ok(FrameEffect::Complete(AbstractCompletion::Finished(None)))
+            }
             AbstractCompletion::FunctionDone => Err(E::from(InterpreterError::Custom(
                 "digraph frame resumed with a function completion",
             ))),
@@ -458,8 +448,12 @@ where
     type Completion = AbstractCompletion<V>;
 
     fn step_into(self, interp: &mut I) -> Result<FrameEffect<Self, AbstractCompletion<V>, F>, E> {
-        interp.summarize_call(self.stage, self.call, self.index)?;
-        Ok(FrameEffect::Done)
+        if interp.summarize_call(self.stage, self.call, self.index)? {
+            Ok(FrameEffect::Done)
+        } else {
+            // The return summary will reschedule the caller when it is reachable.
+            Ok(FrameEffect::Complete(AbstractCompletion::Finished(None)))
+        }
     }
 
     fn resume_done_into(
