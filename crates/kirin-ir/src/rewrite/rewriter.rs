@@ -1025,21 +1025,14 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 emptied.push(false);
                 continue;
             };
-            let uses = info.uses_mut();
-            // `sites` is a subset of `uses`, so equal lengths mean every use was selected.
-            if sites.len() == uses.len() {
-                uses.clear();
-            } else if !sites.is_empty() {
-                let sites: HashSet<Use> = sites.iter().copied().collect();
-                uses.retain(|site| !sites.contains(site));
-            }
-            emptied.push(uses.is_empty());
+            info.uses_mut().remove_selected(sites);
+            emptied.push(info.uses().is_empty());
         }
         for (&(_, new), moved) in pairs.iter().zip(&moved) {
             if !moved.is_empty()
                 && let Some(info) = new.get_info_mut(self.stage)
             {
-                info.uses_mut().extend(moved.iter().copied());
+                info.uses_mut().extend(moved);
             }
         }
         let mut changed_ungraphs: Vec<UnGraph> = Vec::new();
@@ -1665,13 +1658,9 @@ pub(super) struct PreparedReplacement {
 }
 
 /// Remove one occurrence of `site` from `value`'s use list, if present.
-/// O(uses of `value`): if that gets expensive, store uses in an `IndexSet`.
 pub(super) fn remove_use<L: Dialect>(stage: &mut StageInfo<L>, value: SSAValue, site: Use) {
     if let Some(info) = value.get_info_mut(stage) {
-        let uses = info.uses_mut();
-        if let Some(pos) = uses.iter().position(|u| *u == site) {
-            uses.swap_remove(pos);
-        }
+        info.uses_mut().remove(site);
     }
 }
 

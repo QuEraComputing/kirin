@@ -995,6 +995,7 @@ dependencies = [
  "petgraph",
  "rustc-hash",
  "serde",
+ "serde_json",
  "smallvec",
 ]
 
