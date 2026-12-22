@@ -149,7 +149,9 @@ pub trait BranchStatement {
 /// rebuilds the operation with [`without_results`](Self::without_results), the
 /// yields with [`without_yielded`](Self::without_yielded), and removes the
 /// matching body arguments, which
-/// [`results_from_yields`](Self::results_from_yields) locates.
+/// [`results_from_yields`](Self::results_from_yields) locates. Remove those
+/// arguments from the highest index down: each removal renumbers the
+/// arguments after it.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect with such
