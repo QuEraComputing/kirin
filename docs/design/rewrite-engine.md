@@ -1905,12 +1905,11 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         forwarded: impl FnMut(Statement, usize) -> SSAValue,
     ) -> Result<BlockArgument, RewriteError>;
 
-    pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError>;
-
-    pub fn erase_unused_block_arg(
+    pub fn erase_block_arg(
         &mut self,
         block: Block,
         index: usize,
+        incoming: Incoming,
     ) -> Result<(), RewriteError>;
 
     // --- Immediate change/event log (current prototype API) ---
@@ -1954,8 +1953,8 @@ stage remains valid.
 | `splice_cfg_after` | Move every block of `source`, in order, into `anchor`'s `Cfg` right after `anchor`; ids, arguments, statements, terminators and the edges between them are unchanged. `source` is left empty and not erased. | `ChangedBlockList` for `source`, then for the destination, then `SplicedCfg` | `source` live; `anchor` a live block of a `Cfg` list, not in `source` and not nested in its blocks; an empty `source` moves nothing |
 | `merge_blocks` | Erase `pred`'s terminator, redirect `succ`'s arguments to `arg_replacements`, splice `succ`'s statements and terminator onto `pred`, tombstone `succ`. | the `erase_statement` events, the `replace_all_uses` events, one `PlacedStatement` per statement moved from `succ` (the terminator last), `ChangedBlockList`, `ChangedCfg` | same `Cfg`, distinct blocks, exact argument arity; replacements must be live and not `succ`'s own arguments; rejects if a block other than `pred` still branches to `succ`; `pred` need not branch to `succ` |
 | `retarget_successor` | Point every successor slot of `stmt` naming `old` at `new`. | `ChangedCfg` (none if nothing changed) | returns the count rewritten; `old` need not be live, `new` must be live |
-| `insert_block_arg` / `erase_block_arg` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchStatement`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
-| `erase_unused_block_arg` | Erase one argument of a CFG block, a statement-owned body, or a `new_block` block nothing owns yet, and renumber later ones, leaving what supplies the arguments (incoming edges, or the owner) unchanged; it supplies one value more until the caller shortens it. | `ChangedCfg` for a CFG block, `ChangedBlockArguments` otherwise | a block nothing owns must come from this `Rewriter`; the argument must be unused |
+| `insert_block_arg` / `erase_block_arg(.., Incoming::Rewrite)` | Insert or erase one block argument, renumbering later ones, and insert or remove the matching operand on each incoming edge through `BranchStatement`. `insert_block_arg` asks `forwarded(stmt, successor)` for each edge's new operand. | `ReplacedStatement` and `ChangedTerminator` per edge, then `ChangedCfg` | CFG blocks only; every rewritten edge is checked before any edit; an erased argument must be unused; every incoming edge needs an editable operand list (`NoSuccessorOperands` otherwise) |
+| `erase_block_arg(.., Incoming::Keep)` | Erase one argument of a CFG block, a statement-owned body, or a `new_block` block nothing owns yet, and renumber later ones, leaving what supplies the arguments (incoming edges, or the owner) unchanged; it supplies one value more until the caller shortens it. | `ChangedCfg` for a CFG block, `ChangedBlockArguments` otherwise | a block nothing owns must come from this `Rewriter`; the argument must be unused |
 
 Built on these operations, outside `kirin-ir`: `kirin_function::inline::inline_calls`
 inlines one level of calls in a CFG to specialized functions in the same stage,
@@ -2141,12 +2140,12 @@ axis — hence the column.
 | `ExpectedTerminator` | guard | the inserted statement is not a terminator | `create`/`insert` at `Terminator` |
 | `BlockHasTerminator(block)` | guard | the block already has a terminator | `create`/`insert` at `Terminator` |
 | `BlockArgumentArityMismatch { block, expected, found }` | guard | values do not line up one-for-one with the block's arguments | `merge_blocks`, `splice_block_*` |
-| `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg`, `erase_unused_block_arg` |
+| `BlockArgumentIndexOutOfRange { block, index }` | liveness | argument index past the block's argument list (for insertion, past its end) | `insert_block_arg`, `erase_block_arg` |
 | `ReplacementIsMergedArgument { block, value }` | guard | a replacement is one of the merged block's own arguments, which the merge deletes | `merge_blocks` |
 | `BlockHasPredecessors { block, pred }` | guard | `pred` still branches to the block being removed; retarget its edges first | `erase_body`, `erase_statement`, `erase_digraph_members`, `replace_statement`, `merge_blocks` |
-| `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_unused_block_arg`, `erase_body` |
-| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchStatement` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` |
-| `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` |
+| `BlockArgumentInUse { block, index }` | guard | the argument still has uses (or, for `erase_body`, uses outside the body); replace them first | `erase_block_arg`, `erase_body` |
+| `NoSuccessorOperands { stmt, successor }` | guard | an incoming edge's `BranchStatement` gives no editable operand list for that successor | `insert_block_arg`, `erase_block_arg` with `Rewrite` |
+| `SuccessorOperandIndexOutOfRange { stmt, successor, index }` | guard | an incoming edge forwards too few operands for `index` (its arity disagrees with the block's) | `insert_block_arg`, `erase_block_arg` with `Rewrite` |
 | `OperandIndexOutOfRange { stmt, index }` | liveness | operand index past the statement's operand list | `replace_operand` |
 | `NotInBlockBody(stmt)` | guard | for `create`/`insert` at `Before`/`After`, the anchor is owned by a graph (or nothing), not a block; for `erase_statement` and `replace_statement`, the statement is owned by nothing; for `replace_with_fewer_results` dropping results, the statement is not in a block | `erase_statement`, `create`/`insert`, `replace_statement`, `replace_with_fewer_results` |
 | `StatementResultsInUse(stmt)` | guard | a result of the statement is still used elsewhere (for `erase_body`, outside the body; for `erase_digraph_members`, outside the erased statements); replace those uses first | `erase_statement`, `erase_body`, `erase_digraph_members` |
@@ -2168,7 +2167,7 @@ axis — hence the column.
 | `MovedIntoItself { stmt, anchor }` | guard | the anchor is nested in the moved statement, which would make it its own ancestor | `move_before`, `move_after` |
 | `CfgSplicedIntoItself { source, anchor }` | guard | the anchor block is in `source` or nested in one of its blocks, which would place `source`'s blocks inside themselves | `splice_cfg_after` |
 | `SplicedIntoItself { source, anchor }` | guard | the anchor is in `source` or nested in one of its statements, which would place a spliced statement next to or inside itself | `splice_block_before`, `splice_block_after` |
-| `BodyNotDetached(body)` | guard | the body to adopt, erase, or edit is owned by nothing but was not created by this `Rewriter` (the builder left it unowned); only `new_*` bodies and `clone_cfg` copies can be adopted, erased, or edited on their own | `create`, `replace_statement`, `erase_body`, `erase_unused_block_arg` |
+| `BodyNotDetached(body)` | guard | the body to adopt, erase, or edit is owned by nothing but was not created by this `Rewriter` (the builder left it unowned); only `new_*` bodies and `clone_cfg` copies can be adopted, erased, or edited on their own | `create`, `replace_statement`, `erase_body`, `erase_block_arg` with `Keep` |
 | `PortInUse(port)` | guard | a port of the graph being erased is still used outside it; replace those uses first | `erase_body` |
 
 The immediate `MutationEvent` vocabulary recorded by these methods is

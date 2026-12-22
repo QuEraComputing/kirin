@@ -343,10 +343,11 @@ pub enum RewriteError {
     /// themselves.
     CfgSplicedIntoItself { source: CFG, anchor: Block },
     /// A definition passed to `create` or `replace_statement` names, or
-    /// `erase_body` or `erase_unused_block_arg` is given, a body that nothing
-    /// owns but this `Rewriter` did not create, such as one the builder left
-    /// unowned. Only bodies from `new_block`, `new_cfg`, `new_digraph`,
-    /// `new_ungraph` and `clone_cfg` can be adopted or edited on their own.
+    /// `erase_body` or `erase_block_arg` with `Incoming::Keep` is given, a
+    /// body that nothing owns but this `Rewriter` did not create, such as one
+    /// the builder left unowned. Only bodies from `new_block`, `new_cfg`,
+    /// `new_digraph`, `new_ungraph` and `clone_cfg` can be adopted or edited
+    /// on their own.
     BodyNotDetached(Body),
     /// Erasing the graph that declares this port would leave dangling uses.
     /// Replace them first.

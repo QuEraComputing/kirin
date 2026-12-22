@@ -1404,7 +1404,7 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
     // Drop the unused x; the edge must stop forwarding a.
     {
         let mut rw = Rewriter::new(&mut stage);
-        rw.erase_block_arg(target, 0).unwrap();
+        rw.erase_block_arg(target, 0, Incoming::Rewrite).unwrap();
     }
 
     assert_eq!(
@@ -1426,7 +1426,7 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
 }
 
 #[test]
-fn erase_unused_block_arg_leaves_edges_to_the_caller() {
+fn erase_block_arg_keeping_incoming_leaves_edges_to_the_caller() {
     // entry(a, b) -jump(a, b)-> target(x, y) { use y }
     let (mut stage, entry, target, jump, use_y) =
         jump_into_target(&[0, 1], &[TestType::I32, TestType::I64], 1);
@@ -1434,7 +1434,7 @@ fn erase_unused_block_arg_leaves_edges_to_the_caller() {
     let (real_x, real_y) = (arg(&stage, target, 0), arg(&stage, target, 1));
 
     let mut rw = Rewriter::new(&mut stage);
-    rw.erase_unused_block_arg(target, 0).unwrap();
+    rw.erase_block_arg(target, 0, Incoming::Keep).unwrap();
 
     assert_eq!(
         target.expect_info(rw.stage()).arguments(),
@@ -1460,7 +1460,7 @@ fn erase_unused_block_arg_leaves_edges_to_the_caller() {
 }
 
 #[test]
-fn erase_unused_block_arg_accepts_a_statement_owned_body() {
+fn erase_block_arg_keeping_incoming_accepts_a_statement_owned_body() {
     let mut stage = new_stage();
 
     // own_blocks { ^then(x, y) { use y } } { ^else }
@@ -1482,7 +1482,12 @@ fn erase_unused_block_arg_accepts_a_statement_owned_body() {
     let (real_x, real_y) = (arg(&stage, then_block, 0), arg(&stage, then_block, 1));
 
     let mut rw = Rewriter::new(&mut stage);
-    rw.erase_unused_block_arg(then_block, 0).unwrap();
+    // Rewriting the incoming values needs edges, which only a CFG block has.
+    assert_eq!(
+        rw.erase_block_arg(then_block, 0, Incoming::Rewrite),
+        Err(RewriteError::BlockNotInCfg(then_block))
+    );
+    rw.erase_block_arg(then_block, 0, Incoming::Keep).unwrap();
 
     assert_eq!(
         then_block.expect_info(rw.stage()).arguments(),
@@ -1501,13 +1506,13 @@ fn erase_unused_block_arg_accepts_a_statement_owned_body() {
 }
 
 #[test]
-fn erase_unused_block_arg_accepts_a_new_block_nothing_owns() {
+fn erase_block_arg_keeping_incoming_accepts_a_new_block_nothing_owns() {
     let mut stage = new_stage().finalize().unwrap();
     let mut rw = Rewriter::new(&mut stage);
     let block = rw.new_block([TestType::I32, TestType::I64]);
     let (x, y) = (arg(rw.stage(), block, 0), arg(rw.stage(), block, 1));
 
-    rw.erase_unused_block_arg(block, 0).unwrap();
+    rw.erase_block_arg(block, 0, Incoming::Keep).unwrap();
 
     assert_eq!(
         block.expect_info(rw.stage()).arguments(),
@@ -1525,14 +1530,14 @@ fn erase_unused_block_arg_accepts_a_new_block_nothing_owns() {
 }
 
 #[test]
-fn erase_unused_block_arg_rejects_a_block_the_builder_left_unowned() {
+fn erase_block_arg_keeping_incoming_rejects_a_block_the_builder_left_unowned() {
     let mut stage = new_stage();
     let spare = stage.block().argument(TestType::I32).new();
     let mut stage = stage.finalize().unwrap();
 
     let mut rw = Rewriter::new(&mut stage);
     assert_eq!(
-        rw.erase_unused_block_arg(spare, 0),
+        rw.erase_block_arg(spare, 0, Incoming::Keep),
         Err(RewriteError::BodyNotDetached(Body::Block(spare)))
     );
     assert_eq!(spare.expect_info(rw.stage()).arguments().len(), 1);
@@ -1546,28 +1551,28 @@ fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
 
     let mut rw = Rewriter::new(&mut stage);
     assert_eq!(
-        rw.erase_block_arg(target, 0),
+        rw.erase_block_arg(target, 0, Incoming::Rewrite),
         Err(RewriteError::BlockArgumentInUse {
             block: target,
             index: 0,
         })
     );
     assert_eq!(
-        rw.erase_block_arg(target, 1),
+        rw.erase_block_arg(target, 1, Incoming::Rewrite),
         Err(RewriteError::BlockArgumentIndexOutOfRange {
             block: target,
             index: 1,
         })
     );
     assert_eq!(
-        rw.erase_unused_block_arg(target, 0),
+        rw.erase_block_arg(target, 0, Incoming::Keep),
         Err(RewriteError::BlockArgumentInUse {
             block: target,
             index: 0,
         })
     );
     assert_eq!(
-        rw.erase_unused_block_arg(target, 1),
+        rw.erase_block_arg(target, 1, Incoming::Keep),
         Err(RewriteError::BlockArgumentIndexOutOfRange {
             block: target,
             index: 1,
@@ -1598,7 +1603,7 @@ fn block_arg_edits_reject_edges_without_successor_operands() {
         stmt: branch,
         successor: 0,
     });
-    assert_eq!(rw.erase_block_arg(target, 0), expected);
+    assert_eq!(rw.erase_block_arg(target, 0, Incoming::Rewrite), expected);
     assert_eq!(
         rw.insert_block_arg(target, 0, TestType::I32, |_, _| x)
             .map(|_| ()),
