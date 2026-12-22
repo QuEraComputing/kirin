@@ -2,10 +2,24 @@ use smallvec::SmallVec;
 
 use crate::arena::{GetInfo, GetInfoMut};
 use crate::{
-    Block, BlockArgument, Dialect, SSAKind, SSAValue, Statement, StatementParent, Successor,
+    Block, BlockArgument, BlockParent, Body, Dialect, SSAKind, SSAValue, Statement,
+    StatementParent, Successor,
 };
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
+
+/// What [`Rewriter::erase_block_arg`] does with the values supplied for the
+/// erased argument: the operands incoming edges forward to a CFG block, or
+/// what the statement owning a body binds to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Incoming {
+    /// Remove the matching operand from every incoming edge. Only for a
+    /// block of a CFG.
+    Rewrite,
+    /// Leave the incoming edges, or the owning statement, as they are; the
+    /// caller shortens them.
+    Keep,
+}
 
 impl<'a, L: Dialect> Rewriter<'a, L> {
     /// Point every successor slot of `stmt` that targets `old` at `new`,
@@ -113,21 +127,92 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         Ok(arg)
     }
 
-    /// Remove argument `index` of `block`, tombstoning it, and remove the
-    /// matching operand from every incoming edge (found through
-    /// [`BranchStatement`](crate::BranchStatement)). The argument must have no uses.
+    /// Remove argument `index` of `block`, tombstoning it and renumbering the
+    /// later ones. The argument must have no uses. `incoming` says what
+    /// happens to the values supplied for it:
     ///
-    /// Rejects, leaving the stage untouched, if `index` is out of range, the
-    /// argument is still used, an incoming edge has no editable operand list,
-    /// or an edge's operand list has no operand at `index`.
+    /// - [`Incoming::Rewrite`]: remove the matching operand from every
+    ///   incoming edge (found through
+    ///   [`BranchStatement`](crate::BranchStatement)). `block` must be a block
+    ///   of a CFG. Reads only the predecessors' terminators, not the rest of
+    ///   their blocks.
+    /// - [`Incoming::Keep`]: leave the edges into a CFG block, or the
+    ///   statement that owns the body, as they are. `block` may also be a body
+    ///   owned by a statement, or a [`Rewriter::new_block`] block that nothing
+    ///   owns yet. Until the caller shortens them, for example with
+    ///   [`Rewriter::replace_statement`] on each predecessor's terminator or on
+    ///   the owner, they supply one value more than `block` takes.
     ///
-    /// Reads only the predecessors' terminators, not the rest of their blocks.
+    /// Rejects, leaving the stage untouched, if `index` is out of range or
+    /// the argument is still used. With `Rewrite`, also if `block` is not in a
+    /// CFG ([`RewriteError::BlockNotInCfg`]), an incoming edge has no editable
+    /// operand list, or an edge's operand list has no operand at `index`.
+    /// With `Keep`, also if nothing owns `block` but this `Rewriter` did not
+    /// create it ([`RewriteError::BodyNotDetached`]).
     ///
-    /// Records, per rewritten terminator, [`MutationEvent::ReplacedStatement`]
-    /// then [`MutationEvent::ChangedTerminator`] for its block, then
-    /// [`MutationEvent::ChangedCfg`].
-    pub fn erase_block_arg(&mut self, block: Block, index: usize) -> Result<(), RewriteError> {
-        let cfg = self.owning_cfg(block)?;
+    /// With `Rewrite`, records, per rewritten terminator,
+    /// [`MutationEvent::ReplacedStatement`] then
+    /// [`MutationEvent::ChangedTerminator`] for its block, then
+    /// [`MutationEvent::ChangedCfg`]. With `Keep`, records
+    /// [`MutationEvent::ChangedCfg`] for a CFG block and
+    /// [`MutationEvent::ChangedBlockArguments`] otherwise.
+    pub fn erase_block_arg(
+        &mut self,
+        block: Block,
+        index: usize,
+        incoming: Incoming,
+    ) -> Result<(), RewriteError> {
+        match incoming {
+            Incoming::Rewrite => {
+                let cfg = self.owning_cfg(block)?;
+                let arg = self.unused_block_arg(block, index)?;
+                let edges = self.prepare_incoming_edges(block, |stmt, successor, operands| {
+                    if index >= operands.len() {
+                        return Err(RewriteError::SuccessorOperandIndexOutOfRange {
+                            stmt,
+                            successor,
+                            index,
+                        });
+                    }
+                    operands.remove(index);
+                    Ok(())
+                })?;
+                self.remove_block_arg(block, index, arg);
+                self.commit_incoming_edges(edges);
+                self.events.push(MutationEvent::ChangedCfg { cfg });
+            }
+            Incoming::Keep => {
+                let event = match self.live_block(block)?.parent {
+                    Some(BlockParent::CFG(cfg)) => MutationEvent::ChangedCfg { cfg },
+                    Some(BlockParent::Statement(_)) => {
+                        MutationEvent::ChangedBlockArguments { block }
+                    }
+                    None if self.unowned_bodies.contains(&Body::Block(block)) => {
+                        MutationEvent::ChangedBlockArguments { block }
+                    }
+                    None => return Err(RewriteError::BodyNotDetached(Body::Block(block))),
+                };
+                let arg = self.unused_block_arg(block, index)?;
+                self.remove_block_arg(block, index, arg);
+                self.events.push(event);
+            }
+        }
+        Ok(())
+    }
+
+    /// Remove argument `index`, `arg`, of `block`, tombstone it and renumber
+    /// the later arguments.
+    fn remove_block_arg(&mut self, block: Block, index: usize, arg: SSAValue) {
+        if let Some(info) = block.get_info_mut(self.stage) {
+            info.arguments.remove(index);
+        }
+        let _ = self.stage.ssas.delete(arg);
+        self.reindex_block_args(block, index);
+    }
+
+    /// Look up argument `index` of the live `block`, rejecting it if it is out
+    /// of range or still used.
+    fn unused_block_arg(&self, block: Block, index: usize) -> Result<SSAValue, RewriteError> {
         let arg: SSAValue = self
             .live_block(block)?
             .arguments
@@ -141,27 +226,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         {
             return Err(RewriteError::BlockArgumentInUse { block, index });
         }
-        let edges = self.prepare_incoming_edges(block, |stmt, successor, operands| {
-            if index >= operands.len() {
-                return Err(RewriteError::SuccessorOperandIndexOutOfRange {
-                    stmt,
-                    successor,
-                    index,
-                });
-            }
-            operands.remove(index);
-            Ok(())
-        })?;
-
-        if let Some(info) = block.get_info_mut(self.stage) {
-            info.arguments.remove(index);
-        }
-        let _ = self.stage.ssas.delete(arg);
-        self.reindex_block_args(block, index);
-
-        self.commit_incoming_edges(edges);
-        self.events.push(MutationEvent::ChangedCfg { cfg });
-        Ok(())
+        Ok(arg)
     }
 
     /// For every predecessor's terminator that branches to `block`, apply
@@ -198,7 +263,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                     .ok_or(RewriteError::NoSuccessorOperands { stmt, successor })?;
                 edit(stmt, successor, operands)?;
             }
-            let prepared = self.prepare_replacement(stmt, &definition)?;
+            let prepared = self.prepare_replacement(stmt, &definition, &[])?;
             edges.push((stmt, prepared, definition));
         }
         Ok(edges)

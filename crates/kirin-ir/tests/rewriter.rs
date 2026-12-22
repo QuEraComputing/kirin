@@ -815,6 +815,137 @@ fn replace_statement_preserves_result_identity() {
 }
 
 #[test]
+fn replace_with_fewer_results_keeps_and_renumbers_the_rest() {
+    let mut stage = new_stage();
+
+    // %a, %b = split; use %b
+    let (split, a, b) = make_split(&mut stage);
+    let consumer = stage.statement().definition(BuilderDialect::Use(b)).new();
+    let _block = stage.block().stmt(split).stmt(consumer).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    let any = ResultValue::from(TestSSAValue(9_999));
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Wire(any), &[1]),
+        Err(RewriteError::ResultInUse {
+            stmt: split,
+            index: 1
+        })
+    );
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Wire(any), &[2]),
+        Err(RewriteError::ResultIndexOutOfRange {
+            stmt: split,
+            index: 2
+        })
+    );
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Nop, &[0]),
+        Err(RewriteError::ResultArityMismatch {
+            stmt: split,
+            expected: 1,
+            found: 0
+        })
+    );
+    // The replacement may not read the result it drops: `%b = compute %a`
+    // dropping %a would leave `compute` reading a deleted value.
+    let kept = ResultValue::from(b);
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Compute(a, kept), &[0]),
+        Err(RewriteError::ResultInUse {
+            stmt: split,
+            index: 0
+        })
+    );
+    assert!(rw.events().is_empty());
+
+    // Drop the unused %a: %b becomes result 0 and keeps its use.
+    rw.replace_with_fewer_results(split, BuilderDialect::Wire(any), &[0])
+        .unwrap();
+    match split.definition(rw.stage()) {
+        BuilderDialect::Wire(r) => assert_eq!(SSAValue::from(*r), b),
+        other => panic!("expected Wire, got {other:?}"),
+    }
+    assert!(rw.stage().ssa_arena().get(a).is_none());
+    assert_eq!(
+        *b.get_info(rw.stage()).unwrap().kind(),
+        SSAKind::Result(split, 0)
+    );
+    assert_eq!(uses_set(rw.stage(), b), HashSet::from([so(consumer, 0)]));
+    verify_derived(rw.stage()).unwrap();
+}
+
+/// A `DiGraph` member drops an unused result like a block statement does:
+/// its edges are keyed by value and a yield is a use, so the kept result
+/// keeps both.
+#[test]
+fn replace_with_fewer_results_drops_an_unused_result_of_a_digraph_member() {
+    let mut stage = new_stage();
+
+    // digraph { %a, %b = split; use %b } yields %b
+    let (split, a, b) = make_split(&mut stage);
+    let consumer = stage.statement().definition(BuilderDialect::Use(b)).new();
+    let dg = stage
+        .digraph()
+        .node(split)
+        .node(consumer)
+        .yield_value(b)
+        .new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnDiGraph(dg))
+        .new();
+    let _block = stage.block().stmt(owner).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    // %b is used by `use` and by the yield, so it cannot be dropped.
+    let any = ResultValue::from(TestSSAValue(9_999));
+    assert_eq!(
+        rw.replace_with_fewer_results(split, BuilderDialect::Wire(any), &[1]),
+        Err(RewriteError::ResultInUse {
+            stmt: split,
+            index: 1
+        })
+    );
+    rw.replace_with_fewer_results(split, BuilderDialect::Wire(any), &[0])
+        .unwrap();
+
+    assert!(rw.stage().ssa_arena().get(a).is_none());
+    assert_eq!(
+        *b.get_info(rw.stage()).unwrap().kind(),
+        SSAKind::Result(split, 0)
+    );
+    let info = dg.expect_info(rw.stage());
+    assert_eq!(info.graph().edge_count(), 1, "split -> use, keyed by %b");
+    assert_eq!(info.yields(), &[b]);
+    verify_derived(rw.stage()).unwrap();
+}
+
+/// An `UnGraph` edge statement's result is a wire, so it is never dropped,
+/// even when nothing reads it.
+#[test]
+fn replace_with_fewer_results_rejects_an_ungraph_member() {
+    let mut stage = new_stage();
+    let (edge, _wire) = make_wire(&mut stage);
+    let ug = stage.ungraph().edge(edge).new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnUnGraph(ug))
+        .new();
+    let _block = stage.block().stmt(owner).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    assert_eq!(
+        rw.replace_with_fewer_results(edge, BuilderDialect::Nop, &[0]),
+        Err(RewriteError::NotInBlockBody(edge))
+    );
+    assert!(rw.events().is_empty());
+}
+
+#[test]
 fn replace_statement_with_the_same_definition_records_nothing() {
     let mut stage = new_stage();
 

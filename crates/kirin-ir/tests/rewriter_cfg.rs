@@ -1404,7 +1404,7 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
     // Drop the unused x; the edge must stop forwarding a.
     {
         let mut rw = Rewriter::new(&mut stage);
-        rw.erase_block_arg(target, 0).unwrap();
+        rw.erase_block_arg(target, 0, Incoming::Rewrite).unwrap();
     }
 
     assert_eq!(
@@ -1426,20 +1426,153 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
 }
 
 #[test]
-fn erase_block_arg_rejects_used_and_out_of_range_arguments() {
+fn erase_block_arg_keeping_incoming_leaves_edges_to_the_caller() {
+    // entry(a, b) -jump(a, b)-> target(x, y) { use y }
+    let (mut stage, entry, target, jump, use_y) =
+        jump_into_target(&[0, 1], &[TestType::I32, TestType::I64], 1);
+    let (real_a, real_b) = (arg(&stage, entry, 0), arg(&stage, entry, 1));
+    let (real_x, real_y) = (arg(&stage, target, 0), arg(&stage, target, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    rw.erase_block_arg(target, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        target.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(target, 0)
+    );
+    assert_eq!(uses_set(rw.stage(), real_y), HashSet::from([so(use_y, 0)]));
+    // The jump still forwards a.
+    assert_eq!(jump_args(rw.stage(), jump), vec![real_a, real_b]);
+
+    // The caller shortens the jump.
+    rw.replace_statement(
+        jump,
+        BuilderDialect::Jump(Successor::from_block(target), vec![real_b]),
+    )
+    .unwrap();
+    assert!(uses_set(rw.stage(), real_a).is_empty());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_accepts_a_statement_owned_body() {
+    let mut stage = new_stage();
+
+    // own_blocks { ^then(x, y) { use y } } { ^else }
+    let y = stage.block_argument().index(1);
+    let use_y = stage.statement().definition(BuilderDialect::Use(y)).new();
+    let then_block = stage
+        .block()
+        .argument(TestType::I32)
+        .argument(TestType::I64)
+        .stmt(use_y)
+        .new();
+    let else_block = stage.block().new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnBlocks(then_block, else_block))
+        .new();
+    let _block = stage.block().stmt(owner).new();
+    let mut stage = stage.finalize().unwrap();
+    let (real_x, real_y) = (arg(&stage, then_block, 0), arg(&stage, then_block, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    // Rewriting the incoming values needs edges, which only a CFG block has.
+    assert_eq!(
+        rw.erase_block_arg(then_block, 0, Incoming::Rewrite),
+        Err(RewriteError::BlockNotInCfg(then_block))
+    );
+    rw.erase_block_arg(then_block, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        then_block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(then_block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block: then_block }]
+    );
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_accepts_a_new_block_nothing_owns() {
+    let mut stage = new_stage().finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+    let block = rw.new_block([TestType::I32, TestType::I64]);
+    let (x, y) = (arg(rw.stage(), block, 0), arg(rw.stage(), block, 1));
+
+    rw.erase_block_arg(block, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(y)]
+    );
+    assert!(ssa_deleted(rw.stage(), x));
+    assert_eq!(
+        y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block }]
+    );
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_rejects_a_block_the_builder_left_unowned() {
+    let mut stage = new_stage();
+    let spare = stage.block().argument(TestType::I32).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    assert_eq!(
+        rw.erase_block_arg(spare, 0, Incoming::Keep),
+        Err(RewriteError::BodyNotDetached(Body::Block(spare)))
+    );
+    assert_eq!(spare.expect_info(rw.stage()).arguments().len(), 1);
+    assert!(rw.events().is_empty());
+}
+
+#[test]
+fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     let (mut stage, _entry, target, _jump, _use_x) = jump_into_target(&[0], &[TestType::I32], 0);
     let args_before = target.expect_info(&stage).arguments().to_vec();
 
     let mut rw = Rewriter::new(&mut stage);
     assert_eq!(
-        rw.erase_block_arg(target, 0),
+        rw.erase_block_arg(target, 0, Incoming::Rewrite),
         Err(RewriteError::BlockArgumentInUse {
             block: target,
             index: 0,
         })
     );
     assert_eq!(
-        rw.erase_block_arg(target, 1),
+        rw.erase_block_arg(target, 1, Incoming::Rewrite),
+        Err(RewriteError::BlockArgumentIndexOutOfRange {
+            block: target,
+            index: 1,
+        })
+    );
+    assert_eq!(
+        rw.erase_block_arg(target, 0, Incoming::Keep),
+        Err(RewriteError::BlockArgumentInUse {
+            block: target,
+            index: 0,
+        })
+    );
+    assert_eq!(
+        rw.erase_block_arg(target, 1, Incoming::Keep),
         Err(RewriteError::BlockArgumentIndexOutOfRange {
             block: target,
             index: 1,
@@ -1470,7 +1603,7 @@ fn block_arg_edits_reject_edges_without_successor_operands() {
         stmt: branch,
         successor: 0,
     });
-    assert_eq!(rw.erase_block_arg(target, 0), expected);
+    assert_eq!(rw.erase_block_arg(target, 0, Incoming::Rewrite), expected);
     assert_eq!(
         rw.insert_block_arg(target, 0, TestType::I32, |_, _| x)
             .map(|_| ()),
