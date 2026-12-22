@@ -234,7 +234,8 @@ pub enum RewriteError {
     OperandIndexOutOfRange { stmt: Statement, index: usize },
     /// The statement's parent is not a block body. Erasing/inserting relative to
     /// `DiGraph`/`UnGraph`-owned statements needs graph surgery, deferred to a
-    /// later slice.
+    /// later slice. `replace_with_fewer_results` also returns it for an
+    /// `UnGraph` member, whose results are wires.
     NotInBlockBody(Statement),
     /// The statement defines results that are still used elsewhere, so erasing it
     /// would leave dangling uses. Replace those uses first.
@@ -1406,10 +1407,10 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
     ///
     /// Rejects, leaving the stage untouched, for the reasons
     /// [`Rewriter::replace_statement`] does, if `dropped` is not empty and
-    /// `stmt` is not in a block ([`RewriteError::NotInBlockBody`]), or if an
-    /// index in `dropped` is out of range
-    /// ([`RewriteError::ResultIndexOutOfRange`]) or its result is still used
-    /// or read by `definition` ([`RewriteError::ResultInUse`]).
+    /// `stmt` is an `UnGraph` member, whose results are wires
+    /// ([`RewriteError::NotInBlockBody`]), or if an index in `dropped` is out
+    /// of range ([`RewriteError::ResultIndexOutOfRange`]) or its result is
+    /// still used or read by `definition` ([`RewriteError::ResultInUse`]).
     ///
     /// Records the events [`Rewriter::replace_statement`] does.
     pub fn replace_with_fewer_results(
@@ -1466,9 +1467,12 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             )
         };
 
-        // A graph member's results are graph structure (`UnGraph` wires,
-        // `DiGraph` yields), so only a block statement drops results.
-        if !dropped.is_empty() && !matches!(parent, StatementParent::Block(_)) {
+        // An `UnGraph` edge statement's result is a wire, so an `UnGraph`
+        // member's results are graph structure, not values to drop. A
+        // `DiGraph` member's are not: a yield is a use, which the check
+        // below rejects, and an edge is keyed by its value, which a kept
+        // result keeps.
+        if !dropped.is_empty() && matches!(parent, StatementParent::UnGraph(_)) {
             return Err(RewriteError::NotInBlockBody(stmt));
         }
         for &index in dropped {
