@@ -565,7 +565,8 @@ fn module_symbol_marker_rejects_invalid_fields_and_wrappers() {
 }
 
 /// A derived `BranchStatement` cannot tell which field holds a successor's
-/// operands, so a statement with a successor needs `#[kirin(branch_statement)]`.
+/// operands, so a statement with a successor is rejected. The error names both
+/// fixes: wrapping the branch in its own type, or `#[kirin(branch_statement)]`.
 #[test]
 fn test_dialect_derive_rejects_successor_without_branch_statement() {
     let input: syn::DeriveInput = syn::parse_quote! {
@@ -577,7 +578,9 @@ fn test_dialect_derive_rejects_successor_without_branch_statement() {
     };
     let err = generate_dialect(&input).unwrap_err().to_string();
     assert!(
-        err.contains("`Jump` has a successor") && err.contains("branch_statement"),
+        err.contains("`Jump` has a successor")
+            && err.contains("#[wraps]")
+            && err.contains("#[kirin(branch_statement)]"),
         "unexpected error: {err}"
     );
 }

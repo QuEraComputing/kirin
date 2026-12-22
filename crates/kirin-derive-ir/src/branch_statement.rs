@@ -12,7 +12,9 @@ use quote::quote;
 /// Rejects a statement with a successor: `BranchStatement` must return that
 /// successor's operands, and the derive cannot tell which field holds them,
 /// so the dialect has to mark itself `#[kirin(branch_statement)]` and
-/// implement the trait by hand.
+/// implement the trait by hand. To keep the derived `#[wraps]` forwarding
+/// for its other statements, the dialect can instead move the branch into
+/// its own type, implement the trait by hand there, and wrap that type.
 ///
 /// Structs bind their wrapped field with `let Self #pattern = self;`; enum
 /// variants already have it bound by the generated `match`.
@@ -28,8 +30,10 @@ fn branch_statement_body(
             let name = &stmt_ctx.stmt.name;
             return Err(darling::Error::custom(format!(
                 "`{name}` has a successor, and the derive cannot tell which \
-                 field holds its operands: mark the dialect \
-                 `#[kirin(branch_statement)]` and implement `BranchStatement` by hand"
+                 field holds its operands: move `{name}` into its own type that \
+                 implements `BranchStatement` by hand and `#[wraps]` it, or mark \
+                 the dialect `#[kirin(branch_statement)]` and implement \
+                 `BranchStatement` by hand for every statement"
             ))
             .with_span(name));
         }
