@@ -148,8 +148,8 @@ pub trait BranchStatement {
 /// Lets a pass drop results nothing needs without knowing the dialect: it
 /// rebuilds the operation with [`without_results`](Self::without_results), the
 /// yields with [`without_yielded`](Self::without_yielded), and removes the
-/// matching body arguments starting at
-/// [`first_carried_arg`](Self::first_carried_arg).
+/// matching body arguments, which
+/// [`results_from_yields`](Self::results_from_yields) locates.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
 /// `#[wraps]` variants and returns `None` otherwise. A dialect with such
@@ -165,14 +165,20 @@ pub trait YieldsIntoResults: Sized {
     /// not a yield.
     fn without_yielded(&self, dropped: &[usize]) -> Option<Self>;
 
-    /// Return the index, in each body's arguments, of the argument that
-    /// receives result 0's value on the next iteration: `None` if the bodies
-    /// receive no values back, as for `scf.if`, and `Some(1)` for `scf.for`,
-    /// whose first argument is the induction variable. It is also `None` for a
-    /// yield and for any operation whose results do not come from yields, so
-    /// `None` means "no carried arguments" only where
-    /// [`without_results`](Self::without_results) returns `Some`.
-    fn first_carried_arg(&self) -> Option<usize>;
+    /// Return where this operation's bodies receive its results back, or
+    /// `None` if its results do not come from yields, as for a yield itself.
+    fn results_from_yields(&self) -> Option<ResultsFromYields>;
+}
+
+/// Where an operation whose results come from its bodies' yields passes them
+/// back into its bodies; see [`YieldsIntoResults::results_from_yields`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ResultsFromYields {
+    /// The index, in each body's arguments, of the argument that receives
+    /// result 0's value on the next iteration: `None` if the bodies receive
+    /// no values back, as for `scf.if`, and `Some(1)` for `scf.for`, whose
+    /// first argument is the induction variable.
+    pub first_carried_arg: Option<usize>,
 }
 
 /// The base trait that all dialects must implement.

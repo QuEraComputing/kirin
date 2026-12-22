@@ -1187,13 +1187,13 @@ impl ::kirin::ir::YieldsIntoResults for CfOps {
             }
         }
     }
-    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
         match self {
             Self::Branch(field_0) => {
-                <BranchStatement as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+                <BranchStatement as ::kirin::ir::YieldsIntoResults>::results_from_yields(field_0)
             }
             Self::Return(field_0) => {
-                <ReturnOp as ::kirin::ir::YieldsIntoResults>::first_carried_arg(field_0)
+                <ReturnOp as ::kirin::ir::YieldsIntoResults>::results_from_yields(field_0)
             }
         }
     }

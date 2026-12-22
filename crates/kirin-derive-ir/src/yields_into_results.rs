@@ -173,10 +173,10 @@ pub(crate) fn yields_into_results_template(
         ))
         .method(method(
             crate_path,
-            "first_carried_arg",
+            "results_from_yields",
             Vec::new(),
             quote! {},
-            quote! { ::core::option::Option<usize> },
+            quote! { ::core::option::Option<#crate_path::ResultsFromYields> },
             Returns::Value,
         ))
 }

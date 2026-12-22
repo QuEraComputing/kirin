@@ -15,8 +15,10 @@ impl<T: CompileTimeValue> YieldsIntoResults for If<T> {
         None
     }
 
-    fn first_carried_arg(&self) -> Option<usize> {
-        None
+    fn results_from_yields(&self) -> Option<ResultsFromYields> {
+        Some(ResultsFromYields {
+            first_carried_arg: None,
+        })
     }
 }
 
@@ -36,8 +38,10 @@ impl<T: CompileTimeValue> YieldsIntoResults for For<T> {
         None
     }
 
-    fn first_carried_arg(&self) -> Option<usize> {
-        Some(1)
+    fn results_from_yields(&self) -> Option<ResultsFromYields> {
+        Some(ResultsFromYields {
+            first_carried_arg: Some(1),
+        })
     }
 }
 
@@ -53,7 +57,7 @@ impl<T: CompileTimeValue> YieldsIntoResults for Yield<T> {
         })
     }
 
-    fn first_carried_arg(&self) -> Option<usize> {
+    fn results_from_yields(&self) -> Option<ResultsFromYields> {
         None
     }
 }

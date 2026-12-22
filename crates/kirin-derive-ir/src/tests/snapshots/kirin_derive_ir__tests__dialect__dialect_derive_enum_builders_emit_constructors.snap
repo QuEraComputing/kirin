@@ -1413,7 +1413,7 @@ impl<T: CompileTimeValue> ::kirin::ir::YieldsIntoResults for Arith<T> {
             }
         }
     }
-    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
         match self {
             Self::Add {
                 lhs,

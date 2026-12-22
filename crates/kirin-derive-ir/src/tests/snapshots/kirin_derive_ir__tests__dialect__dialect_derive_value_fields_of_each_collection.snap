@@ -1422,7 +1422,7 @@ impl ::kirin::ir::YieldsIntoResults for ValueFieldsOp {
             }
         }
     }
-    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
         match self {
             Self::Named {
                 lhs,

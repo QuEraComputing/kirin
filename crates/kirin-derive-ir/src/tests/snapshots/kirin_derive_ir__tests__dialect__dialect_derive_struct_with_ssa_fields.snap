@@ -793,7 +793,7 @@ impl ::kirin::ir::YieldsIntoResults for BinaryOp {
             ::core::option::Option::None
         }
     }
-    fn first_carried_arg(&self) -> ::core::option::Option<usize> {
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
         {
             let _ = ();
             ::core::option::Option::None

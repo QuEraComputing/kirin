@@ -242,7 +242,7 @@ macro_rules! empty_impls {
             fn without_yielded(&self, _dropped: &[usize]) -> Option<Self> {
                 None
             }
-            fn first_carried_arg(&self) -> Option<usize> {
+            fn results_from_yields(&self) -> Option<crate::ResultsFromYields> {
                 None
             }
         }

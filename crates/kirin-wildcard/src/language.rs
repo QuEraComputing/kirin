@@ -117,10 +117,10 @@ impl<L: Dialect> YieldsIntoResults for PatternLanguage<L> {
         }
     }
 
-    fn first_carried_arg(&self) -> Option<usize> {
+    fn results_from_yields(&self) -> Option<ResultsFromYields> {
         match self {
-            Self::Statement(stmt) => stmt.first_carried_arg(),
-            Self::Wildcard(statement) => statement.first_carried_arg(),
+            Self::Statement(stmt) => stmt.results_from_yields(),
+            Self::Wildcard(statement) => statement.results_from_yields(),
         }
     }
 }
