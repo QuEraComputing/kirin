@@ -38,7 +38,8 @@
 //! ```
 //!
 //! The matched statements are the producers of the `rewrite` root, followed
-//! through operands and stopping at holes (`wildcard.hole`). The
+//! through operands and stopping at holes (`wildcard.hole`) and rests
+//! (`wildcard.rest`). The
 //! replacement body's actions run in order, so a `replace` must redirect a
 //! statement's uses before an `erase` removes it, unless the pattern checks
 //! that they are unused. Erasing a statement whose results are still used

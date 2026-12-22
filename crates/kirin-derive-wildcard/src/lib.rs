@@ -38,7 +38,11 @@ use proc_macro::TokenStream;
 /// a list `[..]` a `Vec` field, so `match_stmt![Return::r#return([a, b])]`
 /// matches a `ret` of two values and `let (q, [r]) = create![..];` fills a
 /// single result field, then a list of one. A list matches exactly as many
-/// values.
+/// values, unless an argument list of a `match_stmt![..]` holds `..`, which
+/// stands for zero or more values: `[r, ..]` matches a list starting with
+/// `r`, `[.., r]` one ending with it, `[r, _, ..]` one of at least two
+/// values, and `[..]` any list. A list holds at most one `..`, and
+/// `create![..]` none, as it builds every value.
 ///
 /// A `create![..]` fills a `Block` field with a block written in place:
 /// `{ .. }` for a block without block arguments, or `|i, acc| { .. }` for

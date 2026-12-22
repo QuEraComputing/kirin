@@ -28,8 +28,8 @@ pub enum RuleErrorKind {
     /// A statement of the language in the pattern body is not the root or
     /// one of its producers, so nothing would match it.
     NotRootProducer { position: usize },
-    /// An operand of a matched statement is neither a hole nor the result of
-    /// a matched statement.
+    /// An operand of a matched statement is neither a hole, a rest nor the
+    /// result of a matched statement.
     UnsupportedOperand { position: usize },
     /// A matched statement has two `wildcard.rest`s in one operand list,
     /// which leaves open which values each stands for.
