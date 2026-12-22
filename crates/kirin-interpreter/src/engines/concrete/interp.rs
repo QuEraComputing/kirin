@@ -20,7 +20,7 @@ use super::frames::{CallRequest, FrameStackItem};
 /// Concrete execution has no analysis contexts: every call allocates its own
 /// activation, so the context key is [`Infallible`] — uninhabited, which makes
 /// it *impossible* for two calls to share an environment through a common key.
-/// Only [`EnvStore::alloc`] is reachable.
+/// Only fresh, unkeyed allocation is reachable.
 type ConcreteEnv<V> = EnvStore<Infallible, SSAValue, V>;
 
 /// Concrete interpreter mechanism parameterized by one private frame-stack-item type.
@@ -164,7 +164,9 @@ where
     Lk: Linker<S>,
 {
     fn alloc_env(&mut self) -> EnvIndex {
-        self.env.alloc()
+        // Reserve a few parameters and results up front. Each invocation owns
+        // its bindings, so never size this map from the entire SSA arena.
+        self.env.alloc_with_capacity(8)
     }
 
     fn free_env(&mut self, index: EnvIndex) -> Result<(), E> {

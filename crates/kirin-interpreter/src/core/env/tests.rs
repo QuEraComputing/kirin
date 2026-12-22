@@ -115,3 +115,18 @@ fn an_invalid_handle_is_distinguishable_from_an_absent_anchor() {
     );
     assert!(env.environment(index).is_err());
 }
+
+#[test]
+fn reserving_a_call_environment_does_not_bind_or_limit_slots() {
+    let mut env = Anonymous::new();
+    let call = env.alloc_with_capacity(8);
+    assert_eq!(env.read(call, ssa(0)), Ok(None));
+    for i in 0..32 {
+        env.write(call, ssa(i), i as i64).unwrap();
+    }
+    let next = env.alloc_with_capacity(8);
+    for i in 0..32 {
+        assert_eq!(env.read(call, ssa(i)), Ok(Some(i as i64)));
+        assert_eq!(env.read(next, ssa(i)), Ok(None));
+    }
+}
