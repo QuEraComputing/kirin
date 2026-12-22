@@ -1,7 +1,7 @@
 use kirin_demand::DemandedValues;
 use kirin_ir::{
-    Block, Dialect, GetInfo, HasCallableBody, RewriteError, Rewriter, SSAValue, StageInfo,
-    Statement, YieldsIntoResults,
+    Block, Dialect, GetInfo, HasCallableBody, Incoming, RewriteError, Rewriter, SSAValue,
+    StageInfo, Statement, YieldsIntoResults,
 };
 
 use super::DeadCodeElimination;
@@ -49,7 +49,7 @@ where
         if let Some(first) = shrink.first_carried {
             for &body in &shrink.bodies {
                 for &index in shrink.dropped.iter().rev() {
-                    rewriter.erase_unused_block_arg(body, first + index)?;
+                    rewriter.erase_block_arg(body, first + index, Incoming::Keep)?;
                 }
             }
         }
@@ -66,7 +66,7 @@ where
     ) -> Option<Shrink<L>> {
         let definition = stmt.expect_info(stage).definition();
         let bodies: Vec<Block> = definition.blocks().copied().collect();
-        let first_carried = definition.first_carried_arg();
+        let first_carried = definition.results_from_yields()?.first_carried_arg;
         // A carried value stays if a body still needs it.
         let carried_dead = |index: usize| {
             first_carried.is_none_or(|first| {

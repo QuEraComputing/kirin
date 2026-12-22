@@ -2,8 +2,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use kirin_demand::DemandedValues;
 use kirin_ir::{
-    Block, CFG, Dialect, GetInfo, HasCallableBody, RewriteError, Rewriter, SSAValue, StageInfo,
-    Statement, YieldsIntoResults,
+    Block, CFG, Dialect, GetInfo, HasCallableBody, Incoming, RewriteError, Rewriter, SSAValue,
+    StageInfo, Statement, YieldsIntoResults,
 };
 
 use super::DeadCodeElimination;
@@ -30,7 +30,7 @@ where
         }
         for (block, indices) in dead_args {
             for &index in indices.iter().rev() {
-                rewriter.erase_unused_block_arg(block, index)?;
+                rewriter.erase_block_arg(block, index, Incoming::Keep)?;
             }
         }
         Ok(())
