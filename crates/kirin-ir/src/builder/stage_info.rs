@@ -211,6 +211,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let mut stage = StageInfo {
             nodes: self.nodes,
             ssas: self.ssas.into_finished(),
+            positions: Default::default(),
         };
         // A savepoint left open has nothing left to return to.
         stage.commit_frames();
@@ -246,6 +247,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
         *stage = StageInfo {
             nodes: self.nodes,
             ssas: self.ssas.into_finished(),
+            positions: Default::default(),
         };
         if !keep {
             stage.rollback_session(session);
