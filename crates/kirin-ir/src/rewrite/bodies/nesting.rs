@@ -7,7 +7,7 @@ use crate::arena::GetInfo;
 use crate::rewrite::walk::tree;
 use crate::{BlockParent, Body, Dialect, Rewriter, Statement, StatementParent};
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: crate::MutationSink> Rewriter<'_, L, S> {
     /// Whether `place` is one of the bodies in `inside`, or nested in one at
     /// any depth.
     ///

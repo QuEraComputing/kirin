@@ -14,7 +14,7 @@ use crate::rewrite::rewriter::{
 };
 
 /// Shared lookups and block-list plumbing for the CFG surgery methods.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// The CFG whose block list holds the live block `block`, or
     /// [`RewriteError::UnknownBlock`] / [`RewriteError::BlockNotInCfg`].
     pub(super) fn owning_cfg(&self, block: Block) -> Result<CFG, RewriteError> {
@@ -171,7 +171,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
 
         self.link(LinkedList::single(block), cfg, prev, next);
 
-        self.events.push(MutationEvent::ChangedBlockList { cfg });
+        self.record(MutationEvent::ChangedBlockList { cfg });
         block
     }
 }

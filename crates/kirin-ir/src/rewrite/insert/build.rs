@@ -8,7 +8,7 @@ use crate::{Dialect, SSAValue, Statement, StatementInfo, Use};
 use crate::rewrite::bodies::bodies_of;
 use crate::rewrite::rewriter::{RewriteError, Rewriter, add_use};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// `stmt`'s operands, in order.
     pub(super) fn operands_of(&self, stmt: Statement) -> Vec<SSAValue> {
         stmt.expect_info(self.stage)

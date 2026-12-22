@@ -8,7 +8,7 @@ use crate::{
     UnGraph, UnGraphInfo,
 };
 
-impl<L: Dialect> Rewriter<'_, L> {
+impl<L: Dialect, S: crate::MutationSink> Rewriter<'_, L, S> {
     /// Create an empty block with arguments of `arg_types`, owned by nothing.
     ///
     /// The block is meant to become a statement's body, such as a branch of
@@ -26,7 +26,7 @@ impl<L: Dialect> Rewriter<'_, L> {
     /// called is tombstoned together with everything it holds, recording
     /// [`MutationEvent::ErasedStatement`](crate::MutationEvent::ErasedStatement)
     /// for each statement. A `Rewriter` dropped without `into_events`
-    /// tombstones it too, but records nothing anyone can read. After a panic
+    /// tombstones it too, delivering erasures to any configured sink. After a panic
     /// it is left for inspection instead.
     /// Unlike [`Rewriter::erase_body`], this cleanup does not check that
     /// nothing outside still refers to the block: a branch to it, or a use of

@@ -35,6 +35,7 @@ pub(crate) mod quarantine;
 mod results;
 mod retype;
 pub(crate) mod rewriter;
+mod tracking;
 pub(crate) mod ungraph;
 pub mod walk;
 
@@ -42,6 +43,7 @@ pub use clone::IRMap;
 pub use insert::InsertionPoint;
 pub use quarantine::{QuarantineCause, Quarantined};
 pub use rewriter::{MutationEvent, RewriteError, Rewriter};
+pub use tracking::{MutationLog, MutationSink, NoEvents};
 
 /// The borrow-only core of a pass, for whoever owns the stage — today
 /// [`Program::run_pass`](crate::Program::run_pass), which owns a stage

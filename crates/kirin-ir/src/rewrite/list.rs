@@ -58,7 +58,7 @@ impl<L: Dialect> ListItem<L> for Block {
 
 // Items and owners that are no longer live are skipped rather than
 // panicking on, as the rewriter's edits check liveness before linking.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Link `chain`, a chain of items not in any list, into `owner`'s list
     /// between `prev` and `next` (the list's head or tail when one is
     /// `None`), making `owner` the parent of each item. For a single item,
@@ -82,8 +82,8 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         prev: Option<Statement>,
         next: Option<Statement>,
     ) {
-        self.link_and_apply(chain, owner, prev, next, |events, stmt| {
-            events.push(MutationEvent::PlacedStatement { stmt });
+        self.link_and_apply(chain, owner, prev, next, |rw, stmt| {
+            rw.record(MutationEvent::PlacedStatement { stmt });
         });
     }
 
@@ -95,7 +95,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         owner: T::Owner,
         prev: Option<T>,
         next: Option<T>,
-        mut apply: impl FnMut(&mut Vec<MutationEvent>, T),
+        mut apply: impl FnMut(&mut Self, T),
     ) {
         let (Some(head), Some(tail)) = (chain.head, chain.tail) else {
             return;
@@ -112,7 +112,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
             } else {
                 T::node(info).next
             };
-            apply(&mut self.events, item);
+            apply(self, item);
         }
         if let Some(info) = head.get_info_mut(self.stage) {
             T::node(info).prev = prev;

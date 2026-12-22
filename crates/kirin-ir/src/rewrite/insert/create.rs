@@ -54,7 +54,7 @@ pub enum InsertionPoint {
     UnGraph(UnGraph),
 }
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Create a statement from `definition` at `insertion_pt`, returning its id.
     ///
     /// Every operand must be live ([`RewriteError::UnknownValue`]) and every
@@ -100,7 +100,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 reason => reason,
             })?;
         let stmt = self.build_statement(definition)?;
-        self.events.push(MutationEvent::CreatedStatement { stmt });
+        self.record(MutationEvent::CreatedStatement { stmt });
         self.place(stmt, placement);
         Ok(stmt)
     }
@@ -143,7 +143,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
                 reason: Box::new(RewriteError::InsertedIntoItself(stmt)),
             });
         }
-        self.events.push(MutationEvent::PlacedStatement { stmt });
+        self.record(MutationEvent::PlacedStatement { stmt });
         self.place(stmt, placement);
         Ok(())
     }

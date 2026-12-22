@@ -7,7 +7,7 @@ use crate::{
 
 use crate::rewrite::rewriter::{MutationEvent, PreparedReplacement, RewriteError, Rewriter};
 
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Point every successor slot of `stmt` that targets `old` at `new`,
     /// returning the number of slots rewritten.
     ///
@@ -53,7 +53,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         let after = self.block_successors(block);
         self.update_predecessors(block, &before, &after);
 
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.record(MutationEvent::ChangedCfg { cfg });
         Ok(count)
     }
 
@@ -109,7 +109,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         self.reindex_block_args(block, index + 1);
 
         self.commit_incoming_edges(edges);
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.record(MutationEvent::ChangedCfg { cfg });
         Ok(arg)
     }
 
@@ -160,7 +160,7 @@ impl<'a, L: Dialect> Rewriter<'a, L> {
         self.reindex_block_args(block, index);
 
         self.commit_incoming_edges(edges);
-        self.events.push(MutationEvent::ChangedCfg { cfg });
+        self.record(MutationEvent::ChangedCfg { cfg });
         Ok(())
     }
 

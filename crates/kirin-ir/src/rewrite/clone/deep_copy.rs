@@ -14,7 +14,7 @@ use crate::rewrite::rewriter::{RewriteError, Rewriter};
 /// branch to, or read a value from, a block listed after it. Last, the copied
 /// statements' operand uses are recorded, and the copied graphs' topology is
 /// built from them.
-impl<'a, L: Dialect> Rewriter<'a, L> {
+impl<'a, L: Dialect, S: crate::MutationSink> Rewriter<'a, L, S> {
     /// Copy `stmt` with everything nested in it, giving the copy fresh ids, and
     /// return the copy, detached: it has no parent until
     /// [`Rewriter::insert`] places it. Its results can be read before then,
