@@ -125,6 +125,7 @@ impl RuleModel {
                     }
                 }
                 StmtKind::Hole
+                | StmtKind::Rest
                 | StmtKind::Constraint { .. }
                 | StmtKind::Rewrite { .. }
                 | StmtKind::WalkResult(_)

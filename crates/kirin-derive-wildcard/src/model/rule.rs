@@ -88,6 +88,12 @@ impl RuleModel {
         self.add_statement(span, StmtKind::Hole, [(name, span)])
     }
 
+    /// Add a rest statement for `..` in a list argument. Its one result marks
+    /// the position of the values it stands for.
+    pub fn add_rest(&mut self, span: Span) -> StmtId {
+        self.add_statement(span, StmtKind::Rest, [(None, span)])
+    }
+
     /// Whether `id` is a hole's value rather than the result of a statement
     /// the rule writes.
     pub fn is_hole(&self, id: ValueId) -> bool {

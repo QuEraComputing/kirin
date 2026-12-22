@@ -104,6 +104,13 @@ impl RuleParser {
         self.model.statement(hole).results[0]
     }
 
+    /// Add a rest statement for `..` to the body and return its value.
+    pub(super) fn add_rest(&mut self, span: Span) -> ValueId {
+        let rest = self.model.add_rest(span);
+        self.model.push_body(rest);
+        self.model.statement(rest).results[0]
+    }
+
     /// Add a statement to the model and bind the names its `let` introduces.
     /// Fails, adding nothing, if a name is already bound, was used as a hole
     /// before this `let`, or appears twice in the pattern.

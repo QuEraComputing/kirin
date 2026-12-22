@@ -69,6 +69,58 @@ fn parse_statement_macro_rejects_nested_lists() {
     );
 }
 
+/// `..` in a list is one element of it: a rest statement's value.
+#[test]
+fn parse_statement_macro_reads_a_rest_in_a_list() {
+    let mut parser = parser();
+    let (_, args) = parser
+        .parse_statement_macro(
+            &parse_quote!(match_stmt![Func::r#return([r, ..])]),
+            StmtMacro::Match,
+        )
+        .unwrap();
+    assert_eq!(arg_shapes(&args), [Some(2)]);
+    let values = arg_ids(&args);
+    let model = parser.model;
+    let rest = model.statement(model.value(values[1]).stmt);
+    assert!(matches!(rest.kind, StmtKind::Rest));
+}
+
+#[test]
+fn parse_statement_macro_rejects_two_rests_in_a_list() {
+    assert_eq!(
+        error(parser().parse_statement_macro(
+            &parse_quote!(match_stmt![Func::r#return([.., r, ..])]),
+            StmtMacro::Match
+        )),
+        "a list `[..]` holds at most one `..`"
+    );
+}
+
+#[test]
+fn parse_statement_macro_rejects_a_rest_in_create() {
+    assert_eq!(
+        error(parser().parse_statement_macro(
+            &parse_quote!(create![Func::r#return([r, ..])]),
+            StmtMacro::Create
+        )),
+        "`..` can only be in a list of `match_stmt![..]`: `create![..]` builds every value"
+    );
+}
+
+#[test]
+fn parse_statement_macro_rejects_a_rest_outside_a_list() {
+    assert_eq!(
+        error(
+            parser().parse_statement_macro(
+                &parse_quote!(match_stmt![Arith::neg(..)]),
+                StmtMacro::Match
+            )
+        ),
+        "`..` can only be an element of a list `[..]`"
+    );
+}
+
 #[test]
 fn parse_statement_macro_makes_each_underscore_its_own_anonymous_hole() {
     let mut parser = parser();

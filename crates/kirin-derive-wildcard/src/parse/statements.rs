@@ -390,6 +390,12 @@ impl RuleParser {
     /// `match_stmt![..]` gives `_` a value; in `create![..]`, verification
     /// rejects it.
     pub(super) fn parse_operand(&mut self, arg: &syn::Expr) -> syn::Result<Use> {
+        if is_rest(arg) {
+            return Err(syn::Error::new_spanned(
+                arg,
+                "`..` can only be an element of a list `[..]`",
+            ));
+        }
         let syn::Expr::Infer(infer) = arg else {
             return self.parse_use(arg);
         };
@@ -455,6 +461,7 @@ impl RuleParser {
                 continue;
             };
             let mut values = vec![];
+            let mut has_rest = false;
             for elem in &list.elems {
                 if let syn::Expr::Array(inner) = elem {
                     return Err(syn::Error::new_spanned(
@@ -462,7 +469,28 @@ impl RuleParser {
                         "lists `[..]` of arguments cannot be nested",
                     ));
                 }
-                values.push(self.parse_operand(elem)?);
+                if !is_rest(elem) {
+                    values.push(self.parse_operand(elem)?);
+                    continue;
+                }
+                if allowed == StmtMacro::Create {
+                    return Err(syn::Error::new_spanned(
+                        elem,
+                        "`..` can only be in a list of `match_stmt![..]`: `create![..]` builds every value",
+                    ));
+                }
+                if has_rest {
+                    return Err(syn::Error::new_spanned(
+                        elem,
+                        "a list `[..]` holds at most one `..`",
+                    ));
+                }
+                has_rest = true;
+                let span = elem.span();
+                values.push(Use {
+                    value: self.add_rest(span),
+                    span,
+                });
             }
             args.push(Arg::List(values, list.span()));
         }
@@ -977,4 +1005,17 @@ impl RuleParser {
             .into_iter()
             .collect())
     }
+}
+
+/// Whether `expr` is `..`, a rest in a list argument.
+fn is_rest(expr: &syn::Expr) -> bool {
+    matches!(
+        expr,
+        syn::Expr::Range(syn::ExprRange {
+            start: None,
+            limits: syn::RangeLimits::HalfOpen(_),
+            end: None,
+            ..
+        })
+    )
 }
