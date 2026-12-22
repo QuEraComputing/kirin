@@ -1,0 +1,195 @@
+//! The stage-wide demand analysis, run through the analysis database.
+
+use kirin::ir::{HasCallableBody, HasResults};
+use kirin::prelude::{CompileStage, GetInfo, ParseProgramText, Program, SSAValue, StageInfo};
+use kirin_database::Database;
+use kirin_demand::StageDemand;
+use kirin_interpreter::{Body, Callee, Linker, SameStageLinker};
+use kirin_ir::Rewriter;
+use kirin_test_languages::ArithFunctionLanguage as L;
+
+type Db = Database<StageInfo<L>>;
+
+fn database(input: &str) -> (Db, CompileStage) {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    ParseProgramText::parse(&mut program, input).expect("the program parses");
+    let stage = program.stage_by_name("test").expect("stage @test exists");
+    let mut db = Database::new(program);
+    db.register::<StageDemand<L>>();
+    (db, stage)
+}
+
+/// The values of `function`'s body, one list per block in block order: the
+/// block's arguments, then its statements' results.
+fn values(db: &Db, stage: CompileStage, function: &str) -> Vec<Vec<SSAValue>> {
+    let program = db.program();
+    let info = program.stage(stage).expect("the stage exists");
+    let function = program
+        .lookup_function_by_name(function)
+        .expect("the function exists");
+    let target = SameStageLinker
+        .resolve(program, stage, &Callee::Function(function))
+        .expect("the function has a specialization");
+    let Ok(Body::CFG(cfg)) = target.body(program) else {
+        panic!("the function has a CFG body")
+    };
+    cfg.blocks(info)
+        .map(|block| {
+            let args = block
+                .expect_info(info)
+                .arguments()
+                .iter()
+                .copied()
+                .map(SSAValue::from);
+            let results = block.statements(info).flat_map(|stmt| {
+                stmt.expect_info(info)
+                    .definition()
+                    .results()
+                    .copied()
+                    .map(SSAValue::from)
+                    .collect::<Vec<_>>()
+            });
+            args.chain(results).collect()
+        })
+        .collect()
+}
+
+/// The analysis demands one fact per returned value, counted from the
+/// signature: a wrong count would fail the analysis with an arity mismatch.
+#[test]
+fn every_returned_value_is_demanded() {
+    let (db, stage) = database(
+        "stage @test fn @main(i64, i64) -> i64, i64;
+specialize @test fn @main(i64, i64) -> i64, i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %a = neg %x -> i64;
+    %b = neg %y -> i64;
+    ret %a, %b;
+  }
+}
+",
+    );
+    let demanded = db.get::<StageDemand<L>>(&stage).expect("the analysis runs");
+    let [x, y, a, b] = values(&db, stage, "main")[0][..] else {
+        panic!("two arguments and two results")
+    };
+    assert!([x, y, a, b].into_iter().all(|v| demanded.is_demanded(v)));
+}
+
+/// A function returning nothing has zero outputs, so nothing it does not
+/// use is demanded.
+#[test]
+fn a_function_returning_nothing_demands_nothing() {
+    let (db, stage) = database(
+        "stage @test fn @main(i64);
+specialize @test fn @main(i64) cfg {
+  ^entry(%x: i64) {
+    %a = neg %x -> i64;
+    ret;
+  }
+}
+",
+    );
+    let demanded = db.get::<StageDemand<L>>(&stage).expect("the analysis runs");
+    let [x, a] = values(&db, stage, "main")[0][..] else {
+        panic!("one argument and one result")
+    };
+    assert!(!demanded.is_demanded(x));
+    assert!(!demanded.is_demanded(a));
+}
+
+/// Every function is a root, so a function nothing calls still has its
+/// returned value demanded.
+#[test]
+fn every_function_is_a_root() {
+    let (db, stage) = database(
+        "stage @test fn @main(i64) -> i64;
+stage @test fn @other(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    ret %x;
+  }
+}
+specialize @test fn @other(i64) -> i64 cfg {
+  ^entry(%y: i64) {
+    %z = neg %y -> i64;
+    ret %z;
+  }
+}
+",
+    );
+    let demanded = db.get::<StageDemand<L>>(&stage).expect("the analysis runs");
+    let [y, z] = values(&db, stage, "other")[0][..] else {
+        panic!("one argument and one result")
+    };
+    assert!(demanded.is_demanded(y));
+    assert!(demanded.is_demanded(z));
+}
+
+/// The output count comes from the signature, so a live specialization whose
+/// definition is gone fails the analysis instead of being skipped, which
+/// would leave its body's values undemanded. Here `@g`'s definition is a
+/// `fn` nested in `@main`'s body, so a rewrite can erase it.
+#[test]
+fn a_specialization_without_a_definition_fails_the_analysis() {
+    let mut program: Program<StageInfo<L>> = Program::new();
+    ParseProgramText::parse(
+        &mut program,
+        "stage @test fn @main(i64) -> i64;
+stage @test fn @g(i64) -> i64;
+specialize @test fn @main(i64) -> i64 cfg {
+  ^entry(%x: i64) {
+    fn @g(i64) -> i64 cfg {
+      ^entry(%y: i64) {
+        ret %y;
+      }
+    };
+    ret %x;
+  }
+}
+",
+    )
+    .expect("the program parses");
+    let stage = program.stage_by_name("test").expect("stage @test exists");
+    let info = program.stage_mut(stage).expect("the stage exists");
+    let g = info
+        .staged_function_arena()
+        .iter()
+        .find(|function| function.specializations().is_empty())
+        .expect("@g has no specialization yet")
+        .id();
+    let main = *info
+        .staged_function_arena()
+        .iter()
+        .find(|function| function.id() != g)
+        .expect("@main exists")
+        .specializations()[0]
+        .definition();
+    let Some(Body::CFG(cfg)) = main.expect_info(info).definition().callable_body() else {
+        panic!("@main has a CFG body")
+    };
+    let entry = cfg.blocks(info).next().expect("@main has an entry block");
+    let nested = entry
+        .statements(info)
+        .next()
+        .expect("the nested fn is the first statement");
+    info.with_builder(|builder| {
+        builder
+            .specialize()
+            .staged_func(g)
+            .definition(nested)
+            .new()
+            .expect("the nested fn defines @g")
+    })
+    .expect("the stage finalizes");
+    Rewriter::new(info)
+        .erase_statement(nested)
+        .expect("the nested fn is erased");
+
+    let mut db = Database::new(program);
+    db.register::<StageDemand<L>>();
+    let error = db
+        .get::<StageDemand<L>>(&stage)
+        .expect_err("a specialization without a signature fails the analysis");
+    assert!(error.to_string().contains("has no signature"), "{error}");
+}

@@ -16,14 +16,19 @@
 //! Transfer comes from each dialect's `Interpretable<I, StrongDemand>` rule —
 //! there is no structural fallback.
 //!
+//! [`StageDemand`] analyzes a whole stage: every live specialization is a
+//! root, with everything it returns demanded.
+//!
 //! ```ignore
 //! let analyzed = DemandAnalysis::<Stage>::new(&program).analyze(stage, callee, [Demand::Live])?;
 //! assert_eq!(analyzed.fact(analyzed.root(), some_value), Some(&Demand::Live));
 //! ```
 
+mod stage;
 mod summary;
 mod value;
 
+pub use stage::{DemandedValues, StageDemand};
 pub use summary::{DemandSummaryKey, OutputDemandAnalysis};
 pub use value::Demand;
 
