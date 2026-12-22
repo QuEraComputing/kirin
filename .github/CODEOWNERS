@@ -15,7 +15,10 @@
 # Analysis
 /crates/kirin-interpreter/ @zhenrongliew @planza-quera
 /crates/kirin-derive-interpreter/ @zhenrongliew @planza-quera
-/crates/kirin-constprop/ @zhenrongliew @planza-quera
-/crates/kirin-demand/ @zhenrongliew @planza-quera
-/crates/kirin-liveness/ @zhenrongliew @planza-quera
+/crates/kirin-analyses/kirin-constprop/ @zhenrongliew @planza-quera
+/crates/kirin-analyses/kirin-demand/ @zhenrongliew @planza-quera @alexcgatea
+/crates/kirin-analyses/kirin-liveness/ @zhenrongliew @planza-quera
 /crates/kirin-interval/ @zhenrongliew @planza-quera
+
+# Transforms
+/crates/kirin-transforms/ @alexcgatea
