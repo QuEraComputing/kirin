@@ -9,8 +9,8 @@
 use crate::Body;
 use crate::InterpreterError;
 use kirin_ir::{
-    Block, BlockParent, CFG, CompileStage, Dialect, GetInfo, HasArguments, HasBlocks, HasCFG,
-    HasCallableBody, HasDigraphs, HasStageInfo, HasUngraphs, PortParent, Program, SSAKind,
+    Block, BlockParent, CFG, CompileStage, Dialect, Function, GetInfo, HasArguments, HasBlocks,
+    HasCFG, HasCallableBody, HasDigraphs, HasStageInfo, HasUngraphs, PortParent, Program, SSAKind,
     SSAValue, SpecializedFunction, StageAction, StageInfo, StageMeta, StagedFunction, Statement,
     StatementParent, SupportsStageDispatch, Symbol, UniqueLiveSpecializationError, Use,
 };
@@ -627,15 +627,18 @@ where
     }
 }
 
-/// Resolve a stage-local symbol to its interned name.
-pub struct ResolveSymbolName(pub Symbol);
+/// Look up a named callee while its stage-local name is borrowed.
+pub struct ResolveNamedFunction<'a, S: StageMeta> {
+    program: &'a Program<S>,
+    symbol: Symbol,
+}
 
-impl<S, L> StageAction<S, L> for ResolveSymbolName
+impl<S, L> StageAction<S, L> for ResolveNamedFunction<'_, S>
 where
     S: StageMeta + HasStageInfo<L>,
     L: Dialect,
 {
-    type Output = Option<String>;
+    type Output = Function;
     type Error = InterpreterError;
 
     fn run(
@@ -643,7 +646,13 @@ where
         _stage: CompileStage,
         info: &StageInfo<L>,
     ) -> Result<Self::Output, Self::Error> {
-        Ok(info.symbol_table().resolve(self.0).cloned())
+        let name = info
+            .symbol_table()
+            .resolve(self.symbol)
+            .ok_or(InterpreterError::MissingCallSymbol(self.symbol))?;
+        self.program
+            .lookup_function_by_name(name)
+            .ok_or_else(|| InterpreterError::MissingFunctionName(name.clone()))
     }
 }
 
@@ -667,7 +676,7 @@ pub trait StageQuery:
         InterpreterError,
     > + SupportsStageDispatch<ValidateSpecialization, (), InterpreterError>
     + SupportsStageDispatch<CallableBodyQuery, Body, InterpreterError>
-    + SupportsStageDispatch<ResolveSymbolName, Option<String>, InterpreterError>
+    + for<'p> SupportsStageDispatch<ResolveNamedFunction<'p, Self>, Function, InterpreterError>
     + SupportsStageDispatch<ValueKind, SSAKind, InterpreterError>
     + SupportsStageDispatch<TerminatorArguments, TerminatorArgs, InterpreterError>
     + SupportsStageDispatch<
@@ -697,7 +706,7 @@ impl<S> StageQuery for S where
             InterpreterError,
         > + SupportsStageDispatch<ValidateSpecialization, (), InterpreterError>
         + SupportsStageDispatch<CallableBodyQuery, Body, InterpreterError>
-        + SupportsStageDispatch<ResolveSymbolName, Option<String>, InterpreterError>
+        + for<'p> SupportsStageDispatch<ResolveNamedFunction<'p, Self>, Function, InterpreterError>
         + SupportsStageDispatch<ValueKind, SSAKind, InterpreterError>
         + SupportsStageDispatch<TerminatorArguments, TerminatorArgs, InterpreterError>
         + SupportsStageDispatch<
@@ -806,12 +815,12 @@ pub(crate) fn callable_body<S: StageQuery>(
     dispatch(program, stage, CallableBodyQuery(specialized))
 }
 
-pub(crate) fn resolve_symbol_name<S: StageQuery>(
+pub(crate) fn resolve_named_function<S: StageQuery>(
     program: &Program<S>,
     stage: CompileStage,
     symbol: Symbol,
-) -> Result<Option<String>, InterpreterError> {
-    dispatch(program, stage, ResolveSymbolName(symbol))
+) -> Result<Function, InterpreterError> {
+    dispatch(program, stage, ResolveNamedFunction { program, symbol })
 }
 
 pub(crate) fn value_kind<S: StageQuery>(
