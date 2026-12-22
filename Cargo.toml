@@ -32,6 +32,7 @@ members = [
   "crates/kirin-lexer",
   "crates/kirin-liveness",
   "crates/kirin-prettyless",
+  "crates/kirin-purity",
   "crates/kirin-rewrite",
   "crates/kirin-scf",
   "crates/kirin-struct",
@@ -104,6 +105,7 @@ kirin-ir = { path = "crates/kirin-ir", version = "0.1.0" }
 kirin-lexer = { path = "crates/kirin-lexer", version = "0.1.0" }
 kirin-liveness = { path = "crates/kirin-liveness", version = "0.1.0" }
 kirin-prettyless = { path = "crates/kirin-prettyless", version = "0.1.0" }
+kirin-purity = { path = "crates/kirin-purity", version = "0.1.0" }
 kirin-rewrite = { path = "crates/kirin-rewrite", version = "0.1.0" }
 kirin-scf = { path = "crates/kirin-scf", version = "0.1.0" }
 kirin-struct = { path = "crates/kirin-struct", version = "0.1.0" }

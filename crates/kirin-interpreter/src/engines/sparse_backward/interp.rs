@@ -170,14 +170,15 @@ pub trait DemandInterp:
         T: for<'a> HasArguments<'a> + for<'a> HasResults<'a> + IsPure,
         Self::Value: HasBottom + PartialEq,
     {
-        let mut live = false;
-        for result in stmt.results() {
-            if self.is_demanded(*result)? {
-                live = true;
-                break;
-            }
-        }
-        if !stmt.is_pure() || live {
+        if !stmt.is_pure()
+            || stmt
+                .results()
+                .find_map(|result| match self.is_demanded(*result) {
+                    Ok(false) => None,
+                    demanded => Some(demanded),
+                })
+                .unwrap_or(Ok(false))?
+        {
             for argument in stmt.arguments() {
                 self.demand(*argument)?;
             }
