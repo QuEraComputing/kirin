@@ -267,6 +267,13 @@ pub(crate) fn generate_dialect(ast: &syn::DeriveInput) -> darling::Result<TokenS
             crate_path,
         ));
     }
+    // `#[kirin(yields_into_results)]` dialects implement `YieldsIntoResults`
+    // by hand.
+    if !ir.attrs.yields_into_results {
+        builder = builder.add(crate::yields_into_results::yields_into_results_template(
+            crate_path,
+        ));
+    }
 
     let mut output = builder.build()?;
     output.extend(crate::project::generate_project(&ir, crate_path));

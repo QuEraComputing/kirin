@@ -779,6 +779,27 @@ impl ::kirin::ir::BranchStatement for Return {
         }
     }
 }
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for Return {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        {
+            let _ = (dropped);
+            ::core::option::Option::None
+        }
+    }
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
+        {
+            let _ = ();
+            ::core::option::Option::None
+        }
+    }
+}
 #[doc = "The kind of a [`Return`] statement."]
 #[automatically_derived]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

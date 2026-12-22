@@ -30,6 +30,7 @@ mod has_signature;
 mod module_symbols;
 mod project;
 mod statement_equivalence;
+mod yields_into_results;
 
 #[cfg(test)]
 mod tests;

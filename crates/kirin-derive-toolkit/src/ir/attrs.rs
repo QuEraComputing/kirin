@@ -25,6 +25,8 @@ pub struct KirinStructOptions {
     #[darling(default)]
     pub branch_statement: bool,
     #[darling(default)]
+    pub yields_into_results: bool,
+    #[darling(default)]
     pub no_statement_equivalence: bool,
 }
 
@@ -51,6 +53,8 @@ pub struct KirinEnumOptions {
     pub edge: bool,
     #[darling(default)]
     pub branch_statement: bool,
+    #[darling(default)]
+    pub yields_into_results: bool,
     #[darling(default)]
     pub no_statement_equivalence: bool,
 }
@@ -183,6 +187,10 @@ pub struct GlobalOptions {
     /// Whether the type implements `BranchStatement` by hand
     /// (`#[kirin(branch_statement)]`), so `#[derive(Dialect)]` must not generate it.
     pub branch_statement: bool,
+    /// Whether the type implements `YieldsIntoResults` by hand
+    /// (`#[kirin(yields_into_results)]`), so `#[derive(Dialect)]` must not
+    /// generate it.
+    pub yields_into_results: bool,
     /// Whether `#[derive(Dialect)]` skips the `StatementEquivalence` implementation.
     pub no_statement_equivalence: bool,
 }
@@ -225,6 +233,7 @@ impl From<KirinStructOptions> for GlobalOptions {
             terminator: opts.terminator,
             edge: opts.edge,
             branch_statement: opts.branch_statement,
+            yields_into_results: opts.yields_into_results,
             no_statement_equivalence: opts.no_statement_equivalence,
         }
     }
@@ -257,6 +266,7 @@ impl From<KirinEnumOptions> for GlobalOptions {
             terminator: value.terminator,
             edge: value.edge,
             branch_statement: value.branch_statement,
+            yields_into_results: value.yields_into_results,
             no_statement_equivalence: value.no_statement_equivalence,
         }
     }

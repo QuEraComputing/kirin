@@ -142,6 +142,47 @@ pub trait BranchStatement {
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
 }
 
+/// An operation whose result `i` is operand `i` of the yield ending each of
+/// its bodies, such as `scf.if` and `scf.for`.
+///
+/// Lets a pass drop results nothing needs without knowing the dialect: it
+/// rebuilds the operation with [`without_results`](Self::without_results), the
+/// yields with [`without_yielded`](Self::without_yielded), and removes the
+/// matching body arguments, which
+/// [`results_from_yields`](Self::results_from_yields) locates. Remove those
+/// arguments from the highest index down: each removal renumbers the
+/// arguments after it.
+///
+/// `#[derive(Dialect)]` generates an implementation that forwards through
+/// `#[wraps]` variants and returns `None` otherwise. A dialect with such
+/// operations marks itself `#[kirin(yields_into_results)]` and implements this
+/// trait by hand.
+pub trait YieldsIntoResults: Sized {
+    /// Return this operation without the results at `dropped` and what is
+    /// paired with them (for a loop, the initial values), or `None` if this is
+    /// not such an operation.
+    fn without_results(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return this yield without the values at `dropped`, or `None` if this is
+    /// not a yield.
+    fn without_yielded(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return where this operation's bodies receive its results back, or
+    /// `None` if its results do not come from yields, as for a yield itself.
+    fn results_from_yields(&self) -> Option<ResultsFromYields>;
+}
+
+/// Where an operation whose results come from its bodies' yields passes them
+/// back into its bodies; see [`YieldsIntoResults::results_from_yields`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ResultsFromYields {
+    /// The index, in each body's arguments, of the argument that receives
+    /// result 0's value on the next iteration: `None` if the bodies receive
+    /// no values back, as for `scf.if`, and `Some(1)` for `scf.for`, whose
+    /// first argument is the induction variable.
+    pub first_carried_arg: Option<usize>,
+}
+
 /// The base trait that all dialects must implement.
 ///
 /// Every dialect carries the full set of IR accessor and property traits as
@@ -180,6 +221,7 @@ pub trait Dialect:
     + IsSpeculatable
     + IsEdge
     + BranchStatement
+    + YieldsIntoResults
     + Clone
     + PartialEq
     + std::fmt::Debug

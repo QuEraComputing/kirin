@@ -787,6 +787,23 @@ impl ::kirin::ir::BranchStatement for WrapperOp {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for WrapperOp {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+            .map(|field_0| Self(field_0))
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+            .map(|field_0| Self(field_0))
+    }
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
+        let Self(field_0) = self;
+        <InnerOp as ::kirin::ir::YieldsIntoResults>::results_from_yields(field_0)
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<InnerOp> for WrapperOp {
     fn from(from: InnerOp) -> Self {
         WrapperOp(from)
