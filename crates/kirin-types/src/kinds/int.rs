@@ -1,0 +1,99 @@
+//! Integers: an index kind with literals, linear arithmetic, comparison, and
+//! the singleton type of an integer.
+
+use std::fmt;
+
+use crate::{IndexKind, Kind, KindValue, Project, StaticCon, StaticSig};
+
+/// `int`: an index kind, introduced like any user-defined base kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IntKind;
+
+/// The type that values of kind `int` evaluate to.
+/// Wraps around `i64` so other dialect kinds can also use `i64` as their `T`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IntKindT(pub i64);
+
+impl IndexKind for IntKind {
+    type T = IntKindT;
+
+    fn kind_of(_: &IntKindT) -> Self {
+        IntKind
+    }
+
+    fn name(&self) -> &'static str {
+        "int"
+    }
+}
+
+/// Integer index terms: literals, linear arithmetic, comparison, and the
+/// singleton type of an integer. Equality
+/// is [`BoolStaticCon::Equal`](crate::BoolStaticCon::Equal).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum IntStaticCon {
+    /// `+ : (int, int) ⇒ int`
+    Add,
+    /// `- : (int, int) ⇒ int`
+    Sub,
+    /// `k · _ : (int) ⇒ int`,
+    /// multiplication by a literal only, so arithmetic stays linear.
+    Mul(i64),
+    /// `≥ : (int, int) ⇒ bool`
+    Geq,
+    /// `int : (int) ⇒ type`, the type of runtime int parameterized their value
+    IntOf,
+}
+
+impl<S> StaticSig<S> for IntStaticCon
+where
+    S: IndexKind + From<IntKind>,
+    S::T: From<IntKindT> + Project<IntKindT>,
+{
+    fn signature(&self) -> StaticCon<S> {
+        let int = Kind::Index(S::from(IntKind));
+        match self {
+            Self::Add | Self::Sub => StaticCon {
+                args: vec![int, int],
+                result: int,
+            },
+            Self::Mul(_) => StaticCon {
+                args: vec![int],
+                result: int,
+            },
+            Self::Geq => StaticCon {
+                args: vec![int, int],
+                result: Kind::Bool,
+            },
+            Self::IntOf => StaticCon {
+                args: vec![int],
+                result: Kind::Type,
+            },
+        }
+    }
+
+    fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>> {
+        let int = |value: &KindValue<S::T>| value.project::<IntKindT>().map(|n| n.0);
+        let ext = |n: i64| KindValue::Index(IntKindT(n).into());
+        match (self, args) {
+            (Self::Add, [a, b]) => int(a)?.checked_add(int(b)?).map(ext),
+            (Self::Sub, [a, b]) => int(a)?.checked_sub(int(b)?).map(ext),
+            (Self::Mul(k), [a]) => k.checked_mul(int(a)?).map(ext),
+            (Self::Geq, [a, b]) => Some(KindValue::Bool(int(a)? >= int(b)?)),
+            // `int(n)` is a type, not a value
+            (Self::IntOf, _) => None,
+            _ => unreachable!("`eval` takes one value per argument of `signature`"),
+        }
+    }
+}
+
+impl fmt::Display for IntStaticCon {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Add => f.write_str("+"),
+            Self::Sub => f.write_str("-"),
+            Self::Mul(k) => write!(f, "{k}·"),
+            Self::Geq => f.write_str("≥"),
+            Self::IntOf => f.write_str("int"),
+        }
+    }
+}
