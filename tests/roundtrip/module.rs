@@ -399,3 +399,29 @@ fn standalone_module_text_rejects_nested_specialization() {
     assert_eq!(errors[0].span.start, input.find("@f").unwrap());
     assert_eq!(program.stage(id).unwrap().module_arena().iter().count(), 0);
 }
+
+#[test]
+fn quoted_module_specializations_bind_the_declared_function() {
+    for name in ["recover.bit", "bell-memory"] {
+        let input = format!(
+            r#"stage @code mod @m {{
+  specialize fn @"{name}"(i64) -> i64 cfg {{ ^e(%x: i64) {{ ret %x; }} }};
+}}
+stage @code fn @"{name}"(i64) -> i64;"#
+        );
+        let mut program = Program::<TestStage>::new();
+        program.parse(&input).unwrap();
+        assert_eq!(program.function_arena().iter().count(), 1);
+        let id = program.stage_by_name("code").unwrap();
+        let function = program.resolve_staged_function(name, id).unwrap();
+        let Some(TestStage::Code(stage)) = program.stage(id) else {
+            panic!("@code holds GraphFunctionLanguage");
+        };
+        assert_eq!(function.expect_info(stage).specializations().len(), 1);
+
+        let printed = program.sprint();
+        let mut restored = Program::<TestStage>::new();
+        restored.parse(&printed).unwrap();
+        assert_eq!(restored.sprint(), printed);
+    }
+}
