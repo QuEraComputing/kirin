@@ -14,7 +14,9 @@
 //! tracks demandedness, not side effects, so its results alone do not license
 //! deleting effectful calls. A dead pure statement demands nothing.
 //! Transfer comes from each dialect's `Interpretable<I, StrongDemand>` rule —
-//! there is no structural fallback.
+//! there is no structural fallback. The one exception is a callable with an
+//! `UnGraph` body: an undirected graph says nothing about which way values
+//! flow, so everything in it is demanded and no rule runs there.
 //!
 //! [`StageDemand`] analyzes a whole stage: every live specialization is a
 //! root, with everything it returns demanded.

@@ -603,6 +603,10 @@ fall into once its `SummaryBudget` is used up does not: its response covers
 only the requests that analysis happened to send it, and reusing it for a
 different request can miss demand, so it is never stored.
 `StageDemand` uses this to solve each context once across its roots.
+A callable with an `UnGraph` body is never walked. An undirected graph says
+nothing about which way values flow, so the engine demands every parameter
+and every value in the body, at any depth, and runs no rule there. This is
+why the engine's lattice needs `HasTop`.
 Rules dispatch on the transfer, as forward and dense rules do. Work carries its
 context, so
 the frame dispatching a rule supplies the context that rule's reads and local

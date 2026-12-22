@@ -545,9 +545,10 @@ code:
 | `StageDemand`, demand over a whole stage, and its `Analysis` impl | `kirin-demand` |
 | `ConstPropFacts` and its `Analysis<Stage>` impl | the language crate (`toy-lang`, which also holds its tests) |
 
-`StageDemand` lives in `kirin-demand` because it fixes the linker and the
-error type itself (`SameStageLinker`, `InterpreterError`) and needs no frame
-composition, so it works for any language whose calls stay in one stage.
+`StageDemand` lives in `kirin-demand` because it needs no frame
+composition: it fixes the error type (`InterpreterError`) and takes the
+linker as a type parameter (`SameStageLinker` by default), so it works for
+any language.
 `ConstPropFacts` goes in the language crate because only it knows how to run
 constprop for its stages: the linker, the error type and its frame
 composition (`ToyAbstractFrame`), as `toy-lang`'s `analyze_constprop` does

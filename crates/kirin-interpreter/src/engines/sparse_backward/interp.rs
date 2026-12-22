@@ -549,7 +549,7 @@ where
             Body::DiGraph(graph) => {
                 query::dispatch(self.program, stage, query::DiGraphBoundary::Ports(graph))?
             }
-            Body::UnGraph(_) => return Err(E::from(InterpreterError::NoDefaultWalker(body))),
+            Body::UnGraph(_) => query::body_values(self.program, stage, body)?.inputs,
         };
         Ok((body, params))
     }
@@ -640,7 +640,7 @@ where
 impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,
@@ -659,6 +659,11 @@ where
         }
         let (body, params) = self.inner().callable_entry(target)?;
         let stage = target.stage;
+        if let Body::UnGraph(_) = body {
+            let context = CallableContext::new(target, params);
+            self.inner_mut().contexts.insert(env, context);
+            return self.demand_everything(env, stage, body);
+        }
         let mut context = CallableContext::new(target, params);
         // A callable digraph declares one implicit return, in yield-slot order.
         if let Body::DiGraph(graph) = body {
@@ -682,6 +687,47 @@ where
             for statement in contents.statements {
                 self.schedule_work((env, statement));
             }
+        }
+        Ok(())
+    }
+
+    /// Demand every value of the callable body `body` in context `env`, at
+    /// any depth, without running a rule. An undirected graph says nothing
+    /// about which way values flow, so this is the one sound answer for a
+    /// callable with an `UnGraph` body: its parameters are all demanded, and
+    /// so is everything in it. The bodies of callables nested in it are their
+    /// own contexts and are not entered.
+    fn demand_everything(
+        &mut self,
+        env: EnvIndex,
+        stage: CompileStage,
+        body: Body,
+    ) -> Result<(), E> {
+        let top = V::top();
+        let params = self
+            .inner()
+            .contexts
+            .get(&env)
+            .ok_or(UNDISCOVERED)?
+            .params
+            .clone();
+        // A rise on a parameter wakes the callers subscribed to it.
+        for param in params {
+            self.inner_mut().raise(env, param, &top)?;
+        }
+        // Nothing reads the rest: no rule in this body ever runs.
+        let mut bodies = VecDeque::from([body]);
+        let mut visited = HashSet::new();
+        while let Some(body) = bodies.pop_front() {
+            if !visited.insert(body) {
+                continue;
+            }
+            let program = self.inner().program;
+            let values = query::body_values(program, stage, body)?;
+            for value in values.inputs.into_iter().chain(values.results) {
+                self.inner_mut().env.join(env, value, &top)?;
+            }
+            bodies.extend(query::body_contents(program, stage, body)?.children);
         }
         Ok(())
     }
@@ -794,7 +840,7 @@ impl<'ir, S, V, E, A, Lk, Sem>
     for SparseBackwardWorkAnalysis
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,
@@ -946,7 +992,7 @@ where
 impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardInterpreter<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,

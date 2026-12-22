@@ -369,3 +369,58 @@ specialize @test fn @helper(i64) -> i64 cfg {
     assert_eq!(values.len(), 4, "%x, %r, %y and %z");
     assert!(values.into_iter().all(|value| demanded.is_demanded(value)));
 }
+
+/// An ungraph-bodied function next to a CFG function does not fail the
+/// stage. Everything in the ungraph body is demanded, so is the argument
+/// `@main` passes it, and `@main`'s own results are as precise as ever.
+#[test]
+fn an_ungraph_function_demands_everything_it_holds() {
+    let (db, stage) = graph_database(
+        "stage @test fn @main(i64, i64) -> i64;
+stage @test fn @undirected(i64) -> i64;
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %unused: i64) {
+    %r = call.named @undirected(%x) -> i64;
+    ret %r;
+  }
+}
+specialize @test fn @undirected(i64) -> i64 ungraph ^graph(%p: i64) {
+  %q = neg %p -> i64;
+}
+",
+    );
+    let demanded = db.get::<StageDemand<G>>(&stage).expect("the analysis runs");
+    let [x, unused, r] = graph_values(&db, stage, "main")[..] else {
+        panic!("two arguments and one result")
+    };
+    assert!(demanded.is_demanded(x));
+    assert!(demanded.is_demanded(r));
+    assert!(!demanded.is_demanded(unused));
+
+    let program = db.program();
+    let info = program.stage(stage).expect("the stage exists");
+    let function = program
+        .lookup_function_by_name("undirected")
+        .expect("@undirected exists");
+    let target = SameStageLinker
+        .resolve(program, stage, &Callee::Function(function))
+        .expect("@undirected has a specialization");
+    let Ok(body @ Body::UnGraph(_)) = target.body(program) else {
+        panic!("@undirected has an ungraph body")
+    };
+    let mut values: Vec<SSAValue> = body.inputs(info).expect("the graph is live").collect();
+    values.extend(
+        body.statements(info)
+            .expect("the graph is live")
+            .flat_map(|stmt| {
+                stmt.expect_info(info)
+                    .definition()
+                    .results()
+                    .copied()
+                    .map(SSAValue::from)
+                    .collect::<Vec<_>>()
+            }),
+    );
+    assert_eq!(values.len(), 2, "%p and %q");
+    assert!(values.into_iter().all(|value| demanded.is_demanded(value)));
+}
