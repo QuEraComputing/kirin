@@ -1,8 +1,8 @@
 use kirin_ir::{CFG, CompileStage, Product};
 
 use crate::{
-    CFGQueries, EnvIndex, Frame, FrameEffect, InterpreterError, SparseForwardEffect,
-    SparseForwardInterp, StatementDispatch,
+    CFGQueries, EnvIndex, Frame, FrameEffect, InterpreterError, SparseForwardInterp,
+    StatementDispatch,
 };
 
 use super::block_cursor::BlockCursor;
@@ -20,15 +20,19 @@ use super::{CallRequest, Completion};
 /// `Branch` is an error (single-path execution); exploring branch
 /// alternatives is the abstract engine's business.
 pub struct CFGFrame<V, E> {
-    stage: CompileStage,
-    index: EnvIndex,
-    cfg: CFG,
-    /// Entry arguments awaiting the first step (the entry block is resolved
-    /// lazily, so construction needs no engine access).
-    pending: Option<Product<V>>,
-    /// The active block cursor; `None` until the entry block is resolved.
-    cursor: Option<BlockCursor<V>>,
+    state: State<V>,
     _marker: std::marker::PhantomData<fn() -> E>,
+}
+
+/// The entry arguments are consumed when the first block is resolved.
+enum State<V> {
+    Pending {
+        stage: CompileStage,
+        index: EnvIndex,
+        cfg: CFG,
+        args: Product<V>,
+    },
+    Active(BlockCursor<V>),
 }
 
 impl<V, E> CFGFrame<V, E>
@@ -41,11 +45,12 @@ where
     /// access.
     pub fn new(stage: CompileStage, index: EnvIndex, cfg: CFG, args: Product<V>) -> Self {
         Self {
-            stage,
-            index,
-            cfg,
-            pending: Some(args),
-            cursor: None,
+            state: State::Pending {
+                stage,
+                index,
+                cfg,
+                args,
+            },
             _marker: std::marker::PhantomData,
         }
     }
@@ -60,55 +65,25 @@ where
 {
     type Completion = Completion<V>;
 
-    /// Execute the next statement and translate its [`SparseForwardEffect`]
-    /// into a [`FrameEffect`] over this walker and the configured child type.
+    /// Execute straight-line statements until a suspension or block exit.
     fn step_into(mut self, interp: &mut I) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
-        // First step: find the entry block and bind the entry arguments.
-        if let Some(args) = self.pending.take() {
-            let entry = interp
-                .cfg_entry(self.stage, self.cfg)?
-                .ok_or_else(|| E::from(InterpreterError::EmptyCFG))?;
-            let mut cursor = BlockCursor::new(self.stage, self.index, entry, args);
-            cursor.bind_entry(interp)?;
-            self.cursor = Some(cursor);
-            return Ok(FrameEffect::Continue(self));
-        }
-        let cursor = self
-            .cursor
-            .as_mut()
-            .ok_or_else(|| E::from(InterpreterError::Custom("cfg frame stepped before entry")))?;
-        let Some(statement) = cursor.advance(interp)? else {
-            return Err(E::from(InterpreterError::BlockFellThrough(cursor.block)));
+        let mut cursor = match self.state {
+            State::Pending {
+                stage,
+                index,
+                cfg,
+                args,
+            } => {
+                let entry = interp
+                    .cfg_entry(stage, cfg)?
+                    .ok_or_else(|| E::from(InterpreterError::EmptyCFG))?;
+                BlockCursor::new(stage, index, entry, args)
+            }
+            State::Active(cursor) => cursor,
         };
-
-        match interp.run_statement(self.stage, statement, self.index)? {
-            SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
-            SparseForwardEffect::Jump(edge) => {
-                cursor.enter_block(interp, edge.target, &edge.args)?;
-                Ok(FrameEffect::Continue(self))
-            }
-            SparseForwardEffect::Branch(_) => Err(E::from(InterpreterError::IndeterminateBranch)),
-            SparseForwardEffect::Push { frame, results } => {
-                cursor.expect_results(results);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: frame,
-                })
-            }
-            SparseForwardEffect::Call(call) => {
-                let pending = CallRequest::pending(self.stage, self.index, call);
-                Ok(FrameEffect::Push {
-                    parent: self,
-                    child: pending.into(),
-                })
-            }
-            SparseForwardEffect::Yield(values) => {
-                Ok(FrameEffect::Complete(Completion::Yielded(values)))
-            }
-            SparseForwardEffect::Return(values) => {
-                Ok(FrameEffect::Complete(Completion::Returned(values)))
-            }
-        }
+        let effect = cursor.run(interp, true)?;
+        self.state = State::Active(cursor);
+        Ok(effect.map_next(|()| self))
     }
 
     /// A child finished without a payload (its results are already in the
@@ -128,9 +103,11 @@ where
     ) -> Result<FrameEffect<Self, Completion<V>, F>, E> {
         match completion {
             Completion::Finished(values) | Completion::Yielded(values) => {
-                let cursor = self.cursor.as_mut().ok_or_else(|| {
-                    E::from(InterpreterError::Custom("cfg frame resumed before entry"))
-                })?;
+                let State::Active(cursor) = &mut self.state else {
+                    return Err(E::from(InterpreterError::Custom(
+                        "cfg frame resumed before entry",
+                    )));
+                };
                 cursor.write_child_results(interp, values)?;
                 Ok(FrameEffect::Continue(self))
             }
