@@ -281,6 +281,37 @@ fn two_rests_in_one_list_reject_the_rule() {
     assert_eq!(kind, RuleErrorKind::TwoRestsInList { position: 2 });
 }
 
+/// A statement with two operand lists may hold a rest in each.
+#[test]
+fn a_rest_in_each_of_two_lists_is_accepted() {
+    use kirin_test_languages::OptionalSpacingLanguage as Two;
+    RuleSet::build(|stage| {
+        let first = Rest::<ArithType>::new(stage);
+        let second = Rest::<ArithType>::new(stage);
+        let chain = stage
+            .statement()
+            .definition(PatternLanguage::<Two>::stmt(Two::CloseChain {
+                first: vec![first.result.into()],
+                second: vec![second.result.into()],
+            }))
+            .new();
+        let rw = stage.block().new();
+        let rewrite = Rewrite::<ArithType>::new(stage, chain, rw).id;
+        let body = stage
+            .block()
+            .stmt(first.id)
+            .stmt(second.id)
+            .stmt(chain)
+            .terminator(rewrite)
+            .new();
+        let name = stage.symbol_table_mut().intern("rest_per_list".to_string());
+        vec![PatternRule::new(
+            Pattern::<ArithType>::new(stage, name, body).id,
+        )]
+    })
+    .expect("one rest per list is allowed");
+}
+
 /// `new_tuple(%x, %y)` unpacked and returned.
 const UNPACK_OF_NEW_TUPLE: &str = "stage @s fn @f(i64, i64) -> i64, i64;
 specialize @s fn @f(i64, i64) -> i64, i64 cfg {

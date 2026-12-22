@@ -177,26 +177,29 @@ impl<L: Dialect> CheckedRule<L> {
                     position: position(stmt),
                 });
             }
-            let mut rests = 0;
-            for &operand in definition.arguments() {
-                match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
-                    Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
-                        holes.insert(hole);
-                    }
-                    Some((_, PatternLanguage::Wildcard(PatternStatement::Rest(_)))) => rests += 1,
-                    Some((producer, PatternLanguage::Statement(_))) => pending.push(producer),
-                    _ => {
-                        return Err(RuleErrorKind::UnsupportedOperand {
-                            position: position(stmt),
-                        });
+            for field in definition.argument_fields() {
+                let mut rests = 0;
+                for &operand in field.values() {
+                    match producer(stage, operand).map(|p| (p, p.expect_info(stage).definition())) {
+                        Some((hole, PatternLanguage::Wildcard(PatternStatement::Hole(_)))) => {
+                            holes.insert(hole);
+                        }
+                        Some((_, PatternLanguage::Wildcard(PatternStatement::Rest(_)))) => {
+                            rests += 1;
+                        }
+                        Some((producer, PatternLanguage::Statement(_))) => pending.push(producer),
+                        _ => {
+                            return Err(RuleErrorKind::UnsupportedOperand {
+                                position: position(stmt),
+                            });
+                        }
                     }
                 }
-            }
-            // A statement has at most one operand list, so this is per list.
-            if rests > 1 {
-                return Err(RuleErrorKind::TwoRestsInList {
-                    position: position(stmt),
-                });
+                if rests > 1 {
+                    return Err(RuleErrorKind::TwoRestsInList {
+                        position: position(stmt),
+                    });
+                }
             }
         }
         Ok((matched, holes))
@@ -538,8 +541,6 @@ pub(crate) fn native_call<L: Dialect>(
     }
 }
 
-/// The statement whose result `value` is, or `None` for a block argument or
-/// port.
 /// Whether the pattern value `value` is a `wildcard.rest`'s result.
 pub(crate) fn is_rest<L: Dialect>(stage: &StageInfo<PatternLanguage<L>>, value: SSAValue) -> bool {
     producer(stage, value).is_some_and(|p| {
@@ -550,6 +551,8 @@ pub(crate) fn is_rest<L: Dialect>(stage: &StageInfo<PatternLanguage<L>>, value: 
     })
 }
 
+/// The statement whose result `value` is, or `None` for a block argument or
+/// port.
 pub(crate) fn producer<L: Dialect>(stage: &StageInfo<L>, value: SSAValue) -> Option<Statement> {
     match value.get_info(stage)?.kind() {
         SSAKind::Result(stmt, _) => Some(*stmt),
