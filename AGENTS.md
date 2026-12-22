@@ -25,6 +25,16 @@ mise exec -- prek install
 mise exec -- prek validate-config prek.toml
 ```
 
+`mise install` also installs sccache, and mise sets `RUSTC_WRAPPER=sccache`
+wherever it is active (activated shells, `mise exec`, the prek hooks), so
+checkouts and worktrees on one machine share compiled dependencies. CI uses the
+official `mozilla-actions/sccache-action` with the GitHub Actions cache, pinned
+to the same sccache version (keep the two in step). sccache does
+not cache incremental compiles, so in the dev profile it mostly saves rebuilding
+dependencies; `CARGO_INCREMENTAL=0` builds are cached in full. Do not set
+`CARGO_INCREMENTAL=1` explicitly (sccache rejects it). To opt out locally, put
+`[env] RUSTC_WRAPPER = ""` in an untracked `mise.local.toml`.
+
 The hooks run formatting, workspace checks, and Clippy with warnings denied.
 Rust hooks use CI's pinned toolchain; keep their version and commands aligned
 with `.github/workflows/rust-ci.yml` when updating CI. They also run for Cargo

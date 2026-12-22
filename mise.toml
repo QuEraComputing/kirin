@@ -1,2 +1,9 @@
 [tools]
 prek = "latest"
+# Compiler cache shared by every checkout and worktree on a machine. Cargo
+# picks it up through RUSTC_WRAPPER below whenever mise is active (an
+# activated shell, `mise exec`, or the prek hooks).
+sccache = "0.21.0"
+
+[env]
+RUSTC_WRAPPER = "sccache"
