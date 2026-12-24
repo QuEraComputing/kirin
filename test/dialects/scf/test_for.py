@@ -3,6 +3,7 @@ import pytest
 from kirin import ir, types, rewrite
 from kirin.prelude import python_basic, structural_no_opt
 from kirin.dialects import py, scf, func, ilist, lowering
+from kirin.lowering import BuildError
 
 
 def test_cons():
@@ -195,3 +196,26 @@ def test_a_variable_that_the_body_reads_is_carried_once():
         assert len(loop.initializers) == 1
         assert len(loop.body.blocks[0].args) == 2
         assert main(3, 4) == expected
+
+
+def test_statement_after_return_in_body():
+    with pytest.raises(BuildError):
+
+        @structural_no_opt
+        def main(x: int):
+            for i in range(3):
+                return i
+                x = x + 1
+            return x
+
+
+def test_verify_terminator_before_end_of_body():
+    iter = py.Constant(range(5))
+    body = ir.Region(ir.Block([]))
+    idx = body.blocks[0].args.append_from(types.Any, "idx")
+    body.blocks[0].stmts.append(func.Return(idx))
+    body.blocks[0].stmts.append(scf.Yield())
+    stmt = scf.For(iter.result, body)
+
+    with pytest.raises(ir.ValidationError):
+        stmt.verify()

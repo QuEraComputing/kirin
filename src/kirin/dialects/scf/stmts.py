@@ -131,6 +131,15 @@ class IfElse(ir.Statement):
                 self, "else block must terminate with a yield or return"
             )
 
+        for name, block in (("then", then_block), ("else", else_block)):
+            if any(
+                stmt.has_trait(ir.IsTerminator) and stmt is not block.last_stmt
+                for stmt in block.stmts
+            ):
+                raise ir.ValidationError(
+                    self, f"{name} block must not have a terminator before its end"
+                )
+
 
 @statement(dialect=dialect, init=False)
 class For(ir.Statement):
@@ -176,6 +185,14 @@ class For(ir.Statement):
         if stmt is None or not isinstance(stmt, (Yield, Return)):
             raise ir.ValidationError(
                 self, "for loop body must terminate with a yield or return"
+            )
+
+        if any(
+            body_stmt.has_trait(ir.IsTerminator) and body_stmt is not stmt
+            for body_stmt in self.body.blocks[0].stmts
+        ):
+            raise ir.ValidationError(
+                self, "for loop body must not have a terminator before its end"
             )
 
         if isinstance(stmt, Return):
