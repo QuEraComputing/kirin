@@ -1,9 +1,10 @@
-from pytest import mark
+from pytest import mark, raises
 
-from kirin import ir
+from kirin import ir, types
 from kirin.passes import Fold
 from kirin.prelude import python_basic
 from kirin.dialects import py, scf, func, lowering
+from kirin.lowering import BuildError
 
 # TODO:
 # test_cons
@@ -166,3 +167,41 @@ def test_manual_construct_ifelse_from_blocks():
             ],
         ),
     )
+
+
+def test_statement_after_return_in_then_body():
+    with raises(BuildError):
+
+        @kernel
+        def main(x: int):
+            if x > 0:
+                return x
+                y = 5  # noqa: F841
+            return x + 1
+
+
+def test_statement_after_return_in_else_body():
+    with raises(BuildError):
+
+        @kernel
+        def main(x: int):
+            if x > 0:
+                y = 5  # noqa: F841
+            else:
+                return x
+                y = 6  # noqa: F841
+            return x + 1
+
+
+def test_verify_terminator_before_end_of_block():
+    then_block = ir.Block()
+    cond = then_block.args.append_from(types.Bool)
+    then_block.stmts.append(func.Return(cond))
+    then_block.stmts.append(scf.Yield())
+    else_block = ir.Block()
+    else_block.args.append_from(types.Bool)
+    else_block.stmts.append(scf.Yield())
+    stmt = scf.IfElse(ir.TestValue(), then_block, else_block)
+
+    with raises(ir.ValidationError):
+        stmt.verify()

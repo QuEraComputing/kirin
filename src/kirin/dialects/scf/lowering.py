@@ -89,9 +89,8 @@ class Lowering(lowering.FromPythonAST):
                 body_yields.append(body_frame[name])
                 else_yields.append(value)
 
-        if not (
-            body_frame.curr_block.last_stmt
-            and body_frame.curr_block.last_stmt.has_trait(ir.IsTerminator)
+        if not any(
+            stmt.has_trait(ir.IsTerminator) for stmt in body_frame.curr_block.stmts
         ):
             body_frame.push(Yield(*body_yields))
         else:
@@ -100,9 +99,8 @@ class Lowering(lowering.FromPythonAST):
                 "Early returns/terminators in if bodies are not supported with structured control flow"
             )
 
-        if not (
-            else_frame.curr_block.last_stmt
-            and else_frame.curr_block.last_stmt.has_trait(ir.IsTerminator)
+        if not any(
+            stmt.has_trait(ir.IsTerminator) for stmt in else_frame.curr_block.stmts
         ):
             else_frame.push(Yield(*else_yields))
         else:
@@ -152,9 +150,8 @@ class Lowering(lowering.FromPythonAST):
                     yields.append(name)
                     body_frame.curr_block.args.append_from(value.type, name)
 
-            body_has_no_terminator = (
-                body_frame.curr_block.last_stmt is None
-                or not body_frame.curr_block.last_stmt.has_trait(ir.IsTerminator)
+            body_has_no_terminator = not any(
+                stmt.has_trait(ir.IsTerminator) for stmt in body_frame.curr_block.stmts
             )
 
             # NOTE: this frame won't have phi nodes
