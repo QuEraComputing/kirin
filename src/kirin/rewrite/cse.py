@@ -51,6 +51,16 @@ class Info:
             and self.head == other.head
             and self.args == other.args
             and self.attributes == other.attributes
+            # Python equality and hashing discard the sign of a floating zero.
+            and all(
+                left.data.hex() == right.data.hex()
+                for left, right in zip(self.attributes, other.attributes)
+                if isinstance(left, ir.PyAttr)
+                and isinstance(right, ir.PyAttr)
+                and type(left.data) is float
+                and type(right.data) is float
+                and left.data == 0.0
+            )
             and self.successors == other.successors
             and self.regions == other.regions
         )
