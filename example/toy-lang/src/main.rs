@@ -7,7 +7,7 @@ mod stage;
 use clap::{Parser, Subcommand};
 use kirin::prelude::*;
 use kirin::pretty::ProgramPrintExt;
-use kirin_interpreter::ProgramPoint;
+use kirin_interpreter::{ProgramPoint, SameStageLinker};
 
 use stage::Stage;
 
@@ -163,8 +163,17 @@ fn run_program(
             .copied()
             .map(kirin_constprop::ConstPropValue::Const)
             .collect::<Vec<_>>();
-        let result =
-            interpreter::analyze_constprop(&program, stage_name, func_name, &abstract_args)?;
+        let result = if per_language {
+            interpreter::analyze_constprop_with_linker(
+                &program,
+                stage_name,
+                func_name,
+                &abstract_args,
+                SameStageLinker,
+            )?
+        } else {
+            interpreter::analyze_constprop(&program, stage_name, func_name, &abstract_args)?
+        };
         println!("{result:?}");
         return Ok(());
     }

@@ -202,3 +202,37 @@ fn test_liveness_prints_dense_sets_without_demand() {
                 .and(predicate::str::contains("demanded:").not()),
         );
 }
+
+#[test]
+fn constprop_respects_per_language() {
+    let run = |stage: &str, function: &str| {
+        let mut cmd = toy_lang();
+        cmd.current_dir(env!("CARGO_MANIFEST_DIR")).args([
+            "run",
+            "programs/cross_stage.kirin",
+            "--stage",
+            stage,
+            "--function",
+            function,
+            "--constprop",
+            "6",
+        ]);
+        cmd
+    };
+
+    run("source", "main")
+        .assert()
+        .success()
+        .stdout("Const(36)\n");
+    run("source", "main")
+        .arg("--per-language")
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(predicate::str::contains("no live specialization"));
+    run("lowered", "square")
+        .arg("--per-language")
+        .assert()
+        .success()
+        .stdout("Const(36)\n");
+}
