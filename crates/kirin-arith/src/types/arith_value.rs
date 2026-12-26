@@ -217,7 +217,9 @@ impl TryFrom<ArithValue> for i64 {
 /// Convert a float to i64, rejecting values that are out of range, non-finite,
 /// or have a fractional part.
 fn float_to_i64(x: f64, label: &str) -> Result<i64, ArithConversionError> {
-    if !x.is_finite() || x.fract() != 0.0 || x < i64::MIN as f64 || x > i64::MAX as f64 {
+    // i64::MAX rounds up to 2^63 as f64, so the upper bound is exclusive.
+    const LIMIT: f64 = -(i64::MIN as f64);
+    if !x.is_finite() || x.fract() != 0.0 || !(-LIMIT..LIMIT).contains(&x) {
         Err(ArithConversionError {
             value: label.to_string(),
         })
