@@ -1,0 +1,17 @@
+stage @source fn @main(i64) -> i64;
+stage @source fn @square(i64) -> i64;
+stage @lowered fn @square(i64) -> i64;
+
+specialize @source fn @main(i64) -> i64 {
+  ^entry(%x: i64) {
+    %result = call.named @square(%x) -> i64;
+    ret %result;
+  }
+}
+
+specialize @lowered fn @square(i64) -> i64 {
+  ^entry(%x: i64) {
+    %result = mul %x, %x -> i64;
+    ret %result;
+  }
+}

@@ -144,6 +144,16 @@ fn run_same_stage_i64(
     expect_single(interp.call_by_name(stage_name, function_name, args.iter().copied())?)
 }
 
+type ToyConstPropTransfer<'ir, C, Lk> = SparseForwardTransfer<
+    'ir,
+    Stage,
+    ConstPropValue<C>,
+    ToyError,
+    ConstPropAnalysis<C>,
+    Lk,
+    ToyAbstractFrame<ConstPropValue<C>, ToyError>,
+>;
+
 /// Run constant propagation from `function_name` at `stage_name`, following
 /// calls across language boundaries. Returns the function's inferred return
 /// value at the fixpoint.
@@ -155,19 +165,25 @@ pub fn analyze_constprop<'ir, C>(
 ) -> Result<ConstPropValue<C>, ToyError>
 where
     C: Clone + Eq + Hash + ForLoopValue,
-    Stage: InterpDispatch<
-        SparseForwardTransfer<
-            'ir,
-            Stage,
-            ConstPropValue<C>,
-            ToyError,
-            ConstPropAnalysis<C>,
-            CrossStageLinker,
-            ToyAbstractFrame<ConstPropValue<C>, ToyError>,
-        >,
-    >,
+    Stage: InterpDispatch<ToyConstPropTransfer<'ir, C, CrossStageLinker>>,
 {
-    let analysis: ToyConstProp<'_, C> = ToyConstProp::new(program).with_linker(CrossStageLinker);
+    analyze_constprop_with_linker(program, stage_name, function_name, args, CrossStageLinker)
+}
+
+/// Use the selected linker for both the entry function and its callees.
+pub fn analyze_constprop_with_linker<'ir, C, Lk>(
+    program: &'ir Program<Stage>,
+    stage_name: &str,
+    function_name: &str,
+    args: &[ConstPropValue<C>],
+    linker: Lk,
+) -> Result<ConstPropValue<C>, ToyError>
+where
+    C: Clone + Eq + Hash + ForLoopValue,
+    Lk: Linker<Stage>,
+    Stage: InterpDispatch<ToyConstPropTransfer<'ir, C, Lk>>,
+{
+    let analysis: ToyConstProp<'_, C, Lk> = ToyConstProp::new(program).with_linker(linker);
     let analyzed = analysis.analyze_by_name(stage_name, function_name, args.iter().cloned())?;
     // A function that never returns has no response: no value to report.
     expect_single(analyzed.response(analyzed.root()).unwrap_or_default())
