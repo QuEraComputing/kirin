@@ -34,8 +34,14 @@ class Lowering(lowering.FromPythonAST):
 
         if method.arg_names and keys:
             for name in method.arg_names:
-                if name in keys:
-                    inputs.append(kwargs_[name])
+                if name in kwargs_:
+                    inputs.append(kwargs_.pop(name))
+
+        if kwargs_:
+            key = next(iter(kwargs_))
+            raise lowering.BuildError(
+                f"{method.sym_name} got an unexpected keyword argument {key!r}"
+            )
 
         stmt = func.Invoke(tuple(inputs), callee=method)
         stmt.result.type = method.return_type or types.Any

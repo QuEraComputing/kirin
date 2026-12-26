@@ -1,7 +1,7 @@
 import pytest
 
 from kirin import ir, types, lowering
-from kirin.prelude import python_no_opt
+from kirin.prelude import basic, python_no_opt
 from kirin.dialects import cf, func
 
 lower = lowering.Python(python_no_opt)
@@ -110,3 +110,17 @@ def test_func_kw_call():
     assert len(stmt.inputs) == 2
     assert stmt.inputs[0] is code.body.blocks[0].args[1]
     assert stmt.inputs[1] is code.body.blocks[0].args[2]
+
+
+def test_unexpected_method_keyword():
+    @basic
+    def twice(n: int):
+        return n * 2
+
+    with pytest.raises(
+        lowering.BuildError, match="twice got an unexpected keyword argument 'extra'"
+    ):
+
+        @basic
+        def caller():
+            return twice(5, extra=1)
