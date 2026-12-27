@@ -112,12 +112,14 @@ def test_round_trip6():
     round_trip(main_lambda)
 
 
-def test_deterministic():
+def test_deterministic(monkeypatch):
     s1 = basic.encode(loop_ilist)
     bson_serializer = CompressedBSONSerializer()
+    monkeypatch.setattr("time.time", lambda: 1.0)
     bson_s1 = bson_serializer.encode(s1)
     s2 = basic.encode(loop_ilist)
     bson_serializer2 = CompressedBSONSerializer()
+    monkeypatch.setattr("time.time", lambda: 2.0)
     bson_s2 = bson_serializer2.encode(s2)
     assert bson_s1 == bson_s2
 
