@@ -115,8 +115,37 @@ class Method(Printable, typing.Generic[Param, RetType]):
     def __hash__(self) -> int:
         return id(self)
 
-    def __call__(self, *args: Param.args, **kwargs: Param.kwargs) -> RetType:
+    def __call__(self, /, *args: Param.args, **kwargs: Param.kwargs) -> RetType:
         from kirin.interp.concrete import Interpreter
+
+        inputs, named = args, kwargs
+        if kwargs:
+            from kirin.dialects import func
+
+            code = self.code
+            if entry := code.get_trait(EntryPointInterface):
+                code = self.dialects.symbol_table[entry.get_entry_point_symbol(code)]
+            # Dialect extensions can provide their own keyword convention.
+            if (
+                isinstance(code, (func.Function, func.Lambda))
+                and type(code.get_trait(CallableStmtInterface))
+                is func.FuncOpCallableInterface
+            ):
+                slots = code.slots
+                positions = {name: i for i, name in enumerate(slots)}
+                for key in kwargs:
+                    if key not in positions:
+                        raise ValueError(
+                            f"{code.sym_name} got an unexpected keyword argument {key!r}"
+                            f" (parameters: {', '.join(slots) or 'none'})"
+                        )
+                    if positions[key] < len(args):
+                        raise ValueError(
+                            f"{code.sym_name} got multiple values for argument {key!r}"
+                        )
+                # Forward positionally so names like method and node cannot collide.
+                inputs = (*args, *(kwargs[name] for name in slots if name in kwargs))
+                named = {}
 
         if len(args) + len(kwargs) != self.nargs - 1:
             raise ValueError(
@@ -124,7 +153,7 @@ class Method(Printable, typing.Generic[Param, RetType]):
             )
         # NOTE: multi-return values will be wrapped in a tuple for Python
         interp = Interpreter(self.dialects)
-        _, ret = interp.run(self, *args, **kwargs)
+        _, ret = interp.run(self, *inputs, **named)
         return ret
 
     @property
