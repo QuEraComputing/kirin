@@ -25,6 +25,7 @@ stage @source fn @pick(i64) -> i64, i64;
 stage @source fn @main(i64, i64) -> i64;
 stage @source fn @first(i64, i64) -> i64;
 stage @source fn @short(i64, i64) -> i64;
+stage @lowered fn @stop(i64, i64);
 
 specialize @source fn @sumdiff(i64, i64) -> i64, i64 {
   ^entry(%a: i64, %b: i64) {
@@ -68,6 +69,13 @@ specialize @source fn @short(i64, i64) -> i64 {
     %x = call.named @swap(%a, %b) -> i64;
     ret %x;
   }
+}
+specialize @lowered fn @stop(i64, i64) cfg {
+  ^entry(%flag: i64, %unused: i64) {
+    cond_br %flag then=^yes() else=^no();
+  }
+  ^yes() { ret; }
+  ^no() { ret; }
 }
 "#;
 
@@ -128,6 +136,22 @@ fn constprop_joins_returns_slot_by_slot() {
         .unwrap();
     let response = analyzed.response(analyzed.root()).unwrap();
     assert_eq!(response.as_slice(), &[ConstProp::Const(1), ConstProp::Top]);
+}
+
+#[test]
+fn demand_from_a_two_result_root_needs_both_inputs() {
+    let program = program();
+    let analyzed = analyze_demand(&program, "source", "swap").unwrap();
+    let response = analyzed.response(analyzed.root()).unwrap();
+    assert_eq!(response.as_slice(), &[Demand::Live, Demand::Live]);
+}
+
+#[test]
+fn demand_without_results_still_needs_the_branch_condition() {
+    let program = program();
+    let analyzed = analyze_demand(&program, "lowered", "stop").unwrap();
+    let response = analyzed.response(analyzed.root()).unwrap();
+    assert_eq!(response.as_slice(), &[Demand::Live, Demand::Dead]);
 }
 
 #[test]
