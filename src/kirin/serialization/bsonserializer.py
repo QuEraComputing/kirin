@@ -19,7 +19,7 @@ class CompressedBSONSerializer(JSONtifiable):
             BSON byte string representation of the SerializationModule.
         """
         payload = self._to_jsonifiable(data)
-        return gzip.compress(bson.encode(payload))
+        return gzip.compress(bson.encode(payload), mtime=0)
 
     def decode(self, data: bytes) -> SerializationModule:
         """
