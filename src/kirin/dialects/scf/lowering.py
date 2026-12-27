@@ -30,22 +30,6 @@ class Lowering(lowering.FromPythonAST):
         stmt.results[0].type = values[0].type.join(values[1].type)
         return state.current_frame.push(stmt)
 
-    @staticmethod
-    def _frame_or_any_parent_has_def(frame, name) -> ir.SSAValue | None:
-        # NOTE: this recursively checks all parents of the current frame for the
-        # def. Required for nested if statements that e.g. assign to variables
-        # defined in outer scope
-        if frame is None:
-            return None
-
-        if name in frame.defs:
-            value = frame.get(name)
-            if value is None:
-                raise lowering.BuildError(f"expected value for {name}")
-            return value
-
-        return Lowering._frame_or_any_parent_has_def(frame.parent, name)
-
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
         cond = state.lower(node.test).expect_one()
         frame = state.current_frame
@@ -72,22 +56,11 @@ class Lowering(lowering.FromPythonAST):
                 yield_names.append(name)
                 body_yields.append(body_frame[name])
                 else_yields.append(else_frame[name])
-            elif (
-                name not in body_frame.defs
-                and (value := self._frame_or_any_parent_has_def(frame, name))
-                is not None
-            ):
+            elif (value := frame.get_local(name)) is not None:
+                # A skipped assignment reads the current loop-carried value.
                 yield_names.append(name)
-                body_yields.append(value)
-                else_yields.append(else_frame[name])
-            elif (
-                name not in else_frame.defs
-                and (value := self._frame_or_any_parent_has_def(frame, name))
-                is not None
-            ):
-                yield_names.append(name)
-                body_yields.append(body_frame[name])
-                else_yields.append(value)
+                body_yields.append(body_frame.defs.get(name, value))
+                else_yields.append(else_frame.defs.get(name, value))
 
         if not (
             body_frame.curr_block.last_stmt
@@ -145,10 +118,9 @@ class Lowering(lowering.FromPythonAST):
             unpacking(state, node.target, loop_var)
             body_frame.exhaust()
 
-            # if a variable is assigned in loop body and exist in parent frame
-            # it should be captured as initializers and yielded
+            # Carry write-only assignments through enclosing loops and branches.
             for name, value in body_frame.defs.items():
-                if name in parent_frame.defs and name not in yields:
+                if parent_frame.get_local(name) is not None and name not in yields:
                     yields.append(name)
                     body_frame.curr_block.args.append_from(value.type, name)
 

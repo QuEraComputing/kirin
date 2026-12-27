@@ -1,5 +1,5 @@
 from kirin import lowering
-from kirin.prelude import basic, basic_no_opt
+from kirin.prelude import basic, structural, basic_no_opt, structural_no_opt
 from kirin.dialects import cf, func
 
 lower = lowering.Python(basic_no_opt)
@@ -87,7 +87,7 @@ def test_multiple_assign_only_variables():
 
 
 def test_mixed_read_write_and_assign_only_variables():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(n: int):
@@ -103,7 +103,7 @@ def test_mixed_read_write_and_assign_only_variables():
 
 
 def test_assign_only_in_nested_loops():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(n: int, m: int):
@@ -134,8 +134,27 @@ def test_conditional_assignment_in_loop():
         assert main(5) == 4
 
 
+def test_skipped_branch_keeps_previous_iteration_value():
+    for prelude in (structural_no_opt, structural):
+
+        @prelude
+        def main(n: int):
+            even = -1
+            odd = -1
+            for i in range(n):
+                if i % 2 == 0:
+                    even = i
+                else:
+                    odd = i
+            return even, odd
+
+        assert main(0) == (-1, -1)
+        assert main(2) == (0, 1)
+        assert main(3) == (2, 1)
+
+
 def test_assign_only_loop_inside_if():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(cond: bool, n: int):
