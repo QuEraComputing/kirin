@@ -150,6 +150,26 @@ fn try_with_builder_undoes_a_session_whose_closure_fails() {
 }
 
 #[test]
+fn duplicate_body_undoes_earlier_adoptions_in_the_session() {
+    let (mut stage, _, empty) = stage_with_x();
+    let before = snapshot(&stage);
+    let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stage.with_builder(|b| {
+            let other = b.block().new();
+            b.statement()
+                .definition(BuilderDialect::OwnBlocks(empty, other))
+                .new();
+            let arm = b.block().new();
+            b.statement()
+                .definition(BuilderDialect::OwnBlocks(arm, arm))
+                .new()
+        })
+    }));
+    assert!(rejected.is_err());
+    assert_unchanged(&mut stage, &before);
+}
+
+#[test]
 fn a_panicking_session_is_undone() {
     let (mut stage, x, empty) = stage_with_x();
     let before = snapshot(&stage);

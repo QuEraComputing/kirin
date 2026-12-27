@@ -396,6 +396,21 @@ fn predecessor_index_deduplicates_edges_from_the_same_block() {
 }
 
 #[test]
+fn statement_builder_rejects_a_repeated_block_before_adopting_it() {
+    let mut stage = new_stage();
+    let arm = stage.block().new();
+    let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stage
+            .statement()
+            .definition(BuilderDialect::OwnBlocks(arm, arm))
+            .new()
+    }));
+    assert!(rejected.is_err());
+    assert!(stage.statement_arena().is_empty());
+    assert_eq!(stage.block_arena()[arm].parent(), None);
+}
+
+#[test]
 fn statement_builder_assigns_parent_to_directly_owned_blocks() {
     let mut stage = new_stage();
     let then_block = stage.block().new();

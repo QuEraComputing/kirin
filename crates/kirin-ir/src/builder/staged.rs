@@ -9,6 +9,19 @@ use crate::node::symbol::GlobalSymbol;
 use crate::node::*;
 use crate::signature::{HasSignature, Signature, SignatureSemantics};
 
+// Successors can share a target. Only owned bodies must be distinct.
+fn check_distinct_bodies(bodies: &[impl crate::Identifier]) {
+    let mut seen = rustc_hash::FxHashSet::default();
+    let duplicate = match bodies {
+        [] | [_] => None,
+        [a, b] => (a == b).then_some(a),
+        _ => bodies.iter().find(|&body| !seen.insert(body)),
+    };
+    if let Some(body) = duplicate {
+        panic!("{body:?} is listed twice. Build a separate body for each field.");
+    }
+}
+
 #[derive(Clone, Copy)]
 enum PlaceholderKind {
     Port,
@@ -141,6 +154,7 @@ impl<L: Dialect> BuilderStageInfo<L> {
     ///
     /// Panics if a result is not allocated yet, already belongs to another
     /// statement or to another position, or is not a result placeholder.
+    /// Panics if the definition lists the same owned body twice.
     #[builder(finish_fn = new)]
     pub fn statement(&mut self, #[builder(into)] definition: L) -> Statement {
         let id = self.statements.next_id();
@@ -148,6 +162,11 @@ impl<L: Dialect> BuilderStageInfo<L> {
         let owned_cfgs: Vec<CFG> = definition.cfgs().copied().collect();
         let owned_digraphs: Vec<DiGraph> = definition.digraphs().copied().collect();
         let owned_ungraphs: Vec<UnGraph> = definition.ungraphs().copied().collect();
+
+        check_distinct_bodies(&owned_blocks);
+        check_distinct_bodies(&owned_cfgs);
+        check_distinct_bodies(&owned_digraphs);
+        check_distinct_bodies(&owned_ungraphs);
 
         for &block in &owned_blocks {
             let parent = self.blocks[block].parent;
