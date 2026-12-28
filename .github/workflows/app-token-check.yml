@@ -1,7 +1,7 @@
 name: App token check
 
-# Manual smoke test for the GitHub App credentials used by release_tag.yml. Run this after any change to the
-# app's installation or its secrets, and before relying on a release.
+# Manual smoke test for the GitHub App used by the release and backport workflows.
+# Run this after any change to the app installation or its secrets.
 #
 # Why this exists: the release pipeline's failure mode is quiet. GitHub does not
 # start workflow runs from events created by GITHUB_TOKEN, so if the app is not
@@ -44,7 +44,7 @@ jobs:
       # token minted above — so this step signs its own JWT from the same PEM.
       # It is the only check here that reports what was granted rather than
       # probing one capability at a time.
-      - name: Installation grants contents write
+      - name: Installation grants contents and pull-request write
         env:
           APP_ID: ${{ secrets.TOKEN_APP_ID }}
           APP_PEM: ${{ secrets.TOKEN_APP_PEM }}
@@ -89,10 +89,8 @@ jobs:
             "https://api.github.com/app" | jq -c '.permissions')
           echo "requested by app: $requested"
 
-          # Anything less than write here and release_tag.yml fails: contents is
-          # what pushes the version bump commit and the v* tag.
           fail=0
-          for p in contents; do
+          for p in contents pull_requests; do
             got=$(jq -r --arg p "$p" '.[$p] // "none"' <<<"$perms")
             want=$(jq -r --arg p "$p" '.[$p] // "none"' <<<"$requested")
             [ "$got" = "write" ] && continue
@@ -104,7 +102,7 @@ jobs:
             fi
           done
           [ "$fail" -eq 0 ] || exit 1
-          echo "contents: write granted"
+          echo "contents and pull requests: write granted"
 
       - name: Token can read contents
         env:
@@ -137,9 +135,5 @@ jobs:
           gh api --method DELETE "/repos/$REPO/git/refs/heads/$BRANCH"
           echo "contents: write OK (temp ref cleaned up)"
 
-      # The one permission release_tag.yml needs is confirmed above twice over:
-      # by reading the installation grant, and by actually writing a ref. What
-      # is deliberately not checked is anything to do with issues or comments --
-      # those go through the default GITHUB_TOKEN, not this app.
       - name: Summary
-        run: echo "App token usable for release_tag.yml on this repository." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "App token can write refs and has pull-request write permission." >> "$GITHUB_STEP_SUMMARY"

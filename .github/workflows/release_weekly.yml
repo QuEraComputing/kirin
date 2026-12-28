@@ -1,0 +1,60 @@
+name: Friday releases
+
+on:
+  schedule:
+    - cron: "0 17 * * 5"
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test the planned releases without pushing tags or branches"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: friday-releases
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      patch_branch: ${{ steps.plan.outputs.patch_branch }}
+      new_branch: ${{ steps.plan.outputs.new_branch }}
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan releases
+        id: plan
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release_plan.py weekly | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  patch:
+    needs: plan
+    uses: ./.github/workflows/release_tag.yml
+    with:
+      branch: ${{ needs.plan.outputs.patch_branch }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    secrets: inherit
+
+  new-series:
+    needs: [plan, patch]
+    if: needs.plan.outputs.new_branch != ''
+    uses: ./.github/workflows/release_tag.yml
+    with:
+      branch: ${{ needs.plan.outputs.new_branch }}
+      version: ${{ needs.plan.outputs.version }}
+      source: ${{ needs.plan.outputs.source }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    secrets: inherit
