@@ -36,7 +36,7 @@ into `main`. Kirin uses the PR title and body when squash merging. A `feat:` com
 qualifies for a minor release, and a `!` after the type or scope, or a
 `BREAKING CHANGE:` footer, qualifies for a major release.
 
-**Friday releases** runs at 15:17 UTC. It first cuts a patch from the most recently
+**Friday releases** runs at 5 p.m. Eastern time. It first cuts a patch from the most recently
 released minor branch if it has changes since its last tag. It then creates a new
 `release-MAJOR-MINOR` branch and its initial tag if `main` has a qualifying change.
 The first run can promote the existing `0.24.0-dev` series to `v0.24.0`. Subsequent

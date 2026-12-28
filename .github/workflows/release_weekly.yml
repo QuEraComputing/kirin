@@ -2,7 +2,8 @@ name: Friday releases
 
 on:
   schedule:
-    - cron: "17 15 * * 5"
+    - cron: "0 17 * * 5"
+      timezone: America/New_York
   workflow_dispatch:
     inputs:
       dry_run:
