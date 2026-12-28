@@ -125,6 +125,12 @@ jobs:
           uv run --locked --no-sync pytest -q test
           uv build
 
+      - name: Verify the release changes only the project version
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 "$RUNNER_TEMP/release_plan.py" verify "$VERSION"
+
       # An installation token lets the pushed tag trigger release.yml.
       - name: Mint an app installation token
         if: steps.version.outputs.version != '' && env.DRY_RUN != 'true'

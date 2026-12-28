@@ -4,6 +4,7 @@
 import re
 import sys
 import json
+import tomllib
 import argparse
 import subprocess
 from pathlib import Path
@@ -123,6 +124,32 @@ def patch_pending(tags, branch):
     return bool(git("diff", "--name-only", tag, "HEAD"))
 
 
+def verify_version_change(version):
+    changed = set(git("diff", "--name-only", "HEAD").splitlines())
+    if changed != {"pyproject.toml", "uv.lock"}:
+        raise ValueError(
+            "automated releases must change only pyproject.toml and uv.lock"
+        )
+
+    project = tomllib.loads(git("show", "HEAD:pyproject.toml"))
+    project["project"]["version"] = version
+    if project != tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8")):
+        raise ValueError("automated releases can change only the project version")
+
+    lock = tomllib.loads(git("show", "HEAD:uv.lock"))
+    (package,) = (
+        entry
+        for entry in lock["package"]
+        if entry["name"] == project["project"]["name"]
+        and entry.get("source") == {"editable": "."}
+    )
+    package["version"] = version
+    if lock != tomllib.loads(Path("uv.lock").read_text(encoding="utf-8")):
+        raise ValueError(
+            "automated releases can change only the locked project version"
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -131,7 +158,16 @@ def main():
     backport.add_argument("event", type=Path)
     patch = commands.add_parser("patch")
     patch.add_argument("branch")
+    verify = commands.add_parser("verify")
+    verify.add_argument("version")
     args = parser.parse_args()
+    if args.command == "verify":
+        try:
+            verify_version_change(args.version)
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
+        return
+
     tags = release_tags()
     if args.command == "weekly":
         outputs = weekly_plan(tags)

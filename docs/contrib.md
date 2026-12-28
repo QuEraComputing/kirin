@@ -57,8 +57,12 @@ CI and review. Add `release-patch` before merging a backport PR to ship an urgen
 patch, or leave it for the Friday batch.
 
 The release and backport workflows share the repository's GitHub App. Its
-installation needs write access to Contents and Pull requests. Run **App token
-check** after changing the installation.
+installation needs write access to Contents and Pull requests. Give the
+dedicated release App bypass access on the release-branch ruleset so tested
+version bumps can publish directly. The workflow checks that the release commit
+changes only the package version in `pyproject.toml` and `uv.lock`. Normal PRs
+follow the repository's review rules. Run **App token check** after changing
+the installation.
 
 ## Code style
 

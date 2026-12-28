@@ -144,3 +144,40 @@ def test_patch_skips_a_tagged_branch_until_its_tree_changes(repo):
 
     git(repo, "tag", "v0.23.1", fix)
     assert run_plan(repo, "patch", "release-0-23") == {"pending": "false"}
+
+
+@pytest.mark.parametrize(
+    "edit", [None, "metadata", "dependency", "wrong-version", "other-file"]
+)
+def test_verify_automated_release_is_version_only(repo, edit):
+    project = repo / "pyproject.toml"
+    lock = repo / "uv.lock"
+    other = repo / "other.txt"
+    project.write_text(
+        '[project]\nname = "kirin-toolchain"\nversion = "0.23.0"\n', encoding="utf-8"
+    )
+    lock.write_text(
+        '[[package]]\nname = "kirin-toolchain"\nversion = "0.23.0"\n'
+        'source = { editable = "." }\n'
+        '[[package]]\nname = "example"\nversion = "2.0.0"\n',
+        encoding="utf-8",
+    )
+    other.write_text("before", encoding="utf-8")
+    git(repo, "add", "pyproject.toml", "uv.lock", "other.txt")
+    commit(repo, "chore: prepare release files")
+
+    project_text = project.read_text(encoding="utf-8").replace("0.23.0", "0.23.1")
+    lock_text = lock.read_text(encoding="utf-8").replace("0.23.0", "0.23.1")
+    if edit == "metadata":
+        project_text += 'description = "unexpected change"\n'
+    elif edit == "dependency":
+        lock_text = lock_text.replace("2.0.0", "2.1.0")
+    elif edit == "wrong-version":
+        lock_text = lock_text.replace("0.23.1", "0.23.2")
+    elif edit == "other-file":
+        other.write_text("after", encoding="utf-8")
+    project.write_text(project_text, encoding="utf-8")
+    lock.write_text(lock_text, encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), "verify", "0.23.1"], cwd=repo)
+    assert (result.returncode == 0) == (edit is None)
