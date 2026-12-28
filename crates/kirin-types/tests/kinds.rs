@@ -20,7 +20,7 @@ fn connectives_and_equality_have_kind_bool() {
     assert_eq!(f.check(or), Ok(boolean()));
     assert_eq!(
         f.statics.display(or, 0).to_string(),
-        "∨(⇒(∧(¬(x0), x1), =(x2, Index(IntKindT(0)))), x0)"
+        "∨(⇒(∧(¬(x0), x1), =(x2, 0)), x0)"
     );
 }
 
@@ -47,10 +47,7 @@ fn bool_of_is_the_singleton_type_of_a_proposition() {
     let geq = f.int_con(IntStaticCon::Geq, vec![n, zero]);
     let bool_of = f.bool_con(BoolStaticCon::BoolOf, vec![geq]);
     assert_eq!(f.check(bool_of), Ok(ty()));
-    assert_eq!(
-        f.statics.display(bool_of, 0).to_string(),
-        "bool(≥(x0, Index(IntKindT(0))))"
-    );
+    assert_eq!(f.statics.display(bool_of, 0).to_string(), "bool(≥(x0, 0))");
 }
 
 #[test]
@@ -87,8 +84,7 @@ fn int_of_is_the_singleton_type_of_an_integer() {
 #[test]
 fn constructors_evaluate_across_kinds() {
     let (two, three) = (KindValue::Index(IntKindT(2)), KindValue::Index(IntKindT(3)));
-    let int_eval =
-        |con: IntStaticCon, args: &[KindValue<IntKindT>]| StaticSig::<IntKind>::eval(&con, args);
+    let int_eval = |con: IntStaticCon<IntKind>, args: &[KindValue<IntKindT>]| con.eval(args);
     let bool_eval = |con: BoolStaticCon<IntKind>, args: &[KindValue<IntKindT>]| con.eval(args);
 
     // int ⇒ int, and int ⇒ bool
@@ -139,4 +135,17 @@ fn eval_matches_signatures() {
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::BoolOf, &[no]);
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(int()), &[two, three]);
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(boolean()), &[yes, no]);
+}
+
+#[test]
+fn constructors_with_wrong_eval_arity_return_none() {
+    let add = IntStaticCon::<IntKind>::Add;
+    let int = KindValue::Index(IntKindT(1));
+    assert_eq!(add.eval(&[int]), None);
+    assert_eq!(add.eval(&[int, int, int]), None);
+
+    let not = BoolStaticCon::<IntKind>::Not;
+    let yes = KindValue::Bool(true);
+    assert_eq!(not.eval(&[]), None);
+    assert_eq!(not.eval(&[yes, yes]), None);
 }

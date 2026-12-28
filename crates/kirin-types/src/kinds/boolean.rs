@@ -44,8 +44,7 @@ impl<S: IndexKind> StaticSig<S> for BoolStaticCon<S> {
             // Both arguments have kind `σ`, so their values compare directly
             (Self::Equal(_), [a, b]) => a == b,
             // `bool(B)` is a type, not a value
-            (Self::BoolOf, _) => return None,
-            _ => unreachable!("`eval` takes one value per argument of `signature`"),
+            _ => return None,
         };
         Some(KindValue::Bool(value))
     }

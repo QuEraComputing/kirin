@@ -13,7 +13,7 @@ use kirin_types::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TestCon {
     Bool(BoolStaticCon<IntKind>),
-    Int(IntStaticCon),
+    Int(IntStaticCon<IntKind>),
     Token,
 }
 
@@ -32,7 +32,7 @@ impl StaticSig<IntKind> for TestCon {
     fn eval(&self, args: &[KindValue<IntKindT>]) -> Option<KindValue<IntKindT>> {
         match self {
             Self::Bool(con) => con.eval(args),
-            Self::Int(con) => StaticSig::<IntKind>::eval(con, args),
+            Self::Int(con) => con.eval(args),
             Self::Token => None,
         }
     }
@@ -89,7 +89,7 @@ impl Fixture {
         self.term(StaticTerm::Free(var))
     }
 
-    pub fn int_con(&mut self, con: IntStaticCon, args: Vec<StaticTermId>) -> StaticTermId {
+    pub fn int_con(&mut self, con: IntStaticCon<IntKind>, args: Vec<StaticTermId>) -> StaticTermId {
         self.term(StaticTerm::Constructor(TestCon::Int(con), args))
     }
 

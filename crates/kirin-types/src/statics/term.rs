@@ -10,7 +10,7 @@ use kirin_ir::{Arena, identifier};
 pub trait IndexKind: Copy + Eq + Hash + Debug {
     /// The underlying data type that an index kind evaluates to
     /// e.g. `IntKindValue(i64)` for the `int` kind.
-    type T: Clone + Eq + Hash + Debug;
+    type T: Clone + Eq + Hash + Debug + Display;
 
     /// If we only have the `value`, retrieve the kind that it belongs to.
     fn kind_of(value: &Self::T) -> Self;
@@ -105,17 +105,17 @@ pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
     fn signature(&self) -> StaticCon<S>;
     /// Evaluate a constructor when applied to `args`.
     /// Returns `None` if this constructor does not evaluate to a value
-    /// (e.g. [`crate::IntStaticCon::IntOf`]).
+    /// (e.g. [`crate::IntStaticCon::IntOf`]) or the arity is wrong.
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
 }
 
 identifier! {
-    /// A static term allocated in [`Statics::terms`].
+    /// A static term allocated in [`Statics::alloc`].
     struct StaticTermId
 }
 
 identifier! {
-    /// A free static variable allocated in [`Statics::vars`].
+    /// A free static variable allocated by [`Statics::fresh_var`].
     struct StaticVarId
 }
 
@@ -138,9 +138,9 @@ pub enum StaticTerm<S: IndexKind, C> {
     ///  - `Bound(i)`, a de Bruijn index: references the `i`-th innermost
     ///    binder around the variable, e.g. `Bound(0)` is the innermost.
     ///    Binders are [`StaticTerm::Forall`]/[`StaticTerm::Exists`] and the
-    ///    quantifiers of a [`crate::dynamics::DynSig`].
+    ///    quantifiers of a dynamic signature.
     Bound(usize),
-    ///  - `Free(x)`, a variable whose kind is recorded in [`Statics::vars`],
+    ///  - `Free(x)`, a variable whose kind is recorded in [`Statics::var`],
     ///    introduced by the dynamics' static binders or by whoever builds the term.
     Free(StaticVarId),
     /// A literal value: a `bool`, or a value of a dialect's base kind.
@@ -161,10 +161,31 @@ pub enum StaticTerm<S: IndexKind, C> {
     Exists(Kind<S>, StaticTermId),
 }
 
+impl<S: IndexKind, C> StaticTerm<S, C> {
+    pub(super) fn children(&self) -> impl Iterator<Item = StaticTermId> + '_ {
+        let (children, last): (&[_], _) = match self {
+            Self::Bound(_) | Self::Free(_) | Self::Lit(_) => (&[], None),
+            Self::Constructor(_, args) | Self::Product(args) => (args, None),
+            Self::Function(args, result) => (args, Some(*result)),
+            Self::Guard(prop, ty) | Self::Assert(prop, ty) => {
+                (std::slice::from_ref(prop), Some(*ty))
+            }
+            Self::Forall(_, body) | Self::Exists(_, body) => (std::slice::from_ref(body), None),
+        };
+        children.iter().copied().chain(last)
+    }
+}
+
+struct TermInfo<S: IndexKind, C> {
+    term: StaticTerm<S, C>,
+    /// Number of enclosing binders needed to give meaning to the term.
+    required_depth: usize,
+}
+
 /// The static terms of one program, and their free variables.
 pub struct Statics<S: IndexKind, C> {
-    pub terms: Arena<StaticTermId, StaticTerm<S, C>>,
-    pub vars: Arena<StaticVarId, StaticVar<S>>,
+    terms: Arena<StaticTermId, TermInfo<S, C>>,
+    vars: Arena<StaticVarId, StaticVar<S>>,
 }
 
 impl<S: IndexKind, C> Default for Statics<S, C> {
@@ -177,57 +198,51 @@ impl<S: IndexKind, C> Default for Statics<S, C> {
 }
 
 impl<S: IndexKind, C> Statics<S, C> {
+    /// Allocate an immutable term. Its children and any free variable it
+    /// references must already exist in these statics.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a referenced id is absent.
     pub fn alloc(&mut self, term: StaticTerm<S, C>) -> StaticTermId {
-        self.terms.alloc(term)
+        let required_depth = match &term {
+            StaticTerm::Bound(index) => index.saturating_add(1),
+            StaticTerm::Free(var) => {
+                self.var(*var);
+                0
+            }
+            StaticTerm::Forall(_, body) | StaticTerm::Exists(_, body) => {
+                self.required_depth(*body).saturating_sub(1)
+            }
+            _ => term
+                .children()
+                .map(|child| self.required_depth(child))
+                .max()
+                .unwrap_or(0),
+        };
+        self.terms.alloc(TermInfo {
+            term,
+            required_depth,
+        })
+    }
+
+    /// The term stored at `id`.
+    pub fn term(&self, id: StaticTermId) -> &StaticTerm<S, C> {
+        &self.terms[id].term
+    }
+
+    /// The free variable stored at `id`.
+    pub fn var(&self, id: StaticVarId) -> &StaticVar<S> {
+        &self.vars[id]
+    }
+
+    pub(super) fn required_depth(&self, id: StaticTermId) -> usize {
+        self.terms[id].required_depth
     }
 
     /// A new free variable of kind `kind`, with an optional name for
     /// diagnostics.
     pub fn fresh_var(&mut self, kind: Kind<S>, name: Option<String>) -> StaticVarId {
         self.vars.alloc(StaticVar { kind, name })
-    }
-
-    /// Whether the free variable `var` occurs in `term`.
-    pub fn mentions(&self, term: StaticTermId, var: StaticVarId) -> bool {
-        use StaticTerm::*;
-        match &*self.terms[term] {
-            Free(x) => *x == var,
-            Bound(_) | Lit(_) => false,
-            Constructor(_, args) | Product(args) => args.iter().any(|a| self.mentions(*a, var)),
-            Function(args, result) => args.iter().chain([result]).any(|a| self.mentions(*a, var)),
-            Guard(p, t) | Assert(p, t) => self.mentions(*p, var) || self.mentions(*t, var),
-            Forall(_, body) | Exists(_, body) => self.mentions(*body, var),
-        }
-    }
-}
-
-impl<S: IndexKind, C: PartialEq> Statics<S, C> {
-    /// Whether `a` and `b` are the same term, possibly stored at different ids.
-    /// Bound variables are de Bruijn indices, so terms that differ only in the
-    /// names of bound variables are identical: this is a plain structural
-    /// comparison.
-    pub fn term_eq(&self, a: StaticTermId, b: StaticTermId) -> bool {
-        use StaticTerm::*;
-        let all_eq = |xs: &[StaticTermId], ys: &[StaticTermId]| {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| self.term_eq(*x, *y))
-        };
-        if a == b {
-            return true;
-        }
-        match (&*self.terms[a], &*self.terms[b]) {
-            (Bound(i), Bound(j)) => i == j,
-            (Free(x), Free(y)) => x == y,
-            (Lit(x), Lit(y)) => x == y,
-            (Constructor(c, xs), Constructor(d, ys)) => c == d && all_eq(xs, ys),
-            (Product(xs), Product(ys)) => all_eq(xs, ys),
-            (Function(xs, r), Function(ys, s)) => all_eq(xs, ys) && self.term_eq(*r, *s),
-            (Guard(p, t), Guard(q, u)) | (Assert(p, t), Assert(q, u)) => {
-                self.term_eq(*p, *q) && self.term_eq(*t, *u)
-            }
-            (Forall(s, x), Forall(t, y)) | (Exists(s, x), Exists(t, y)) => {
-                s == t && self.term_eq(*x, *y)
-            }
-            _ => false,
-        }
     }
 }
