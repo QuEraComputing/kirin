@@ -658,7 +658,9 @@ impl Syntax<'_> {
             T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
             T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
             T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-            other => quote! { #other },
+            // Expands to `compile_error!`, which takes no crate path.
+            T::Error => quote! { #token },
+            other => quote! { #crate_path::#other },
         }
     }
 

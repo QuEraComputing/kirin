@@ -197,7 +197,6 @@ impl Syntax<'_> {
             }) {
                 let types = &types.var_name;
                 Ok(quote! {{
-                    use #crate_path::Token;
                     #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
                         #rebindings
                         if __result_names.len() != #fixed + #types.len() {
@@ -209,7 +208,6 @@ impl Syntax<'_> {
                 }})
             } else {
                 Ok(quote! {{
-                    use #crate_path::Token;
                     #names.then(#parser_expr).map(|(__result_names, #pattern)| -> #return_type {
                         #rebindings
                         #constructor
@@ -218,7 +216,6 @@ impl Syntax<'_> {
             }
         } else {
             Ok(quote! {{
-                use #crate_path::Token;
                 #parser_expr.map(|#pattern| -> #return_type { #rebindings #constructor })
             }})
         }

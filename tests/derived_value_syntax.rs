@@ -1,6 +1,11 @@
 use kirin::ir::Dialect;
-use kirin::parsers::{HasParser, NameofSSAValue, StrictList, SymbolName, parse_ast};
+use kirin::parsers::chumsky::prelude::{Parser as _, just};
+use kirin::parsers::{
+    BoxedParser, HasParser, NameofSSAValue, ParseField, StrictList, SymbolName, Token, TokenInput,
+    parse_ast,
+};
 use kirin_arith::ArithType;
+use std::marker::PhantomData;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
 enum Stage {
@@ -265,4 +270,134 @@ fn record_fields_outside_the_format_take_defaults() {
             seven: 7
         }
     );
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "metadata {value}")]
+struct WithMetadata {
+    value: i64,
+    #[kirin(default)]
+    marker: PhantomData<Self>,
+}
+
+#[test]
+fn defaulted_self_metadata_does_not_make_the_grammar_recursive() {
+    let parsed = parse_ast::<WithMetadata>("metadata 42").unwrap();
+    assert_eq!(parsed.value, 42);
+    assert_eq!(parsed.marker, PhantomData);
+}
+
+/// Parses the word `marker` without parsing `T`.
+struct MarkerWord;
+
+impl<'t, T: 't> ParseField<'t, PhantomData<T>> for MarkerWord {
+    type Parsed = PhantomData<T>;
+
+    fn parse_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
+        just(Token::Identifier("marker")).to(PhantomData).boxed()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "{marker} {value}")]
+struct WithAdapter {
+    #[chumsky(with = MarkerWord)]
+    marker: PhantomData<Self>,
+    value: i64,
+}
+
+#[test]
+fn an_adapter_may_parse_a_field_that_names_its_own_type() {
+    let parsed = parse_ast::<WithAdapter>("marker 42").unwrap();
+    assert_eq!(parsed.value, 42);
+}
+
+trait ValueType {
+    type Out;
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "projected {value}")]
+struct WithProjection {
+    value: <Self as ValueType>::Out,
+}
+
+impl ValueType for WithProjection {
+    type Out = i64;
+}
+
+#[test]
+fn associated_types_of_self_do_not_make_the_grammar_recursive() {
+    let parsed = parse_ast::<WithProjection>("projected 42").unwrap();
+    assert_eq!(parsed.value, 42);
+}
+
+/// Parses only its value, never `T`.
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "tagged {value}")]
+struct Tagged<T> {
+    value: i64,
+    #[kirin(default)]
+    marker: PhantomData<T>,
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "wrapped {inner}")]
+struct WithTagged {
+    inner: Tagged<Self>,
+}
+
+#[test]
+fn a_wrapper_that_does_not_parse_its_argument_may_name_self() {
+    let parsed = parse_ast::<WithTagged>("wrapped tagged 42").unwrap();
+    assert_eq!(parsed.inner.value, 42);
+}
+
+trait HasLen {
+    const LEN: usize;
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "array {values}")]
+struct WithLength {
+    values: [i64; <Self as HasLen>::LEN],
+}
+
+impl HasLen for WithLength {
+    const LEN: usize = 2;
+}
+
+#[test]
+fn an_array_length_may_name_self() {
+    let parsed = parse_ast::<WithLength>("array 1, 2").unwrap();
+    assert_eq!(parsed.values, [1, 2]);
+}
+
+/// Names that the parser prelude or the generated code could shadow.
+mod shadowed_names {
+    use kirin::parsers::HasParser;
+
+    pub type Input = i64;
+    pub type Token = i64;
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{input}, {token}")]
+    pub struct Fields {
+        pub input: Input,
+        pub token: Token,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    pub enum Parser {
+        #[chumsky(format = "a")]
+        A,
+    }
+}
+
+#[test]
+fn user_types_may_share_names_with_the_parser_prelude() {
+    let fields = parse_ast::<shadowed_names::Fields>("1, 2").unwrap();
+    assert_eq!((fields.input, fields.token), (1, 2));
+    let parsed = parse_ast::<shadowed_names::Parser>("a").unwrap();
+    assert_eq!(parsed.into_root(), shadowed_names::Parser::A);
 }

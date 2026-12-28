@@ -105,6 +105,12 @@
 //! "fn {:name}{sig} ({body:args}) {{ {body:body} }}"
 //! ```
 //!
+//! # Value formats
+//!
+//! Use `#[chumsky(value)]` to parse a struct or enum directly. Literal braces
+//! are reserved for statement bodies. Use `[[` and `]]` for brackets, for
+//! example `"Boxed[[{0}]]"` and `"Map[[{from} -> {to}]]"`.
+//!
 //! # Escaping
 //!
 //! `{{` and `}}` produce literal `{` and `}` tokens, and may only delimit a
@@ -229,6 +235,42 @@ impl<'src> Format<'src> {
     /// Returns all elements in the format string.
     pub fn elements(&self) -> &[FormatElement<'src>] {
         &self.elements
+    }
+
+    /// Value text may be nested inside a region whose braces are folded.
+    pub(crate) fn check_value_literals(&self, span: Span) -> syn::Result<()> {
+        fn check(elements: &[FormatElement<'_>], span: Span) -> syn::Result<()> {
+            for element in elements {
+                match element {
+                    FormatElement::Optional(inner) => check(inner, span)?,
+                    FormatElement::Token { tokens, .. }
+                        if tokens.iter().any(|token| {
+                            matches!(
+                                token,
+                                Token::LBrace
+                                    | Token::RBrace
+                                    | Token::EscapedLBrace
+                                    | Token::EscapedRBrace
+                            )
+                        }) =>
+                    {
+                        return Err(syn::Error::new(
+                            span,
+                            "literal braces are reserved for statement bodies. Use `[[` and `]]` for brackets",
+                        ));
+                    }
+                    FormatElement::Token { tokens, .. } if tokens.contains(&Token::Error) => {
+                        return Err(syn::Error::new(
+                            span,
+                            "the format contains text the lexer can't read",
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+        check(self.elements(), span)
     }
 
     /// Yield field projections and whether their section is optional.
