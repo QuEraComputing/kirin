@@ -107,9 +107,35 @@
 //!
 //! # Value formats
 //!
-//! Use `#[chumsky(value)]` to parse a struct or enum directly. Literal braces
-//! are reserved for statement bodies. Use `[[` and `]]` for brackets, for
-//! example `"Boxed[[{0}]]"` and `"Map[[{from} -> {to}]]"`.
+//! Use `#[chumsky(value)]` to parse a struct or enum directly. Deriving
+//! `PrettyPrint` generates `Display` and `PrettyPrintViaDisplay` for literals
+//! and field interpolations. The printed fields must implement `Display` and
+//! emit text their parsers accept. A final optional section with one
+//! `Option<T>` field prints only when that field is present. More complex
+//! formats can use `HasParser` with a handwritten printer.
+//!
+//! **Breaking change.** On a `#[chumsky(value)]` type, deriving `PrettyPrint`
+//! generates `Display`. It rejects `$keyword` formats, multiple optional
+//! sections or an optional section outside the final position, and fields
+//! omitted from the format or without `Display` (such as `Vec<i64>`). A
+//! handwritten `Display` conflicts with the generated impl. To migrate,
+//! derive only `HasParser` and write the printer by hand. If the generated
+//! printer meets your needs, you can remove the handwritten `Display` instead.
+//!
+//! Fields declared as `String` are quoted and escaped. Fields declared as
+//! `f64` use the Kirin float spelling, including a decimal point for whole
+//! values. This also applies inside a trailing `Option` section. The derive
+//! cannot resolve type aliases or generic substitutions such as `T = String`.
+//! These fields use `Display` directly and need a handwritten printer when
+//! that spelling does not match their parser.
+//!
+//! A field that prints a lone `.` next to a literal `.` does not round-trip,
+//! because the lexer reads `..` as one token.
+//!
+//! Literal braces are reserved for statement bodies. Use `[[` and `]]` for
+//! brackets, for example `"Boxed[[{0}]]"` and `"Map[[{from} -> {to}]]"`.
+//! The existing unit-enum shorthand still derives its parser and `Display`
+//! from each variant's identifier format.
 //!
 //! # Escaping
 //!

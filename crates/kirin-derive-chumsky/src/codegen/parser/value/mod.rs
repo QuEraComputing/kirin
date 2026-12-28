@@ -4,3 +4,4 @@ mod checks;
 mod generate;
 
 pub(crate) use generate::derive_value;
+pub(in crate::codegen) use generate::value_input;

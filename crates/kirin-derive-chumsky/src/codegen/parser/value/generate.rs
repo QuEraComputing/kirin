@@ -9,6 +9,11 @@ use quote::quote;
 /// The input lifetime is the type's only lifetime, whatever its name, or a
 /// lifetime named `'t`; a type without one gets a fresh `'t`.
 pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
+    let input = value_input(ast)?;
+    Ok(Syntax::new(&input)?.generate_value_parser(&input))
+}
+
+pub(in crate::codegen) fn value_input(ast: syn::DeriveInput) -> syn::Result<Input<ChumskyLayout>> {
     let ast = rename_input_lifetime(ast)?;
     reject_ir_attributes(&ast)?;
     // The IR type is meaningless for a value. Supply one so that parsing the
@@ -24,7 +29,7 @@ pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
         ));
     }
     fields_as_values(&ast, &mut input)?;
-    Ok(Syntax::new(&input)?.generate_value_parser(&input))
+    Ok(input)
 }
 
 impl Syntax<'_> {

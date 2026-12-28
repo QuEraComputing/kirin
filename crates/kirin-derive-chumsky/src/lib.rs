@@ -15,7 +15,7 @@ mod visitor;
 
 use attrs::{ChumskyFieldAttrs, ChumskyGlobalAttrs, ChumskyStatementAttrs, PrettyGlobalAttrs};
 use codegen::type_enum::{GenerateTypeEnum, is_type_enum};
-use codegen::{GeneratePrettyPrint, Syntax, derive_value};
+use codegen::{GeneratePrettyPrint, Syntax, derive_value, derive_value_print};
 use input::{parse_derive_input, parse_pretty_derive_input};
 
 use kirin_derive_toolkit::ir::Layout;
@@ -74,7 +74,7 @@ impl Layout for PrettyPrintLayout {
 /// Generate Kirin syntax for a dialect, keyword enum, or plain value.
 ///
 /// Use `#[chumsky(value, format = "...")]` to parse directly into the
-/// annotated struct. On an enum, put `#[chumsky(value)]` on the enum and
+/// annotated struct. Derive `PrettyPrint` separately to generate printing. On an enum, put `#[chumsky(value)]` on the enum and
 /// a format on each variant. Values implement `HasParser<Output = Self>`
 /// and can be nested in other formats. Fields must parse to their declared
 /// types; the derive adds those parser bounds to the impl, so a generic
@@ -167,9 +167,22 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
     output.into()
 }
 
+/// Derive a Kirin printer. On a `#[chumsky(value)]` type, this also generates
+/// `Display`. Every field must appear in the format and implement `Display`.
+/// The value printer supports literal tokens, field interpolations, and a
+/// single trailing optional section with one `Option<T>` field.
+///
+/// To use a different format or keep a handwritten `Display`, derive only
+/// `HasParser` and supply the printer by hand.
 #[proc_macro_derive(PrettyPrint, attributes(kirin, chumsky, wraps, pretty))]
 pub fn derive_pretty_print(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as syn::DeriveInput);
+
+    if ChumskyGlobalAttrs::from_derive_input(&ast).is_ok_and(|attrs| attrs.value) {
+        return derive_value_print(ast)
+            .unwrap_or_else(syn::Error::into_compile_error)
+            .into();
+    }
 
     let ir_input = match parse_pretty_derive_input(&ast) {
         Ok(ir) => ir,

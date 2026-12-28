@@ -9,6 +9,7 @@ kirin-array = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 kirin-ir = { version = "0.1.0", path = "../kirin-ir", default-features = false }
 kirin-chumsky = { workspace = true, optional = true }
+kirin-derive-chumsky = { workspace = true, optional = true }
 kirin-lexer = { workspace = true, optional = true }
 kirin-prettyless = { workspace = true, optional = true }
 kirin-struct = { workspace = true, optional = true }
@@ -16,7 +17,7 @@ kirin-struct = { workspace = true, optional = true }
 [features]
 array-language = ["dep:kirin-array", "parser", "pretty"]
 default = []
-parser = ["kirin-chumsky", "kirin-lexer"]
+parser = ["kirin-chumsky", "kirin-lexer", "kirin-derive-chumsky"]
 pretty = ["kirin-prettyless"]
 point-array = ["dep:kirin-array", "dep:kirin-struct", "kirin-struct/array", "parser", "pretty"]
 struct-test = ["dep:kirin-struct", "parser", "pretty"]
