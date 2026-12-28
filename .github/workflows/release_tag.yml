@@ -1,204 +1,168 @@
-name: Tag a patch release
-
-# Cuts a patch release when a PR labelled "release-patch" merges into a release
-# branch: bumps pyproject.toml and uv.lock, commits, and pushes a v* tag. That
-# tag is what hands off to release.yml for the PyPI publish and the GitHub
-# Release.
-#
-# Merging WITHOUT the label is the ordinary case and does nothing -- backports
-# accumulate on the release branch until one of them is labelled, and that
-# release contains all of them.
-#
-# This file and .github/scripts/next_version.py must also be on each release
-# branch: a pull_request run reads the workflow from the PR's merge commit, and
-# the job runs the script from the release branch tip.
+name: Tag a release
 
 on:
   pull_request:
     types: [closed]
-  # Manual recovery, for when a merge fails to produce a run at all. A
-  # dispatched run skips the label and base-ref checks: a human pressing the
-  # button has expressed the intent, and next_version.py refusing is the
-  # backstop for dispatching on a branch this cannot version.
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Log the decision without pushing anything"
+        description: "Test the release without pushing anything"
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      branch:
+        required: true
+        type: string
+      dry_run:
+        type: boolean
+        default: true
+      source:
+        description: "Main commit to branch from for a new minor line"
+        type: string
+      version:
+        description: "Initial version of a new minor line"
+        type: string
 
-# Serialises releases per branch. Two labelled PRs merged seconds apart must not
-# both compute the same version -- each run recomputes from the branch tip at the
-# time it runs, which only works if they do not overlap.
-#
-# Keyed on the BASE branch: for a pull_request event github.ref is
-# refs/pull/N/merge, which would put every PR in its own group and serialise
-# nothing.
-#
-# queue: max because by default a group holds only one pending run, and a newer
-# run cancels it. Every closed PR and every dispatch joins this group before
-# the label check runs, so an unlabelled merge or a dry run arriving while a
-# release is in progress would silently cancel a labelled release waiting
-# behind it.
+# Match the group used by the existing urgent release workflows on older branches.
 concurrency:
-  group: release-tag-${{ github.event.pull_request.base.ref || github.ref_name }}
+  group: release-tag-${{ inputs.branch || github.event.pull_request.base.ref || github.ref_name }}
   cancel-in-progress: false
   queue: max
 
 permissions:
-  contents: read # the app token does all writing
-  issues: write # the failure reporter opens an issue
-  # Commenting on a PR goes through the issues endpoint but is gated on
-  # pull-requests, not issues. Without this the reporter's PR comment 403s --
-  # inside an if: failure() step, so it would hide the failure it exists to
-  # report. backport.yml declares the same pair for the same two operations.
+  contents: read
+  issues: write
   pull-requests: write
 
 jobs:
   tag:
     runs-on: ubuntu-latest
-    # The label name comes from a repository variable so renaming it -- or
-    # pointing another repo's copy of this workflow at a different label -- is a
-    # settings change, not a code change. A variable and not a workflow `env:`
-    # because `env` is not among the contexts GitHub allows in a job-level `if:`;
-    # `vars` is. An unset variable is the empty string, which is falsy, so `||`
-    # supplies the default.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       (github.event.pull_request.merged == true &&
        contains(github.event.pull_request.labels.*.name,
                 vars.RELEASE_LABEL || 'release-patch'))
     env:
-      TARGET_BRANCH: ${{ github.event.pull_request.base.ref || github.ref_name }}
+      TARGET_BRANCH: ${{ inputs.branch || github.event.pull_request.base.ref || github.ref_name }}
+      SOURCE: ${{ inputs.source }}
+      RELEASE_VERSION: ${{ inputs.version }}
       DRY_RUN: ${{ inputs.dry_run || 'false' }}
     steps:
-      # Defence in depth behind the `if` above: rejects a labelled PR into main,
-      # or into a stray branch like release-0-28-remove-heater-tone-hw-test.
-      - name: Check the target is a release branch
-        if: github.event_name == 'pull_request'
+      - name: Validate release inputs
+        id: target
         run: |
           set -euo pipefail
-          if ! printf '%s' "$TARGET_BRANCH" | grep -qE '^release-[0-9]+-[0-9]+$'; then
-            echo "::notice::$TARGET_BRANCH is not a release branch; nothing to do"
-            echo "skip=true" >> "$GITHUB_ENV"
+          if [[ ! "$TARGET_BRANCH" =~ ^release-[0-9]+-[0-9]+$ ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              exit 0
+            fi
+            echo "::error::Invalid release branch: $TARGET_BRANCH"
+            exit 1
           fi
 
-      # NOT the default GITHUB_TOKEN. GitHub does not start workflow runs from
-      # events it creates, so a tag pushed with it would never trigger
-      # release.yml -- no publish, no GitHub Release, and no failed job to
-      # notice. App installation tokens are exempt. See app-token-check.yml.
+          if [[ -n "$SOURCE$RELEASE_VERSION" ]]; then
+            [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$RELEASE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.0$ ]]
+            [[ "$TARGET_BRANCH" == "release-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}" ]]
+          fi
+          echo "ref=${SOURCE:-$TARGET_BRANCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the source or release branch
+        if: steps.target.outputs.ref != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare release version
+        if: steps.target.outputs.ref != ''
+        id: version
+        env:
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          # Old release branches need only the package files. Read the scripts
+          # from the commit that started this run.
+          git show "$GITHUB_SHA:.github/scripts/next_version.py" > "$RUNNER_TEMP/next_version.py"
+          git show "$GITHUB_SHA:.github/scripts/release_plan.py" > "$RUNNER_TEMP/release_plan.py"
+          if [[ -n "$MERGE_SHA" ]]; then
+            git merge-base --is-ancestor "$MERGE_SHA" HEAD
+          fi
+
+          if [[ -z "$SOURCE" ]]; then
+            pending=$(python3 "$RUNNER_TEMP/release_plan.py" patch "$TARGET_BRANCH")
+            if [[ "$pending" == pending=false ]]; then
+              echo "::notice::No unreleased changes on $TARGET_BRANCH"
+              exit 0
+            fi
+            RELEASE_VERSION=$(python3 "$RUNNER_TEMP/next_version.py" --branch "$TARGET_BRANCH" --write)
+          else
+            PYTHONPATH="$RUNNER_TEMP" python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from next_version import write_version
+
+          path = Path("pyproject.toml")
+          text = path.read_text(encoding="utf-8")
+          path.write_text(write_version(text, os.environ["RELEASE_VERSION"]), encoding="utf-8")
+          PYTHON
+          fi
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install uv
+        if: steps.version.outputs.version != ''
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.5"
+
+      - name: Lock, test, and build the release
+        if: steps.version.outputs.version != ''
+        run: |
+          uv lock --python 3.12
+          uv sync --locked --python 3.12 --all-extras --dev
+          uv run --locked --no-sync pytest -q test
+          uv build
+
+      # An installation token lets the pushed tag trigger release.yml.
       - name: Mint an app installation token
-        if: env.skip != 'true'
+        if: steps.version.outputs.version != '' && env.DRY_RUN != 'true'
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.TOKEN_APP_ID }}
           private-key: ${{ secrets.TOKEN_APP_PEM }}
-
-      - name: Check out the release branch
-        if: env.skip != 'true'
-        uses: actions/checkout@v7
-        with:
-          # The branch tip, NOT the PR merge ref: the tip already contains this
-          # merge plus anything else that landed, and recomputing from it is
-          # what makes concurrent releases correct.
-          ref: ${{ env.TARGET_BRANCH }}
-          # Required, not defensive. At the default depth of 1 there are no
-          # tags, so "highest tagged patch on this line" evaluates to nothing
-          # and the version rule degrades to a bare pyproject.toml increment.
-          fetch-depth: 0
-          # Keep checkout credentials available for the git push steps.
-          token: ${{ steps.app-token.outputs.token }}
-
-      # GitHub updates the base ref before firing the closed webhook, so the tip
-      # should already contain the merge. Assert it anyway: tagging a tree that
-      # silently lacks the backport is the exact class of failure this pipeline
-      # exists to remove, and the check costs one command.
-      - name: Verify the merge is on the branch
-        if: env.skip != 'true' && github.event_name == 'pull_request'
-        env:
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-        run: |
-          set -euo pipefail
-          git merge-base --is-ancestor "$MERGE_SHA" HEAD \
-            || { echo "::error::$MERGE_SHA is not on $TARGET_BRANCH"; exit 1; }
-
-      # Computes AND writes in one call, so the version that goes into
-      # pyproject.toml is by construction the same one that gets tagged below.
-      # Splitting them would leave two independent computations that a later
-      # edit -- a retry, a reorder, an added `git fetch --tags` between the
-      # steps -- could silently desynchronise.
-      #
-      # The assignment is wrapped in `if` so it can survive a non-zero exit long
-      # enough to read the code. The runner invokes this step as `bash -e {0}`,
-      # so errexit is already on before the script body runs and `set -uo
-      # pipefail` does not clear it -- a bare `version=$(...)` would abort the
-      # shell and `status=$?` would never be reached, losing the exit-2
-      # annotation below. A command used as an `if` condition is exempt from
-      # errexit, which is what makes reading the code possible at all.
-      - name: Bump the patch version
-        if: env.skip != 'true'
-        id: version
-        run: |
-          set -uo pipefail
-          if version=$(python3 .github/scripts/next_version.py --branch "$TARGET_BRANCH" --write); then
-            status=0
-          else
-            status=$?
-          fi
-          if [ "$status" -eq 2 ]; then
-            echo "::error::refused to compute a version for $TARGET_BRANCH"
-            exit 1
-          fi
-          [ "$status" -eq 0 ] || exit "$status"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Next version on $TARGET_BRANCH: $version"
-
-      # uv.lock records this package's own version, and lint.yml runs
-      # `uv run --locked pre-commit` on every PR, so a bump that skips the lock
-      # breaks lint on the next backport PR into this branch.
-      #
-      # Pinned to a modern uv, NOT lint.yml's 0.6.14: 0.6.14 rewrites the whole
-      # lock down to format revision 1, while a current uv changes only the one
-      # version line -- and 0.6.14 still accepts that lock under --locked.
-      - name: Install uv
-        if: env.skip != 'true'
-        uses: astral-sh/setup-uv@v7
-        with:
-          version: "0.11.18"
-
-      - name: Re-lock uv.lock
-        if: env.skip != 'true'
-        run: uv lock
+          permission-contents: write
 
       - name: Commit and tag
-        if: env.skip != 'true'
+        if: steps.version.outputs.version != ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-
-          if [ "$DRY_RUN" = "true" ]; then
-            echo "::notice::dry run -- would tag v$VERSION on $TARGET_BRANCH"
-            git --no-pager diff
+          if [[ "$DRY_RUN" == true ]]; then
+            echo "::notice::Would tag v$VERSION on $TARGET_BRANCH"
+            git --no-pager diff -- pyproject.toml uv.lock
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: bump version to $VERSION"
-          # Lightweight, matching every tag on this repo.
+          git add -- pyproject.toml uv.lock
+          message=("chore: bump version to $VERSION")
+          lease=()
+          if [[ -n "$SOURCE" ]]; then
+            message+=("-m" "Release-Source: $SOURCE")
+            lease+=("--force-with-lease=refs/heads/$TARGET_BRANCH:")
+          fi
+          git commit -m "${message[@]}"
           git tag "v$VERSION"
-          git push origin "$TARGET_BRANCH"
-          git push origin "v$VERSION"
-          echo "::notice::released v$VERSION on $TARGET_BRANCH"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
+            --atomic "${lease[@]}" origin "HEAD:refs/heads/$TARGET_BRANCH" "refs/tags/v$VERSION"
+          echo "::notice::Tagged v$VERSION on $TARGET_BRANCH"
 
-      # One reporter for every failure above, including the token step dying.
-      # Uses the default GITHUB_TOKEN precisely because the app token may be
-      # what failed.
-      #
-      # Skipped on a dry run: that is a smoke test someone is watching live, and
-      # filing a `category: bug` issue for a deliberate experiment is noise.
       - name: Report failure
         if: failure() && env.DRY_RUN != 'true'
         uses: actions/github-script@v9

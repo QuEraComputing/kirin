@@ -1,263 +1,146 @@
 name: Backport on Squash Merge
 
 on:
-  push:
-    branches:
-      - main
+  # Merged fork PRs need the base repository's App credentials to open a PR.
+  # Check out main only, and never run code from the cherry-picked worktree.
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: backport-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   backport:
+    if: github.event.pull_request.merged
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
     steps:
       - name: Checkout main
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: main
+          persist-credentials: false
 
-      - name: Find PR number for commit
-        id: prnum
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const commitSha = process.env.GITHUB_SHA;
-            const maxAttempts = 5;
-            const delayMs = 3000;
-
-            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-              core.info(`Looking up PRs for commit ${commitSha} (attempt ${attempt}/${maxAttempts})`);
-              const prs = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                commit_sha: commitSha
-              });
-              if (prs.data.length) {
-                const prNum = prs.data[0].number;
-                core.info(`Found PR #${prNum} for commit ${commitSha}`);
-                core.setOutput('pr_num', prNum);
-                return;
-              }
-              if (attempt < maxAttempts) {
-                core.info(`No PR found yet, retrying in ${delayMs / 1000}s...`);
-                await new Promise(r => setTimeout(r, delayMs));
-              }
-            }
-
-            // All attempts exhausted — open an issue so this doesn't go unnoticed
-            core.warning(`No PR found for commit ${commitSha} after ${maxAttempts} attempts.`);
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `Backport: failed to find PR for commit ${commitSha.slice(0, 7)}`,
-              body: `The backport workflow could not find a PR associated with commit ${commitSha} after ${maxAttempts} attempts.\n\nThis is likely a GitHub API race condition. Please check if this commit should be backported and create the backport PR manually if needed.\n\nWorkflow run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-              labels: ['category: bug', 'area: Kirin']
-            });
-            core.setOutput('pr_num', '');
+      - name: Select the previous minor line
+        id: target
         env:
-          GITHUB_SHA: ${{ github.sha }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$MERGE_SHA" HEAD
+          python3 .github/scripts/release_plan.py backport "$GITHUB_EVENT_PATH" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Get backport versions from PR labels
-        if: steps.prnum.outputs.pr_num != ''
-        id: versions
-        uses: actions/github-script@v9
+      - name: Mint an app installation token
+        if: steps.target.outputs.branch != ''
+        id: app-token
+        uses: actions/create-github-app-token@v3
         with:
+          app-id: ${{ secrets.TOKEN_APP_ID }}
+          private-key: ${{ secrets.TOKEN_APP_PEM }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Cherry-pick and open a backport PR
+        if: steps.target.outputs.branch != ''
+        id: backport
+        uses: actions/github-script@v9
+        env:
+          BRANCH: ${{ steps.target.outputs.branch }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_LABEL: ${{ vars.RELEASE_LABEL || 'release-patch' }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const prNum = process.env.PR_NUM;
-            if (!prNum) {
-              core.info('No PR number found, skipping backport.');
-              core.setOutput('versions', '');
+            const { execFileSync, spawnSync } = require('node:child_process');
+            const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+            const { number, merge_commit_sha: commit } = context.payload.pull_request;
+            const branch = process.env.BRANCH;
+            const head = `${branch}-backport-pr${number}`;
+            const repo = context.repo;
+
+            const existing = await github.rest.pulls.list({
+              ...repo,
+              head: `${repo.owner}:${head}`,
+              base: branch,
+              state: 'all'
+            });
+            if (existing.data.length) {
+              core.info(`Backport PR #${existing.data[0].number} already exists.`);
               return;
             }
-            const pr = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: prNum
-            });
-            const labels = pr.data.labels.map(l => l.name);
-            core.info(`PR #${prNum} labels: ${labels.join(', ')}`);
-            const versionPattern = /^backport v?(\d+\.\d+)$/;
-            const versions = labels
-              .map(l => {
-                const m = l.match(versionPattern);
-                return m ? m[1] : null;
-              })
-              .filter(Boolean);
-            if (versions.length === 0) {
-              core.info(`PR #${prNum} has no "backport <version>" labels. Skipping backport.`);
-            } else {
-              core.info(`PR #${prNum} matched backport versions: ${versions.join(', ')}`);
+
+            const baseRef = `refs/remotes/origin/${branch}`;
+            git('rev-parse', '--verify', baseRef);
+            const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', commit, baseRef]);
+            if (ancestor.status === 0) {
+              core.info(`${commit} is already on ${branch}.`);
+              return;
             }
-            core.setOutput('versions', versions.join('\n'));
-        env:
-          PR_NUM: ${{ steps.prnum.outputs.pr_num }}
-      - name: Cherry-pick and create PRs
-        if: steps.versions.outputs.versions != ''
+            if (ancestor.status !== 1) throw new Error('Could not check backport ancestry.');
+
+            const headRef = `refs/remotes/origin/${head}`;
+            const remoteHead = git('for-each-ref', '--format=%(objectname)', headRef);
+            if (remoteHead) {
+              // A previous run may have pushed the branch before PR creation failed.
+              const message = git('show', '-s', '--format=%B', remoteHead);
+              if (!message.endsWith(`(cherry picked from commit ${commit})`)) {
+                throw new Error(`Existing branch ${head} has a different commit.`);
+              }
+            } else {
+              git('config', 'user.name', 'github-actions[bot]');
+              git('config', 'user.email', 'github-actions[bot]@users.noreply.github.com');
+              git('switch', '--detach', baseRef);
+              const before = git('rev-parse', 'HEAD');
+              try {
+                git('cherry-pick', '-x', '--empty=drop', commit);
+              } catch (error) {
+                const conflicts = git('diff', '--name-only', '--diff-filter=U');
+                if (!conflicts) throw error;
+                git('cherry-pick', '--abort');
+                core.setOutput('conflict', conflicts);
+                throw new Error(`Cherry-pick conflicts on ${branch}:\n${conflicts}`);
+              }
+              if (git('rev-parse', 'HEAD') === before) {
+                core.info(`The changes are already on ${branch}.`);
+                return;
+              }
+              git('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+                  'push', `--force-with-lease=refs/heads/${head}:`, 'origin', `HEAD:refs/heads/${head}`);
+            }
+
+            const pr = await github.rest.pulls.create({
+              ...repo,
+              title: `Backport PR #${number} to ${branch}`,
+              head,
+              base: branch,
+              body: `Backport of #${number} (${commit}).\n\nAfter review and merge, this ships in the next Friday patch release for this line. Add the \`${process.env.RELEASE_LABEL}\` label before merging to release immediately.`
+            });
+            core.setOutput('pr_number', pr.data.number);
+
+      - name: Report the backport outcome
+        if: failure() || steps.backport.outputs.pr_number != ''
         uses: actions/github-script@v9
+        env:
+          BRANCH: ${{ steps.target.outputs.branch }}
+          BACKPORT_PR: ${{ steps.backport.outputs.pr_number }}
+          CONFLICT: ${{ steps.backport.outputs.conflict }}
         with:
           script: |
-            const { execSync } = require('child_process');
-            const versions = process.env.VERSIONS.split('\n').filter(Boolean);
-            const commit = process.env.GITHUB_SHA;
-            const prNum = process.env.PR_NUM;
-            // Must match the label release_tag.yml gates on, which reads the
-            // same repository variable. Hardcoding it here would advertise a
-            // label that does nothing the moment anyone sets RELEASE_LABEL.
-            const releaseLabel = process.env.RELEASE_LABEL;
-
-            execSync('git config user.name "github-actions[bot]"');
-            execSync('git config user.email "github-actions[bot]@users.noreply.github.com"');
-
-            let errors = [];
-            let successes = [];
-            let skipped = [];
-
-            for (const version of versions) {
-              // Ensure a clean index before each attempt in case a previous iteration
-              // left the tree dirty (e.g. cherry-pick --abort silently failed)
-              execSync('git cherry-pick --abort 2>/dev/null || true');
-              execSync('git reset --hard HEAD 2>/dev/null || true');
-              execSync('git clean -fd 2>/dev/null || true');
-
-              const branch = `release-${version.replace('.', '-')}`;
-              const backportBranch = `${branch}-backport-pr${prNum}`;
-              try {
-                core.info(`Backporting PR #${prNum} (${commit}) to ${branch}`);
-                // Fetch the release branch into a local ref. We check out the local
-                // ${branch} (not origin/${branch}): an explicit refspec fetch does not
-                // reliably update the remote-tracking ref, and actions/checkout only
-                // fetched main, so origin/${branch} may not exist.
-                execSync(`git fetch origin ${branch}:${branch}`);
-                execSync(`git checkout -B ${backportBranch} ${branch}`);
-
-                // Attempt cherry-pick with --no-commit to detect conflicts/empty
-                try {
-                  execSync(`git cherry-pick --no-commit ${commit}`);
-                } catch (cpErr) {
-                  // Check if this is an empty cherry-pick (already applied)
-                  const diffStatus = execSync('git diff --cached --quiet || echo has-changes', { encoding: 'utf8' }).trim();
-                  if (diffStatus !== 'has-changes') {
-                    // Empty cherry-pick: commit is already on the release branch
-                    core.info(`Commit ${commit} is already present on ${branch}. Skipping.`);
-                    execSync('git cherry-pick --abort || true');
-                    execSync('git reset --hard HEAD || true');
-                    skipped.push({ version, branch, reason: 'already present on release branch' });
-                    continue;
-                  }
-                  // Real conflict: abort and report
-                  const conflictFiles = execSync('git diff --name-only --diff-filter=U', { encoding: 'utf8' }).trim();
-                  execSync('git cherry-pick --abort || true');
-                  execSync('git reset --hard HEAD || true');
-                  const reason = `cherry-pick conflict in: ${conflictFiles || 'unknown files'}`;
-                  core.warning(`${branch}: ${reason}`);
-                  errors.push({ version, branch, reason });
-                  continue;
-                }
-
-                // Check if cherry-pick produced no changes (already applied, clean case)
-                const diffCheck = execSync('git diff --cached --quiet || echo has-changes', { encoding: 'utf8' }).trim();
-                if (diffCheck !== 'has-changes') {
-                  core.info(`Commit ${commit} produces no changes on ${branch}. Skipping.`);
-                  execSync('git reset --hard');
-                  skipped.push({ version, branch, reason: 'already present on release branch' });
-                  continue;
-                }
-
-                // Commit, push, and create PR
-                execSync(`git commit -m "Backport PR #${prNum} (${commit}) to ${branch}"`);
-                execSync(`git push --force-with-lease origin ${backportBranch}`);
-
-                // pulls.create is not idempotent: on a re-run an open backport PR for
-                // this head/base may already exist and the API would return 422. Reuse
-                // the existing PR instead of failing the whole job.
-                const existing = await github.rest.pulls.list({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  head: `${context.repo.owner}:${backportBranch}`,
-                  base: branch,
-                  state: 'open'
-                });
-                let backportPrNum;
-                if (existing.data.length) {
-                  backportPrNum = existing.data[0].number;
-                  core.info(`Reusing existing backport PR #${backportPrNum} for ${branch}`);
-                } else {
-                  const pr = await github.rest.pulls.create({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    title: `Backport PR #${prNum} to ${branch}`,
-                    head: backportBranch,
-                    base: branch,
-                    body: `Automated backport of PR #${prNum} (${commit}) to \`${branch}\`.\n\nAdd the \`${releaseLabel}\` label before merging to cut a patch release from this branch. Without it this merges without releasing, and ships with whichever later backport is labelled.`
-                  });
-                  backportPrNum = pr.data.number;
-                  core.info(`Created backport PR #${backportPrNum} for ${branch}`);
-                }
-                successes.push({ version, branch, backportPrNum });
-
-              } catch (e) {
-                execSync('git cherry-pick --abort 2>/dev/null || true');
-                execSync('git reset --hard HEAD 2>/dev/null || true');
-                core.warning(`${branch}: ${e.message}`);
-                errors.push({ version, branch, reason: e.message });
-                continue;
-              }
-            }
-
-            // Comment on the original PR with results
-            let body = `## Backport results for ${commit}\n\n`;
-            if (successes.length) {
-              body += '**Succeeded:**\n';
-              for (const s of successes) {
-                body += `- \`${s.branch}\`: #${s.backportPrNum}\n`;
-              }
-              body += '\n';
-            }
-            if (skipped.length) {
-              body += '**Skipped (already applied):**\n';
-              for (const s of skipped) {
-                body += `- \`${s.branch}\`: ${s.reason}\n`;
-              }
-              body += '\n';
-            }
-            if (errors.length) {
-              body += '**Failed:**\n';
-              for (const e of errors) {
-                body += `- \`${e.branch}\`: ${e.reason}\n`;
-              }
-              body += '\nTo resolve manually:\n';
-              body += '```bash\n';
-              body += `git fetch origin <release-branch>\n`;
-              body += `git checkout -b backport-pr${prNum} origin/<release-branch>\n`;
-              body += `git cherry-pick ${commit}\n`;
-              body += '# resolve conflicts, then push and open a PR\n';
-              body += '```\n';
-            }
-
+            const { BRANCH, BACKPORT_PR, CONFLICT } = process.env;
+            const run = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${context.runId}`;
+            const target = BRANCH ? ` to \`${BRANCH}\`` : '';
+            let body = BACKPORT_PR
+              ? `Opened #${BACKPORT_PR} for this backport${target}.`
+              : `The automated backport${target} failed. [Workflow run](${run})`;
+            if (CONFLICT) body += '\n\nResolve the cherry-pick conflicts in a manual backport.';
             await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: prNum,
-              body: body
+              ...context.repo,
+              issue_number: context.payload.pull_request.number,
+              body
             });
-
-            if (errors.length) {
-              // Open an issue so the failure is visible outside the PR
-              const failedBranches = errors.map(e => e.branch).join(', ');
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: `Backport failed: PR #${prNum} → ${failedBranches}`,
-                body: `Automated backport of PR #${prNum} failed for the following branches:\n\n${errors.map(e => `- \`${e.branch}\`: ${e.reason}`).join('\n')}\n\nTo resolve manually:\n\`\`\`bash\ngit fetch origin <release-branch>\ngit checkout -b backport-pr${prNum} origin/<release-branch>\ngit cherry-pick ${commit}\n# resolve conflicts, then push and open a PR\n\`\`\`\n\nWorkflow run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-                labels: ['category: bug', 'area: Kirin']
-              });
-              throw new Error(`Backport failed for: ${failedBranches}. See PR #${prNum} for details.`);
-            }
-        env:
-          VERSIONS: ${{ steps.versions.outputs.versions }}
-          GITHUB_SHA: ${{ github.sha }}
-          PR_NUM: ${{ steps.prnum.outputs.pr_num }}
-          RELEASE_LABEL: ${{ vars.RELEASE_LABEL || 'release-patch' }}

@@ -29,6 +29,32 @@ pytest -s tests/test_program.py
 
 lots of tests contains pretty printing of the IR themselves, so it's useful to see the output.
 
+## Releases and backports
+
+Use [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles for PRs
+into `main`. Kirin uses the PR title and body when squash merging. A `feat:` commit
+qualifies for a minor release, and a `!` after the type or scope, or a
+`BREAKING CHANGE:` footer, qualifies for a major release.
+
+**Friday releases** runs at 15:17 UTC. It first cuts a patch from the most recently
+released minor branch if it has changes since its last tag. It then creates a new
+`release-MAJOR-MINOR` branch and its initial tag if `main` has a qualifying change.
+The first run can promote the existing `0.24.0-dev` series to `v0.24.0`. Subsequent
+runs read commits since the previous release's source commit on `main`. You can
+run the workflow manually from `main` with **dry run** enabled to see the versions
+and test the builds without pushing.
+
+A merged `fix:` PR without a breaking-change marker opens a backport PR against
+the last released minor line, such as `release-0-23` while `main` develops 0.24.
+Use `no-backport` to opt out or an explicit label such as `backport 0.23` to
+request a reviewed backport to that same line. Backport PRs go through ordinary
+CI and review. Add `release-patch` before merging a backport PR to ship an urgent
+patch, or leave it for the Friday batch.
+
+The release and backport workflows share the repository's GitHub App. Its
+installation needs write access to Contents and Pull requests. Run **App token
+check** after changing the installation.
+
 ## Code style
 
 We use `black` for code formatting. Besides the linter requirements, we also require the following
