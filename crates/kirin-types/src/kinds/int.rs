@@ -14,6 +14,12 @@ pub struct IntKind;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IntKindT(pub i64);
 
+impl fmt::Display for IntKindT {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl IndexKind for IntKind {
     type T = IntKindT;
 
@@ -95,6 +101,33 @@ impl fmt::Display for IntStaticCon {
             Self::Mul(k) => write!(f, "{k}·"),
             Self::Geq => f.write_str("≥"),
             Self::IntOf => f.write_str("int"),
+        }
+    }
+}
+
+#[cfg(feature = "parser")]
+mod parser {
+    use kirin_chumsky::{BoxedParser, HasParser, Token, TokenInput, chumsky::prelude::*};
+
+    use super::IntKindT;
+
+    /// An `int` literal, e.g. `-3`.
+    impl<'t> HasParser<'t> for IntKindT {
+        type Output = Self;
+
+        fn parser<I>() -> BoxedParser<'t, I, Self>
+        where
+            I: TokenInput<'t>,
+        {
+            select! { Token::Int(digits) => digits }
+                .try_map(|digits, span| {
+                    digits
+                        .parse()
+                        .map(IntKindT)
+                        .map_err(|_| Rich::custom(span, "integer literal out of range"))
+                })
+                .labelled("integer")
+                .boxed()
         }
     }
 }

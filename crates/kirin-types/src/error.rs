@@ -58,3 +58,26 @@ pub enum KindError<B> {
         found: BaseKind<B>,
     },
 }
+
+/// An annotation that is not a well-kinded type, from
+/// [`Statics::term_from_expr`](crate::Statics::term_from_expr). `shown` names the offending
+/// part of the annotation.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+pub enum TypeExprError<B> {
+    #[error("`{shown}` has kind `{found}`, but `{expected}` was expected")]
+    KindMismatch {
+        shown: String,
+        expected: Kind<B>,
+        found: Kind<B>,
+    },
+    #[error("{shown} expects {expected} arguments, but got {found}")]
+    ArityMismatch {
+        shown: String,
+        expected: usize,
+        found: usize,
+    },
+    #[error("{shown} is where `{expected}` was expected, which is not a list kind")]
+    UnexpectedList { shown: String, expected: Kind<B> },
+    #[error("the type is a placeholder, not yet known")]
+    Placeholder,
+}
