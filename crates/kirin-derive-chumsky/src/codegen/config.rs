@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::{AstShape, ImplBounds, filter_ast_fields, format_for_statement};
 use crate::{
     ChumskyLayout,
+    attribute::Attribute,
     format::{BodyProjection, Format, FormatOption},
 };
 use kirin_derive_toolkit::ir::{
@@ -93,9 +94,11 @@ impl<'a> Syntax<'a> {
                 if let Some(field) = names.get(name) {
                     if mentioned.insert(field.index)
                         && input.extra_attrs.value
-                        && let Some(ty) = field.value_type()
+                        && let Some(attribute) = Attribute::of(field)
+                        // An explicit adapter need not parse the field's own type.
+                        && attribute.with.is_none()
                     {
-                        super::value_recursion::reject_recursive_field(&input.name, ty)?;
+                        super::value_recursion::reject_recursive_field(&input.name, attribute.ty)?;
                     }
                     if matches!(option, FormatOption::Body(BodyProjection::Statements)) {
                         isolated.insert(field.index);

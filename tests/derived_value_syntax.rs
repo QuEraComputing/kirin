@@ -1,6 +1,11 @@
 use kirin::ir::Dialect;
-use kirin::parsers::{HasParser, NameofSSAValue, StrictList, SymbolName, parse_ast};
+use kirin::parsers::chumsky::prelude::{Parser as _, just};
+use kirin::parsers::{
+    BoxedParser, HasParser, NameofSSAValue, ParseField, StrictList, SymbolName, Token, TokenInput,
+    parse_ast,
+};
 use kirin_arith::ArithType;
+use std::marker::PhantomData;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, HasParser)]
 enum Stage {
@@ -272,14 +277,39 @@ fn record_fields_outside_the_format_take_defaults() {
 struct WithMetadata {
     value: i64,
     #[kirin(default)]
-    marker: std::marker::PhantomData<Self>,
+    marker: PhantomData<Self>,
 }
 
 #[test]
 fn defaulted_self_metadata_does_not_make_the_grammar_recursive() {
     let parsed = parse_ast::<WithMetadata>("metadata 42").unwrap();
     assert_eq!(parsed.value, 42);
-    assert_eq!(parsed.marker, std::marker::PhantomData);
+    assert_eq!(parsed.marker, PhantomData);
+}
+
+/// Parses the word `marker` without parsing `T`.
+struct MarkerWord;
+
+impl<'t, T: 't> ParseField<'t, PhantomData<T>> for MarkerWord {
+    type Parsed = PhantomData<T>;
+
+    fn parse_field<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Parsed> {
+        just(Token::Identifier("marker")).to(PhantomData).boxed()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "{marker} {value}")]
+struct WithAdapter {
+    #[chumsky(with = MarkerWord)]
+    marker: PhantomData<Self>,
+    value: i64,
+}
+
+#[test]
+fn an_adapter_may_parse_a_field_that_names_its_own_type() {
+    let parsed = parse_ast::<WithAdapter>("marker 42").unwrap();
+    assert_eq!(parsed.value, 42);
 }
 
 trait ValueType {
