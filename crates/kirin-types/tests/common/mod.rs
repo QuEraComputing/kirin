@@ -1,0 +1,121 @@
+//! Constructors, kinds, and a statics fixture shared by the integration tests.
+#![allow(dead_code)]
+
+use std::fmt;
+
+use kirin_types::{
+    BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon,
+    StaticSig, StaticTerm, StaticTermId, Statics,
+};
+
+/// The `bool` and `int` constructors plus `token : () ⇒ type`, a type with
+/// no structure to stand in wherever a test needs some type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TestCon {
+    Bool(BoolStaticCon<IntKind>),
+    Int(IntStaticCon),
+    Token,
+}
+
+impl StaticSig<IntKind> for TestCon {
+    fn signature(&self) -> StaticCon<IntKind> {
+        match self {
+            Self::Bool(con) => con.signature(),
+            Self::Int(con) => con.signature(),
+            Self::Token => StaticCon {
+                args: vec![],
+                result: Kind::Type,
+            },
+        }
+    }
+
+    fn eval(&self, args: &[KindValue<IntKindT>]) -> Option<KindValue<IntKindT>> {
+        match self {
+            Self::Bool(con) => con.eval(args),
+            Self::Int(con) => StaticSig::<IntKind>::eval(con, args),
+            Self::Token => None,
+        }
+    }
+}
+
+impl fmt::Display for TestCon {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bool(con) => con.fmt(f),
+            Self::Int(con) => con.fmt(f),
+            Self::Token => f.write_str("token"),
+        }
+    }
+}
+
+pub type TestKind = Kind<IntKind>;
+pub type TestTerm = StaticTerm<IntKind, TestCon>;
+
+pub fn int() -> TestKind {
+    Kind::Index(IntKind)
+}
+
+pub fn boolean() -> TestKind {
+    Kind::Bool
+}
+
+pub fn ty() -> TestKind {
+    Kind::Type
+}
+
+/// Statics plus shorthands for building terms.
+pub struct Fixture {
+    pub statics: Statics<IntKind, TestCon>,
+}
+
+impl Fixture {
+    pub fn new() -> Self {
+        Self {
+            statics: Statics::default(),
+        }
+    }
+
+    pub fn term(&mut self, term: TestTerm) -> StaticTermId {
+        self.statics.alloc(term)
+    }
+
+    pub fn bound(&mut self, i: usize) -> StaticTermId {
+        self.term(StaticTerm::Bound(i))
+    }
+
+    /// A fresh free variable of kind `kind`, as a term.
+    pub fn free(&mut self, kind: TestKind) -> StaticTermId {
+        let var = self.statics.fresh_var(kind, None);
+        self.term(StaticTerm::Free(var))
+    }
+
+    pub fn int_con(&mut self, con: IntStaticCon, args: Vec<StaticTermId>) -> StaticTermId {
+        self.term(StaticTerm::Constructor(TestCon::Int(con), args))
+    }
+
+    pub fn bool_con(
+        &mut self,
+        con: BoolStaticCon<IntKind>,
+        args: Vec<StaticTermId>,
+    ) -> StaticTermId {
+        self.term(StaticTerm::Constructor(TestCon::Bool(con), args))
+    }
+
+    /// The `int` literal `n`.
+    pub fn lit(&mut self, n: i64) -> StaticTermId {
+        self.term(StaticTerm::Lit(KindValue::Index(IntKindT(n))))
+    }
+
+    /// The `bool` literal `b`.
+    pub fn bool_lit(&mut self, b: bool) -> StaticTermId {
+        self.term(StaticTerm::Lit(KindValue::Bool(b)))
+    }
+
+    pub fn token(&mut self) -> StaticTermId {
+        self.term(StaticTerm::Constructor(TestCon::Token, vec![]))
+    }
+
+    pub fn check(&self, term: StaticTermId) -> Result<TestKind, KindError<IntKind>> {
+        self.statics.check_kind(term)
+    }
+}
