@@ -34,12 +34,19 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
                 &syntax.statements[&stmt.name],
                 target,
                 &path,
+                &input.generics,
                 &mut bounds,
             )
         })
         .collect::<syn::Result<Vec<_>>>()?;
     let hidden = matches!(&input.data, Data::Enum(data) if data.has_hidden_variants)
         .then(|| quote! { _ => unreachable!(), });
+
+    let body = if is_enum && arms.is_empty() && hidden.is_none() {
+        quote! { match *self {} }
+    } else {
+        quote! { match self { #(#arms)* #hidden } }
+    };
 
     let mut generics = input.generics.clone();
     for ty in bounds {
@@ -54,7 +61,7 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
         #[automatically_derived]
         impl #impl_generics ::core::fmt::Display for #name #ty_generics #where_clause {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                match self { #(#arms)* #hidden }
+                #body
             }
         }
 

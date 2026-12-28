@@ -57,6 +57,7 @@ pub enum Token<'src> {
     #[regex(r"0x[0-9a-fA-F]+", |lex| &lex.slice()[2..])]
     Unsigned(&'src str),
     #[regex(r"-?[0-9]+\.[0-9]+([eE]-?[0-9]+)?")]
+    #[token("-inf", |lex| lex.slice())]
     Float(&'src str),
     /// The original quoted spelling, including escapes.
     #[regex(r#""([^"\\]|\\["\\0nrt]|\\u\{[0-9a-fA-F]{1,6}\})*""#, |lex| lex.slice().to_string())]

@@ -18,6 +18,7 @@ use super::super::statement::{Leading, Trailing, tokens_to_string_with_spacing};
 pub(super) struct ValuePrinter<'a> {
     span: Span,
     pretty_path: &'a syn::Path,
+    generics: &'a syn::Generics,
     fields: std::collections::HashMap<String, &'a FieldInfo<ChumskyLayout>>,
     bounds: &'a mut Vec<Type>,
 }
@@ -28,6 +29,7 @@ impl ValuePrinter<'_> {
         syntax: &StatementSyntax<'_>,
         target: TokenStream,
         pretty_path: &syn::Path,
+        generics: &syn::Generics,
         bounds: &mut Vec<Type>,
     ) -> syn::Result<TokenStream> {
         let span = stmt.name.span();
@@ -66,6 +68,7 @@ impl ValuePrinter<'_> {
         let mut printer = ValuePrinter {
             span,
             pretty_path,
+            generics,
             fields: crate::visitor::build_field_map(stmt, &syntax.fields),
             bounds,
         };
@@ -77,7 +80,7 @@ impl ValuePrinter<'_> {
         let optional = optional
             .map(|inner| printer.optional(inner, !body.is_empty()))
             .transpose()?;
-        Ok(quote! { #pattern => { #output #optional Ok(()) }, })
+        Ok(quote! { #pattern => { #output #optional ::core::result::Result::Ok(()) }, })
     }
 
     fn optional(
@@ -180,7 +183,7 @@ impl ValuePrinter<'_> {
                         output.extend(quote! { f.write_str(" ")?; });
                     }
                     let path = self.pretty_path;
-                    let write = match LiteralField::of(ty) {
+                    let write = match self.literal_field(ty) {
                         Some(LiteralField::String) => quote! {
                             f.write_str(&#path::value_literals::escape_string_literal(#binding))?;
                         },
@@ -202,6 +205,19 @@ impl ValuePrinter<'_> {
         Ok(output)
     }
 
+    fn literal_field(&self, ty: &Type) -> Option<LiteralField> {
+        if let Type::Path(ty) = ty
+            && let Some(name) = ty.path.get_ident()
+            && self
+                .generics
+                .type_params()
+                .any(|param| param.ident == *name)
+        {
+            return None;
+        }
+        LiteralField::of(ty)
+    }
+
     fn is_quoted_field(&self, field: Option<&FormatElement<'_>>, optional: bool) -> bool {
         let Some(FormatElement::Field(name, FormatOption::Default)) = field else {
             return false;
@@ -215,6 +231,9 @@ impl ValuePrinter<'_> {
             Some(attribute.ty)
         };
         attribute.with.is_none()
-            && matches!(ty.and_then(LiteralField::of), Some(LiteralField::String))
+            && matches!(
+                ty.and_then(|ty| self.literal_field(ty)),
+                Some(LiteralField::String)
+            )
     }
 }

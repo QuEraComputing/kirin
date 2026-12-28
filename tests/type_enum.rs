@@ -303,3 +303,54 @@ fn whole_float_values_keep_the_decimal_point() {
     assert_roundtrip(FloatValue { value: -2.0 }, "f -2.0");
     assert_roundtrip(FloatValue { value: 1.5 }, "f 1.5");
 }
+
+#[test]
+fn non_finite_float_values_roundtrip() {
+    for (input, printed, expected) in [
+        ("f 1.0e999", "f inf", f64::INFINITY),
+        ("f -1.0e999", "f -inf", f64::NEG_INFINITY),
+    ] {
+        let value = parse_ast::<FloatValue>(input).unwrap();
+        assert_eq!(value.value, expected);
+        assert_roundtrip(value.into_root(), printed);
+    }
+
+    let text = FloatValue { value: f64::NAN }.to_string();
+    assert_eq!(text, "f nan");
+    assert!(parse_ast::<FloatValue>(&text).unwrap().value.is_nan());
+}
+
+#[test]
+fn empty_value_enums_implement_display() {
+    #[derive(PrettyPrint)]
+    #[chumsky(value)]
+    enum Empty {}
+
+    fn assert_display<T: std::fmt::Display>() {}
+    assert_display::<Empty>();
+}
+
+#[test]
+fn value_printing_supports_structs_named_ok() {
+    #[derive(PrettyPrint)]
+    #[chumsky(value, format = "ok {0}")]
+    struct Ok(i64);
+
+    assert_eq!(Ok(42).to_string(), "ok 42");
+}
+
+#[test]
+fn generic_string_parameter_uses_display() {
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "generic[with {value}]")]
+    struct Generic<String> {
+        value: Option<String>,
+    }
+
+    assert_roundtrip(
+        Generic {
+            value: Some(42_i64),
+        },
+        "generic with 42",
+    );
+}
