@@ -89,7 +89,9 @@ impl Layout for PrettyPrintLayout {
 ///
 /// The parser is built eagerly from the field types' parsers, so a value
 /// cannot contain itself, even through a `Box`: there is no recursive value
-/// grammar.
+/// grammar. The derive reports a direct self-reference, also inside standard
+/// containers. It cannot see one through another type or a custom wrapper;
+/// building such a parser overflows the stack.
 ///
 /// ```ignore
 /// #[derive(Clone, Debug, PartialEq, HasParser)]

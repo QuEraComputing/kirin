@@ -332,6 +332,47 @@ fn associated_types_of_self_do_not_make_the_grammar_recursive() {
     assert_eq!(parsed.value, 42);
 }
 
+/// Parses only its value, never `T`.
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "tagged {value}")]
+struct Tagged<T> {
+    value: i64,
+    #[kirin(default)]
+    marker: PhantomData<T>,
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "wrapped {inner}")]
+struct WithTagged {
+    inner: Tagged<Self>,
+}
+
+#[test]
+fn a_wrapper_that_does_not_parse_its_argument_may_name_self() {
+    let parsed = parse_ast::<WithTagged>("wrapped tagged 42").unwrap();
+    assert_eq!(parsed.inner.value, 42);
+}
+
+trait HasLen {
+    const LEN: usize;
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "array {values}")]
+struct WithLength {
+    values: [i64; <Self as HasLen>::LEN],
+}
+
+impl HasLen for WithLength {
+    const LEN: usize = 2;
+}
+
+#[test]
+fn an_array_length_may_name_self() {
+    let parsed = parse_ast::<WithLength>("array 1, 2").unwrap();
+    assert_eq!(parsed.values, [1, 2]);
+}
+
 /// Names that the parser prelude or the generated code could shadow.
 mod shadowed_names {
     use kirin::parsers::HasParser;

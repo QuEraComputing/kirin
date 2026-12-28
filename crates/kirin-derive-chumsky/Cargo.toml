@@ -15,7 +15,7 @@ darling.workspace = true
 indexmap = "2"
 proc-macro2.workspace = true
 quote.workspace = true
-syn = { workspace = true, features = ["visit"] }
+syn.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
