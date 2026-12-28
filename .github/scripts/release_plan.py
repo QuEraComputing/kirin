@@ -19,13 +19,13 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def commit_bump(message):
+def commit_change(message):
     subject, _, body = message.partition("\n")
     header = CONVENTIONAL.match(subject)
     if BREAKING.search(body) or (header and header[2]):
-        return "major"
+        return "breaking"
     if header:
-        return {"feat": "minor", "fix": "patch"}.get(header[1])
+        return {"feat": "feature", "fix": "fix"}.get(header[1])
     return None
 
 
@@ -65,7 +65,7 @@ def weekly_plan(tags):
         raise ValueError(f"release source for {release_tag} is outside main's history")
 
     messages = git("log", "--first-parent", "-z", "--format=%B", f"{cutoff}..{source}")
-    bumps = {commit_bump(message) for message in messages.split("\0") if message}
+    changes = {commit_change(message) for message in messages.split("\0") if message}
     previous_branch = release_branch(last_release)
     branches = git("for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin")
     if previous_branch not in branches.splitlines():
@@ -74,9 +74,9 @@ def weekly_plan(tags):
     current = read_version(Path("pyproject.toml").read_text(encoding="utf-8"))
     major, minor, _ = last_release
     next_series = None
-    if "major" in bumps:
+    if major > 0 and "breaking" in changes:
         next_series = (major + 1, 0, 0)
-    elif "minor" in bumps or (
+    elif changes & {"feature", "breaking"} or (
         last_release == (0, 23, 0) and current == "0.24.0-dev" and messages
     ):
         # Start the existing 0.24 development series, then use commits alone.
@@ -104,10 +104,8 @@ def backport_target(tags, commit, labels):
             f"::warning::Ignoring backport labels outside {release_branch(latest)}.",
             file=sys.stderr,
         )
-    if (
-        line in requested
-        or commit_bump(git("show", "-s", "--format=%B", commit)) == "patch"
-    ):
+    change = commit_change(git("show", "-s", "--format=%B", commit))
+    if change != "breaking" and (line in requested or change == "fix"):
         return release_branch(latest)
     return ""
 

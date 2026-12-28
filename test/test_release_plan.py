@@ -71,8 +71,8 @@ def test_bootstrap_from_legacy_tag_off_main(repo):
         ("docs: explain usage", ""),
         ("fix: preserve order", ""),
         ("feat(ir): add a pass", "0.25.0"),
-        ("feat(ir)!: remove an opcode", "1.0.0"),
-        ("fix: remove an opcode\n\nBREAKING CHANGE: update callers", "1.0.0"),
+        ("feat(ir)!: remove an opcode", "0.25.0"),
+        ("fix: remove an opcode\n\nBREAKING CHANGE: update callers", "0.25.0"),
     ],
 )
 def test_weekly_uses_only_commits_after_the_release_source(repo, message, version):
@@ -86,6 +86,17 @@ def test_weekly_uses_only_commits_after_the_release_source(repo, message, versio
     assert result["version"] == version
 
 
+def test_breaking_changes_bump_major_after_stable_release(repo):
+    source = git(repo, "rev-parse", "HEAD")
+    release_from(
+        repo, "1.2.0", source, f"chore: release 1.2.0\n\nRelease-Source: {source}"
+    )
+    commit(repo, "fix!: remove an opcode")
+    result = run_plan(repo, "weekly")
+    assert result["new_branch"] == "release-2-0"
+    assert result["version"] == "2.0.0"
+
+
 @pytest.mark.parametrize(
     ("message", "labels", "branch"),
     [
@@ -93,6 +104,7 @@ def test_weekly_uses_only_commits_after_the_release_source(repo, message, versio
         ("fix: preserve order", ["no-backport"], ""),
         ("fix: preserve order", ["no-backport", "backport 0.23"], ""),
         ("fix!: remove an opcode", [], ""),
+        ("fix!: remove an opcode", ["backport 0.23"], ""),
         ("fix: remove an opcode\n\nBREAKING-CHANGE: update callers", [], ""),
         ("docs: explain usage", ["backport 0.22"], ""),
         ("docs: explain usage", ["backport v0.23"], "release-0-23"),

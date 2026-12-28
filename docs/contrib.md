@@ -32,9 +32,13 @@ lots of tests contains pretty printing of the IR themselves, so it's useful to s
 ## Releases and backports
 
 Use [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles for PRs
-into `main`. Kirin uses the PR title and body when squash merging. A `feat:` commit
-qualifies for a minor release, and a `!` after the type or scope, or a
-`BREAKING CHANGE:` footer, qualifies for a major release.
+into `main`. Kirin uses the PR title and body when squash merging. During the
+initial development phase of [Semantic Versioning](https://semver.org/#spec-item-4),
+features and breaking changes bump the minor version (`0.24.x` to `0.25.0`).
+Compatible fixes ship in patch releases. Maintainers choose when to declare a
+stable public API with `1.0.0`. From `1.0.0` onward, a breaking change bumps the
+major version. Mark breaking changes with a `!` after the type or scope or with a
+`BREAKING CHANGE:` footer.
 
 **Friday releases** runs at 5 p.m. Eastern time. It first cuts a patch from the most recently
 released minor branch if it has changes since its last tag. It then creates a new
@@ -47,7 +51,8 @@ and test the builds without pushing.
 A merged `fix:` PR without a breaking-change marker opens a backport PR against
 the last released minor line, such as `release-0-23` while `main` develops 0.24.
 Use `no-backport` to opt out or an explicit label such as `backport 0.23` to
-request a reviewed backport to that same line. Backport PRs go through ordinary
+request a reviewed backport to that same line. Commits marked as breaking are
+excluded from automated backports. Backport PRs go through ordinary
 CI and review. Add `release-patch` before merging a backport PR to ship an urgent
 patch, or leave it for the Friday batch.
 
