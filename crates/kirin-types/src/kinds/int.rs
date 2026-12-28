@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{IndexKind, Kind, KindValue, Project, StaticCon, StaticSig};
+use crate::{BaseKind, IndexKind, Kind, KindValue, Project, StaticCon, StaticSig};
 
 /// `int`: an index kind, introduced like any user-defined base kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -50,23 +50,24 @@ where
     S::T: From<IntKindT> + Project<IntKindT>,
 {
     fn signature(&self) -> StaticCon<S> {
-        let int = Kind::Index(S::from(IntKind));
+        let int = BaseKind::Index(S::from(IntKind));
+        let arg = Kind::Base(int);
         match self {
             Self::Add | Self::Sub => StaticCon {
-                args: vec![int, int],
+                args: vec![arg, arg],
                 result: int,
             },
             Self::Mul(_) => StaticCon {
-                args: vec![int],
+                args: vec![arg],
                 result: int,
             },
             Self::Geq => StaticCon {
-                args: vec![int, int],
-                result: Kind::Bool,
+                args: vec![arg, arg],
+                result: BaseKind::Bool,
             },
             Self::IntOf => StaticCon {
-                args: vec![int],
-                result: Kind::Type,
+                args: vec![arg],
+                result: BaseKind::Type,
             },
         }
     }

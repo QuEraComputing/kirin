@@ -4,17 +4,22 @@
 use std::fmt;
 
 use kirin_types::{
-    BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon,
-    StaticSig, StaticTerm, StaticTermId, Statics,
+    BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue,
+    StaticCon, StaticSig, StaticTerm, StaticTermId, Statics,
 };
 
-/// The `bool` and `int` constructors plus `token : () ⇒ type`, a type with
-/// no structure to stand in wherever a test needs some type.
+/// The `bool` and `int` constructors plus:
+///  - `token : () ⇒ type`, a type with no structure to stand in wherever a
+///    test needs some type,
+///  - `Tuple : ([type]) ⇒ type`, a language-defined tuple type,
+///  - `Tensor : (type, [int]) ⇒ type`, a type indexed by a list of ints.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TestCon {
     Bool(BoolStaticCon<IntKind>),
     Int(IntStaticCon),
     Token,
+    Tuple,
+    Tensor,
 }
 
 impl StaticSig<IntKind> for TestCon {
@@ -24,7 +29,15 @@ impl StaticSig<IntKind> for TestCon {
             Self::Int(con) => con.signature(),
             Self::Token => StaticCon {
                 args: vec![],
-                result: Kind::Type,
+                result: BaseKind::Type,
+            },
+            Self::Tuple => StaticCon {
+                args: vec![types()],
+                result: BaseKind::Type,
+            },
+            Self::Tensor => StaticCon {
+                args: vec![ty(), Kind::Seq(BaseKind::Index(IntKind))],
+                result: BaseKind::Type,
             },
         }
     }
@@ -33,7 +46,7 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.eval(args),
             Self::Int(con) => StaticSig::<IntKind>::eval(con, args),
-            Self::Token => None,
+            Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
 }
@@ -44,6 +57,8 @@ impl fmt::Display for TestCon {
             Self::Bool(con) => con.fmt(f),
             Self::Int(con) => con.fmt(f),
             Self::Token => f.write_str("token"),
+            Self::Tuple => f.write_str("Tuple"),
+            Self::Tensor => f.write_str("Tensor"),
         }
     }
 }
@@ -52,15 +67,20 @@ pub type TestKind = Kind<IntKind>;
 pub type TestTerm = StaticTerm<IntKind, TestCon>;
 
 pub fn int() -> TestKind {
-    Kind::Index(IntKind)
+    Kind::Base(BaseKind::Index(IntKind))
 }
 
 pub fn boolean() -> TestKind {
-    Kind::Bool
+    Kind::Base(BaseKind::Bool)
 }
 
 pub fn ty() -> TestKind {
-    Kind::Type
+    Kind::Base(BaseKind::Type)
+}
+
+/// `[type]`, the kind of a list of types.
+pub fn types() -> TestKind {
+    Kind::Seq(BaseKind::Type)
 }
 
 /// Statics plus shorthands for building terms.
@@ -109,6 +129,11 @@ impl Fixture {
     /// The `bool` literal `b`.
     pub fn bool_lit(&mut self, b: bool) -> StaticTermId {
         self.term(StaticTerm::Lit(KindValue::Bool(b)))
+    }
+
+    /// The list of types `[items]`.
+    pub fn types(&mut self, items: Vec<StaticTermId>) -> StaticTermId {
+        self.term(StaticTerm::Seq(BaseKind::Type, items))
     }
 
     pub fn token(&mut self) -> StaticTermId {

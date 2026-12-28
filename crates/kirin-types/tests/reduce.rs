@@ -4,8 +4,8 @@ use std::fmt;
 
 use common::{Fixture, int};
 use kirin_types::{
-    IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon, StaticSig, StaticTerm,
-    Statics,
+    BaseKind, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticCon, StaticSig,
+    StaticTerm, Statics,
 };
 
 #[test]
@@ -78,7 +78,7 @@ impl StaticSig<IntKind> for Liar {
     fn signature(&self) -> StaticCon<IntKind> {
         StaticCon {
             args: vec![],
-            result: int(),
+            result: BaseKind::Index(IntKind),
         }
     }
 
@@ -102,8 +102,8 @@ fn reduce_rejects_a_value_of_the_wrong_kind() {
         Err(KindError::EvalKind {
             term: liar,
             shown: "liar".into(),
-            expected: int(),
-            found: Kind::Bool
+            expected: BaseKind::Index(IntKind),
+            found: BaseKind::Bool
         })
     );
     assert_eq!(
