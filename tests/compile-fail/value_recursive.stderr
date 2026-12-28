@@ -1,0 +1,5 @@
+error: recursive value types are not supported
+ --> tests/compile-fail/value_recursive.rs:9:13
+  |
+9 |     Ptr(Box<Ty>),
+  |             ^^

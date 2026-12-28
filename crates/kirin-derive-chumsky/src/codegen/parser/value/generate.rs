@@ -59,7 +59,7 @@ impl Syntax<'_> {
                 type Output = Self;
 
                 fn parser<__I: #path::TokenInput<#lt>>() -> #path::BoxedParser<#lt, __I, Self> {
-                    use #path::chumsky::prelude::*;
+                    use #path::chumsky::prelude::Parser as _;
                     let namespace: &[&'static str] = &[];
                     #parser.boxed()
                 }

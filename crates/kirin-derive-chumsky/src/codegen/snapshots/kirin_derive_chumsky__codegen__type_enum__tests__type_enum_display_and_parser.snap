@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/type_enum.rs
-assertion_line: 261
 expression: generate_type_enum_code(input)
 ---
 #[automatically_derived]
@@ -23,8 +22,8 @@ impl<'t> ::kirin::parsers::HasParser<'t> for ArithType {
     where
         __I: ::kirin::parsers::TokenInput<'t>,
     {
-        use kirin::parsers::chumsky::prelude::*;
-        select ! { :: kirin :: parsers :: Token :: Identifier ("i8") => ArithType :: I8 , :: kirin :: parsers :: Token :: Identifier ("i16") => ArithType :: I16 , :: kirin :: parsers :: Token :: Identifier ("i32") => ArithType :: I32 , :: kirin :: parsers :: Token :: Identifier ("i64") => ArithType :: I64 , :: kirin :: parsers :: Token :: Identifier ("f32") => ArithType :: F32 , :: kirin :: parsers :: Token :: Identifier ("f64") => ArithType :: F64 } . labelled ("arith-type") . boxed ()
+        use kirin::parsers::chumsky::prelude::Parser as _;
+        :: kirin :: parsers :: chumsky :: prelude :: select ! { :: kirin :: parsers :: Token :: Identifier ("i8") => ArithType :: I8 , :: kirin :: parsers :: Token :: Identifier ("i16") => ArithType :: I16 , :: kirin :: parsers :: Token :: Identifier ("i32") => ArithType :: I32 , :: kirin :: parsers :: Token :: Identifier ("i64") => ArithType :: I64 , :: kirin :: parsers :: Token :: Identifier ("f32") => ArithType :: F32 , :: kirin :: parsers :: Token :: Identifier ("f64") => ArithType :: F64 } . labelled ("arith-type") . boxed ()
     }
 }
 #[automatically_derived]
