@@ -86,12 +86,25 @@ impl<'a> Syntax<'a> {
         }
         if let Some(format) = &format {
             let names = crate::visitor::build_field_map(stmt, &fields);
+            if input.extra_attrs.value {
+                format.check_value_literals(stmt.name.span())?;
+            }
             for (name, option, _) in format.fields() {
                 if let Some(field) = names.get(name) {
-                    mentioned.insert(field.index);
+                    if mentioned.insert(field.index)
+                        && input.extra_attrs.value
+                        && let Some(ty) = field.value_type()
+                    {
+                        super::value_recursion::reject_recursive_field(&input.name, ty)?;
+                    }
                     if matches!(option, FormatOption::Body(BodyProjection::Statements)) {
                         isolated.insert(field.index);
                     }
+                } else if input.extra_attrs.value {
+                    return Err(syn::Error::new(
+                        stmt.name.span(),
+                        format!("`{name}` is not a field of `{}`", stmt.name),
+                    ));
                 }
             }
         }

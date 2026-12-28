@@ -266,3 +266,67 @@ fn record_fields_outside_the_format_take_defaults() {
         }
     );
 }
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "metadata {value}")]
+struct WithMetadata {
+    value: i64,
+    #[kirin(default)]
+    marker: std::marker::PhantomData<Self>,
+}
+
+#[test]
+fn defaulted_self_metadata_does_not_make_the_grammar_recursive() {
+    let parsed = parse_ast::<WithMetadata>("metadata 42").unwrap();
+    assert_eq!(parsed.value, 42);
+    assert_eq!(parsed.marker, std::marker::PhantomData);
+}
+
+trait ValueType {
+    type Out;
+}
+
+#[derive(Clone, Debug, PartialEq, HasParser)]
+#[chumsky(value, format = "projected {value}")]
+struct WithProjection {
+    value: <Self as ValueType>::Out,
+}
+
+impl ValueType for WithProjection {
+    type Out = i64;
+}
+
+#[test]
+fn associated_types_of_self_do_not_make_the_grammar_recursive() {
+    let parsed = parse_ast::<WithProjection>("projected 42").unwrap();
+    assert_eq!(parsed.value, 42);
+}
+
+/// Names that the parser prelude or the generated code could shadow.
+mod shadowed_names {
+    use kirin::parsers::HasParser;
+
+    pub type Input = i64;
+    pub type Token = i64;
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{input}, {token}")]
+    pub struct Fields {
+        pub input: Input,
+        pub token: Token,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    pub enum Parser {
+        #[chumsky(format = "a")]
+        A,
+    }
+}
+
+#[test]
+fn user_types_may_share_names_with_the_parser_prelude() {
+    let fields = parse_ast::<shadowed_names::Fields>("1, 2").unwrap();
+    assert_eq!((fields.input, fields.token), (1, 2));
+    let parsed = parse_ast::<shadowed_names::Parser>("a").unwrap();
+    assert_eq!(parsed.into_root(), shadowed_names::Parser::A);
+}

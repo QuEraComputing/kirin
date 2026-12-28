@@ -171,8 +171,8 @@ impl GenerateTypeEnum {
                 where
                     __I: #crate_path::TokenInput<'t>,
                 {
-                    use #crate_path::chumsky::prelude::*;
-                    select! {
+                    use #crate_path::chumsky::prelude::Parser as _;
+                    #crate_path::chumsky::prelude::select! {
                         #(#select_arms),*
                     }
                     .labelled(#label)
