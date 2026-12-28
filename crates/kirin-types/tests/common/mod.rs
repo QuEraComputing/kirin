@@ -5,7 +5,7 @@ use std::fmt;
 
 use kirin_types::{
     BaseKind, BoolStaticCon, FnStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError,
-    KindValue, StaticCon, StaticSig, StaticTerm, StaticTermId, Statics, UnitStaticCon,
+    KindValue, StaticCon, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig, UnitStaticCon,
 };
 
 /// The `bool`, `int`, `Fn` and `unit` constructors plus:
@@ -87,6 +87,23 @@ pub fn ty() -> TestKind {
 /// `[type]`, the kind of a list of types.
 pub fn types() -> TestKind {
     Kind::Seq(BaseKind::Type)
+}
+
+/// A signature with no existentials or asserts.
+pub fn universal(
+    quantifiers: Vec<TestKind>,
+    guards: Vec<StaticTermId>,
+    args: Vec<StaticTermId>,
+    results: Vec<StaticTermId>,
+) -> TypeSig<IntKind> {
+    TypeSig {
+        quantifiers,
+        guards,
+        args,
+        existentials: vec![],
+        asserts: vec![],
+        results,
+    }
 }
 
 /// Statics plus shorthands for building terms.
