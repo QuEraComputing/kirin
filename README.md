@@ -27,7 +27,10 @@ pip install kirin-toolchain
 
 ## Documentation
 
-The documentation is available at [https://queracomputing.github.io/kirin/latest/](https://queracomputing.github.io/kirin/latest/). We are at an early stage of completing the documentation with more details and examples, so comments and contributions are most welcome!
+Start with the [Kirin Quick Start](https://bloqade.quera.com/tools/kirin/quick-start/), then explore the
+[guides](https://bloqade.quera.com/tools/kirin/), [tutorials](https://bloqade.quera.com/tools/kirin/tutorials/),
+and [API reference](https://bloqade.quera.com/docs/reference/kirin/stable/).
+Comments and contributions are welcome!
 
 ## Community
 

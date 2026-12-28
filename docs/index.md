@@ -11,6 +11,8 @@
 
 Kirin is the **K**ernel **I**ntermediate **R**epresentation **In**frastructure developed. It is a compiler infrastructure for building compilers for embedded domain-specific languages (eDSLs) that target scientific computing kernels especially for quantum computing use cases where domain-knowledge in quantum computation is critical in the implementation of a compiler.
 
+See the [Kirin guides](https://bloqade.quera.com/tools/kirin/) and [versioned API reference](https://bloqade.quera.com/docs/reference/kirin/stable/) on Bloqade.
+
 ## Installation
 
 ```bash
