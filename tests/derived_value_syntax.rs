@@ -504,11 +504,31 @@ mod recursive_values {
         assert_eq!(hashed.entries.values().next(), Some(&3));
     }
 
-    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser, PrettyPrint)]
     #[chumsky(value, format = "pair({first}, {second})")]
     struct Pair<T, U> {
         first: T,
         second: Box<U>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser)]
+    #[chumsky(value, format = "keys({entries})")]
+    struct WrappedKeys<T> {
+        entries: BTreeMap<Pair<T, Self>, i64>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "values({entries})")]
+    struct WrappedValues<T> {
+        entries: HashMap<i64, Pair<T, Self>>,
+    }
+
+    #[test]
+    fn recursive_map_wrappers_infer_independent_parser_bounds() {
+        let keys = parse_ast::<WrappedKeys<i64>>("keys(pair(1, keys()): 2)").unwrap();
+        assert_eq!(keys.entries.keys().next().unwrap().first, 1);
+        let values = parse_ast::<WrappedValues<i64>>("values(1: pair(2, values()))").unwrap();
+        assert_eq!(values.entries[&1].first, 2);
     }
 
     #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]

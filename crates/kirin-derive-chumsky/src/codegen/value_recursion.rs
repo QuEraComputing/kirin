@@ -100,9 +100,12 @@ pub(crate) fn independent_types<'a>(
 
 /// Requirements of the built-in map adapters that do not depend on the
 /// recursive parser. A bound on the whole map would require that parser again.
-pub(crate) fn map_parser_bounds(
+/// Collect independent wrapper arguments inside recursive keys and values
+/// separately so they get the same parser bounds as other recursive fields.
+pub(crate) fn map_parser_bounds<'a>(
     name: &Ident,
-    ty: &syn::Type,
+    ty: &'a syn::Type,
+    independent: &mut Vec<&'a syn::Type>,
     path: &syn::Path,
     lt: &syn::Lifetime,
 ) -> Vec<syn::WherePredicate> {
@@ -125,12 +128,16 @@ pub(crate) fn map_parser_bounds(
     let mut bounds = vec![syn::parse_quote! {
         #key: ::core::clone::Clone + #key_order + #lt
     }];
-    if self_reference(name, key).is_none() {
+    if self_reference(name, key).is_some() {
+        independent_types(name, key, independent);
+    } else {
         bounds.push(syn::parse_quote! {
             #key: #path::HasParser<#lt, Output = #key>
         });
     }
-    if self_reference(name, value).is_none() {
+    if self_reference(name, value).is_some() {
+        independent_types(name, value, independent);
+    } else {
         bounds.push(syn::parse_quote! {
             #value: #path::HasParser<#lt, Output = #value>
                 + ::core::clone::Clone + ::core::cmp::PartialEq + #lt

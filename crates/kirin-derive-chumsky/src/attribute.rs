@@ -183,22 +183,20 @@ impl AttributeBound {
             if input.generics.params.is_empty() {
                 return Vec::new();
             }
-            let bounds = map_parser_bounds(&input.name, &self.ty, path, lt);
-            if !bounds.is_empty() {
-                return bounds;
-            }
             let mut independent = Vec::new();
-            independent_types(&input.name, &self.ty, &mut independent);
-            return independent
-                .into_iter()
-                .filter(|ty| uses_generics(ty.to_token_stream(), &input.generics))
-                .map(|ty| {
-                    syn::parse_quote! {
+            let mut bounds = map_parser_bounds(&input.name, &self.ty, &mut independent, path, lt);
+            if bounds.is_empty() {
+                independent_types(&input.name, &self.ty, &mut independent);
+            }
+            for ty in independent {
+                if uses_generics(ty.to_token_stream(), &input.generics) {
+                    bounds.push(syn::parse_quote! {
                         #ty: #path::HasParser<#lt, Output = #ty> + ::core::clone::Clone
                             + ::core::cmp::PartialEq + ::core::fmt::Debug + #lt
-                    }
-                })
-                .collect();
+                    });
+                }
+            }
+            return bounds;
         }
         if !self.uses_generics {
             return Vec::new();
