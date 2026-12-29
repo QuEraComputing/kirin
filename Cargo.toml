@@ -167,10 +167,11 @@ kirin-test-languages = { workspace = true, features = [
   "pretty",
   "simple-language",
   "struct-language",
+  "array-language",
   "point-array-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }
-kirin-test-types = { workspace = true, features = ["array-language", "parser", "pretty"] }
+kirin-test-types = { workspace = true, features = ["parser", "pretty"] }
 thiserror = { workspace = true }
 kirin-bool = { workspace = true }
 kirin-tuple = { workspace = true }

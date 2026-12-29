@@ -4,8 +4,9 @@
 //! concrete indices, and references whose contents change in place, none of
 //! which a lattice value provides. An abstract domain implements [`ArrayEval`]
 //! itself, as constant propagation does with unknown results. No abstract
-//! domain implements [`ArrayRefEval`] yet, so abstract engines cannot run a
-//! language that includes [`ArrayRefOps`](crate::ArrayRefOps).
+//! domain implements [`ArrayRefEval`] yet, so constant propagation cannot analyze
+//! languages with [`ArrayRefOps`](crate::ArrayRefOps). Strong demand and classic
+//! liveness support both dialects.
 
 mod backward;
 #[cfg(feature = "cpu")]

@@ -59,3 +59,26 @@ pub enum ArrayValueLanguage {
     #[chumsky(format = "array")]
     Array(Array<ArrayTestType>),
 }
+
+/// Array operations without references or scalar literals, for constant propagation.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Dialect,
+    kirin_chumsky::HasParser,
+    kirin_derive_chumsky::PrettyPrint,
+    Interpretable,
+)]
+#[kirin(builders, type = ArrayTestType, crate = kirin_ir)]
+#[chumsky(crate = kirin_chumsky)]
+#[pretty(crate = kirin_prettyless)]
+pub enum ConstPropArrayLanguage {
+    #[wraps]
+    Function(Lexical<ArrayTestType>),
+    #[wraps]
+    #[chumsky(format = "array")]
+    Array(Array<ArrayTestType>),
+}

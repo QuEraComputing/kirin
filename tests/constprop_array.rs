@@ -1,24 +1,13 @@
 //! Constant propagation through a language that includes `Array`.
 
 use kirin::prelude::*;
-use kirin_array::Array;
 use kirin_constprop::{ConstProp, ConstPropValue};
-use kirin_function::Lexical;
-use kirin_interpreter::{Interpretable, InterpreterError, expect_single};
-use kirin_test_types::ArrayTestType;
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint, Interpretable)]
-#[wraps]
-#[kirin(type = ArrayTestType)]
-enum ArrayLanguage {
-    Lexical(Lexical<ArrayTestType>),
-    #[chumsky(format = "array")]
-    Array(Array<ArrayTestType>),
-}
+use kirin_interpreter::{InterpreterError, expect_single};
+use kirin_test_languages::ConstPropArrayLanguage;
 
 /// The fact returned by `@f`, which picks one of three elements.
 fn analyze(args: [ConstPropValue<i64>; 2]) -> ConstPropValue<i64> {
-    let mut program: Program<StageInfo<ArrayLanguage>> = Program::new();
+    let mut program: Program<StageInfo<ConstPropArrayLanguage>> = Program::new();
     ParseProgramText::parse(
         &mut program,
         r#"
