@@ -54,7 +54,7 @@ impl Syntax<'_> {
         });
         where_clause
             .predicates
-            .extend(self.bounds.value_types_parse_into_themselves(&lt));
+            .extend(self.bounds.value_types_parse_into_themselves(&lt, name));
         let (impl_generics, _, where_clause) = generics.split_for_impl();
         let parser = self.generate_dialect_parser_body(input, name, path);
 

@@ -76,10 +76,11 @@ impl ImplBounds {
     pub fn value_types_parse_into_themselves(
         &self,
         lt: &syn::Lifetime,
+        name: &syn::Ident,
     ) -> Vec<syn::WherePredicate> {
         self.value_types
             .iter()
-            .filter_map(|field| field.parse_into_itself(&self.crate_path, lt))
+            .flat_map(|field| field.parse_into_itself(&self.crate_path, lt, name))
             .collect()
     }
 

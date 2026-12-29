@@ -30,6 +30,7 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
             let target =
                 variant.map_or_else(|| quote! { Self }, |variant| quote! { Self::#variant });
             ValuePrinter::arm(
+                &input.name,
                 stmt,
                 &syntax.statements[&stmt.name],
                 target,

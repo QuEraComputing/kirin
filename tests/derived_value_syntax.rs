@@ -376,8 +376,10 @@ fn an_array_length_may_name_self() {
 /// A value that contains itself directly and through lists, maps, optional
 /// sections and wrapper types.
 mod recursive_values {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
+    use std::hash::Hash;
 
+    use kirin::parsers::StrictList;
     use kirin::prelude::{HasParser, PrettyPrint};
 
     use super::parse_ast;
@@ -443,6 +445,68 @@ mod recursive_values {
     fn generic_recursive_values_roundtrip() {
         assert_roundtrip::<Tree<i64>>("node(node(leaf 1, list[leaf 2]), list[leaf 3])");
         assert_roundtrip::<Tree<Ty>>("node(leaf ptr[int], list[leaf int])");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "map({children})")]
+    struct NamedTree<K> {
+        children: BTreeMap<K, Self>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "map({children})")]
+    struct UnorderedTree<K: Eq + Hash> {
+        children: HashMap<K, Self>,
+    }
+
+    #[test]
+    fn recursive_maps_infer_parser_bounds() {
+        let ordered = parse_ast::<NamedTree<i64>>("map(1: map(2: map()))").unwrap();
+        assert!(ordered.children[&1].children[&2].children.is_empty());
+
+        let unordered = parse_ast::<UnorderedTree<i64>>("map(1: map(2: map()))").unwrap();
+        assert!(unordered.children[&1].children[&2].children.is_empty());
+    }
+
+    #[derive(PrettyPrint)]
+    #[chumsky(value, format = "pair({first}, {second})")]
+    struct Pair<T, U> {
+        first: T,
+        second: Box<U>,
+    }
+
+    #[derive(PrettyPrint)]
+    #[chumsky(value)]
+    enum Chain<T> {
+        #[chumsky(format = "end")]
+        End,
+        #[chumsky(format = "{0}")]
+        Link(Pair<T, Self>),
+    }
+
+    #[test]
+    fn recursive_wrapper_infers_display_bounds() {
+        let value = Chain::Link(Pair {
+            first: 1,
+            second: Box::new(Chain::End),
+        });
+        assert_eq!(value.to_string(), "pair(1, end)");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{items} {next}")]
+    struct StrictPrefix {
+        #[chumsky(with = StrictList::<1>)]
+        items: Vec<i64>,
+        next: Vec<Self>,
+    }
+
+    #[test]
+    fn non_empty_strict_list_prefix_allows_recursion() {
+        let value = parse_ast::<StrictPrefix>("1, 2 3").unwrap();
+        assert_eq!(value.items, [1, 2]);
+        assert_eq!(value.next[0].items, [3]);
+        assert!(value.next[0].next.is_empty());
     }
 
     #[derive(Clone, Debug, PartialEq, HasParser)]

@@ -7,7 +7,7 @@ use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 use crate::attrs::ChumskyFieldAttrs;
-use crate::codegen::Statements;
+use crate::codegen::{Statements, value_recursion::map_parser_bounds};
 
 pub(crate) struct Attribute<'a> {
     pub ty: &'a syn::Type,
@@ -165,10 +165,14 @@ impl AttributeBound {
         &self,
         path: &syn::Path,
         lt: &syn::Lifetime,
-    ) -> Option<syn::WherePredicate> {
+        name: &syn::Ident,
+    ) -> Vec<syn::WherePredicate> {
+        if !self.uses_generics {
+            return Vec::new();
+        }
         // A bound on a type that contains the value would require itself.
-        if !self.uses_generics || self.recursive && self.with.is_none() {
-            return None;
+        if self.recursive && self.with.is_none() {
+            return map_parser_bounds(name, &self.ty, path, lt);
         }
         let adapter = self.attribute().adapter();
         let ty = &self.ty;
@@ -179,7 +183,7 @@ impl AttributeBound {
         } else {
             quote!(RequiredField)
         };
-        Some(syn::parse_quote! { #adapter: #path::#kind<#lt, #ty, Parsed = #ty> + #lt })
+        vec![syn::parse_quote! { #adapter: #path::#kind<#lt, #ty, Parsed = #ty> + #lt }]
     }
 
     pub fn emit(

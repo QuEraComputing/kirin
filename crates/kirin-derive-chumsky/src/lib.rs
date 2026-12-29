@@ -91,7 +91,9 @@ impl Layout for PrettyPrintLayout {
 /// a field whose type names the value is built when it first runs. The format
 /// needs a token before such a field, unless a wrapper type's own parser reads
 /// one first; the derive reports a missing token only for `Self` and standard
-/// containers. The derive sees only the field types of this value, so two
+/// containers. A preceding array or `StrictList` field counts as consuming
+/// input when the derive can see that its length or minimum is positive.
+/// The derive sees only the field types of this value, so two
 /// values that contain each other still overflow the stack when their parser
 /// is built.
 ///
@@ -171,6 +173,9 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
 
 /// Derive a Kirin printer. On a `#[chumsky(value)]` type, this also generates
 /// `Display`. Every field must appear in the format and implement `Display`.
+/// For a recursive wrapper, the derive adds `Display` bounds to generic type
+/// arguments that do not contain the value itself. Put any additional
+/// requirements of a custom wrapper on the value definition.
 /// The value printer supports literal tokens, field interpolations, and a
 /// single trailing optional section with one `Option<T>` field.
 ///

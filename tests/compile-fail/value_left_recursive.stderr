@@ -9,3 +9,9 @@ error: a value cannot start with a value of its own type. Put a token before thi
    |
 16 |     next: Vec<Items>,
    |               ^^^^^
+
+error: a value cannot start with a value of its own type. Put a token before this field
+  --> tests/compile-fail/value_left_recursive.rs:23:15
+   |
+23 |     next: Vec<Self>,
+   |               ^^^^

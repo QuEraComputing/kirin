@@ -116,7 +116,8 @@ impl<'a> Syntax<'a> {
             if input.extra_attrs.value {
                 let attribute = |name: &str| names.get(name).and_then(|field| Attribute::of(field));
                 let can_be_empty = |name: &str| {
-                    attribute(name).is_some_and(|attribute| can_be_empty(attribute.ty))
+                    attribute(name)
+                        .is_some_and(|attribute| can_be_empty(attribute.ty, attribute.with))
                 };
                 for attribute in format
                     .leading_fields(can_be_empty)

@@ -1,13 +1,13 @@
 use kirin_derive_toolkit::ir::{Statement, fields::FieldInfo};
 use kirin_lexer::Token;
 use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote};
-use syn::Type;
+use quote::{ToTokens, format_ident, quote};
+use syn::{Ident, Type};
 
 use crate::{
     ChumskyLayout,
-    attribute::Attribute,
-    codegen::StatementSyntax,
+    attribute::{Attribute, uses_generics},
+    codegen::{StatementSyntax, value_recursion::independent_types},
     format::{FormatElement, FormatOption},
     validation::validate_format,
 };
@@ -19,6 +19,7 @@ pub(super) struct ValuePrinter<'a> {
     span: Span,
     pretty_path: &'a syn::Path,
     generics: &'a syn::Generics,
+    value_name: &'a Ident,
     recursive: &'a std::collections::HashSet<usize>,
     fields: std::collections::HashMap<String, &'a FieldInfo<ChumskyLayout>>,
     bounds: &'a mut Vec<Type>,
@@ -26,6 +27,7 @@ pub(super) struct ValuePrinter<'a> {
 
 impl ValuePrinter<'_> {
     pub(super) fn arm(
+        value_name: &Ident,
         stmt: &Statement<ChumskyLayout>,
         syntax: &StatementSyntax<'_>,
         target: TokenStream,
@@ -70,6 +72,7 @@ impl ValuePrinter<'_> {
             span,
             pretty_path,
             generics,
+            value_name,
             recursive: &syntax.recursive,
             fields: crate::visitor::build_field_map(stmt, &syntax.fields),
             bounds,
@@ -177,10 +180,7 @@ impl ValuePrinter<'_> {
                     } else {
                         attribute.ty
                     };
-                    // A bound on a type that contains the value would require itself.
-                    if !self.recursive.contains(&field.index) && !self.bounds.contains(ty) {
-                        self.bounds.push(ty.clone());
-                    }
+                    self.record_bounds(ty, self.recursive.contains(&field.index));
                     let binding = format_ident!("__field{}", field.index);
                     if matches!(leading, Leading::FieldLike | Leading::NonNumeric) {
                         output.extend(quote! { __formatter.write_str(" ")?; });
@@ -206,6 +206,21 @@ impl ValuePrinter<'_> {
             }
         }
         Ok(output)
+    }
+
+    fn record_bounds(&mut self, ty: &Type, recursive: bool) {
+        let mut types = Vec::new();
+        if recursive {
+            independent_types(self.value_name, ty, &mut types);
+            types.retain(|ty| uses_generics(ty.to_token_stream(), self.generics));
+        } else {
+            types.push(ty);
+        }
+        for ty in types {
+            if !self.bounds.contains(ty) {
+                self.bounds.push(ty.clone());
+            }
+        }
     }
 
     fn literal_field(&self, ty: &Type) -> Option<LiteralField> {

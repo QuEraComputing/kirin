@@ -16,4 +16,11 @@ struct Items {
     next: Vec<Items>,
 }
 
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{padding} {next}")]
+struct EmptyArrayPrefix {
+    padding: [i64; 0],
+    next: Vec<Self>,
+}
+
 fn main() {}

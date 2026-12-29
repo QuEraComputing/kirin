@@ -8,7 +8,7 @@ mod helpers;
 mod parser;
 mod pretty_print;
 pub(crate) mod type_enum;
-mod value_recursion;
+pub(crate) mod value_recursion;
 
 pub(crate) use bounds::{ImplBounds, init_where_clause};
 pub(crate) use config::{StatementSyntax, Statements, Syntax};
