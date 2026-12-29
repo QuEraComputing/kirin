@@ -383,6 +383,39 @@ fn shared_dags_are_traversed_without_expanding_every_path() {
 }
 
 #[test]
+fn deep_terms_do_not_overflow_the_stack() {
+    let mut f = Fixture::new();
+    let one = f.lit(1);
+    let mut index = one;
+    for _ in 0..100_000 {
+        index = f.int_con(IntStaticCon::Add, vec![index, one]);
+    }
+    let mut term = f.int_con(IntStaticCon::IntOf, vec![index]);
+    for _ in 0..100_000 {
+        term = f.term(StaticTerm::Forall(int(), term));
+    }
+    assert_eq!(f.check(term), Ok(ty()));
+}
+
+#[test]
+fn an_error_inside_a_term_is_reported_before_the_terms_own_mismatch() {
+    let mut f = Fixture::new();
+    let (one, truth, token) = (f.lit(1), f.bool_lit(true), f.token());
+    let sum = f.int_con(IntStaticCon::Add, vec![one, truth]);
+    // `sum` isn't a proposition either, but `true` inside it comes first
+    let guard = f.term(StaticTerm::Guard(sum, token));
+    assert_eq!(
+        f.check(guard),
+        Err(KindError::KindMismatch {
+            term: truth,
+            shown: "true".into(),
+            expected: int(),
+            found: boolean(),
+        })
+    );
+}
+
+#[test]
 #[should_panic(expected = "not in this arena")]
 fn allocation_rejects_a_child_that_does_not_exist_yet() {
     let first = Fixture::new().token();

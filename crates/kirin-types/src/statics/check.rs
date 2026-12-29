@@ -4,119 +4,187 @@ use crate::KindError;
 
 use super::{IndexKind, Kind, StaticSig, StaticTerm, StaticTermId, Statics};
 
-// Key each term by the context suffix that can affect its kind.
-type KindCache<B> = HashMap<(StaticTermId, Vec<Kind<B>>), Kind<B>>;
-
 impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// The kind of the locally closed `term`.
     /// Locally closed means that there are no `Bound(i)` variables without a
     /// corresponding enclosing binder.
     pub fn check_kind(&self, term: StaticTermId) -> Result<Kind<B>, KindError<B>> {
-        self.kind_under(term, &mut Vec::new(), &mut HashMap::new())
+        KindChecker {
+            statics: self,
+            context: Vec::new(),
+            kinds: HashMap::new(),
+            pending: Vec::new(),
+        }
+        .check(term)
+    }
+}
+
+/// What is left to do, on an explicit stack so that deep terms cannot
+/// overflow the call stack.
+enum Step<B> {
+    /// Check a term that must have kind `expected`.
+    Visit {
+        term: StaticTermId,
+        expected: Kind<B>,
+    },
+    /// Report that a term has the wrong kind. This waits below the term's
+    /// children, so that an error inside the term is reported first.
+    Mismatch {
+        term: StaticTermId,
+        expected: Kind<B>,
+        found: Kind<B>,
+    },
+    /// Leave the innermost binder.
+    Unbind,
+}
+
+/// One run of [`Statics::check_kind`], depth first and left to right.
+struct KindChecker<'a, B: IndexKind, C> {
+    statics: &'a Statics<B, C>,
+    /// The kinds of the enclosing binders. The last entry is `Bound(0)`.
+    context: Vec<Kind<B>>,
+    /// The kinds of the visited terms, keyed by the term and the context
+    /// suffix that can affect its kind.
+    kinds: HashMap<(StaticTermId, Vec<Kind<B>>), Kind<B>>,
+    pending: Vec<Step<B>>,
+}
+
+impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
+    fn check(mut self, root: StaticTermId) -> Result<Kind<B>, KindError<B>> {
+        let kind = self.visit(root, None)?;
+        while let Some(step) = self.pending.pop() {
+            match step {
+                Step::Visit { term, expected } => {
+                    self.visit(term, Some(expected))?;
+                }
+                Step::Mismatch {
+                    term,
+                    expected,
+                    found,
+                } => {
+                    return Err(KindError::KindMismatch {
+                        term,
+                        shown: self.shown(term),
+                        expected,
+                        found,
+                    });
+                }
+                Step::Unbind => {
+                    self.context.pop();
+                }
+            }
+        }
+        Ok(kind)
     }
 
-    /// The kind of `term` under `context` of bound variables.
-    /// The last entry is `Bound(0)`.
-    fn kind_under(
-        &self,
+    /// The kind `term` has if its children are well-kinded. Unless `term` was
+    /// visited already, its children are left pending.
+    fn visit(
+        &mut self,
         term: StaticTermId,
-        context: &mut Vec<Kind<B>>,
-        cache: &mut KindCache<B>,
+        expected: Option<Kind<B>>,
     ) -> Result<Kind<B>, KindError<B>> {
-        let start = context.len().saturating_sub(self.required_depth(term));
-        let key = (term, context[start..].to_vec());
-        if let Some(kind) = cache.get(&key) {
-            return Ok(*kind);
+        let required = self.statics.required_depth(term);
+        let start = self.context.len().saturating_sub(required);
+        let key = (term, self.context[start..].to_vec());
+        let visited = self.kinds.get(&key).copied();
+
+        // Where the steps for `term` start
+        let first = self.pending.len();
+        let found = match visited {
+            Some(kind) => kind,
+            None => self.expand(term)?,
+        };
+        if let Some(expected) = expected.filter(|expected| *expected != found) {
+            self.pending.push(Step::Mismatch {
+                term,
+                expected,
+                found,
+            });
         }
+        // Steps were pushed in the order they run, but the stack pops from
+        // the end
+        self.pending[first..].reverse();
+        if visited.is_none() {
+            self.kinds.insert(key, found);
+        }
+        Ok(found)
+    }
 
-        let kind = match self.term(term) {
-            StaticTerm::Bound(i) => {
-                let Some(index) = context
-                    .len()
-                    .checked_sub(1)
-                    .and_then(|last| last.checked_sub(*i))
-                else {
-                    return Err(KindError::UnboundVar {
+    /// The kind of `term` going by its head alone, pushing the steps that
+    /// check its children in the order they run.
+    fn expand(&mut self, term: StaticTermId) -> Result<Kind<B>, KindError<B>> {
+        let statics = self.statics;
+        match statics.term(term) {
+            StaticTerm::Bound(index) => {
+                self.context
+                    .iter()
+                    .rev()
+                    .nth(*index)
+                    .copied()
+                    .ok_or(KindError::UnboundVar {
                         term,
-                        index: *i,
-                        depth: context.len(),
-                    });
-                };
-
-                context[index]
+                        index: *index,
+                        depth: self.context.len(),
+                    })
             }
-            StaticTerm::Free(var) => self.var(*var).kind,
-            StaticTerm::Lit(v) => v.kind(),
+            StaticTerm::Free(var) => Ok(statics.var(*var).kind),
+            StaticTerm::Lit(value) => Ok(value.kind()),
             StaticTerm::Constructor(constructor, args) => {
                 let sig = constructor.signature();
-
-                // Check that the arguments have the expected kinds
                 if args.len() != sig.args.len() {
                     return Err(KindError::ArityMismatch {
                         term,
-                        shown: self.display(term, context.len()).to_string(),
+                        shown: self.shown(term),
                         expected: sig.args.len(),
                         found: args.len(),
                     });
                 }
-                for (arg, expected) in args.iter().zip(sig.args.iter()) {
-                    self.expect(*arg, *expected, context, cache)?;
+                for (arg, expected) in args.iter().zip(sig.args) {
+                    self.expect(*arg, expected);
                 }
-                sig.result
+                Ok(sig.result)
             }
             StaticTerm::Product(components) => {
                 if components.len() < 2 {
                     return Err(KindError::ShortProduct {
                         term,
-                        shown: self.display(term, context.len()).to_string(),
+                        shown: self.shown(term),
                         found: components.len(),
                     });
                 }
                 for component in components {
-                    self.expect(*component, Kind::Type, context, cache)?;
+                    self.expect(*component, Kind::Type);
                 }
-                Kind::Type
+                Ok(Kind::Type)
             }
             StaticTerm::Function(args, result) => {
                 for arg in args.iter().chain([result]) {
-                    self.expect(*arg, Kind::Type, context, cache)?;
+                    self.expect(*arg, Kind::Type);
                 }
-                Kind::Type
+                Ok(Kind::Type)
             }
             StaticTerm::Guard(prop, ty) | StaticTerm::Assert(prop, ty) => {
-                self.expect(*prop, Kind::Bool, context, cache)?;
-                self.expect(*ty, Kind::Type, context, cache)?;
-                Kind::Type
+                self.expect(*prop, Kind::Bool);
+                self.expect(*ty, Kind::Type);
+                Ok(Kind::Type)
             }
             StaticTerm::Forall(kind, body) | StaticTerm::Exists(kind, body) => {
-                context.push(*kind);
-                let checked = self.expect(*body, Kind::Type, context, cache);
-                context.pop();
-                checked?;
-                Kind::Type
+                // The body is the only child, so it is visited next, under
+                // this binder
+                self.context.push(*kind);
+                self.expect(*body, Kind::Type);
+                self.pending.push(Step::Unbind);
+                Ok(Kind::Type)
             }
-        };
-        cache.insert(key, kind);
-        Ok(kind)
+        }
     }
 
-    /// Checks that `arg`, under all of `context`'s binders, has kind `expected`.
-    fn expect(
-        &self,
-        arg: StaticTermId,
-        expected: Kind<B>,
-        context: &mut Vec<Kind<B>>,
-        cache: &mut KindCache<B>,
-    ) -> Result<(), KindError<B>> {
-        let found = self.kind_under(arg, context, cache)?;
-        if found != expected {
-            return Err(KindError::KindMismatch {
-                term: arg,
-                shown: self.display(arg, context.len()).to_string(),
-                expected,
-                found,
-            });
-        }
-        Ok(())
+    fn expect(&mut self, term: StaticTermId, expected: Kind<B>) {
+        self.pending.push(Step::Visit { term, expected });
+    }
+
+    fn shown(&self, term: StaticTermId) -> String {
+        self.statics.display(term, self.context.len()).to_string()
     }
 }
