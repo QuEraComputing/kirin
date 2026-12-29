@@ -4,14 +4,14 @@ expression: generate_type_enum_code(input)
 ---
 #[automatically_derived]
 impl ::core::fmt::Display for ArithType {
-    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    fn fmt(&self, __formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
-            ArithType::I8 => f.write_str("i8"),
-            ArithType::I16 => f.write_str("i16"),
-            ArithType::I32 => f.write_str("i32"),
-            ArithType::I64 => f.write_str("i64"),
-            ArithType::F32 => f.write_str("f32"),
-            ArithType::F64 => f.write_str("f64"),
+            ArithType::I8 => __formatter.write_str("i8"),
+            ArithType::I16 => __formatter.write_str("i16"),
+            ArithType::I32 => __formatter.write_str("i32"),
+            ArithType::I64 => __formatter.write_str("i64"),
+            ArithType::F32 => __formatter.write_str("f32"),
+            ArithType::F64 => __formatter.write_str("f64"),
         }
     }
 }

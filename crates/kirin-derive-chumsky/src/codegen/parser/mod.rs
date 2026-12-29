@@ -9,3 +9,4 @@ mod parser_emit_ir;
 mod value;
 
 pub(crate) use value::derive_value;
+pub(in crate::codegen) use value::value_input;

@@ -12,7 +12,7 @@ use crate::format::{BodyProjection, Format, FormatElement, FormatOption};
 
 use crate::codegen::{MatchTarget, generate_enum_match};
 
-use super::{GeneratePrettyPrint, literal_field};
+use super::{GeneratePrettyPrint, literal_field::LiteralField};
 
 fn build_field_map(
     collected: &[FieldInfo<PrettyPrintLayout>],
@@ -30,7 +30,7 @@ fn build_field_map(
 
 /// What precedes a run of literal tokens in the printed output.
 #[derive(Clone, Copy)]
-enum Leading<'a, 'src> {
+pub(in crate::codegen) enum Leading<'a, 'src> {
     /// Nothing, or a piece that never takes a space after it.
     Nothing,
     /// A field, keyword, context projection, or optional section.
@@ -43,7 +43,7 @@ enum Leading<'a, 'src> {
 
 /// What follows a run of literal tokens in the printed output.
 #[derive(Clone, Copy)]
-enum Trailing {
+pub(in crate::codegen) enum Trailing {
     Nothing,
     FieldLike,
     NonNumeric,
@@ -113,7 +113,8 @@ fn is_brace(token: &Token) -> bool {
     )
 }
 
-fn tokens_to_string_with_spacing(
+/// Renders literal format runs for statements and type enums.
+pub(in crate::codegen) fn tokens_to_string_with_spacing(
     tokens: &[Token],
     attached: &[bool],
     leading: Leading<'_, '_>,
@@ -226,7 +227,13 @@ fn prints_non_numeric(
     }
     matches!(option, FormatOption::Default)
         && Attribute::of(field).is_some_and(|attribute| {
-            attribute.with.is_none() && literal_field::prints_quoted(attribute.ty)
+            attribute.with.is_none()
+                && matches!(
+                    LiteralField::of(
+                        LiteralField::option_item(attribute.ty).unwrap_or(attribute.ty)
+                    ),
+                    Some(LiteralField::String)
+                )
         })
 }
 

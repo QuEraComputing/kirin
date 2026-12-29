@@ -97,7 +97,7 @@ impl GenerateTypeEnum {
                 let format_str = format_for_statement(ir_input, v)
                     .expect("is_type_enum verified all variants have format strings");
                 quote! {
-                    #name::#variant_name => f.write_str(#format_str),
+                    #name::#variant_name => __formatter.write_str(#format_str),
                 }
             })
             .collect();
@@ -107,7 +107,7 @@ impl GenerateTypeEnum {
             impl #impl_generics ::core::fmt::Display for #name #ty_generics
             #where_clause
             {
-                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                fn fmt(&self, __formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     match self {
                         #(#arms)*
                     }

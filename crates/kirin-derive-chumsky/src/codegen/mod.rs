@@ -17,5 +17,6 @@ pub(crate) use helpers::{
     generate_enum_match,
 };
 pub(crate) use parser::derive_value;
+pub(crate) use pretty_print::derive_value_print;
 
 pub use self::pretty_print::GeneratePrettyPrint;
