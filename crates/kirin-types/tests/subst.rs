@@ -1,6 +1,7 @@
 mod common;
 
 use common::{Fixture, int, ty};
+use kirin_ir::Id;
 use kirin_types::{BoolStaticCon, IntStaticCon, StaticTerm};
 
 #[test]
@@ -45,25 +46,75 @@ fn instantiate_shares_terms_without_variables() {
 #[test]
 fn close_then_instantiate_gives_back_the_term() {
     let mut f = Fixture::new();
-    // ∀(m: int). ≥(m, n) with n free
-    let var = f.statics.fresh_var(int(), None);
-    let (m, n) = (f.bound(0), f.term(StaticTerm::Free(var)));
-    let geq = f.int_con(IntStaticCon::Geq, vec![m, n]);
+    let n_var = f.statics.fresh_var(int(), None);
+    let p_var = f.statics.fresh_var(int(), None);
+    let (n, p) = (
+        f.term(StaticTerm::Free(n_var)),
+        f.term(StaticTerm::Free(p_var)),
+    );
+    let (m, outer) = (f.bound(0), f.bound(1));
+    let sum = f.int_con(IntStaticCon::Add, vec![m, outer]);
+    let diff = f.int_con(IntStaticCon::Sub, vec![n, p]);
+    let geq = f.int_con(IntStaticCon::Geq, vec![sum, diff]);
     let token = f.token();
     let guarded = f.term(StaticTerm::Guard(geq, token));
     let forall = f.term(StaticTerm::Forall(int(), guarded));
 
-    let closed = f.statics.close(forall, var);
-    assert!(!f.statics.mentions(closed, var));
-    let rebound = f.term(StaticTerm::Exists(int(), closed));
+    let closed = f.statics.close(forall, &[n_var, p_var]);
+    assert!(!f.statics.mentions(closed, n_var));
+    assert!(!f.statics.mentions(closed, p_var));
+    let bind_p = f.term(StaticTerm::Exists(int(), closed));
+    let bind_n = f.term(StaticTerm::Exists(int(), bind_p));
+    let rebound = f.term(StaticTerm::Forall(int(), bind_n));
     assert_eq!(
         f.statics.display(rebound, 0).to_string(),
-        "∃a0: int. (∀a1: int. (≥(a1, a0) ⊃ token))"
+        "∀a0: int. (∃a1: int. (∃a2: int. (∀a3: int. (≥(+(a3, a0), -(a1, a2)) ⊃ token))))"
     );
     assert_eq!(f.check(rebound), Ok(ty()));
 
-    let reopened = f.statics.instantiate(closed, &[n]);
+    let reopened = f.statics.instantiate(closed, &[n, p]);
     assert!(f.statics.term_eq(reopened, forall));
+}
+
+#[test]
+fn instantiate_preserves_sharing_and_allocates_one_node_per_changed_parent() {
+    const LEVELS: usize = 20;
+    let mut f = Fixture::new();
+    let mut original = f.bound(0);
+    for _ in 0..LEVELS {
+        original = f.term(StaticTerm::Product(vec![original, original]));
+    }
+
+    let replacement = f.token();
+    let mut mapped = f.statics.instantiate(original, &[replacement]);
+    let after = f.token();
+    assert_eq!(
+        Id::from(after).raw() - Id::from(replacement).raw() - 1,
+        LEVELS
+    );
+
+    for _ in 0..LEVELS {
+        let StaticTerm::Product(children) = f.statics.term(mapped) else {
+            panic!("expected a shared product");
+        };
+        assert_eq!(children.len(), 2);
+        assert_eq!(children[0], children[1]);
+        mapped = children[0];
+    }
+    assert_eq!(mapped, replacement);
+}
+
+#[test]
+fn instantiate_maps_a_shared_node_at_each_binder_depth() {
+    let mut f = Fixture::new();
+    let (bound, token) = (f.bound(0), f.token());
+    let quantified = f.term(StaticTerm::Forall(ty(), bound));
+    let pair = f.term(StaticTerm::Product(vec![bound, quantified]));
+    let mapped = f.statics.instantiate(pair, &[token]);
+    assert_eq!(
+        f.statics.term(mapped),
+        &StaticTerm::Product(vec![token, quantified])
+    );
 }
 
 #[test]
@@ -74,7 +125,7 @@ fn substitution_handles_deep_terms() {
     let n = f.term(StaticTerm::Free(var));
     let open = f.deep(n, LEVELS);
 
-    let closed = f.statics.close(open, var);
+    let closed = f.statics.close(open, &[var]);
     assert_eq!(
         f.deep_leaf(closed),
         (LEVELS, LEVELS + 1, &StaticTerm::Bound(LEVELS))

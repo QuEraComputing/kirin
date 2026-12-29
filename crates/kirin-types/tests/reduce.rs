@@ -2,10 +2,10 @@ mod common;
 
 use std::fmt;
 
-use common::{Fixture, int};
+use common::{Fixture, boolean, int};
 use kirin_types::{
-    IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon, StaticSig, StaticTerm,
-    Statics,
+    BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon,
+    StaticSig, StaticTerm, Statics,
 };
 
 #[test]
@@ -68,6 +68,23 @@ fn reduce_checks_the_arity_before_evaluating() {
             ..
         })
     ));
+}
+
+#[test]
+fn reduce_rejects_literal_arguments_of_the_wrong_kind() {
+    let mut f = Fixture::new();
+    let (yes, no) = (f.bool_lit(true), f.bool_lit(false));
+    let eq = f.bool_con(BoolStaticCon::Equal(int()), vec![yes, no]);
+
+    assert_eq!(
+        f.statics.reduce(eq),
+        Err(KindError::KindMismatch {
+            term: yes,
+            shown: "true".into(),
+            expected: int(),
+            found: boolean(),
+        })
+    );
 }
 
 #[test]

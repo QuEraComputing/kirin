@@ -25,6 +25,9 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     /// closed: they may contain free variables but no `Bound` variable
     /// without its binder.
     pub fn instantiate(&mut self, term: StaticTermId, args: &[StaticTermId]) -> StaticTermId {
+        if args.is_empty() {
+            return term;
+        }
         let k = args.len();
 
         // Applies the corresponding argument to `term`'s bound variables
@@ -47,15 +50,36 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
         instantiated
     }
 
-    /// Replace `Free(var)` with `Bound(d)`, where `d` is its depth in `term`.
-    /// The caller should then wrap the resulting `term` in a binder.
+    /// Bind the distinct free variables in `vars`, outermost first.
+    /// Under `depth` binders, `Free(vars[i])` becomes
+    /// `Bound(depth + vars.len() - 1 - i)`.
     ///
-    /// `term` must be locally closed: a `Bound` variable whose binder is
-    /// outside `term` is not shifted, so the new binder would capture it.
-    pub fn close(&mut self, term: StaticTermId, var: StaticVarId) -> StaticTermId {
+    /// Shifts references to binders outside `term` up by `vars.len()`
+    /// so the new binders cannot capture them. References to binders
+    /// inside `term` are unchanged.
+    ///
+    /// The caller can wrap the result in one binder per variable, or use
+    /// it under the quantifiers of a statement signature. Instantiating
+    /// the result with the original free variables gives back `term`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if shifting an existing bound index would overflow.
+    pub fn close(&mut self, term: StaticTermId, vars: &[StaticVarId]) -> StaticTermId {
+        if vars.is_empty() {
+            return term;
+        }
+        let k = vars.len();
         let Ok(closed) = self.map_term::<Infallible>(term, 0, &|statics, _, node, depth| {
             Ok(match *node {
-                StaticTerm::Free(x) if x == var => Some(statics.alloc(StaticTerm::Bound(depth))),
+                StaticTerm::Free(x) => vars
+                    .iter()
+                    .position(|var| *var == x)
+                    .map(|i| statics.alloc(StaticTerm::Bound(depth + (k - 1 - i)))),
+                StaticTerm::Bound(i) if i >= depth => {
+                    let shifted = i.checked_add(k).expect("bound index overflow in close");
+                    Some(statics.alloc(StaticTerm::Bound(shifted)))
+                }
                 _ => None,
             })
         });
