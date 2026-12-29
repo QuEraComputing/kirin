@@ -49,7 +49,7 @@ pub enum IntStaticCon<S> {
     /// `int : (int) ⇒ type`, the type of runtime int parameterized their value
     IntOf,
     #[doc(hidden)]
-    __Kind(Infallible, PhantomData<S>),
+    __Phantom(Infallible, PhantomData<S>),
 }
 
 impl<S> StaticSig<S> for IntStaticCon<S>
@@ -76,7 +76,7 @@ where
                 args: vec![int],
                 result: Kind::Type,
             },
-            Self::__Kind(never, _) => match *never {},
+            Self::__Phantom(never, _) => match *never {},
         }
     }
 
@@ -102,7 +102,7 @@ impl<S> fmt::Display for IntStaticCon<S> {
             Self::Mul(k) => write!(f, "{k}·"),
             Self::Geq => f.write_str("≥"),
             Self::IntOf => f.write_str("int"),
-            Self::__Kind(never, _) => match *never {},
+            Self::__Phantom(never, _) => match *never {},
         }
     }
 }
