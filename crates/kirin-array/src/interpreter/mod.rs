@@ -1,9 +1,11 @@
 //! Value-domain integration for the array dialect.
 //!
-//! The `ForwardEval` rule is concrete-only: it needs dense buffers, concrete
-//! indices, and references whose contents change in place, none of which a
-//! lattice value provides. Abstract engines cannot run a language that
-//! includes [`Array`](crate::Array) yet.
+//! The CPU `ForwardEval` rule is concrete-only: it needs dense buffers,
+//! concrete indices, and references whose contents change in place, none of
+//! which a lattice value provides. An abstract domain implements [`ArrayEval`]
+//! itself, as constant propagation does with unknown results. No abstract
+//! domain implements [`ArrayRefEval`] yet, so abstract engines cannot run a
+//! language that includes [`ArrayRefOps`](crate::ArrayRefOps).
 
 mod backward;
 #[cfg(feature = "cpu")]
