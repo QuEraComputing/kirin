@@ -366,6 +366,36 @@ fn value_printing_supports_structs_named_ok() {
 }
 
 #[test]
+#[allow(non_upper_case_globals)]
+fn constants_named_f_do_not_shadow_the_formatter() {
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "number {0}")]
+    struct Number<const f: usize>(i64);
+
+    assert_roundtrip(Number::<3>(42), "number 42");
+
+    mod with_constant {
+        use kirin::prelude::*;
+
+        pub const f: usize = 1;
+
+        #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+        #[chumsky(value, format = "pair {0}[with {1}]")]
+        pub struct Pair(pub i64, pub Option<f64>);
+
+        #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+        pub enum Unit {
+            #[chumsky(format = "unit")]
+            Unit,
+        }
+    }
+
+    assert_eq!(with_constant::f, 1);
+    assert_roundtrip(with_constant::Pair(1, Some(2.0)), "pair 1 with 2.0");
+    assert_roundtrip(with_constant::Unit::Unit, "unit");
+}
+
+#[test]
 fn generic_string_parameter_uses_display() {
     #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
     #[chumsky(value, format = "generic[with {value}]")]

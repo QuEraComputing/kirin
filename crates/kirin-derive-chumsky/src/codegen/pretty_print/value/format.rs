@@ -103,7 +103,7 @@ impl ValuePrinter<'_> {
         };
         let index = self.fields[*name].index;
         let binding = format_ident!("__field{index}");
-        let separator = separates.then(|| quote! { f.write_str(" ")?; });
+        let separator = separates.then(|| quote! { __formatter.write_str(" ")?; });
         let body = self.render(elements, true)?;
         Ok(quote! {
             if let ::core::option::Option::Some(#binding) = #binding {
@@ -156,7 +156,7 @@ impl ValuePrinter<'_> {
                         text.push(' ');
                     }
                     if !text.is_empty() {
-                        output.extend(quote! { f.write_str(#text)?; });
+                        output.extend(quote! { __formatter.write_str(#text)?; });
                     }
                 }
                 FormatElement::Field(name, FormatOption::Default) => {
@@ -180,17 +180,17 @@ impl ValuePrinter<'_> {
                     }
                     let binding = format_ident!("__field{}", field.index);
                     if matches!(leading, Leading::FieldLike | Leading::NonNumeric) {
-                        output.extend(quote! { f.write_str(" ")?; });
+                        output.extend(quote! { __formatter.write_str(" ")?; });
                     }
                     let path = self.pretty_path;
                     let write = match self.literal_field(ty) {
                         Some(LiteralField::String) => quote! {
-                            f.write_str(&#path::value_literals::escape_string_literal(#binding))?;
+                            __formatter.write_str(&#path::value_literals::escape_string_literal(#binding))?;
                         },
                         Some(LiteralField::F64) => quote! {
-                            f.write_str(&#path::value_literals::format_f64(*#binding))?;
+                            __formatter.write_str(&#path::value_literals::format_f64(*#binding))?;
                         },
-                        None => quote! { ::core::write!(f, "{}", #binding)?; },
+                        None => quote! { ::core::write!(__formatter, "{}", #binding)?; },
                     };
                     output.extend(write);
                 }
