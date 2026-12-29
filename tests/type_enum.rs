@@ -321,6 +321,32 @@ fn non_finite_float_values_roundtrip() {
 }
 
 #[test]
+fn non_finite_f32_values_roundtrip() {
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "f {value}")]
+    struct Single {
+        value: f32,
+    }
+
+    assert_roundtrip(
+        Single {
+            value: f32::INFINITY,
+        },
+        "f inf",
+    );
+    assert_roundtrip(
+        Single {
+            value: f32::NEG_INFINITY,
+        },
+        "f -inf",
+    );
+
+    let text = Single { value: f32::NAN }.to_string();
+    assert_eq!(text, "f NaN");
+    assert!(parse_ast::<Single>(&text).unwrap().value.is_nan());
+}
+
+#[test]
 fn empty_value_enums_implement_display() {
     #[derive(PrettyPrint)]
     #[chumsky(value)]

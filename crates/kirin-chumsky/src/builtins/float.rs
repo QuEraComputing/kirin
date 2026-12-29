@@ -14,7 +14,9 @@ where
     let int_token = select! { Token::Int(v) = e => (v, e.span()) };
 
     // Keep these as identifiers in the lexer so other grammars can still use them.
-    let special_token = select! { Token::Identifier(v @ ("inf" | "nan")) = e => (v, e.span()) };
+    // `Display` prints `NaN`, the pretty printer `nan`.
+    let special_token =
+        select! { Token::Identifier(v @ ("inf" | "nan" | "NaN")) = e => (v, e.span()) };
 
     float_token
         .or(int_token)
