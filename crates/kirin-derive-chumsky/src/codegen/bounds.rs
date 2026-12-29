@@ -76,11 +76,11 @@ impl ImplBounds {
     pub fn value_types_parse_into_themselves(
         &self,
         lt: &syn::Lifetime,
-        name: &syn::Ident,
+        input: &kirin_derive_toolkit::ir::Input<ChumskyLayout>,
     ) -> Vec<syn::WherePredicate> {
         self.value_types
             .iter()
-            .flat_map(|field| field.parse_into_itself(&self.crate_path, lt, name))
+            .flat_map(|field| field.parse_into_itself(&self.crate_path, lt, input))
             .collect()
     }
 

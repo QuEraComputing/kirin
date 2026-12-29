@@ -10,7 +10,9 @@ use quote::quote;
 /// lifetime named `'t`; a type without one gets a fresh `'t`.
 pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
     let input = value_input(ast)?;
-    Ok(Syntax::new(&input)?.generate_value_parser(&input))
+    let syntax = Syntax::new(&input)?;
+    super::checks::check_left_recursion(&input, &syntax)?;
+    Ok(syntax.generate_value_parser(&input))
 }
 
 pub(in crate::codegen) fn value_input(ast: syn::DeriveInput) -> syn::Result<Input<ChumskyLayout>> {
@@ -54,7 +56,7 @@ impl Syntax<'_> {
         });
         where_clause
             .predicates
-            .extend(self.bounds.value_types_parse_into_themselves(&lt, name));
+            .extend(self.bounds.value_types_parse_into_themselves(&lt, input));
         let (impl_generics, _, where_clause) = generics.split_for_impl();
         let parser = self.generate_dialect_parser_body(input, name, path);
 

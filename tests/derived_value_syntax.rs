@@ -468,14 +468,14 @@ mod recursive_values {
         assert!(unordered.children[&1].children[&2].children.is_empty());
     }
 
-    #[derive(PrettyPrint)]
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
     #[chumsky(value, format = "pair({first}, {second})")]
     struct Pair<T, U> {
         first: T,
         second: Box<U>,
     }
 
-    #[derive(PrettyPrint)]
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
     #[chumsky(value)]
     enum Chain<T> {
         #[chumsky(format = "end")]
@@ -485,12 +485,37 @@ mod recursive_values {
     }
 
     #[test]
-    fn recursive_wrapper_infers_display_bounds() {
-        let value = Chain::Link(Pair {
-            first: 1,
-            second: Box::new(Chain::End),
-        });
-        assert_eq!(value.to_string(), "pair(1, end)");
+    fn recursive_wrapper_infers_parser_and_display_bounds() {
+        assert_roundtrip::<Chain<i64>>("pair(1, pair(2, end))");
+    }
+
+    #[derive(PrettyPrint)]
+    #[chumsky(value)]
+    enum Signature {
+        #[chumsky(format = "int")]
+        Int,
+        #[chumsky(format = "{0} -> {1}")]
+        Arrow(Box<Self>, Box<Self>),
+    }
+
+    #[test]
+    fn printer_only_formats_can_start_with_self() {
+        let arrow = Signature::Arrow(Box::new(Signature::Int), Box::new(Signature::Int));
+        assert_eq!(arrow.to_string(), "int -> int");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{value} ({children})")]
+    struct StrictTree<T> {
+        value: T,
+        #[chumsky(with = StrictList)]
+        children: Vec<StrictTree<T>>,
+    }
+
+    #[test]
+    fn strict_lists_can_hold_generic_recursive_values() {
+        let tree = parse_ast::<StrictTree<i64>>("1 (2 (), 3 ())").unwrap();
+        assert_eq!(tree.children[1].value, 3);
     }
 
     #[derive(Clone, Debug, PartialEq, HasParser)]

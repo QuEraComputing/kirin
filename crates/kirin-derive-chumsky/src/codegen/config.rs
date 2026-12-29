@@ -2,7 +2,7 @@
 //! same field selection, region scopes, generic parameters and trait bounds.
 use std::collections::{HashMap, HashSet};
 
-use super::value_recursion::{can_be_empty, leading_self_reference, self_reference};
+use super::value_recursion::self_reference;
 use super::{AstShape, ImplBounds, filter_ast_fields, format_for_statement};
 use crate::{
     ChumskyLayout,
@@ -111,28 +111,6 @@ impl<'a> Syntax<'a> {
                         stmt.name.span(),
                         format!("`{name}` is not a field of `{}`", stmt.name),
                     ));
-                }
-            }
-            if input.extra_attrs.value {
-                let attribute = |name: &str| names.get(name).and_then(|field| Attribute::of(field));
-                let can_be_empty = |name: &str| {
-                    attribute(name)
-                        .is_some_and(|attribute| can_be_empty(attribute.ty, attribute.with))
-                };
-                for attribute in format
-                    .leading_fields(can_be_empty)
-                    .into_iter()
-                    .filter_map(attribute)
-                    // An explicit adapter may parse its own tokens first.
-                    .filter(|attribute| attribute.with.is_none())
-                {
-                    if let Some(span) = leading_self_reference(&input.name, attribute.ty) {
-                        return Err(syn::Error::new(
-                            span,
-                            "a value cannot start with a value of its own type. Put a token \
-                             before this field",
-                        ));
-                    }
                 }
             }
         }

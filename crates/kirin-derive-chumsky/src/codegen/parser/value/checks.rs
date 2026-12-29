@@ -1,5 +1,13 @@
 //! What a value may not contain, and its input lifetime.
-use crate::{ChumskyLayout, attrs::ChumskyFieldAttrs};
+use crate::{
+    ChumskyLayout,
+    attribute::Attribute,
+    attrs::ChumskyFieldAttrs,
+    codegen::{
+        Syntax,
+        value_recursion::{can_be_empty, leading_self_reference},
+    },
+};
 use kirin_derive_toolkit::ir::{
     Data, Input, KirinFieldOptions,
     fields::{Collection, FieldCategory, FieldData},
@@ -188,4 +196,46 @@ fn combine(errors: impl IntoIterator<Item = syn::Error>) -> syn::Result<()> {
             all
         }))
     })
+}
+
+pub(super) fn check_left_recursion(
+    input: &Input<ChumskyLayout>,
+    syntax: &Syntax<'_>,
+) -> syn::Result<()> {
+    let statements = match &input.data {
+        Data::Struct(data) => std::slice::from_ref(&data.0),
+        Data::Enum(data) => data.variants.as_slice(),
+    };
+    for stmt in statements {
+        let Some(statement) = syntax.statements.get(&stmt.name) else {
+            continue;
+        };
+        if statement.recursive.is_empty() {
+            continue;
+        }
+        let Some(format) = &statement.format else {
+            continue;
+        };
+        let names = crate::visitor::build_field_map(stmt, &statement.fields);
+        let attribute = |name: &str| names.get(name).and_then(|field| Attribute::of(field));
+        let can_be_empty = |name: &str| {
+            attribute(name).is_some_and(|attribute| can_be_empty(attribute.ty, attribute.with))
+        };
+        for attribute in format
+            .leading_fields(can_be_empty)
+            .into_iter()
+            .filter_map(attribute)
+            // StrictList starts with its element parser. Other adapters may consume a prefix.
+            .filter(|attribute| attribute.uses_element_parser())
+        {
+            if let Some(span) = leading_self_reference(&input.name, attribute.ty) {
+                return Err(syn::Error::new(
+                    span,
+                    "a value cannot start with a value of its own type. Put a token \
+                     before this field",
+                ));
+            }
+        }
+    }
+    Ok(())
 }

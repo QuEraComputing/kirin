@@ -91,7 +91,9 @@ impl Layout for PrettyPrintLayout {
 /// a field whose type names the value is built when it first runs. The format
 /// needs a token before such a field, unless a wrapper type's own parser reads
 /// one first; the derive reports a missing token only for `Self` and standard
-/// containers. A preceding array or `StrictList` field counts as consuming
+/// containers, including lists parsed with `StrictList`. For recursive wrappers,
+/// independent generic arguments are assumed to parse into themselves.
+/// A preceding array or `StrictList` field counts as consuming
 /// input when the derive can see that its length or minimum is positive.
 /// The derive sees only the field types of this value, so two
 /// values that contain each other still overflow the stack when their parser

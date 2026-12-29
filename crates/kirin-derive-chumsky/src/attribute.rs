@@ -7,7 +7,10 @@ use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 use crate::attrs::ChumskyFieldAttrs;
-use crate::codegen::{Statements, value_recursion::map_parser_bounds};
+use crate::codegen::{
+    Statements,
+    value_recursion::{independent_types, map_parser_bounds},
+};
 
 pub(crate) struct Attribute<'a> {
     pub ty: &'a syn::Type,
@@ -21,6 +24,14 @@ impl<'a> Attribute<'a> {
         Some(Self {
             ty: field.value_type()?,
             with: field.extra()?.with.as_ref(),
+        })
+    }
+
+    pub fn uses_element_parser(&self) -> bool {
+        self.with.is_none_or(|path| {
+            path.segments
+                .last()
+                .is_some_and(|s| s.ident == "StrictList")
         })
     }
 
@@ -165,14 +176,29 @@ impl AttributeBound {
         &self,
         path: &syn::Path,
         lt: &syn::Lifetime,
-        name: &syn::Ident,
+        input: &Input<ChumskyLayout>,
     ) -> Vec<syn::WherePredicate> {
         if !self.uses_generics {
             return Vec::new();
         }
         // A bound on a type that contains the value would require itself.
-        if self.recursive && self.with.is_none() {
-            return map_parser_bounds(name, &self.ty, path, lt);
+        if self.recursive && self.attribute().uses_element_parser() {
+            let bounds = map_parser_bounds(&input.name, &self.ty, path, lt);
+            if !bounds.is_empty() {
+                return bounds;
+            }
+            let mut independent = Vec::new();
+            independent_types(&input.name, &self.ty, &mut independent);
+            return independent
+                .into_iter()
+                .filter(|ty| uses_generics(ty.to_token_stream(), &input.generics))
+                .map(|ty| {
+                    syn::parse_quote! {
+                        #ty: #path::HasParser<#lt, Output = #ty> + ::core::clone::Clone
+                            + ::core::cmp::PartialEq + ::core::fmt::Debug + #lt
+                    }
+                })
+                .collect();
         }
         let adapter = self.attribute().adapter();
         let ty = &self.ty;

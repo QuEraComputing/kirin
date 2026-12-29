@@ -70,7 +70,7 @@ fn positive_length(expr: &syn::Expr) -> bool {
 
 /// Collect the largest subtypes independent of the value. The generic
 /// arguments of the value itself do not introduce new trait requirements.
-pub(in crate::codegen) fn independent_types<'a>(
+pub(crate) fn independent_types<'a>(
     name: &Ident,
     ty: &'a syn::Type,
     types: &mut Vec<&'a syn::Type>,

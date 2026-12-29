@@ -23,4 +23,11 @@ struct EmptyArrayPrefix {
     next: Vec<Self>,
 }
 
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{items}")]
+struct StrictItems {
+    #[chumsky(with = kirin::parsers::StrictList::<1>)]
+    items: Vec<Self>,
+}
+
 fn main() {}

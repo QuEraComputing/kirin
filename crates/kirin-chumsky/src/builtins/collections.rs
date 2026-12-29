@@ -15,6 +15,10 @@ where
 {
     type Output = Box<T::Output>;
 
+    fn regions(output: &Self::Output, regions: &mut Vec<crate::ast::Region>) {
+        T::regions(output, regions);
+    }
+
     fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
         T::parser().map(Box::new).boxed()
     }
