@@ -68,10 +68,11 @@ fn positive_length(expr: &syn::Expr) -> bool {
     }
 }
 
-/// Collect the largest subtypes independent of the value. The generic
-/// arguments of the value itself do not introduce new trait requirements.
+/// Collect independent subtypes, including arguments that change when
+/// the value recurs, as in `Flip<A, B>` containing `Flip<B, A>`.
 pub(crate) fn independent_types<'a>(
     name: &Ident,
+    generics: &syn::Generics,
     ty: &'a syn::Type,
     types: &mut Vec<&'a syn::Type>,
 ) {
@@ -80,18 +81,34 @@ pub(crate) fn independent_types<'a>(
         return;
     }
     match unwrap(ty) {
-        syn::Type::Array(array) => independent_types(name, &array.elem, types),
+        syn::Type::Array(array) => independent_types(name, generics, &array.elem, types),
         syn::Type::Tuple(tuple) => {
             for item in &tuple.elems {
-                independent_types(name, item, types);
+                independent_types(name, generics, item, types);
             }
         }
         ty => {
-            if let Some(path) = plain_path(ty)
-                && names_self(name, path).is_none()
-            {
+            let Some(path) = plain_path(ty) else { return };
+            if names_self(name, path).is_none() {
                 for arg in type_arguments(path) {
-                    independent_types(name, arg, types);
+                    independent_types(name, generics, arg, types);
+                }
+                return;
+            }
+            // Lifetimes may be elided. Keep const positions because syn
+            // also parses a bare const identifier as a type argument.
+            let params = generics
+                .params
+                .iter()
+                .filter(|p| !matches!(p, syn::GenericParam::Lifetime(_)));
+            let args =
+                generic_arguments(path).filter(|a| !matches!(a, syn::GenericArgument::Lifetime(_)));
+            for (param, arg) in params.zip(args) {
+                if let (syn::GenericParam::Type(param), syn::GenericArgument::Type(arg)) =
+                    (param, arg)
+                    && !plain_path(unwrap(arg)).is_some_and(|p| p.is_ident(&param.ident))
+                {
+                    independent_types(name, generics, arg, types);
                 }
             }
         }
@@ -104,6 +121,7 @@ pub(crate) fn independent_types<'a>(
 /// separately so they get the same parser bounds as other recursive fields.
 pub(crate) fn map_parser_bounds<'a>(
     name: &Ident,
+    generics: &syn::Generics,
     ty: &'a syn::Type,
     independent: &mut Vec<&'a syn::Type>,
     path: &syn::Path,
@@ -129,14 +147,14 @@ pub(crate) fn map_parser_bounds<'a>(
         #key: ::core::clone::Clone + #key_order + #lt
     }];
     if self_reference(name, key).is_some() {
-        independent_types(name, key, independent);
+        independent_types(name, generics, key, independent);
     } else {
         bounds.push(syn::parse_quote! {
             #key: #path::HasParser<#lt, Output = #key>
         });
     }
     if self_reference(name, value).is_some() {
-        independent_types(name, value, independent);
+        independent_types(name, generics, value, independent);
     } else {
         bounds.push(syn::parse_quote! {
             #value: #path::HasParser<#lt, Output = #value>
@@ -186,17 +204,18 @@ fn names_self(name: &Ident, path: &syn::Path) -> Option<Span> {
     found.then(|| last.span())
 }
 
-fn type_arguments(path: &syn::Path) -> impl Iterator<Item = &syn::Type> {
+fn generic_arguments(path: &syn::Path) -> impl Iterator<Item = &syn::GenericArgument> {
     let arguments = path.segments.last().map(|segment| &segment.arguments);
     let arguments = match arguments {
         Some(syn::PathArguments::AngleBracketed(arguments)) => Some(&arguments.args),
         _ => None,
     };
-    arguments
-        .into_iter()
-        .flatten()
-        .filter_map(|argument| match argument {
-            syn::GenericArgument::Type(ty) => Some(ty),
-            _ => None,
-        })
+    arguments.into_iter().flatten()
+}
+
+fn type_arguments(path: &syn::Path) -> impl Iterator<Item = &syn::Type> {
+    generic_arguments(path).filter_map(|argument| match argument {
+        syn::GenericArgument::Type(ty) => Some(ty),
+        _ => None,
+    })
 }

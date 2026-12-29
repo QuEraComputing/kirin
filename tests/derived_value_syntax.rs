@@ -459,6 +459,23 @@ mod recursive_values {
         Node(Box<Tree<T>>, List<Tree<T>>),
     }
 
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Flip<A, const N: usize, B> {
+        #[chumsky(format = "first {0}")]
+        First(A),
+        #[chumsky(format = "second {0}")]
+        Second(Box<B>),
+        #[chumsky(format = "flip({0})")]
+        Swap(Box<Flip<B, N, A>>),
+    }
+
+    #[test]
+    fn recursive_values_can_swap_type_arguments() {
+        assert_roundtrip::<Flip<i64, 2, bool>>("flip(first true)");
+        assert_roundtrip::<Flip<i64, 2, bool>>("flip(second 42)");
+    }
+
     #[test]
     fn generic_recursive_values_roundtrip() {
         assert_roundtrip::<Tree<i64>>("node(node(leaf 1, list[leaf 2]), list[leaf 3])");
