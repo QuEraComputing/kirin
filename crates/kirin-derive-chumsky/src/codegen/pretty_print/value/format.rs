@@ -211,7 +211,7 @@ impl ValuePrinter<'_> {
     fn record_bounds(&mut self, ty: &Type, recursive: bool) {
         let mut types = Vec::new();
         if recursive {
-            independent_types(self.value_name, self.generics, ty, &mut types);
+            independent_types(self.value_name, ty, &mut types);
             types.retain(|ty| uses_generics(ty.to_token_stream(), self.generics));
         } else {
             types.push(ty);

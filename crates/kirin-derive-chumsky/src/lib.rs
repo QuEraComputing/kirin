@@ -96,6 +96,9 @@ impl Layout for PrettyPrintLayout {
 /// one first; the derive reports a missing token only for `Self` and standard
 /// containers, including lists parsed with `StrictList`. For recursive wrappers,
 /// independent generic arguments are assumed to parse into themselves.
+/// When recursion permutes type parameters, the derive applies the same
+/// field and adapter bounds to each permutation. It does not infer general
+/// type transformations such as `Tree<T>` containing `Tree<Vec<T>>`.
 /// A preceding array or `StrictList` field counts as consuming
 /// input when the derive can see that its length or minimum is positive.
 /// The derive sees only the field types of this value, so two

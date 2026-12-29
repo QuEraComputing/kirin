@@ -12,7 +12,7 @@ pub(crate) fn derive_value(ast: syn::DeriveInput) -> syn::Result<TokenStream> {
     let input = value_input(ast)?;
     let syntax = Syntax::new(&input)?;
     super::checks::check_left_recursion(&input, &syntax)?;
-    Ok(syntax.generate_value_parser(&input))
+    syntax.generate_value_parser(&input)
 }
 
 pub(in crate::codegen) fn value_input(ast: syn::DeriveInput) -> syn::Result<Input<ChumskyLayout>> {
@@ -35,7 +35,7 @@ pub(in crate::codegen) fn value_input(ast: syn::DeriveInput) -> syn::Result<Inpu
 }
 
 impl Syntax<'_> {
-    fn generate_value_parser(&self, input: &Input<ChumskyLayout>) -> TokenStream {
+    fn generate_value_parser(&self, input: &Input<ChumskyLayout>) -> syn::Result<TokenStream> {
         let lt: syn::Lifetime = syn::parse_quote!('t);
         let path = &self.crate_path;
         let name = &input.name;
@@ -57,10 +57,11 @@ impl Syntax<'_> {
         where_clause
             .predicates
             .extend(self.bounds.value_types_parse_into_themselves(&lt, input));
+        self.expand_recursive_bounds(input, &mut generics)?;
         let (impl_generics, _, where_clause) = generics.split_for_impl();
         let parser = self.generate_dialect_parser_body(input, name, path);
 
-        quote! {
+        Ok(quote! {
             #[automatically_derived]
             impl #impl_generics #path::HasParser<#lt> for #name #ty_generics #where_clause {
                 type Output = Self;
@@ -71,6 +72,6 @@ impl Syntax<'_> {
                     #parser.boxed()
                 }
             }
-        }
+        })
     }
 }

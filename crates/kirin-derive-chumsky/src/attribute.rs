@@ -184,16 +184,9 @@ impl AttributeBound {
                 return Vec::new();
             }
             let mut independent = Vec::new();
-            let mut bounds = map_parser_bounds(
-                &input.name,
-                &input.generics,
-                &self.ty,
-                &mut independent,
-                path,
-                lt,
-            );
+            let mut bounds = map_parser_bounds(&input.name, &self.ty, &mut independent, path, lt);
             if bounds.is_empty() {
-                independent_types(&input.name, &input.generics, &self.ty, &mut independent);
+                independent_types(&input.name, &self.ty, &mut independent);
             }
             for ty in independent {
                 if uses_generics(ty.to_token_stream(), &input.generics) {

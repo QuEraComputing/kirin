@@ -7,6 +7,7 @@ mod emit_ir;
 mod helpers;
 mod parser;
 mod pretty_print;
+mod substitutions;
 pub(crate) mod type_enum;
 pub(crate) mod value_recursion;
 

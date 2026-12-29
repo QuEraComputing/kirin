@@ -56,6 +56,7 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
             .predicates
             .push(syn::parse_quote!(#ty: ::core::fmt::Display));
     }
+    syntax.expand_recursive_bounds(&input, &mut generics)?;
     let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let name = &input.name;
     Ok(quote! {

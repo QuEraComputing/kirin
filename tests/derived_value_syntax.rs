@@ -483,6 +483,57 @@ mod recursive_values {
     }
 
     #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value)]
+    enum MapFlip<A, B> {
+        #[chumsky(format = "first({0})")]
+        First(BTreeMap<A, i64>),
+        #[chumsky(format = "second {0}")]
+        Second(B),
+        #[chumsky(format = "list({0})")]
+        List(#[chumsky(with = StrictList::<1>)] Vec<A>),
+        #[chumsky(format = "flip({0})")]
+        Swap(Box<MapFlip<B, A>>),
+    }
+
+    #[test]
+    fn swapped_parameters_keep_map_and_adapter_bounds() {
+        let map = parse_ast::<MapFlip<i64, bool>>("flip(first(true: 42))").unwrap();
+        assert_eq!(
+            map.into_root(),
+            MapFlip::Swap(Box::new(MapFlip::First(BTreeMap::from([(true, 42)]))))
+        );
+        let list = parse_ast::<MapFlip<i64, bool>>("flip(list(false))").unwrap();
+        assert_eq!(
+            list.into_root(),
+            MapFlip::Swap(Box::new(MapFlip::List(vec![false])))
+        );
+        assert!(parse_ast::<MapFlip<i64, bool>>("flip(list())").is_err());
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value)]
+    enum Rotation<A, B, C> {
+        #[chumsky(format = "map({0})")]
+        Map(BTreeMap<A, i64>),
+        #[chumsky(format = "pair({0}, {1})")]
+        Pair(B, C),
+        #[chumsky(format = "rotate({0})")]
+        Rotate(Box<Rotation<B, C, A>>),
+    }
+
+    #[test]
+    fn recursive_bounds_follow_more_than_one_rotation() {
+        let text = "rotate(rotate(map(true: 42)))";
+        let value = parse_ast::<Rotation<i64, String, bool>>(text).unwrap();
+        assert_eq!(
+            value.into_root(),
+            Rotation::Rotate(Box::new(Rotation::Rotate(Box::new(Rotation::Map(
+                BTreeMap::from([(true, 42)])
+            )))))
+        );
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
     #[chumsky(value, format = "map({children})")]
     struct NamedTree<K> {
         children: BTreeMap<K, Self>,

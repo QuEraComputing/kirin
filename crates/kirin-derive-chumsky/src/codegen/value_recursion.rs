@@ -68,11 +68,10 @@ fn positive_length(expr: &syn::Expr) -> bool {
     }
 }
 
-/// Collect independent subtypes, including arguments that change when
-/// the value recurs, as in `Flip<A, B>` containing `Flip<B, A>`.
+/// Collect independent arguments of recursive wrappers. The value's own
+/// arguments are handled by substituting its full predicates separately.
 pub(crate) fn independent_types<'a>(
     name: &Ident,
-    generics: &syn::Generics,
     ty: &'a syn::Type,
     types: &mut Vec<&'a syn::Type>,
 ) {
@@ -80,36 +79,21 @@ pub(crate) fn independent_types<'a>(
         types.push(ty);
         return;
     }
+    if let Some(path) = plain_path(unwrap(ty))
+        && names_self(name, path).is_some()
+    {
+        return;
+    }
+    visit_children(ty, |child| independent_types(name, child, types));
+}
+
+pub(super) fn visit_children<'a>(ty: &'a syn::Type, mut visit: impl FnMut(&'a syn::Type)) {
     match unwrap(ty) {
-        syn::Type::Array(array) => independent_types(name, generics, &array.elem, types),
-        syn::Type::Tuple(tuple) => {
-            for item in &tuple.elems {
-                independent_types(name, generics, item, types);
-            }
-        }
+        syn::Type::Array(array) => visit(&array.elem),
+        syn::Type::Tuple(tuple) => tuple.elems.iter().for_each(visit),
         ty => {
-            let Some(path) = plain_path(ty) else { return };
-            if names_self(name, path).is_none() {
-                for arg in type_arguments(path) {
-                    independent_types(name, generics, arg, types);
-                }
-                return;
-            }
-            // Lifetimes may be elided. Keep const positions because syn
-            // also parses a bare const identifier as a type argument.
-            let params = generics
-                .params
-                .iter()
-                .filter(|p| !matches!(p, syn::GenericParam::Lifetime(_)));
-            let args =
-                generic_arguments(path).filter(|a| !matches!(a, syn::GenericArgument::Lifetime(_)));
-            for (param, arg) in params.zip(args) {
-                if let (syn::GenericParam::Type(param), syn::GenericArgument::Type(arg)) =
-                    (param, arg)
-                    && !plain_path(unwrap(arg)).is_some_and(|p| p.is_ident(&param.ident))
-                {
-                    independent_types(name, generics, arg, types);
-                }
+            if let Some(path) = plain_path(ty) {
+                type_arguments(path).for_each(visit);
             }
         }
     }
@@ -121,7 +105,6 @@ pub(crate) fn independent_types<'a>(
 /// separately so they get the same parser bounds as other recursive fields.
 pub(crate) fn map_parser_bounds<'a>(
     name: &Ident,
-    generics: &syn::Generics,
     ty: &'a syn::Type,
     independent: &mut Vec<&'a syn::Type>,
     path: &syn::Path,
@@ -147,14 +130,14 @@ pub(crate) fn map_parser_bounds<'a>(
         #key: ::core::clone::Clone + #key_order + #lt
     }];
     if self_reference(name, key).is_some() {
-        independent_types(name, generics, key, independent);
+        independent_types(name, key, independent);
     } else {
         bounds.push(syn::parse_quote! {
             #key: #path::HasParser<#lt, Output = #key>
         });
     }
     if self_reference(name, value).is_some() {
-        independent_types(name, generics, value, independent);
+        independent_types(name, value, independent);
     } else {
         bounds.push(syn::parse_quote! {
             #value: #path::HasParser<#lt, Output = #value>
@@ -171,7 +154,7 @@ pub(crate) fn map_parser_bounds<'a>(
     bounds
 }
 
-fn unwrap(ty: &syn::Type) -> &syn::Type {
+pub(super) fn unwrap(ty: &syn::Type) -> &syn::Type {
     match ty {
         syn::Type::Group(group) => unwrap(&group.elem),
         syn::Type::Paren(paren) => unwrap(&paren.elem),
@@ -181,14 +164,14 @@ fn unwrap(ty: &syn::Type) -> &syn::Type {
 
 /// A path without a receiver. The receiver of a projection such as
 /// `<Self as Trait>::Out` does not determine the projection's type.
-fn plain_path(ty: &syn::Type) -> Option<&syn::Path> {
+pub(super) fn plain_path(ty: &syn::Type) -> Option<&syn::Path> {
     match ty {
         syn::Type::Path(ty) if ty.qself.is_none() => Some(&ty.path),
         _ => None,
     }
 }
 
-fn names_self(name: &Ident, path: &syn::Path) -> Option<Span> {
+pub(super) fn names_self(name: &Ident, path: &syn::Path) -> Option<Span> {
     if path.leading_colon.is_some() {
         return None;
     }
@@ -204,7 +187,7 @@ fn names_self(name: &Ident, path: &syn::Path) -> Option<Span> {
     found.then(|| last.span())
 }
 
-fn generic_arguments(path: &syn::Path) -> impl Iterator<Item = &syn::GenericArgument> {
+pub(super) fn generic_arguments(path: &syn::Path) -> impl Iterator<Item = &syn::GenericArgument> {
     let arguments = path.segments.last().map(|segment| &segment.arguments);
     let arguments = match arguments {
         Some(syn::PathArguments::AngleBracketed(arguments)) => Some(&arguments.args),
