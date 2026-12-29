@@ -75,6 +75,7 @@ pub(crate) struct AttributeBound {
     with: Option<syn::Path>,
     optional: bool,
     uses_generics: bool,
+    recursive: bool,
 }
 
 impl AttributeBound {
@@ -92,7 +93,7 @@ impl AttributeBound {
             }
             let statement = &syntax[&stmt.name];
             let fields = &statement.fields;
-            let mut record = |attribute: Attribute<'_>, optional: bool| {
+            let mut record = |attribute: Attribute<'_>, optional: bool, recursive: bool| {
                 let ty = attribute.ty.clone();
                 let with = attribute.with.cloned();
                 if seen.insert((quote!(#ty #with).to_string(), optional)) {
@@ -101,6 +102,7 @@ impl AttributeBound {
                         with,
                         optional,
                         uses_generics: attribute.uses_generics(&input.generics),
+                        recursive,
                     });
                 }
             };
@@ -110,14 +112,17 @@ impl AttributeBound {
                     .filter(|field| !field.has_default())
                     .filter_map(Attribute::of)
                 {
-                    record(attr, false);
+                    record(attr, false, false);
                 }
                 continue;
             };
             let names = crate::visitor::build_field_map(stmt, fields);
             for (name, _, optional) in format.fields() {
-                if let Some(attr) = names.get(name).and_then(|field| Attribute::of(field)) {
-                    record(attr, optional);
+                if let Some(field) = names.get(name)
+                    && let Some(attr) = Attribute::of(field)
+                {
+                    let recursive = statement.recursive.contains(&field.index);
+                    record(attr, optional, recursive);
                 }
             }
         }
@@ -161,7 +166,8 @@ impl AttributeBound {
         path: &syn::Path,
         lt: &syn::Lifetime,
     ) -> Option<syn::WherePredicate> {
-        if !self.uses_generics {
+        // A bound on a type that contains the value would require itself.
+        if !self.uses_generics || self.recursive && self.with.is_none() {
             return None;
         }
         let adapter = self.attribute().adapter();

@@ -87,11 +87,13 @@ impl Layout for PrettyPrintLayout {
 /// Fields borrowing source text use the type's lifetime. With several
 /// lifetimes, the one borrowing the source must be named `'t`.
 ///
-/// The parser is built eagerly from the field types' parsers, so a value
-/// cannot contain itself, even through a `Box`: there is no recursive value
-/// grammar. The derive reports a direct self-reference, also inside standard
-/// containers. It cannot see one through another type or a custom wrapper;
-/// building such a parser overflows the stack.
+/// A value may contain itself, as in `Box<Self>` or `List<Self>`. The parser of
+/// a field whose type names the value is built when it first runs. The format
+/// needs a token before such a field, unless a wrapper type's own parser reads
+/// one first; the derive reports a missing token only for `Self` and standard
+/// containers. The derive sees only the field types of this value, so two
+/// values that contain each other still overflow the stack when their parser
+/// is built.
 ///
 /// ```ignore
 /// #[derive(Clone, Debug, PartialEq, HasParser)]

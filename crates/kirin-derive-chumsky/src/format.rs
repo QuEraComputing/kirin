@@ -299,6 +299,32 @@ impl<'src> Format<'src> {
         check(self.elements(), span)
     }
 
+    /// The fields that can be parsed before any token, given which fields can
+    /// be empty.
+    pub(crate) fn leading_fields(&self, can_be_empty: impl Fn(&str) -> bool) -> Vec<&'src str> {
+        /// Collects into `fields` and returns whether `elements` can be empty.
+        fn collect<'src>(
+            elements: &[FormatElement<'src>],
+            can_be_empty: &impl Fn(&str) -> bool,
+            fields: &mut Vec<&'src str>,
+        ) -> bool {
+            elements.iter().all(|element| match element {
+                FormatElement::Field(name, _) => {
+                    fields.push(name);
+                    can_be_empty(name)
+                }
+                FormatElement::Optional(inner) => {
+                    collect(inner, can_be_empty, fields);
+                    true
+                }
+                _ => false,
+            })
+        }
+        let mut fields = Vec::new();
+        collect(self.elements(), &can_be_empty, &mut fields);
+        fields
+    }
+
     /// Yield field projections and whether their section is optional.
     /// Nested optional sections are rejected by validation.
     pub fn fields(&self) -> impl Iterator<Item = (&'src str, &FormatOption, bool)> {

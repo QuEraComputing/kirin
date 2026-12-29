@@ -1,0 +1,11 @@
+error: a value cannot start with a value of its own type. Put a token before this field
+ --> tests/compile-fail/value_left_recursive.rs:9:18
+  |
+9 |     Function(Box<Ty>, Box<Ty>),
+  |                  ^^
+
+error: a value cannot start with a value of its own type. Put a token before this field
+  --> tests/compile-fail/value_left_recursive.rs:16:15
+   |
+16 |     next: Vec<Items>,
+   |               ^^^^^

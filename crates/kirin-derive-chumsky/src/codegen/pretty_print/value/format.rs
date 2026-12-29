@@ -19,6 +19,7 @@ pub(super) struct ValuePrinter<'a> {
     span: Span,
     pretty_path: &'a syn::Path,
     generics: &'a syn::Generics,
+    recursive: &'a std::collections::HashSet<usize>,
     fields: std::collections::HashMap<String, &'a FieldInfo<ChumskyLayout>>,
     bounds: &'a mut Vec<Type>,
 }
@@ -69,6 +70,7 @@ impl ValuePrinter<'_> {
             span,
             pretty_path,
             generics,
+            recursive: &syntax.recursive,
             fields: crate::visitor::build_field_map(stmt, &syntax.fields),
             bounds,
         };
@@ -175,7 +177,8 @@ impl ValuePrinter<'_> {
                     } else {
                         attribute.ty
                     };
-                    if !self.bounds.contains(ty) {
+                    // A bound on a type that contains the value would require itself.
+                    if !self.recursive.contains(&field.index) && !self.bounds.contains(ty) {
                         self.bounds.push(ty.clone());
                     }
                     let binding = format_ident!("__field{}", field.index);

@@ -8,6 +8,18 @@ use crate::{
     BoxedParser, FieldParser, HasParser, OptionalField, ParseField, RequiredField, TokenInput,
 };
 
+impl<'t, T> HasParser<'t> for Box<T>
+where
+    T: HasParser<'t>,
+    T::Output: 't,
+{
+    type Output = Box<T::Output>;
+
+    fn parser<I: TokenInput<'t>>() -> BoxedParser<'t, I, Self::Output> {
+        T::parser().map(Box::new).boxed()
+    }
+}
+
 impl<'t, T> ParseField<'t, Vec<T>> for Vec<T>
 where
     T: HasParser<'t>,

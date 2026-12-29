@@ -373,6 +373,102 @@ fn an_array_length_may_name_self() {
     assert_eq!(parsed.values, [1, 2]);
 }
 
+/// A value that contains itself directly and through lists, maps, optional
+/// sections and wrapper types.
+mod recursive_values {
+    use std::collections::BTreeMap;
+
+    use kirin::prelude::{HasParser, PrettyPrint};
+
+    use super::parse_ast;
+
+    /// Reads its own brackets before `T`.
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "list[[{item}]]")]
+    struct List<T> {
+        item: Box<T>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Ty {
+        #[chumsky(format = "int")]
+        Int,
+        #[chumsky(format = "ptr[[{0}]]")]
+        Ptr(Box<Ty>),
+        #[chumsky(format = "fn({0}, {1})")]
+        Function(Box<Self>, Box<self::Ty>),
+        #[chumsky(format = "{0}")]
+        List(List<Self>),
+    }
+
+    fn assert_roundtrip<T>(text: &str)
+    where
+        T: for<'t> HasParser<'t, Output = T> + std::fmt::Display,
+    {
+        assert_eq!(parse_ast::<T>(text).unwrap().to_string(), text);
+    }
+
+    #[test]
+    fn recursive_values_roundtrip() {
+        for text in [
+            "int",
+            "ptr[ptr[int]]",
+            "fn(ptr[int], list[fn(int, int)])",
+            "list[list[ptr[list[int]]]]",
+        ] {
+            assert_roundtrip::<Ty>(text);
+        }
+        let depth = 100;
+        assert_roundtrip::<Ty>(&format!("{}int{}", "ptr[".repeat(depth), "]".repeat(depth)));
+    }
+
+    #[test]
+    fn nested_errors_point_at_the_inner_token() {
+        let errors = parse_ast::<Ty>("ptr[list[float]]").unwrap_err();
+        assert_eq!((errors[0].span.start, errors[0].span.end), (9, 14));
+        assert!(errors[0].message.contains("'int'"), "{}", errors[0].message);
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Tree<T> {
+        #[chumsky(format = "leaf {0}")]
+        Leaf(T),
+        #[chumsky(format = "node({0}, {1})")]
+        Node(Box<Tree<T>>, List<Tree<T>>),
+    }
+
+    #[test]
+    fn generic_recursive_values_roundtrip() {
+        assert_roundtrip::<Tree<i64>>("node(node(leaf 1, list[leaf 2]), list[leaf 3])");
+        assert_roundtrip::<Tree<Ty>>("node(leaf ptr[int], list[leaf int])");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "item {id} ({children}) <{named}>[then {next}]")]
+    struct Item {
+        id: i64,
+        children: Vec<Item>,
+        named: BTreeMap<String, Item>,
+        next: Option<Box<Item>>,
+    }
+
+    #[test]
+    fn collections_and_optional_sections_may_hold_the_value() {
+        let item = parse_ast::<Item>(
+            "item 1 (item 2 () <>, item 3 () <>) <\"a\": item 4 () <>> then item 5 () <>",
+        )
+        .unwrap();
+        assert_eq!(
+            item.children.iter().map(|c| c.id).collect::<Vec<_>>(),
+            [2, 3]
+        );
+        assert_eq!(item.named["a"].id, 4);
+        assert_eq!(item.next.as_ref().unwrap().id, 5);
+    }
+}
+
 /// Names that the parser prelude or the generated code could shadow.
 mod shadowed_names {
     use kirin::parsers::HasParser;

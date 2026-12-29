@@ -254,6 +254,8 @@ pub struct FieldOccurrence<'a> {
     /// When true and the field is `Vec<T>`, the parsed variable has type
     /// `Option<Vec<T>>` and must be converted via `.unwrap_or_default()`.
     pub in_optional: bool,
+    /// Whether the field's type names the value it belongs to.
+    pub recursive: bool,
 }
 
 /// Visitor that validates format string usage.
@@ -626,6 +628,7 @@ impl<'ir> FormatVisitor<'ir> for ValidationVisitor<'ir> {
         // Generate variable name and add occurrence
         let var_name = self.generate_var_name(field, option);
         self.occurrences.push(FieldOccurrence {
+            recursive: false,
             field,
             option: option.clone(),
             var_name,

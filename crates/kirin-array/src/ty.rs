@@ -9,8 +9,9 @@ use kirin::prelude::{PrettyPrintViaDisplay, Token};
 /// For example, `array<?x4xi64>` has two dimensions, and `array<i64>` has rank zero.
 ///
 /// The element is boxed, so a language type can contain arrays of itself:
-/// `enum Ty { I64, Array(ArrayType<Ty>) }`. Such a type parses its arrays with
-/// [`ArrayType::ranked_parser`] inside its own recursive parser.
+/// `enum Ty { I64, Array(ArrayType<Ty>) }`. Such a type can derive its parser
+/// and printer with `#[chumsky(value)]`. A handwritten parser reads its arrays
+/// with [`ArrayType::ranked_parser`] inside its own recursive parser.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ArrayType<T> {
@@ -197,6 +198,27 @@ mod tests {
             ArrayRefType::new(ArrayType::new(SimpleType::F64, [Some(2), None]))
         );
         assert_eq!(reference.to_string(), "array_ref<2x?xf64>");
+    }
+
+    #[test]
+    fn a_type_may_derive_arrays_of_itself() {
+        use kirin::prelude::{HasParser, PrettyPrint};
+
+        #[derive(Debug, Clone, PartialEq, HasParser, PrettyPrint)]
+        #[chumsky(value)]
+        enum Ty {
+            #[chumsky(format = "i64")]
+            I64,
+            #[chumsky(format = "{0}")]
+            Array(ArrayType<Ty>),
+        }
+
+        let nested = parse_ast::<Ty>("array<3xarray<?xi64>>")
+            .unwrap()
+            .into_root();
+        let inner = Ty::Array(ArrayType::new(Ty::I64, [None]));
+        assert_eq!(nested, Ty::Array(ArrayType::new(inner, [Some(3)])));
+        assert_eq!(nested.to_string(), "array<3xarray<?xi64>>");
     }
 
     /// A shaped type outside this crate reuses the ranked parser and printer
