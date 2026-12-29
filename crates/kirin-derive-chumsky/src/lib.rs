@@ -88,7 +88,10 @@ impl Layout for PrettyPrintLayout {
 /// lifetimes, the one borrowing the source must be named `'t`.
 ///
 /// A value may contain itself, as in `Box<Self>` or `List<Self>`. The parser of
-/// a field whose type names the value is built when it first runs. The format
+/// a field whose type names the value is built when it first runs. The derive
+/// recognizes `Self`, the bare type name, and paths starting with `crate::`,
+/// `self::` or `super::` that end in that name. It cannot resolve aliases or
+/// distinguish another type of the same name on those paths. The format
 /// needs a token before such a field, unless a wrapper type's own parser reads
 /// one first; the derive reports a missing token only for `Self` and standard
 /// containers, including lists parsed with `StrictList`. For recursive wrappers,

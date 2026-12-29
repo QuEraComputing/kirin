@@ -175,10 +175,13 @@ fn names_self(name: &Ident, path: &syn::Path) -> Option<Span> {
         return None;
     }
     let last = &path.segments.last()?.ident;
-    let found = match path.segments.len() {
-        1 => last == "Self" || last == name,
-        2 => path.segments[0].ident == "self" && last == name,
-        _ => false,
+    // A derive cannot resolve modules. Treat explicitly local paths ending
+    // in the value's name as recursive, including crate::module::Value.
+    let first = &path.segments.first()?.ident;
+    let found = if path.segments.len() == 1 {
+        last == "Self" || last == name
+    } else {
+        last == name && (first == "crate" || first == "self" || first == "super")
     };
     found.then(|| last.span())
 }

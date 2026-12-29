@@ -373,6 +373,21 @@ fn an_array_length_may_name_self() {
     assert_eq!(parsed.values, [1, 2]);
 }
 
+#[derive(Clone, Debug, PartialEq, HasParser, kirin::parsers::PrettyPrint)]
+#[chumsky(value)]
+enum RootTy {
+    #[chumsky(format = "int")]
+    Int,
+    #[chumsky(format = "ptr[[{0}]]")]
+    Ptr(Box<crate::RootTy>),
+}
+
+#[test]
+fn crate_qualified_recursive_values_roundtrip() {
+    let source = "ptr[ptr[int]]";
+    assert_eq!(parse_ast::<RootTy>(source).unwrap().to_string(), source);
+}
+
 /// A value that contains itself directly and through lists, maps, optional
 /// sections and wrapper types.
 mod recursive_values {
@@ -398,6 +413,8 @@ mod recursive_values {
         Int,
         #[chumsky(format = "ptr[[{0}]]")]
         Ptr(Box<Ty>),
+        #[chumsky(format = "ref[[{0}]]")]
+        Ref(Box<crate::recursive_values::Ty>),
         #[chumsky(format = "fn({0}, {1})")]
         Function(Box<Self>, Box<self::Ty>),
         #[chumsky(format = "{0}")]
@@ -416,6 +433,7 @@ mod recursive_values {
         for text in [
             "int",
             "ptr[ptr[int]]",
+            "ref[ptr[ref[int]]]",
             "fn(ptr[int], list[fn(int, int)])",
             "list[list[ptr[list[int]]]]",
         ] {
