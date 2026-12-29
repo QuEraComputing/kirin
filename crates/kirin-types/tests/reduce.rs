@@ -70,6 +70,20 @@ fn reduce_checks_the_arity_before_evaluating() {
     ));
 }
 
+#[test]
+fn reduce_handles_deep_terms() {
+    const LEVELS: usize = 100_000;
+    let mut f = Fixture::new();
+    let zero = f.lit(0);
+    let deep = f.deep(zero, LEVELS);
+
+    // only `int(100000)` is left under the binders
+    let folded = f.statics.reduce(deep).unwrap();
+    let sum = StaticTerm::Lit(KindValue::Index(IntKindT(LEVELS as i64)));
+    assert_eq!(f.deep_leaf(folded), (LEVELS, 1, &sum));
+    assert_eq!(f.statics.reduce(folded), Ok(folded));
+}
+
 /// `liar : () ⇒ int`, whose `eval` wrongly gives a `bool`.
 #[derive(Clone, PartialEq)]
 struct Liar;

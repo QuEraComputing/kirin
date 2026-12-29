@@ -68,3 +68,25 @@ fn close_then_instantiate_gives_back_the_term() {
     let reopened = f.statics.instantiate(closed, &[n]);
     assert!(f.statics.term_eq(reopened, forall));
 }
+
+#[test]
+fn substitution_handles_deep_terms() {
+    const LEVELS: usize = 100_000;
+    let mut f = Fixture::new();
+    let var = f.statics.fresh_var(int(), None);
+    let n = f.term(StaticTerm::Free(var));
+    let open = f.deep(n, LEVELS);
+
+    let closed = f.statics.close(open, var);
+    assert_eq!(
+        f.deep_leaf(closed),
+        (LEVELS, LEVELS + 1, &StaticTerm::Bound(LEVELS))
+    );
+    let reopened = f.statics.instantiate(closed, &[n]);
+    assert_eq!(
+        f.deep_leaf(reopened),
+        (LEVELS, LEVELS + 1, &StaticTerm::Free(var))
+    );
+    // nothing is left to replace, so the term is shared
+    assert_eq!(f.statics.instantiate(reopened, &[n]), reopened);
+}
