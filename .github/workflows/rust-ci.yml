@@ -54,8 +54,6 @@ jobs:
         # Compile-fail snapshots include standard-library source excerpts.
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component rust-src
       - uses: Swatinem/rust-cache@v2
-      - name: Build workspace
-        run: cargo "+$RUST_TOOLCHAIN" build --workspace --all-targets --locked
       - name: Test workspace (including doctests)
         run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
 
