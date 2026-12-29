@@ -30,22 +30,6 @@ class Lowering(lowering.FromPythonAST):
         stmt.results[0].type = values[0].type.join(values[1].type)
         return state.current_frame.push(stmt)
 
-    @staticmethod
-    def _frame_or_any_parent_has_def(frame, name) -> ir.SSAValue | None:
-        # NOTE: this recursively checks all parents of the current frame for the
-        # def. Required for nested if statements that e.g. assign to variables
-        # defined in outer scope
-        if frame is None:
-            return None
-
-        if name in frame.defs:
-            value = frame.get(name)
-            if value is None:
-                raise lowering.BuildError(f"expected value for {name}")
-            return value
-
-        return Lowering._frame_or_any_parent_has_def(frame.parent, name)
-
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
         cond = state.lower(node.test).expect_one()
         frame = state.current_frame
@@ -72,22 +56,11 @@ class Lowering(lowering.FromPythonAST):
                 yield_names.append(name)
                 body_yields.append(body_frame[name])
                 else_yields.append(else_frame[name])
-            elif (
-                name not in body_frame.defs
-                and (value := self._frame_or_any_parent_has_def(frame, name))
-                is not None
-            ):
+            elif (value := frame.get_local(name)) is not None:
+                # A skipped assignment reads the current loop-carried value.
                 yield_names.append(name)
-                body_yields.append(value)
-                else_yields.append(else_frame[name])
-            elif (
-                name not in else_frame.defs
-                and (value := self._frame_or_any_parent_has_def(frame, name))
-                is not None
-            ):
-                yield_names.append(name)
-                body_yields.append(body_frame[name])
-                else_yields.append(value)
+                body_yields.append(body_frame.defs.get(name, value))
+                else_yields.append(else_frame.defs.get(name, value))
 
         if not (
             body_frame.curr_block.last_stmt
@@ -127,14 +100,13 @@ class Lowering(lowering.FromPythonAST):
     def lower_For(self, state: lowering.State, node: ast.For) -> lowering.Result:
         iter_ = state.lower(node.iter).expect_one()
 
-        yields: list[str] = []
         parent_frame = state.current_frame
 
         def new_block_arg_if_inside_loop(frame: lowering.Frame, capture: ir.SSAValue):
-            if not capture.name:
-                raise lowering.BuildError("unexpected loop variable captured")
-            yields.append(capture.name)
-            return frame.curr_block.args.append_from(capture.type, capture.name)
+            # get_local records the binding before calling us. Chained assignments
+            # can give several bindings a single SSA value with only one name.
+            name = next(reversed(frame.captures))
+            return frame.curr_block.args.append_from(capture.type, name)
 
         with state.frame(
             node.body,
@@ -145,11 +117,14 @@ class Lowering(lowering.FromPythonAST):
             unpacking(state, node.target, loop_var)
             body_frame.exhaust()
 
-            # if a variable is assigned in loop body and exist in parent frame
-            # it should be captured as initializers and yielded
+            # Keep the resolved captures for loop entry, then add write-only
+            # outer locals in the same order as the loop block arguments.
+            initializers = body_frame.captures.copy()
             for name, value in body_frame.defs.items():
-                if name in parent_frame.defs and name not in yields:
-                    yields.append(name)
+                if name in initializers:
+                    continue
+                if (outer := parent_frame.get_local(name)) is not None:
+                    initializers[name] = outer
                     body_frame.curr_block.args.append_from(value.type, name)
 
             body_has_no_terminator = (
@@ -158,26 +133,19 @@ class Lowering(lowering.FromPythonAST):
             )
 
             # NOTE: this frame won't have phi nodes
-            if yields and body_has_no_terminator:
-                body_frame.push(Yield(*[body_frame.defs[name] for name in yields]))  # type: ignore
-            elif body_has_no_terminator:
-                # NOTE: no yields, but also no terminator, add empty yield
-                body_frame.push(Yield())
+            if body_has_no_terminator:
+                body_frame.push(
+                    Yield(*(body_frame.defs[name] for name in initializers))
+                )
             else:
                 # TODO: Remove this error when we support early termination in for loops
                 raise lowering.BuildError(
                     "Early returns/terminators in for loops are not supported with structured control flow"
                 )
 
-        initializers: list[ir.SSAValue] = []
-        for name in yields:
-            value = state.current_frame.get(name)
-            if value is None:
-                raise lowering.BuildError(f"expected value for {name}")
-            initializers.append(value)
-        stmt = For(iter_, body_frame.curr_region, *initializers)
+        stmt = For(iter_, body_frame.curr_region, *initializers.values())
 
-        for name, result in zip(reversed(yields), reversed(stmt.results)):
+        for name, result in zip(reversed(initializers), reversed(stmt.results)):
             state.current_frame.defs[name] = result
             result.name = name
         state.current_frame.push(stmt)

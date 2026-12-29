@@ -1,5 +1,5 @@
 from kirin import lowering
-from kirin.prelude import basic, basic_no_opt
+from kirin.prelude import basic, structural, basic_no_opt, structural_no_opt
 from kirin.dialects import cf, func
 
 lower = lowering.Python(basic_no_opt)
@@ -87,7 +87,7 @@ def test_multiple_assign_only_variables():
 
 
 def test_mixed_read_write_and_assign_only_variables():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(n: int):
@@ -103,7 +103,7 @@ def test_mixed_read_write_and_assign_only_variables():
 
 
 def test_assign_only_in_nested_loops():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(n: int, m: int):
@@ -134,8 +134,27 @@ def test_conditional_assignment_in_loop():
         assert main(5) == 4
 
 
+def test_skipped_branch_keeps_previous_iteration_value():
+    for prelude in (structural_no_opt, structural):
+
+        @prelude
+        def main(n: int):
+            even = -1
+            odd = -1
+            for i in range(n):
+                if i % 2 == 0:
+                    even = i
+                else:
+                    odd = i
+            return even, odd
+
+        assert main(0) == (-1, -1)
+        assert main(2) == (0, 1)
+        assert main(3) == (2, 1)
+
+
 def test_assign_only_loop_inside_if():
-    for prelude in (basic_no_opt, basic):
+    for prelude in (basic_no_opt, basic, structural_no_opt, structural):
 
         @prelude
         def main(cond: bool, n: int):
@@ -249,3 +268,70 @@ def test_side_effect():
 
     assert isinstance(code.body.blocks[4].last_stmt, func.Return)
     # code.print()
+
+
+def test_loop_keeps_chained_bindings_separate():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def pair(n: int, flag: bool):
+            x = y = 0
+            for i in range(n):
+                if flag:
+                    x = 1
+                y = 2
+            return x, y
+
+        assert pair(0, True) == (0, 0)
+        assert pair(2, False) == (0, 2)
+        assert pair(2, True) == (1, 2)
+
+
+def test_loop_captures_only_the_assigned_binding():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def update(n: int, seed: int):
+            x = y = seed
+            for i in range(n):
+                if i == 0:
+                    x = 1
+            return x, y, seed
+
+        assert update(0, 7) == (7, 7, 7)
+        assert update(2, 7) == (1, 7, 7)
+
+
+def test_chained_condition_does_not_shadow_the_other_binding():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def toggle(n: int):
+            x = y = False
+            for i in range(n):
+                if x:
+                    y = not y
+                x = True
+            return x, y
+
+        assert toggle(0) == (False, False)
+        assert toggle(1) == (True, False)
+        assert toggle(2) == (True, True)
+        assert toggle(3) == (True, False)
+
+
+def test_loop_reads_binding_outside_enclosing_branch():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def update(n: int, seed: int, flag: bool):
+            x = y = seed
+            if flag:
+                y = seed
+                for i in range(n):
+                    y = x + 1
+            return x, y
+
+        assert update(0, 7, True) == (7, 7)
+        assert update(2, 7, False) == (7, 7)
+        assert update(2, 7, True) == (7, 8)
