@@ -3,7 +3,7 @@
 use indexmap::IndexSet;
 use kirin_derive_toolkit::ir::{Data, Input};
 use syn::{
-    GenericArgument, GenericParam, Generics, Ident, Type,
+    Expr, GenericArgument, GenericParam, Generics, Ident, Type,
     visit_mut::{self, VisitMut},
 };
 
@@ -20,6 +20,21 @@ struct Substitution {
 }
 
 impl Substitution {
+    // syn parses a bare N as a type and { N } as a const expression.
+    // Only peel grouping around a single identifier, never evaluate expressions.
+    fn const_ident(expr: &Expr) -> Option<&Ident> {
+        match expr {
+            Expr::Path(path) if path.qself.is_none() => path.path.get_ident(),
+            Expr::Group(group) => Self::const_ident(&group.expr),
+            Expr::Paren(paren) => Self::const_ident(&paren.expr),
+            Expr::Block(block) => match block.block.stmts.as_slice() {
+                [syn::Stmt::Expr(inner, None)] => Self::const_ident(inner),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn collect(input: &Input<ChumskyLayout>, ty: &Type, substitutions: &mut Vec<Self>) {
         let Some(path) = plain_path(unwrap(ty)).filter(|p| names_self(&input.name, p).is_some())
         else {
@@ -38,12 +53,16 @@ impl Substitution {
         // Only substitute complete parameter lists. Applying a partial swap
         // to e.g. Value<B, A, Vec<C>> would infer unrelated predicates.
         for param in params {
-            let Some(GenericArgument::Type(arg)) = args.next() else {
-                return;
+            let id = match args.next() {
+                Some(GenericArgument::Type(arg)) => {
+                    plain_path(unwrap(arg)).and_then(syn::Path::get_ident)
+                }
+                Some(GenericArgument::Const(expr)) if matches!(param, GenericParam::Const(_)) => {
+                    Self::const_ident(expr)
+                }
+                _ => None,
             };
-            let Some(id) = plain_path(unwrap(arg)).and_then(syn::Path::get_ident) else {
-                return;
-            };
+            let Some(id) = id else { return };
             match param {
                 GenericParam::Type(param) if param.ident == *id => {}
                 GenericParam::Type(param)

@@ -467,7 +467,7 @@ mod recursive_values {
         #[chumsky(format = "second {0}")]
         Second(Box<B>),
         #[chumsky(format = "flip({0})")]
-        Swap(Box<Flip<B, N, A>>),
+        Swap(Box<Flip<B, { N }, A>>),
     }
 
     #[test]
@@ -484,7 +484,7 @@ mod recursive_values {
 
     #[derive(Clone, Debug, PartialEq, HasParser)]
     #[chumsky(value)]
-    enum MapFlip<A, B> {
+    enum MapFlip<A, const N: usize, B> {
         #[chumsky(format = "first({0})")]
         First(BTreeMap<A, i64>),
         #[chumsky(format = "second {0}")]
@@ -492,22 +492,22 @@ mod recursive_values {
         #[chumsky(format = "list({0})")]
         List(#[chumsky(with = StrictList::<1>)] Vec<A>),
         #[chumsky(format = "flip({0})")]
-        Swap(Box<MapFlip<B, A>>),
+        Swap(Box<MapFlip<B, N, A>>),
     }
 
     #[test]
     fn swapped_parameters_keep_map_and_adapter_bounds() {
-        let map = parse_ast::<MapFlip<i64, bool>>("flip(first(true: 42))").unwrap();
+        let map = parse_ast::<MapFlip<i64, 2, bool>>("flip(first(true: 42))").unwrap();
         assert_eq!(
             map.into_root(),
             MapFlip::Swap(Box::new(MapFlip::First(BTreeMap::from([(true, 42)]))))
         );
-        let list = parse_ast::<MapFlip<i64, bool>>("flip(list(false))").unwrap();
+        let list = parse_ast::<MapFlip<i64, 2, bool>>("flip(list(false))").unwrap();
         assert_eq!(
             list.into_root(),
             MapFlip::Swap(Box::new(MapFlip::List(vec![false])))
         );
-        assert!(parse_ast::<MapFlip<i64, bool>>("flip(list())").is_err());
+        assert!(parse_ast::<MapFlip<i64, 2, bool>>("flip(list())").is_err());
     }
 
     #[derive(Clone, Debug, PartialEq, HasParser)]
