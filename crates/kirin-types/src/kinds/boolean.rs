@@ -38,12 +38,12 @@ impl<S: IndexKind> StaticSig<S> for BoolStaticCon<S> {
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>> {
         let value = match (self, args) {
             (Self::Not, [p]) => !p.as_bool()?,
-            (Self::And, [p, q]) => p.as_bool()? && q.as_bool()?,
-            (Self::Or, [p, q]) => p.as_bool()? || q.as_bool()?,
-            (Self::Implies, [p, q]) => !p.as_bool()? || q.as_bool()?,
-            // Both arguments have kind `σ`, so their values compare directly
-            (Self::Equal(_), [a, b]) => a == b,
-            // `bool(B)` is a type, not a value
+            // `&` and `|` don't short-circuit, so both kinds are checked
+            (Self::And, [p, q]) => p.as_bool()? & q.as_bool()?,
+            (Self::Or, [p, q]) => p.as_bool()? | q.as_bool()?,
+            (Self::Implies, [p, q]) => !p.as_bool()? | q.as_bool()?,
+            (Self::Equal(kind), [a, b]) if a.kind() == *kind && b.kind() == *kind => a == b,
+            // `bool(B)` is a type, not a value, or `args` don't fit
             _ => return None,
         };
         Some(KindValue::Bool(value))

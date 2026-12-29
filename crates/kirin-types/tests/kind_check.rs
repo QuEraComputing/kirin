@@ -246,6 +246,28 @@ fn free_variables_render_by_their_name_hint() {
 }
 
 #[test]
+fn clashing_name_hints_render_with_their_id() {
+    let mut f = Fixture::new();
+    let mut named = |name: &str| {
+        let var = f.statics.fresh_var(int(), Some(name.into()));
+        f.term(StaticTerm::Free(var))
+    };
+    let (a0, n, other_n) = (named("a0"), named("n"), named("n"));
+    let (bound, token) = (f.bound(0), f.token());
+    let geq = f.int_con(IntStaticCon::Geq, vec![a0, bound]);
+    let guarded = f.term(StaticTerm::Guard(geq, token));
+    let forall = f.term(StaticTerm::Forall(int(), guarded));
+    assert_eq!(
+        f.statics.display(forall, 0).to_string(),
+        "∀a0: int. (≥(a0#0, a0) ⊃ token)"
+    );
+    let sum = f.int_con(IntStaticCon::Add, vec![n, other_n]);
+    assert_eq!(f.statics.display(sum, 0).to_string(), "+(n#1, n#2)");
+    // on its own, `n` is unambiguous
+    assert_eq!(f.statics.display(n, 0).to_string(), "n");
+}
+
+#[test]
 fn errors_display_the_offending_term() {
     let mut f = Fixture::new();
     let (token, yes) = (f.token(), f.bool_lit(true));
@@ -380,6 +402,34 @@ fn shared_dags_are_traversed_without_expanding_every_path() {
     };
     assert!(shown.contains('…'));
     assert!(shown.len() < 4096);
+}
+
+#[test]
+fn binders_a_term_does_not_use_do_not_cause_rechecks() {
+    let mut f = Fixture::new();
+    // only the outermost binder is used, below 32 levels of sharing
+    let outermost = f.bound(32);
+    let mut term = f.int_con(IntStaticCon::IntOf, vec![outermost]);
+    for _ in 0..32 {
+        let left = f.term(StaticTerm::Forall(boolean(), term));
+        let right = f.term(StaticTerm::Forall(int(), term));
+        term = f.term(StaticTerm::Product(vec![left, right]));
+    }
+    let valid = f.term(StaticTerm::Forall(int(), term));
+    assert_eq!(f.check(valid), Ok(ty()));
+    let invalid = f.term(StaticTerm::Forall(boolean(), term));
+    assert!(matches!(
+        f.check(invalid),
+        Err(KindError::KindMismatch { term, .. }) if term == outermost
+    ));
+
+    // the same below 100,000 nested binders
+    let outermost = f.bound(99_999);
+    let mut nested = f.int_con(IntStaticCon::IntOf, vec![outermost]);
+    for _ in 0..100_000 {
+        nested = f.term(StaticTerm::Forall(int(), nested));
+    }
+    assert_eq!(f.check(nested), Ok(ty()));
 }
 
 #[test]

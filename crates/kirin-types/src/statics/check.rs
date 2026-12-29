@@ -38,14 +38,17 @@ enum Step<B> {
     Unbind,
 }
 
+/// The kind of each binder a term uses, `None` if there is no such binder.
+type UsedKinds<B> = Vec<Option<Kind<B>>>;
+
 /// One run of [`Statics::check_kind`], depth first and left to right.
 struct KindChecker<'a, B: IndexKind, C> {
     statics: &'a Statics<B, C>,
     /// The kinds of the enclosing binders. The last entry is `Bound(0)`.
     context: Vec<Kind<B>>,
-    /// The kinds of the visited terms, keyed by the term and the context
-    /// suffix that can affect its kind.
-    kinds: HashMap<(StaticTermId, Vec<Kind<B>>), Kind<B>>,
+    /// The kinds of the visited terms, keyed by the term and the kinds of the
+    /// binders it uses, the only ones that can affect its kind.
+    kinds: HashMap<(StaticTermId, UsedKinds<B>), Kind<B>>,
     pending: Vec<Step<B>>,
 }
 
@@ -84,9 +87,8 @@ impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
         term: StaticTermId,
         expected: Option<Kind<B>>,
     ) -> Result<Kind<B>, KindError<B>> {
-        let required = self.statics.required_depth(term);
-        let start = self.context.len().saturating_sub(required);
-        let key = (term, self.context[start..].to_vec());
+        let used = self.statics.used_binders(term).iter();
+        let key = (term, used.map(|index| self.binder(*index)).collect());
         let visited = self.kinds.get(&key).copied();
 
         // Where the steps for `term` start
@@ -116,18 +118,11 @@ impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
     fn expand(&mut self, term: StaticTermId) -> Result<Kind<B>, KindError<B>> {
         let statics = self.statics;
         match statics.term(term) {
-            StaticTerm::Bound(index) => {
-                self.context
-                    .iter()
-                    .rev()
-                    .nth(*index)
-                    .copied()
-                    .ok_or(KindError::UnboundVar {
-                        term,
-                        index: *index,
-                        depth: self.context.len(),
-                    })
-            }
+            StaticTerm::Bound(index) => self.binder(*index).ok_or(KindError::UnboundVar {
+                term,
+                index: *index,
+                depth: self.context.len(),
+            }),
             StaticTerm::Free(var) => Ok(statics.var(*var).kind),
             StaticTerm::Lit(value) => Ok(value.kind()),
             StaticTerm::Constructor(constructor, args) => {
@@ -178,6 +173,11 @@ impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
                 Ok(Kind::Type)
             }
         }
+    }
+
+    /// The kind of the binder `Bound(index)` refers to, if there is one.
+    fn binder(&self, index: usize) -> Option<Kind<B>> {
+        self.context.iter().rev().nth(index).copied()
     }
 
     fn expect(&mut self, term: StaticTermId, expected: Kind<B>) {

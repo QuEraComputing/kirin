@@ -109,9 +109,38 @@ fn constructors_evaluate_across_kinds() {
         ),
         Some(KindValue::Bool(false))
     );
+    assert_eq!(
+        int_eval(IntStaticCon::Sub, &[two, three]),
+        Some(KindValue::Index(IntKindT(-1)))
+    );
+    assert_eq!(
+        int_eval(IntStaticCon::Mul(4), &[three]),
+        Some(KindValue::Index(IntKindT(12)))
+    );
+    // the truth tables, for (p, q) = (0, 0), (0, 1), (1, 0), (1, 1)
+    for (con, table) in [
+        (BoolStaticCon::And, [false, false, false, true]),
+        (BoolStaticCon::Or, [false, true, true, true]),
+        (BoolStaticCon::Implies, [true, true, false, true]),
+        (BoolStaticCon::Equal(boolean()), [true, false, false, true]),
+    ] {
+        for (row, expected) in table.into_iter().enumerate() {
+            let args = [KindValue::Bool(row >= 2), KindValue::Bool(row % 2 == 1)];
+            assert_eq!(bool_eval(con, &args), Some(KindValue::Bool(expected)));
+        }
+    }
+    for p in [true, false] {
+        assert_eq!(
+            bool_eval(BoolStaticCon::Not, &[KindValue::Bool(p)]),
+            Some(KindValue::Bool(!p))
+        );
+    }
     // overflow, and types, don't fold
     let max = KindValue::Index(IntKindT(i64::MAX));
+    let min = KindValue::Index(IntKindT(i64::MIN));
     assert_eq!(int_eval(IntStaticCon::Add, &[max, two]), None);
+    assert_eq!(int_eval(IntStaticCon::Sub, &[min, two]), None);
+    assert_eq!(int_eval(IntStaticCon::Mul(2), &[max]), None);
     assert_eq!(int_eval(IntStaticCon::IntOf, &[two]), None);
 }
 
@@ -148,4 +177,16 @@ fn constructors_with_wrong_eval_arity_return_none() {
     let yes = KindValue::Bool(true);
     assert_eq!(not.eval(&[]), None);
     assert_eq!(not.eval(&[yes, yes]), None);
+}
+
+#[test]
+fn boolean_constructors_with_wrong_argument_kinds_return_none() {
+    use BoolStaticCon::*;
+    let (no, one) = (KindValue::Bool(false), KindValue::Index(IntKindT(1)));
+    for con in [And, Or, Implies, Equal(int()), Equal(boolean())] {
+        assert_eq!(con.eval(&[no, one]), None, "{con}");
+        assert_eq!(con.eval(&[one, no]), None, "{con}");
+    }
+    assert_eq!(Equal(int()).eval(&[no, no]), None);
+    assert_eq!(Equal(boolean()).eval(&[one, one]), None);
 }

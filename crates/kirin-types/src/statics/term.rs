@@ -9,7 +9,7 @@ use kirin_ir::{Arena, identifier};
 /// Often implemented for enums that compose multiple [`IndexKind`] variants.
 pub trait IndexKind: Copy + Eq + Hash + Debug {
     /// The underlying data type that an index kind evaluates to
-    /// e.g. `IntKindValue(i64)` for the `int` kind.
+    /// e.g. [`IntKindT`](crate::IntKindT) for the `int` kind.
     type T: Clone + Eq + Hash + Debug + Display;
 
     /// If we only have the `value`, retrieve the kind that it belongs to.
@@ -101,11 +101,12 @@ pub struct StaticCon<S> {
 }
 
 pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
-    // API to define the static constructors in a dialect.
+    /// The kinds of the constructor's arguments and of its result.
     fn signature(&self) -> StaticCon<S>;
     /// Evaluate a constructor when applied to `args`.
     /// Returns `None` if this constructor does not evaluate to a value
-    /// (e.g. [`crate::IntStaticCon::IntOf`]) or the arity is wrong.
+    /// (e.g. [`crate::IntStaticCon::IntOf`]) or `args`
+    /// don't match its signature in number or kind.
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
 }
 
@@ -162,7 +163,7 @@ pub enum StaticTerm<S: IndexKind, C> {
 }
 
 impl<S: IndexKind, C> StaticTerm<S, C> {
-    pub(super) fn children(&self) -> impl Iterator<Item = StaticTermId> + '_ {
+    pub(crate) fn children(&self) -> impl Iterator<Item = StaticTermId> + '_ {
         let (children, last): (&[_], _) = match self {
             Self::Bound(_) | Self::Free(_) | Self::Lit(_) => (&[], None),
             Self::Constructor(_, args) | Self::Product(args) => (args, None),
@@ -178,8 +179,9 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
 
 struct TermInfo<S: IndexKind, C> {
     term: StaticTerm<S, C>,
-    /// Number of enclosing binders needed to give meaning to the term.
-    required_depth: usize,
+    /// The enclosing binders the term refers to, as sorted de Bruijn indices
+    /// seen from the term's root.
+    used_binders: Vec<usize>,
 }
 
 /// The static terms of one program, and their free variables.
@@ -205,25 +207,31 @@ impl<S: IndexKind, C> Statics<S, C> {
     ///
     /// Panics if a referenced id is absent.
     pub fn alloc(&mut self, term: StaticTerm<S, C>) -> StaticTermId {
-        let required_depth = match &term {
-            StaticTerm::Bound(index) => index.saturating_add(1),
+        let used_binders = match &term {
+            StaticTerm::Bound(index) => vec![*index],
             StaticTerm::Free(var) => {
                 self.var(*var);
-                0
+                Vec::new()
             }
             StaticTerm::Forall(_, body) | StaticTerm::Exists(_, body) => {
-                self.required_depth(*body).saturating_sub(1)
+                // The body's `Bound(0)` is bound here
+                self.used_binders(*body)
+                    .iter()
+                    .filter_map(|index| index.checked_sub(1))
+                    .collect()
             }
-            _ => term
-                .children()
-                .map(|child| self.required_depth(child))
-                .max()
-                .unwrap_or(0),
+            _ => {
+                let mut used: Vec<usize> = term
+                    .children()
+                    .flat_map(|child| self.used_binders(child))
+                    .copied()
+                    .collect();
+                used.sort_unstable();
+                used.dedup();
+                used
+            }
         };
-        self.terms.alloc(TermInfo {
-            term,
-            required_depth,
-        })
+        self.terms.alloc(TermInfo { term, used_binders })
     }
 
     /// The term stored at `id`.
@@ -236,8 +244,8 @@ impl<S: IndexKind, C> Statics<S, C> {
         &self.vars[id]
     }
 
-    pub(super) fn required_depth(&self, id: StaticTermId) -> usize {
-        self.terms[id].required_depth
+    pub(super) fn used_binders(&self, id: StaticTermId) -> &[usize] {
+        &self.terms[id].used_binders
     }
 
     /// A new free variable of kind `kind`, with an optional name for

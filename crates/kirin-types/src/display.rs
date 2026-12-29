@@ -1,10 +1,14 @@
 //! Rendering kinds and static terms for diagnostics.
 
-use std::fmt::{self, Display};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::{self, Display},
+    rc::Rc,
+};
 
 use kirin_ir::Id;
 
-use crate::{IndexKind, Kind, KindValue, StaticTerm, StaticTermId, Statics};
+use crate::{IndexKind, Kind, KindValue, StaticTerm, StaticTermId, StaticVarId, Statics};
 
 const TERM_DISPLAY_LIMIT: usize = 256;
 
@@ -30,7 +34,8 @@ impl<V: Display> Display for KindValue<V> {
 impl<B: IndexKind, C: Display> Statics<B, C> {
     /// Renders `term`, which sits under `depth` binders. Bound variables are
     /// named by de Bruijn level, so `a0` is the outermost binder; a free
-    /// variable by its name hint, or else `x` followed by its id. Expansion
+    /// variable by its name hint, or else `x` followed by its id. A hint that
+    /// another variable could also be shown as gets `#` and the id. Expansion
     /// stops after 256 term occurrences, with `…` for omitted subterms.
     pub fn display(&self, term: StaticTermId, depth: usize) -> impl Display + '_ {
         TermDisplay {
@@ -38,7 +43,43 @@ impl<B: IndexKind, C: Display> Statics<B, C> {
             term,
             depth,
             nested: false,
+            clashing: Rc::new(self.clashing_hints(term)),
         }
+    }
+
+    /// The free variables of `term` whose name hint is shared with another one
+    /// or looks like a generated name.
+    fn clashing_hints(&self, term: StaticTermId) -> HashSet<StaticVarId> {
+        let mut clashing = HashSet::new();
+        let mut by_hint = HashMap::new();
+        let mut pending = vec![term];
+        let mut visited = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            let term = self.term(id);
+            pending.extend(term.children());
+            let StaticTerm::Free(var) = term else {
+                continue;
+            };
+            let Some(hint) = self.var(*var).name.as_deref() else {
+                continue;
+            };
+            let generated = hint.contains('#')
+                || hint.strip_prefix(['a', 'x', '?']).is_some_and(|id| {
+                    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
+                });
+            if generated {
+                clashing.insert(*var);
+            }
+            if let Some(other) = by_hint.insert(hint, *var)
+                && other != *var
+            {
+                clashing.extend([other, *var]);
+            }
+        }
+        clashing
     }
 }
 
@@ -48,6 +89,8 @@ struct TermDisplay<'a, B: IndexKind, C> {
     depth: usize,
     /// Parenthesize forms that would otherwise be ambiguous inside another term.
     nested: bool,
+    /// The free variables whose name hint needs their id to be unambiguous.
+    clashing: Rc<HashSet<StaticVarId>>,
 }
 
 impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
@@ -57,6 +100,7 @@ impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
             term,
             depth,
             nested: true,
+            clashing: Rc::clone(&self.clashing),
         }
     }
 
@@ -107,6 +151,9 @@ impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
                 None => write!(f, "?{i}")?,
             },
             StaticTerm::Free(var) => match &self.statics.var(*var).name {
+                Some(name) if self.clashing.contains(var) => {
+                    write!(f, "{name}#{}", Id::from(*var).raw())?
+                }
                 Some(name) => f.write_str(name)?,
                 None => write!(f, "x{}", Id::from(*var).raw())?,
             },
