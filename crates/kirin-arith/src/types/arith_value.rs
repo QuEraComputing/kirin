@@ -311,19 +311,18 @@ impl<'t> HasParser<'t> for ArithValue {
     where
         I: TokenInput<'t>,
     {
-        let integer =
-            select! { Token::Int(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<i64>().map(ArithValue::I64).map_err(|_| {
-                    Rich::custom(span, format!("invalid i64 literal for ArithValue: {value}"))
-                })
-            });
+        let integer_token = select! { Token::Int(value) = e => (value, e.span()) };
+        let integer = integer_token.try_map(|(value, span), _| {
+            value.parse::<i64>().map(ArithValue::I64).map_err(|_| {
+                Rich::custom(span, format!("invalid i64 literal for ArithValue: {value}"))
+            })
+        });
 
-        let float =
-            select! { Token::Float(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<f64>().map(ArithValue::F64).map_err(|_| {
-                    Rich::custom(span, format!("invalid f64 literal for ArithValue: {value}"))
-                })
-            });
+        // The primitive float parser also accepts integer tokens, even if they overflow i64.
+        let float = integer_token
+            .not()
+            .ignore_then(f64::parser::<I>())
+            .map(ArithValue::F64);
 
         float.or(integer).labelled("arith value").boxed()
     }

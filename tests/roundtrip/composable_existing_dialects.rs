@@ -135,6 +135,21 @@ fn test_standalone_constant_numeric_width_roundtrip() {
 }
 
 #[test]
+fn test_standalone_constant_non_finite_roundtrip() {
+    for width in ["f32", "f64"] {
+        for literal in ["inf", "-inf", "NaN", "nan"] {
+            let source = format!("%x = constant {literal} -> {width}");
+            roundtrip::assert_statement_roundtrip::<Constant<ArithValue, ArithType>>(&source, &[]);
+        }
+    }
+}
+
+#[test]
+fn test_arith_value_rejects_out_of_range_integer_literal() {
+    assert!(parse_ast::<ArithValue>("9223372036854775808").is_err());
+}
+
+#[test]
 fn test_standalone_constant_keeps_broader_annotation() {
     // `i64` keeps the default `Typeof::resolve_annotation`, which trusts the
     // annotation: a constant may be stored under its lattice's top type.
