@@ -17,21 +17,31 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     ///  1. Replaces `term`'s bound variables with the corresponding argument
     ///     supplied in `args`: `Bound(i)` is replaced by ith arg from the
     ///     back in `args`,
-    ///  2. Shifts all other bound variables by the number of arguments
-    ///     i.e. 1 in the case of Forall/Exists, and args.len() in the case of
-    ///     a statement signature's quantifiers.
+    ///  2. Lowers the variables of binders outside the replaced ones by the
+    ///     number of arguments, i.e. 1 in the case of Forall/Exists, and
+    ///     args.len() in the case of a statement signature's quantifiers.
+    ///
+    /// Variables bound inside `term` stay as they are.
     ///
     /// The arguments are inserted as they are, so they must be locally
     /// closed: they may contain free variables but no `Bound` variable
     /// without its binder.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an argument is not locally closed.
     pub fn instantiate(&mut self, term: StaticTermId, args: &[StaticTermId]) -> StaticTermId {
         if args.is_empty() {
             return term;
         }
+        assert!(
+            args.iter().all(|arg| self.used_binders(*arg).is_empty()),
+            "instantiate needs locally closed arguments"
+        );
         let k = args.len();
 
         // Applies the corresponding argument to `term`'s bound variables
-        // and shifts all other bound variables.
+        // and lowers those of binders outside the replaced ones.
         let instantiate_bound_with_arg =
             |statics: &mut Statics<B, C>, node: &StaticTerm<B, C>, depth| {
                 let StaticTerm::Bound(i) = *node else {

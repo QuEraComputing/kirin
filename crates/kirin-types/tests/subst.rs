@@ -41,6 +41,20 @@ fn instantiate_shares_terms_without_variables() {
     let (token, one) = (f.token(), f.lit(1));
     let pair = f.term(StaticTerm::Product(vec![token, token]));
     assert_eq!(f.statics.instantiate(pair, &[one]), pair);
+    // without arguments, nothing changes even if the term is open
+    let open = f.bound(0);
+    assert_eq!(f.statics.instantiate(open, &[]), open);
+}
+
+#[test]
+#[should_panic(expected = "locally closed arguments")]
+fn instantiate_rejects_an_open_argument() {
+    let mut f = Fixture::new();
+    // under the inner binder, the argument would refer to that binder
+    let (outer, open) = (f.bound(1), f.bound(0));
+    let int_of = f.int_con(IntStaticCon::IntOf, vec![outer]);
+    let forall = f.term(StaticTerm::Forall(int(), int_of));
+    f.statics.instantiate(forall, &[open]);
 }
 
 #[test]

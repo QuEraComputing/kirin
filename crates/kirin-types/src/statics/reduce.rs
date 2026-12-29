@@ -8,7 +8,9 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
     /// by the literal it evaluates to, if its [`StaticSig::eval`] gives one.
     ///
     /// Fails if a constructor applied to literals has the wrong argument
-    /// count or kinds, or if its evaluated result has the wrong kind.
+    /// count or kinds, or if its evaluated result has the wrong kind. Other
+    /// constructors are not checked, so success does not mean that `term` is
+    /// well-kinded: use [`check_kind`](Self::check_kind) for that.
     pub fn reduce(&mut self, term: StaticTermId) -> Result<StaticTermId, KindError<S>> {
         self.map_term(term, 0, &|statics, original, node, depth| {
             statics.reduce_constructor(original, node, depth)
