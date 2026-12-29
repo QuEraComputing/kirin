@@ -21,3 +21,9 @@ error: a value cannot start with a value of its own type. Put a token before thi
    |
 30 |     items: Vec<Self>,
    |                ^^^^
+
+error: a value cannot start with a value of its own type. Put a token before this field
+  --> tests/compile-fail/value_left_recursive.rs:37:16
+   |
+37 |     items: Vec<Self>,
+   |                ^^^^

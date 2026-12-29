@@ -30,4 +30,11 @@ struct StrictItems {
     items: Vec<Self>,
 }
 
+#[derive(Debug, Clone, PartialEq, HasParser)]
+#[chumsky(value, format = "{items}")]
+struct DefaultStrictItems {
+    #[chumsky(with = kirin::parsers::StrictList)]
+    items: Vec<Self>,
+}
+
 fn main() {}

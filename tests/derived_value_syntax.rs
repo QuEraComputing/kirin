@@ -468,6 +468,42 @@ mod recursive_values {
         assert!(unordered.children[&1].children[&2].children.is_empty());
     }
 
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser)]
+    #[chumsky(value, format = "ordered({entries})")]
+    struct OrderedKeys<T> {
+        entries: BTreeMap<Self, T>,
+    }
+
+    #[derive(Clone, Debug, HasParser)]
+    #[chumsky(value, format = "hashed {id} ({entries})")]
+    struct HashedKeys<T> {
+        id: T,
+        entries: HashMap<Self, i64>,
+    }
+
+    // Key identity depends only on the id.
+    impl<T: PartialEq> PartialEq for HashedKeys<T> {
+        fn eq(&self, other: &Self) -> bool {
+            self.id == other.id
+        }
+    }
+
+    impl<T: Eq> Eq for HashedKeys<T> {}
+
+    impl<T: Hash> Hash for HashedKeys<T> {
+        fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+            self.id.hash(state);
+        }
+    }
+
+    #[test]
+    fn recursive_map_keys_preserve_order_and_hash_bounds() {
+        let ordered = parse_ast::<OrderedKeys<i64>>("ordered(ordered(): 1)").unwrap();
+        assert_eq!(ordered.entries.values().next(), Some(&1));
+        let hashed = parse_ast::<HashedKeys<i64>>("hashed 1 (hashed 2 (): 3)").unwrap();
+        assert_eq!(hashed.entries.values().next(), Some(&3));
+    }
+
     #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
     #[chumsky(value, format = "pair({first}, {second})")]
     struct Pair<T, U> {

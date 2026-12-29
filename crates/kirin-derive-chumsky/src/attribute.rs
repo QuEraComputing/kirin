@@ -178,11 +178,11 @@ impl AttributeBound {
         lt: &syn::Lifetime,
         input: &Input<ChumskyLayout>,
     ) -> Vec<syn::WherePredicate> {
-        if !self.uses_generics {
-            return Vec::new();
-        }
-        // A bound on a type that contains the value would require itself.
+        // Self can refer to a generic key without spelling any parameters.
         if self.recursive && self.attribute().uses_element_parser() {
+            if input.generics.params.is_empty() {
+                return Vec::new();
+            }
             let bounds = map_parser_bounds(&input.name, &self.ty, path, lt);
             if !bounds.is_empty() {
                 return bounds;
@@ -199,6 +199,9 @@ impl AttributeBound {
                     }
                 })
                 .collect();
+        }
+        if !self.uses_generics {
+            return Vec::new();
         }
         let adapter = self.attribute().adapter();
         let ty = &self.ty;

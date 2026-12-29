@@ -121,10 +121,13 @@ pub(crate) fn map_parser_bounds(
     let (Some(key), Some(value)) = (args.next(), args.next()) else {
         return Vec::new();
     };
-    let mut bounds = Vec::new();
+    // Only the parser requirement is cyclic when the key contains Self.
+    let mut bounds = vec![syn::parse_quote! {
+        #key: ::core::clone::Clone + #key_order + #lt
+    }];
     if self_reference(name, key).is_none() {
         bounds.push(syn::parse_quote! {
-            #key: #path::HasParser<#lt, Output = #key> + ::core::clone::Clone + #key_order + #lt
+            #key: #path::HasParser<#lt, Output = #key>
         });
     }
     if self_reference(name, value).is_none() {
