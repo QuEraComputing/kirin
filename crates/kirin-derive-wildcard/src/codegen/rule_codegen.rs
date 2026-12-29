@@ -35,7 +35,7 @@ impl RuleCodegen {
         let pattern_id = syn::Ident::new("pattern", Span::mixed_site());
         quote! {
             #signature {
-                let #stage = #ir::AsBuildStage::as_build_stage(#stage);
+                let #stage = &mut #ir::AsBuildStage::as_build_stage(#stage);
                 #pattern
                 #krate::PatternRule::<#language>::new(#pattern_id) #natives
             }
@@ -53,8 +53,9 @@ impl RuleCodegen {
     ///
     /// A rule with generics also gets the where clauses its body needs,
     /// allowing the author to define the rule on a generic language that
-    /// derives the dialects it should apply to with `L: From<..>`. The
-    /// language must be `'static`, since the rule stores closures over it.
+    /// holds the dialects it should apply to, `L: From<..>`, or the
+    /// statements inside them, `Stmt: Embed<L, ..>`. The language must be
+    /// `'static`, since the rule stores closures over it.
     pub(super) fn signature(&self) -> TokenStream {
         let syn::ItemFn {
             attrs, vis, sig, ..
@@ -99,7 +100,8 @@ impl RuleCodegen {
     }
 
     /// The generated function's parameter, and later a local variable holding
-    /// the stage the pattern is built in, a `&mut BuilderStageInfo`.
+    /// the stage the pattern is built in: a `&mut impl AsBuildStage`, then a
+    /// `&mut Builder`.
     pub(super) fn stage_ident(&self) -> syn::Ident {
         syn::Ident::new("stage", Span::mixed_site())
     }
@@ -156,6 +158,13 @@ impl RuleCodegen {
             Some(name) => format_ident!("value_{}", name, span = span),
             None => format_ident!("value_{}", id.index(), span = span),
         }
+    }
+
+    /// The local holding the `Block` built for the block statement `id`:
+    /// `block_3` for the model's statement 3.
+    pub(super) fn block_ident(&self, id: StmtId) -> syn::Ident {
+        let span = Span::mixed_site().located_at(self.model.statement(id).span);
+        format_ident!("block_{}", id.index(), span = span)
     }
 
     /// The local holding the `Statement` built for `id`: `statement_3` for the

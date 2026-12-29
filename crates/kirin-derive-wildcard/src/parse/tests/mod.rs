@@ -1,3 +1,4 @@
+mod blocks;
 mod helpers;
 mod macros;
 mod names;

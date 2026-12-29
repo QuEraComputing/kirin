@@ -131,7 +131,7 @@ where
     Lang: Dialect,
     T: CompileTimeValue,
 {
-    stage: &'a mut BuilderStageInfo<Lang>,
+    stage: Builder<'a, Lang>,
     compile_stage: Option<CompileStage>,
     marker: std::marker::PhantomData<T>,
 }
@@ -179,7 +179,7 @@ where
     Lang: Dialect,
     T: CompileTimeValue,
 {
-    stage: &'a mut BuilderStageInfo<Lang>,
+    stage: Builder<'a, Lang>,
     compile_stage: Option<CompileStage>,
     target: CallTarget,
     args: Vec<SSAValue>,
@@ -189,7 +189,7 @@ where
 
 impl<Lang, T> CallTargetBuilder<'_, Lang, T>
 where
-    Lang: Dialect + From<Call<T>>,
+    Lang: Dialect,
     T: CompileTimeValue,
 {
     pub fn args(mut self, args: impl Into<Vec<SSAValue>>) -> Self {
@@ -230,21 +230,14 @@ where
         self
     }
 
-    pub fn insert(self) -> call_build_result::Call {
-        let statement = self.stage.statement_arena().next_id();
+    pub fn insert<Route>(mut self) -> call_build_result::Call
+    where
+        Call<T>: Embed<Lang, Route>,
+    {
         let results: Vec<ResultValue> = self
             .results
             .into_iter()
-            .enumerate()
-            .map(|(index, (name, ty))| {
-                self.stage
-                    .ssa()
-                    .maybe_name(name)
-                    .ty(ty)
-                    .kind(BuilderSSAKind::Result(statement, index))
-                    .new()
-                    .into()
-            })
+            .map(|(name, ty)| self.stage.statement_result().maybe_name(name).ty(ty).new())
             .collect();
         let definition = self
             .target
@@ -252,9 +245,8 @@ where
         let id = self
             .stage
             .statement()
-            .definition(Lang::from(definition))
+            .definition(Embed::<Lang, Route>::embed(definition))
             .new();
-        debug_assert_eq!(id, statement);
         call_build_result::Call { id, results }
     }
 }

@@ -17,15 +17,25 @@ impl ::kirin::pretty::PrettyPrint for MyLanguage {
             MyLanguage::Arith(inner) => {
                 let mut __ns: ::std::vec::Vec<&str> = namespace.to_vec();
                 __ns.push("arith");
-                inner.namespaced_pretty_print(doc, &__ns)
+                <ArithOps as ::kirin::pretty::PrettyPrint>::namespaced_pretty_print(
+                    inner, doc, &__ns,
+                )
             }
-            MyLanguage::Cf(inner) => inner.namespaced_pretty_print(doc, namespace),
+            MyLanguage::Cf(inner) => {
+                <CfOps as ::kirin::pretty::PrettyPrint>::namespaced_pretty_print(
+                    inner, doc, namespace,
+                )
+            }
         }
     }
     fn prints_result_names(&self) -> bool {
         match self {
-            MyLanguage::Arith(inner) => ::kirin::pretty::PrettyPrint::prints_result_names(inner),
-            MyLanguage::Cf(inner) => ::kirin::pretty::PrettyPrint::prints_result_names(inner),
+            MyLanguage::Arith(inner) => {
+                <ArithOps as ::kirin::pretty::PrettyPrint>::prints_result_names(inner)
+            }
+            MyLanguage::Cf(inner) => {
+                <CfOps as ::kirin::pretty::PrettyPrint>::prints_result_names(inner)
+            }
         }
     }
 }

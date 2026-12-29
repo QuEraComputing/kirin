@@ -160,7 +160,11 @@ impl Syntax<'_> {
             pattern,
             optional_bindings,
         } = self.build_parser_chain(format, &occurrences, crate_path, ir_type);
-        let return_type = self.shape.reference(&ir_input.generics, ast_name);
+        let return_type = if ir_input.extra_attrs.value {
+            quote!(Self)
+        } else {
+            self.shape.reference(&ir_input.generics, ast_name)
+        };
 
         let fixed = syntax.fixed_results;
         let optional_fields = optional_rebindings(&occurrences, crate_path);
@@ -170,7 +174,10 @@ impl Syntax<'_> {
             ast_name,
             variant,
             syntax,
-            stmt.is_tuple_style(),
+            (
+                stmt.is_tuple_style() && (!ir_input.extra_attrs.value || stmt.field_count() != 0),
+                ir_input.extra_attrs.value,
+            ),
             &occurrences,
             crate_path,
         );
@@ -190,7 +197,6 @@ impl Syntax<'_> {
             }) {
                 let types = &types.var_name;
                 Ok(quote! {{
-                    use #crate_path::Token;
                     #names.then(#parser_expr).try_map(|(__result_names, #pattern), span| {
                         #rebindings
                         if __result_names.len() != #fixed + #types.len() {
@@ -202,7 +208,6 @@ impl Syntax<'_> {
                 }})
             } else {
                 Ok(quote! {{
-                    use #crate_path::Token;
                     #names.then(#parser_expr).map(|(__result_names, #pattern)| -> #return_type {
                         #rebindings
                         #constructor
@@ -211,7 +216,6 @@ impl Syntax<'_> {
             }
         } else {
             Ok(quote! {{
-                use #crate_path::Token;
                 #parser_expr.map(|#pattern| -> #return_type { #rebindings #constructor })
             }})
         }

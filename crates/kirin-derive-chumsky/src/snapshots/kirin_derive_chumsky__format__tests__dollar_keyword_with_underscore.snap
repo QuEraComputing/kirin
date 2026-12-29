@@ -11,7 +11,9 @@ Format {
             tokens: [
                 LParen,
             ],
-            attached: false,
+            attached: [
+                true,
+            ],
         },
         Field(
             "angle",
@@ -21,7 +23,9 @@ Format {
             tokens: [
                 RParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "legs",

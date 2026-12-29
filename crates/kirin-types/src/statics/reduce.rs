@@ -30,7 +30,7 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
         // Get the values of the literal args
         let Some(values) = args
             .iter()
-            .map(|arg| match &*self.terms[*arg] {
+            .map(|arg| match self.term(*arg) {
                 StaticTerm::Lit(value) => Some(value.clone()),
                 _ => None,
             })

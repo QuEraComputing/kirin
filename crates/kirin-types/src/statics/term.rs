@@ -1,7 +1,6 @@
 use std::{
     fmt::{Debug, Display},
     hash::Hash,
-    slice,
 };
 
 use kirin_ir::{Arena, identifier};
@@ -10,8 +9,8 @@ use kirin_ir::{Arena, identifier};
 /// Often implemented for enums that compose multiple [`IndexKind`] variants.
 pub trait IndexKind: Copy + Eq + Hash + Debug {
     /// The underlying data type that an index kind evaluates to
-    /// e.g. `IntKindValue(i64)` for the `int` kind.
-    type T: Clone + Eq + Hash + Debug;
+    /// e.g. [`IntKindT`](crate::IntKindT) for the `int` kind.
+    type T: Clone + Eq + Hash + Debug + Display;
 
     /// If we only have the `value`, retrieve the kind that it belongs to.
     fn kind_of(value: &Self::T) -> Self;
@@ -101,21 +100,22 @@ pub struct StaticCon<S> {
 }
 
 pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
-    // API to define the static constructors in a dialect.
+    /// The kinds of the constructor's arguments and of its result.
     fn signature(&self) -> StaticCon<S>;
     /// Evaluate a constructor when applied to `args`.
     /// Returns `None` if this constructor does not evaluate to a value
-    /// (e.g. [`crate::IntStaticCon::IntOf`]).
+    /// (e.g. [`crate::IntStaticCon::IntOf`]) or `args`
+    /// don't match its signature in number or kind.
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
 }
 
 identifier! {
-    /// A static term allocated in [`Statics::terms`].
+    /// A static term allocated in [`Statics::alloc`].
     struct StaticTermId
 }
 
 identifier! {
-    /// A free static variable allocated in [`Statics::vars`].
+    /// A free static variable allocated by [`Statics::fresh_var`].
     struct StaticVarId
 }
 
@@ -140,7 +140,7 @@ pub enum StaticTerm<S: IndexKind, C> {
     ///    Binders are [`StaticTerm::Forall`]/[`StaticTerm::Exists`] and the
     ///    quantifiers of a statement's signature.
     Bound(usize),
-    ///  - `Free(x)`, a variable whose kind is recorded in [`Statics::vars`],
+    ///  - `Free(x)`, a variable whose kind is recorded in [`Statics::var`],
     ///    introduced by the dynamics' static binders or by whoever builds the term.
     Free(StaticVarId),
     /// A literal value: a `bool`, or a value of a dialect's base kind.
@@ -162,6 +162,19 @@ pub enum StaticTerm<S: IndexKind, C> {
 }
 
 impl<S: IndexKind, C> StaticTerm<S, C> {
+    pub(crate) fn children(&self) -> impl Iterator<Item = StaticTermId> + '_ {
+        let (children, last): (&[_], _) = match self {
+            Self::Bound(_) | Self::Free(_) | Self::Lit(_) => (&[], None),
+            Self::Constructor(_, args) | Self::Product(args) => (args, None),
+            Self::Function(args, result) => (args, Some(*result)),
+            Self::Guard(prop, ty) | Self::Assert(prop, ty) => {
+                (std::slice::from_ref(prop), Some(*ty))
+            }
+            Self::Forall(_, body) | Self::Exists(_, body) => (std::slice::from_ref(body), None),
+        };
+        children.iter().copied().chain(last)
+    }
+
     /// The direct children, left to right.
     fn children_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut StaticTermId> {
         use StaticTerm::*;
@@ -169,17 +182,24 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
             Bound(_) | Free(_) | Lit(_) => (&mut [][..], None),
             Constructor(_, args) | Product(args) => (&mut args[..], None),
             Function(args, result) => (&mut args[..], Some(result)),
-            Guard(p, t) | Assert(p, t) => (slice::from_mut(p), Some(t)),
+            Guard(p, t) | Assert(p, t) => (std::slice::from_mut(p), Some(t)),
             Forall(_, body) | Exists(_, body) => (&mut [][..], Some(body)),
         };
         init.iter_mut().chain(last)
     }
 }
 
+struct TermInfo<S: IndexKind, C> {
+    term: StaticTerm<S, C>,
+    /// The enclosing binders the term refers to, as sorted de Bruijn indices
+    /// seen from the term's root.
+    used_binders: Vec<usize>,
+}
+
 /// The static terms of one program, and their free variables.
 pub struct Statics<S: IndexKind, C> {
-    pub terms: Arena<StaticTermId, StaticTerm<S, C>>,
-    pub vars: Arena<StaticVarId, StaticVar<S>>,
+    terms: Arena<StaticTermId, TermInfo<S, C>>,
+    vars: Arena<StaticVarId, StaticVar<S>>,
 }
 
 impl<S: IndexKind, C> Default for Statics<S, C> {
@@ -192,58 +212,58 @@ impl<S: IndexKind, C> Default for Statics<S, C> {
 }
 
 impl<S: IndexKind, C> Statics<S, C> {
+    /// Allocate an immutable term. Its children and any free variable it
+    /// references must already exist in these statics.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a referenced id is absent.
     pub fn alloc(&mut self, term: StaticTerm<S, C>) -> StaticTermId {
-        self.terms.alloc(term)
+        let used_binders = match &term {
+            StaticTerm::Bound(index) => vec![*index],
+            StaticTerm::Free(var) => {
+                self.var(*var);
+                Vec::new()
+            }
+            StaticTerm::Forall(_, body) | StaticTerm::Exists(_, body) => {
+                // The body's `Bound(0)` is bound here
+                self.used_binders(*body)
+                    .iter()
+                    .filter_map(|index| index.checked_sub(1))
+                    .collect()
+            }
+            _ => {
+                let mut used: Vec<usize> = term
+                    .children()
+                    .flat_map(|child| self.used_binders(child))
+                    .copied()
+                    .collect();
+                used.sort_unstable();
+                used.dedup();
+                used
+            }
+        };
+        self.terms.alloc(TermInfo { term, used_binders })
+    }
+
+    /// The term stored at `id`.
+    pub fn term(&self, id: StaticTermId) -> &StaticTerm<S, C> {
+        &self.terms[id].term
+    }
+
+    /// The free variable stored at `id`.
+    pub fn var(&self, id: StaticVarId) -> &StaticVar<S> {
+        &self.vars[id]
+    }
+
+    pub(super) fn used_binders(&self, id: StaticTermId) -> &[usize] {
+        &self.terms[id].used_binders
     }
 
     /// A new free variable of kind `kind`, with an optional name for
     /// diagnostics.
     pub fn fresh_var(&mut self, kind: Kind<S>, name: Option<String>) -> StaticVarId {
         self.vars.alloc(StaticVar { kind, name })
-    }
-
-    /// Whether the free variable `var` occurs in `term`.
-    pub fn mentions(&self, term: StaticTermId, var: StaticVarId) -> bool {
-        use StaticTerm::*;
-        match &*self.terms[term] {
-            Free(x) => *x == var,
-            Bound(_) | Lit(_) => false,
-            Constructor(_, args) | Product(args) => args.iter().any(|a| self.mentions(*a, var)),
-            Function(args, result) => args.iter().chain([result]).any(|a| self.mentions(*a, var)),
-            Guard(p, t) | Assert(p, t) => self.mentions(*p, var) || self.mentions(*t, var),
-            Forall(_, body) | Exists(_, body) => self.mentions(*body, var),
-        }
-    }
-}
-
-impl<S: IndexKind, C: PartialEq> Statics<S, C> {
-    /// Whether `a` and `b` are the same term, possibly stored at different ids.
-    /// Bound variables are de Bruijn indices, so terms that differ only in the
-    /// names of bound variables are identical: this is a plain structural
-    /// comparison.
-    pub fn term_eq(&self, a: StaticTermId, b: StaticTermId) -> bool {
-        use StaticTerm::*;
-        let all_eq = |xs: &[StaticTermId], ys: &[StaticTermId]| {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| self.term_eq(*x, *y))
-        };
-        if a == b {
-            return true;
-        }
-        match (&*self.terms[a], &*self.terms[b]) {
-            (Bound(i), Bound(j)) => i == j,
-            (Free(x), Free(y)) => x == y,
-            (Lit(x), Lit(y)) => x == y,
-            (Constructor(c, xs), Constructor(d, ys)) => c == d && all_eq(xs, ys),
-            (Product(xs), Product(ys)) => all_eq(xs, ys),
-            (Function(xs, r), Function(ys, s)) => all_eq(xs, ys) && self.term_eq(*r, *s),
-            (Guard(p, t), Guard(q, u)) | (Assert(p, t), Assert(q, u)) => {
-                self.term_eq(*p, *q) && self.term_eq(*t, *u)
-            }
-            (Forall(s, x), Forall(t, y)) | (Exists(s, x), Exists(t, y)) => {
-                s == t && self.term_eq(*x, *y)
-            }
-            _ => false,
-        }
     }
 }
 
@@ -280,7 +300,7 @@ impl<S: IndexKind, C: Clone> Statics<S, C> {
         while let Some(step) = pending.pop() {
             match step {
                 Step::Visit { term, depth } => {
-                    let mut node = (*self.terms[term]).clone();
+                    let mut node = self.term(term).clone();
                     let child_depth = match node {
                         StaticTerm::Forall(..) | StaticTerm::Exists(..) => depth + 1,
                         _ => depth,

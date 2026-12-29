@@ -10,10 +10,7 @@ fn instantiate_takes_arguments_outermost_first() {
     let (a, b, five, three) = (f.bound(1), f.bound(0), f.lit(5), f.lit(3));
     let geq = f.int_con(IntStaticCon::Geq, vec![a, b]);
     let instantiated = f.statics.instantiate(geq, &[five, three]);
-    assert_eq!(
-        f.statics.display(instantiated, 0).to_string(),
-        "≥(Index(IntKindT(5)), Index(IntKindT(3)))"
-    );
+    assert_eq!(f.statics.display(instantiated, 0).to_string(), "≥(5, 3)");
 }
 
 #[test]

@@ -92,17 +92,9 @@ mod tests {
 
     /// Create an edge statement that produces a ResultValue.
     fn make_edge(stage: &mut BuilderStageInfo<UngraphLanguage>) -> (Statement, SSAValue) {
-        let result_id: ResultValue = stage.next_ssa_id().into();
-        let stmt = stage
-            .statement()
-            .definition(UngraphEdge { res: result_id })
-            .new();
-        let wire_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(stmt, 0))
-            .new();
-        (stmt, wire_ssa)
+        let res = stage.statement_result().ty(SimpleType::Any).new();
+        let stmt = stage.statement().definition(UngraphEdge { res }).new();
+        (stmt, res.into())
     }
 
     /// Create a NodeA statement with dummy operands.
@@ -186,7 +178,7 @@ mod tests {
             .node(nb)
             .new();
 
-        let compound_res: ResultValue = stage.next_ssa_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -200,11 +192,6 @@ mod tests {
                 body: ug,
                 res: compound_res,
             })
-            .new();
-        let _compound_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(compound_stmt, 0))
             .new();
 
         let stage = stage.finalize().unwrap();
@@ -294,7 +281,7 @@ mod tests {
             .new();
 
         // Wrap inner ungraph in a compound statement
-        let compound_res: ResultValue = stage.next_ssa_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let dummy = dummy_block(&mut stage);
         let placeholder = stage
             .ssa()
@@ -308,11 +295,6 @@ mod tests {
                 body: inner_ug,
                 res: compound_res,
             })
-            .new();
-        let _compound_ssa = stage
-            .ssa()
-            .ty(SimpleType::Any)
-            .kind(BuilderSSAKind::Result(compound_stmt, 0))
             .new();
 
         // Outer ungraph: NodeA + the nested compound
@@ -478,7 +460,7 @@ mod tests {
             .new();
 
         let dummy_block = stage.block().new();
-        let compound_res: ResultValue = stage.next_ssa_id().into();
+        let compound_res = stage.statement_result().ty(SimpleType::Any).new();
         let placeholder = stage
             .ssa()
             .ty(SimpleType::Any)

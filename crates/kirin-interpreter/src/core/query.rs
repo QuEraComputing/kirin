@@ -591,42 +591,20 @@ where
 
     fn run(
         &mut self,
-        _stage: CompileStage,
+        stage: CompileStage,
         info: &StageInfo<L>,
     ) -> Result<Self::Output, Self::Error> {
-        let (statements, mut children) = match self.0 {
-            Body::CFG(cfg) => (
-                Vec::new(),
-                cfg.blocks(info).map(Body::Block).collect::<Vec<_>>(),
-            ),
-            Body::Block(block) => {
-                block
-                    .get_info(info)
-                    .ok_or(InterpreterError::MissingBlock(block))?;
-                let mut statements: Vec<Statement> = block.statements(info).collect();
-                if let Some(terminator) = block.terminator(info) {
-                    statements.push(terminator);
-                }
-                (statements, Vec::new())
-            }
-            Body::DiGraph(graph) => (
-                graph
-                    .expect_info(info)
-                    .graph()
-                    .node_weights()
-                    .copied()
-                    .collect(),
-                Vec::new(),
-            ),
-            Body::UnGraph(graph) => (
-                graph
-                    .expect_info(info)
-                    .graph()
-                    .node_weights()
-                    .copied()
-                    .collect(),
-                Vec::new(),
-            ),
+        let body = self.0;
+        let missing = || match body {
+            Body::Block(block) => InterpreterError::MissingBlock(block),
+            Body::DiGraph(graph) => InterpreterError::MissingDiGraph { stage, graph },
+            body => InterpreterError::MissingBody { stage, body },
+        };
+        let statements: Vec<Statement> = body.statements(info).ok_or_else(missing)?.collect();
+        // A CFG holds blocks, not statements: each block is a child part.
+        let mut children: Vec<Body> = match body {
+            Body::CFG(cfg) => cfg.blocks(info).map(Body::Block).collect(),
+            _ => Vec::new(),
         };
 
         for &statement in &statements {
@@ -646,6 +624,48 @@ where
             statements,
             children,
         })
+    }
+}
+
+/// The SSA values a body defines at its own level, without entering nested
+/// bodies: its inputs (block arguments or graph ports, in declaration order)
+/// and its statements' results.
+pub struct BodyValues {
+    pub inputs: Vec<SSAValue>,
+    pub results: Vec<SSAValue>,
+}
+
+pub struct BodyValuesQuery(pub Body);
+
+impl<S, L> StageAction<S, L> for BodyValuesQuery
+where
+    S: StageMeta + HasStageInfo<L>,
+    L: Dialect,
+{
+    type Output = BodyValues;
+    type Error = InterpreterError;
+
+    fn run(
+        &mut self,
+        stage: CompileStage,
+        info: &StageInfo<L>,
+    ) -> Result<Self::Output, Self::Error> {
+        let body = self.0;
+        let missing = || InterpreterError::MissingBody { stage, body };
+        let inputs = body.inputs(info).ok_or_else(missing)?.collect();
+        let results = body
+            .statements(info)
+            .ok_or_else(missing)?
+            .flat_map(|statement| {
+                statement
+                    .definition(info)
+                    .results()
+                    .copied()
+                    .map(SSAValue::from)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        Ok(BodyValues { inputs, results })
     }
 }
 
@@ -700,6 +720,7 @@ pub trait StageQuery:
     + SupportsStageDispatch<ValueUnits, (UnitChain, Vec<UnitChain>), InterpreterError>
     + SupportsStageDispatch<DirectBodyBlocks, Vec<Block>, InterpreterError>
     + SupportsStageDispatch<BodyContentsQuery, BodyContents, InterpreterError>
+    + SupportsStageDispatch<BodyValuesQuery, BodyValues, InterpreterError>
     + SupportsStageDispatch<DiGraphBoundary, Vec<SSAValue>, InterpreterError>
     + SupportsStageDispatch<DiGraphWalkQuery, GraphWalkPlan, InterpreterError>
 {
@@ -730,6 +751,7 @@ impl<S> StageQuery for S where
         + SupportsStageDispatch<ValueUnits, (UnitChain, Vec<UnitChain>), InterpreterError>
         + SupportsStageDispatch<DirectBodyBlocks, Vec<Block>, InterpreterError>
         + SupportsStageDispatch<BodyContentsQuery, BodyContents, InterpreterError>
+        + SupportsStageDispatch<BodyValuesQuery, BodyValues, InterpreterError>
         + SupportsStageDispatch<DiGraphBoundary, Vec<SSAValue>, InterpreterError>
         + SupportsStageDispatch<DiGraphWalkQuery, GraphWalkPlan, InterpreterError>
 {
@@ -898,4 +920,12 @@ pub(crate) fn body_contents<S: StageQuery>(
     body: Body,
 ) -> Result<BodyContents, InterpreterError> {
     dispatch(program, stage, BodyContentsQuery(body))
+}
+
+pub(crate) fn body_values<S: StageQuery>(
+    program: &Program<S>,
+    stage: CompileStage,
+    body: Body,
+) -> Result<BodyValues, InterpreterError> {
+    dispatch(program, stage, BodyValuesQuery(body))
 }

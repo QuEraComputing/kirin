@@ -7,6 +7,7 @@ pub(crate) mod info;
 mod meta;
 mod program_impl;
 mod slot;
+mod storage;
 
 pub use action::{StageAction, StageActionMut};
 pub use arenas::Arenas as StageArenas;
@@ -18,6 +19,7 @@ pub use info::StageInfo;
 pub use meta::{HasStageInfo, StageMeta};
 pub(crate) use slot::StageSlot;
 pub use slot::StageStatus;
+pub use storage::ListStorage;
 
 #[cfg(test)]
 pub(crate) mod tests;

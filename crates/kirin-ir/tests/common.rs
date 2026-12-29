@@ -48,14 +48,17 @@ impl Placeholder for TestType {
 /// - `Compute(a, r)`: one operand, one result — a non-terminator that both
 ///   reads and defines values
 /// - `Isolated`: no operands, no results (ungraph isolated node)
-/// - `Branch(target)`: one-successor control-flow terminator
-/// - `CondBranch(a, b)`: two-successor control-flow terminator
+/// - `Branch(target, args)`: one-successor terminator forwarding `args` to
+///   the target's block arguments
+/// - `CondBranch(a, a_args, b, b_args)`: two-successor terminator forwarding
+///   `a_args` and `b_args` to its targets' block arguments
 /// - `Invoke(r)`: a terminator defining a result, which an
 ///   `InsertionPoint::Terminator` rejects
 /// - `Fork(target)`: a non-terminator carrying a successor, which is invalid
 ///   IR; exists to test that verification reports it
-/// - `Jump(target, args)`: one-successor terminator forwarding `args` to the
-///   target's block arguments
+/// - `BadBranch(target)`: a terminator whose `BranchStatement` breaks the
+///   contract by giving no operand list; exists to test that block-argument
+///   edits reject it
 /// - `OwnBlocks(a, b)`: structurally owns two blocks
 /// - `OwnCFG(cfg)`: structurally owns one CFG
 /// - `OwnGraphs(dg, ug)`: structurally owns one directed and one undirected graph
@@ -78,11 +81,11 @@ pub enum BuilderDialect {
     Split(ResultValue, ResultValue),
     Compute(SSAValue, ResultValue),
     Isolated,
-    Branch(Successor),
-    CondBranch(Successor, Successor),
+    Branch(Successor, Vec<SSAValue>),
+    CondBranch(Successor, Vec<SSAValue>, Successor, Vec<SSAValue>),
     Invoke(ResultValue),
-    Jump(Successor, Vec<SSAValue>),
     Fork(Successor),
+    BadBranch(Successor),
     OwnBlocks(Block, Block),
     OwnCFG(CFG),
     OwnGraphs(DiGraph, UnGraph),
@@ -101,7 +104,10 @@ impl<'a> HasArguments<'a> for BuilderDialect {
             | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
-            BuilderDialect::Jump(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::Branch(_, args) => args.iter().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::CondBranch(_, a, _, b) => {
+                a.iter().chain(b).collect::<Vec<_>>().into_iter()
+            }
             BuilderDialect::PanicsOnArguments => panic!("PanicsOnArguments has no operands"),
             _ => vec![].into_iter(),
         }
@@ -117,7 +123,10 @@ impl<'a> HasArgumentsMut<'a> for BuilderDialect {
             | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![a].into_iter(),
-            BuilderDialect::Jump(_, args) => args.iter_mut().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::Branch(_, args) => args.iter_mut().collect::<Vec<_>>().into_iter(),
+            BuilderDialect::CondBranch(_, a, _, b) => {
+                a.iter_mut().chain(b).collect::<Vec<_>>().into_iter()
+            }
             _ => vec![].into_iter(),
         }
     }
@@ -148,7 +157,10 @@ impl<'a> HasArgumentFields<'a> for BuilderDialect {
             | BuilderDialect::Yield(a)
             | BuilderDialect::Compute(a, _)
             | BuilderDialect::ParamWire(a, _) => vec![ValueField::Single(a)].into_iter(),
-            BuilderDialect::Jump(_, args) => vec![ValueField::Multiple(args)].into_iter(),
+            BuilderDialect::Branch(_, args) => vec![ValueField::Multiple(args)].into_iter(),
+            BuilderDialect::CondBranch(_, a, _, b) => {
+                vec![ValueField::Multiple(a), ValueField::Multiple(b)].into_iter()
+            }
             _ => vec![].into_iter(),
         }
     }
@@ -222,10 +234,10 @@ impl<'a> HasSuccessors<'a> for BuilderDialect {
     type Iter = std::vec::IntoIter<&'a Successor>;
     fn successors(&'a self) -> Self::Iter {
         match self {
-            BuilderDialect::Branch(target)
-            | BuilderDialect::Jump(target, _)
-            | BuilderDialect::Fork(target) => vec![target].into_iter(),
-            BuilderDialect::CondBranch(a, b) => vec![a, b].into_iter(),
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
+            BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
     }
@@ -235,10 +247,10 @@ impl<'a> HasSuccessorsMut<'a> for BuilderDialect {
     type IterMut = std::vec::IntoIter<&'a mut Successor>;
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
-            BuilderDialect::Branch(target)
-            | BuilderDialect::Jump(target, _)
-            | BuilderDialect::Fork(target) => vec![target].into_iter(),
-            BuilderDialect::CondBranch(a, b) => vec![a, b].into_iter(),
+            BuilderDialect::Branch(target, _)
+            | BuilderDialect::Fork(target)
+            | BuilderDialect::BadBranch(target) => vec![target].into_iter(),
+            BuilderDialect::CondBranch(a, _, b, _) => vec![a, b].into_iter(),
             _ => vec![].into_iter(),
         }
     }
@@ -270,9 +282,9 @@ impl IsTerminator for BuilderDialect {
             self,
             BuilderDialect::Return
                 | BuilderDialect::Yield(_)
-                | BuilderDialect::Branch(_)
-                | BuilderDialect::CondBranch(_, _)
-                | BuilderDialect::Jump(_, _)
+                | BuilderDialect::Branch(..)
+                | BuilderDialect::CondBranch(..)
+                | BuilderDialect::BadBranch(_)
                 | BuilderDialect::Invoke(_)
         )
     }
@@ -353,18 +365,41 @@ impl IsEdge for BuilderDialect {
     }
 }
 
-/// Only `Jump` forwards operands; `Branch`/`CondBranch` carry none.
-impl BranchOp for BuilderDialect {
+#[allow(dead_code)]
+impl BuilderDialect {
+    /// An unconditional branch to `target` that forwards no operands.
+    pub fn branch_no_operands(target: Block) -> Self {
+        BuilderDialect::Branch(Successor::from_block(target), vec![])
+    }
+
+    /// A conditional branch to `a` or `b` that forwards no operands.
+    pub fn cond_branch_no_operands(a: Block, b: Block) -> Self {
+        BuilderDialect::CondBranch(
+            Successor::from_block(a),
+            vec![],
+            Successor::from_block(b),
+            vec![],
+        )
+    }
+}
+
+/// Every successor slot of a branch exposes its operand list, except
+/// `BadBranch`'s, which breaks the contract on purpose.
+impl BranchStatement for BuilderDialect {
     fn successor_operands(&self, index: usize) -> Option<&[SSAValue]> {
         match (self, index) {
-            (BuilderDialect::Jump(_, args), 0) => Some(args),
+            (BuilderDialect::Branch(_, args), 0)
+            | (BuilderDialect::CondBranch(_, args, _, _), 0)
+            | (BuilderDialect::CondBranch(_, _, _, args), 1) => Some(args),
             _ => None,
         }
     }
 
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<SSAValue>> {
         match (self, index) {
-            (BuilderDialect::Jump(_, args), 0) => Some(args),
+            (BuilderDialect::Branch(_, args), 0)
+            | (BuilderDialect::CondBranch(_, args, _, _), 0)
+            | (BuilderDialect::CondBranch(_, _, _, args), 1) => Some(args),
             _ => None,
         }
     }
@@ -379,52 +414,48 @@ impl HasSignature<BuilderDialect> for BuilderDialect {
     }
 }
 
+/// No statement takes its results from yields.
+impl YieldsIntoResults for BuilderDialect {
+    fn without_results(&self, _dropped: &[usize]) -> Option<Self> {
+        None
+    }
+    fn without_yielded(&self, _dropped: &[usize]) -> Option<Self> {
+        None
+    }
+    fn results_from_yields(&self) -> Option<ResultsFromYields> {
+        None
+    }
+}
+
 impl Dialect for BuilderDialect {
     type Type = TestType;
     type Signatures = ShapeSemantics;
 }
 
 /// Create a Wire edge statement that produces a ResultValue.
-///
-/// Uses `next_ssa_id()` to peek at the next SSA id, creates the Wire
-/// statement with that id as its ResultValue, then allocates the SSA result
-/// via the public `ssa()` builder.
 #[allow(dead_code)]
 pub fn make_wire(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue) {
-    let result_id: ResultValue = stage.next_ssa_id().into();
+    let result = stage.statement_result().ty(TestType::Qubit).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Wire(result_id))
+        .definition(BuilderDialect::Wire(result))
         .new();
-    let wire_ssa = stage
-        .ssa()
-        .ty(TestType::Qubit)
-        .kind(BuilderSSAKind::Result(stmt, 0))
-        .new();
-    (stmt, wire_ssa)
+    (stmt, result.into())
 }
 
 /// Create a `Split` statement with two freshly allocated result values.
 ///
-/// Both results start as `Unresolved(Result(idx))` placeholders; the statement
+/// Both results start as `Unresolved(Result)` placeholders; the statement
 /// builder binds them to the statement once its id exists.
 #[allow(dead_code)]
 pub fn make_split(stage: &mut BuilderStageInfo<BuilderDialect>) -> (Statement, SSAValue, SSAValue) {
-    let a = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
-    let b = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(1)))
-        .new();
+    let a = stage.statement_result().ty(TestType::I32).new();
+    let b = stage.statement_result().ty(TestType::I32).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Split(a.into(), b.into()))
+        .definition(BuilderDialect::Split(a, b))
         .new();
-    (stmt, a, b)
+    (stmt, a.into(), b.into())
 }
 
 /// Create a `Compute` statement reading `operand`, with one freshly allocated
@@ -434,16 +465,12 @@ pub fn make_compute(
     stage: &mut BuilderStageInfo<BuilderDialect>,
     operand: SSAValue,
 ) -> (Statement, SSAValue) {
-    let result = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let result = stage.statement_result().ty(TestType::I32).new();
     let stmt = stage
         .statement()
-        .definition(BuilderDialect::Compute(operand, result.into()))
+        .definition(BuilderDialect::Compute(operand, result))
         .new();
-    (stmt, result)
+    (stmt, result.into())
 }
 
 /// Create a new BuilderStageInfo with the unified BuilderDialect.
@@ -462,8 +489,12 @@ pub fn any_sig() -> Signature<TestType> {
 
 /// A definition statement declaring `sig`.
 #[allow(dead_code)]
-pub fn define(stage: &mut BuilderStageInfo<BuilderDialect>, sig: Signature<TestType>) -> Statement {
+pub fn define(
+    stage: &mut impl AsBuildStage<BuilderDialect>,
+    sig: Signature<TestType>,
+) -> Statement {
     stage
+        .as_build_stage()
         .statement()
         .definition(BuilderDialect::Define(sig))
         .new()

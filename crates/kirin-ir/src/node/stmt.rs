@@ -177,6 +177,11 @@ impl<L: Dialect> GetInfo<L> for Statement {
     fn get_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> Option<&'a Self::Info> {
         stage.statements.get(*self)
     }
+
+    fn expect_info<'a>(&self, stage: &'a crate::StageInfo<L>) -> &'a Self::Info {
+        self.get_info(stage)
+            .unwrap_or_else(|| crate::arena::missing_info(*self))
+    }
 }
 
 impl<L: Dialect> GetInfoMut<L> for Statement {

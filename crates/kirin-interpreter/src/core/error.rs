@@ -29,6 +29,11 @@ pub enum InterpreterError {
         stage: CompileStage,
         graph: kirin_ir::DiGraph,
     },
+    #[error("body {body:?} does not exist in stage {stage:?}")]
+    MissingBody {
+        stage: CompileStage,
+        body: crate::Body,
+    },
     #[error("missing statement info for statement {0:?}")]
     MissingStatement(Statement),
     #[error("missing SSA value {0:?}")]
@@ -91,6 +96,10 @@ pub enum InterpreterError {
     ExpectedSingleReturn(usize),
     #[error("{0}")]
     Custom(&'static str),
+    /// A dialect error carried with its details, such as a field name or an
+    /// expected count.
+    #[error("{0}")]
+    Message(String),
 }
 
 impl From<Infallible> for InterpreterError {

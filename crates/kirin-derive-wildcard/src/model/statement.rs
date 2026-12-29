@@ -77,14 +77,36 @@ pub(crate) enum StmtKind {
     /// the name's first use and placed in the body before the statement
     /// using it.
     Hole,
+    /// `..` in a list argument of a `match_stmt![..]`, standing for zero or
+    /// more values. Added where the `..` is written and placed in the body
+    /// before the statement using it; its one result marks the position.
+    Rest,
+    /// A dialect statement: a statement of one of the dialects of the rule's
+    /// language, as opposed to the wildcard statements the other kinds
+    /// become. It becomes a `PatternLanguage::Statement` in the pattern.
+    ///
     /// `let r = match_stmt![Arith::mul(x, c)];`: the matching of a statement
-    /// named as `Dialect::op`, applied to `args`. `let s @ (q, rem) = ..` also
-    /// names the statement itself `s`; that name only lives in the parser's
-    /// name table and is mainly used to bind zero-result statements.
+    /// named by its `path`, `Arith::mul`, applied to `args`.
+    /// `let s @ (q, rem) = ..` also names the statement itself `s`; that name
+    /// only lives in the parser's name table and is mainly used to bind
+    /// zero-result statements.
     ///
     /// `let s = create![Arith::add(x, y)];` in a `rewrite!` body builds the
-    /// op instead.
-    Op { op: syn::Path, args: Vec<Use> },
+    /// statement instead.
+    ///
+    /// `args` holds one [`Arg`] per argument field of the statement's
+    /// constructor. The results are listed one value at a time in
+    /// [`RuleStmt::results`]; `result_fields` says how they fill the
+    /// constructor's result fields, in order. A block written in
+    /// `create![..]` is an [`Arg::Block`].
+    /// `let (q, [r]) = match_stmt![Dialect::stmt(x, [a, b])]` has `args`
+    /// `One(x)` and `List([a, b])`, and result fields `One` and a `List`
+    /// of 1.
+    Dialect {
+        path: syn::Path,
+        args: Vec<Arg>,
+        result_fields: Vec<ResultField>,
+    },
     /// `let log_val = log2(val);`: a native function computing values.
     /// `fallible` if the call ends in `?`: the function returns an `Option`
     /// or a `Result`. In the match, `None` fails the match and `Err` the
@@ -119,6 +141,46 @@ pub(crate) enum StmtKind {
     /// The tail expression of a `rewrite!` body: how the driver goes on
     /// walking once the rewrite has run.
     WalkResult(WalkResult),
+    /// A block written in a `create![..]`: `{ .. }`, or `|i, acc| { .. }`
+    /// for a block with block arguments, which are its results. `stmts` are the
+    /// `create![..]`s it holds, in order; the last is its terminator, the
+    /// block's tail expression. The statement it is an argument of names it
+    /// with an [`Arg::Block`].
+    Block { stmts: Vec<StmtId> },
+}
+
+/// One argument field of a statement's constructor.
+#[derive(Debug, Clone)]
+pub(crate) enum Arg {
+    /// One value, as `x` or `_` gives it.
+    One(Use),
+    /// A list `[..]` of values, filling a `Vec` field. The span is the
+    /// list's, for errors about the field.
+    List(Vec<Use>, Span),
+    /// The [`StmtKind::Block`] statement `0`, filling a `Block` field. It
+    /// holds no values.
+    Block(StmtId),
+}
+
+impl Arg {
+    /// The values the field holds, in order.
+    pub fn uses(&self) -> &[Use] {
+        match self {
+            Arg::One(value) => std::slice::from_ref(value),
+            Arg::List(values, _) => values,
+            Arg::Block(_) => &[],
+        }
+    }
+}
+
+/// How a statement's results fill one result field of its constructor.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ResultField {
+    /// One value, as `r` or `_` binds it.
+    One,
+    /// A list `[..]` of `len` values, filling a `Vec` field. `span` is the
+    /// list's, for errors about the field.
+    List { len: usize, span: Span },
 }
 
 /// How a [`StmtKind::WalkResult`] tells the driver to go on.
