@@ -50,13 +50,11 @@ class CfLowering(lowering.FromPythonAST):
         )
 
     def lower_For(self, state: lowering.State, node: ast.For) -> lowering.Result:
-        yields: list[str] = []
-
         def new_block_arg_if_inside_loop(frame: lowering.Frame, capture: ir.SSAValue):
-            if not capture.name:
-                raise lowering.BuildError("unexpected loop variable captured")
-            yields.append(capture.name)
-            return frame.entr_block.args.append_from(capture.type, capture.name)
+            # get_local records the binding before calling us. Chained assignments
+            # can give several bindings a single SSA value with only one name.
+            name = next(reversed(frame.captures))
+            return frame.entr_block.args.append_from(capture.type, name)
 
         frame = state.current_frame
         iterable = state.lower(node.iter).expect_one()
@@ -71,22 +69,19 @@ class CfLowering(lowering.FromPythonAST):
             next_value = body_frame.entr_block.args.append_from(types.Any, "next_value")
             py.unpack.unpacking(state, node.target, next_value)
             body_frame.exhaust()
-            # Variables assigned in the body but never read there do not
-            # trigger the capture callback, yet they are still loop-carried
-            # if they resolve to a local in an enclosing frame. Add them
-            # here; body_frame.defs[name] keeps the body's final value,
-            # which is what the back-edge and exit branches below yield.
+            # A capture may come from beyond the enclosing frame. Keep the
+            # resolved value for loop entry, then add write-only outer locals.
+            initializers = body_frame.captures.copy()
             for name in body_frame.defs:
-                if name in yields:
+                if name in initializers:
                     continue
                 outer = frame.get_local(name)
                 if outer is None:
                     continue
-                yields.append(name)
-                frame.defs[name] = outer
+                initializers[name] = outer
                 body_frame.entr_block.args.append_from(outer.type, name)
             self.branch_next_if_not_terminated(body_frame)
-            yield_args = tuple(body_frame[name] for name in yields)
+            yield_args = tuple(body_frame[name] for name in initializers)
             next_stmt = py.iterable.Next(iter_stmt.iter)
             cond_stmt = py.cmp.Is(next_stmt.value, none_stmt.result)
             body_frame.next_block.stmts.append(next_stmt)
@@ -104,7 +99,7 @@ class CfLowering(lowering.FromPythonAST):
         # insert the branch to the entrance of the loop (the code block before loop)
         next_stmt = frame.push(py.iterable.Next(iter_stmt.iter))
         cond_stmt = frame.push(py.cmp.Is(next_stmt.value, none_stmt.result))
-        yield_args = tuple(frame[name] for name in yields)
+        yield_args = tuple(initializers.values())
         frame.push(
             cf.ConditionalBranch(
                 cond_stmt.result,
@@ -116,7 +111,7 @@ class CfLowering(lowering.FromPythonAST):
         )
 
         frame.jump_next_block()
-        for name, arg in zip(yields, yield_args):
+        for name, arg in initializers.items():
             input = frame.curr_block.args.append_from(arg.type, name)
             frame.defs[name] = input
 

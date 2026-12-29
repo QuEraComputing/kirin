@@ -268,3 +268,70 @@ def test_side_effect():
 
     assert isinstance(code.body.blocks[4].last_stmt, func.Return)
     # code.print()
+
+
+def test_loop_keeps_chained_bindings_separate():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def pair(n: int, flag: bool):
+            x = y = 0
+            for i in range(n):
+                if flag:
+                    x = 1
+                y = 2
+            return x, y
+
+        assert pair(0, True) == (0, 0)
+        assert pair(2, False) == (0, 2)
+        assert pair(2, True) == (1, 2)
+
+
+def test_loop_captures_only_the_assigned_binding():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def update(n: int, seed: int):
+            x = y = seed
+            for i in range(n):
+                if i == 0:
+                    x = 1
+            return x, y, seed
+
+        assert update(0, 7) == (7, 7, 7)
+        assert update(2, 7) == (1, 7, 7)
+
+
+def test_chained_condition_does_not_shadow_the_other_binding():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def toggle(n: int):
+            x = y = False
+            for i in range(n):
+                if x:
+                    y = not y
+                x = True
+            return x, y
+
+        assert toggle(0) == (False, False)
+        assert toggle(1) == (True, False)
+        assert toggle(2) == (True, True)
+        assert toggle(3) == (True, False)
+
+
+def test_loop_reads_binding_outside_enclosing_branch():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def update(n: int, seed: int, flag: bool):
+            x = y = seed
+            if flag:
+                y = seed
+                for i in range(n):
+                    y = x + 1
+            return x, y
+
+        assert update(0, 7, True) == (7, 7)
+        assert update(2, 7, False) == (7, 7)
+        assert update(2, 7, True) == (7, 8)

@@ -100,14 +100,13 @@ class Lowering(lowering.FromPythonAST):
     def lower_For(self, state: lowering.State, node: ast.For) -> lowering.Result:
         iter_ = state.lower(node.iter).expect_one()
 
-        yields: list[str] = []
         parent_frame = state.current_frame
 
         def new_block_arg_if_inside_loop(frame: lowering.Frame, capture: ir.SSAValue):
-            if not capture.name:
-                raise lowering.BuildError("unexpected loop variable captured")
-            yields.append(capture.name)
-            return frame.curr_block.args.append_from(capture.type, capture.name)
+            # get_local records the binding before calling us. Chained assignments
+            # can give several bindings a single SSA value with only one name.
+            name = next(reversed(frame.captures))
+            return frame.curr_block.args.append_from(capture.type, name)
 
         with state.frame(
             node.body,
@@ -118,10 +117,14 @@ class Lowering(lowering.FromPythonAST):
             unpacking(state, node.target, loop_var)
             body_frame.exhaust()
 
-            # Carry write-only assignments through enclosing loops and branches.
+            # Keep the resolved captures for loop entry, then add write-only
+            # outer locals in the same order as the loop block arguments.
+            initializers = body_frame.captures.copy()
             for name, value in body_frame.defs.items():
-                if parent_frame.get_local(name) is not None and name not in yields:
-                    yields.append(name)
+                if name in initializers:
+                    continue
+                if (outer := parent_frame.get_local(name)) is not None:
+                    initializers[name] = outer
                     body_frame.curr_block.args.append_from(value.type, name)
 
             body_has_no_terminator = (
@@ -130,26 +133,19 @@ class Lowering(lowering.FromPythonAST):
             )
 
             # NOTE: this frame won't have phi nodes
-            if yields and body_has_no_terminator:
-                body_frame.push(Yield(*[body_frame.defs[name] for name in yields]))  # type: ignore
-            elif body_has_no_terminator:
-                # NOTE: no yields, but also no terminator, add empty yield
-                body_frame.push(Yield())
+            if body_has_no_terminator:
+                body_frame.push(
+                    Yield(*(body_frame.defs[name] for name in initializers))
+                )
             else:
                 # TODO: Remove this error when we support early termination in for loops
                 raise lowering.BuildError(
                     "Early returns/terminators in for loops are not supported with structured control flow"
                 )
 
-        initializers: list[ir.SSAValue] = []
-        for name in yields:
-            value = state.current_frame.get(name)
-            if value is None:
-                raise lowering.BuildError(f"expected value for {name}")
-            initializers.append(value)
-        stmt = For(iter_, body_frame.curr_region, *initializers)
+        stmt = For(iter_, body_frame.curr_region, *initializers.values())
 
-        for name, result in zip(reversed(yields), reversed(stmt.results)):
+        for name, result in zip(reversed(initializers), reversed(stmt.results)):
             state.current_frame.defs[name] = result
             result.name = name
         state.current_frame.push(stmt)
