@@ -64,12 +64,9 @@ fn array(shape: impl Into<std::sync::Arc<[usize]>>, elements: &[i64]) -> Value {
 #[test]
 fn value_domain_without_references_runs_array_value_ops() {
     let source = r#"
-stage @test fn @pure() -> i64, i64, array<2xi64>;
-specialize @test fn @pure() -> i64, i64, array<2xi64> {
-  ^entry() {
-    %zero = constant 0 -> i64;
-    %one = constant 1 -> i64;
-    %two = constant 2 -> i64;
+stage @test fn @pure(i64, i64, i64) -> i64, i64, array<2xi64>;
+specialize @test fn @pure(i64, i64, i64) -> i64, i64, array<2xi64> {
+  ^entry(%zero: i64, %one: i64, %two: i64) {
     %pair = array.from_elements [%one, %two] -> array<2xi64>;
     %updated = array.set %pair[%zero], %two -> array<2xi64>;
     %len = array.len %updated -> i64;
@@ -82,7 +79,7 @@ specialize @test fn @pure() -> i64, i64, array<2xi64> {
     ParseProgramText::parse(&mut program, source).expect("array program parses");
     let mut interpreter = ConcreteInterpreter::new(&program);
     let result: Product<ArrayPureValue> = interpreter
-        .call_by_name("test", "pure", [])
+        .call_by_name("test", "pure", [0, 1, 2].map(ArrayPureValue::Integer))
         .map_err(|error: TestError| error)
         .unwrap();
     let updated = DenseArray::new([2], vec![ArrayPureValue::Integer(2); 2]).unwrap();

@@ -54,8 +54,6 @@ pub enum ArrayValueLanguage {
     #[wraps]
     Function(Lexical<ArrayTestType>),
     #[wraps]
-    Constant(Constant<i64, ArrayTestType>),
-    #[wraps]
     #[chumsky(format = "array")]
     Array(Array<ArrayTestType>),
 }
