@@ -3,11 +3,11 @@
 use kirin::prelude::*;
 use kirin_constprop::{ConstProp, ConstPropValue};
 use kirin_interpreter::{InterpreterError, expect_single};
-use kirin_test_languages::ConstPropArrayLanguage;
+use kirin_test_languages::ArrayValueLanguage;
 
 /// The fact returned by `@f`, which picks one of three elements.
 fn analyze(args: [ConstPropValue<i64>; 2]) -> ConstPropValue<i64> {
-    let mut program: Program<StageInfo<ConstPropArrayLanguage>> = Program::new();
+    let mut program: Program<StageInfo<ArrayValueLanguage>> = Program::new();
     ParseProgramText::parse(
         &mut program,
         r#"

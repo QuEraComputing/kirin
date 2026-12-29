@@ -75,7 +75,7 @@ pub use module_symbol_language::ModuleSymbolLanguage;
 #[cfg(feature = "array-language")]
 mod array_language;
 #[cfg(feature = "array-language")]
-pub use array_language::{ArrayLanguage, ArrayValueLanguage, ConstPropArrayLanguage};
+pub use array_language::{ArrayLanguage, ArrayValueLanguage};
 
 #[cfg(feature = "point-array-language")]
 mod point_array_language;
