@@ -26,6 +26,7 @@ class USub(UnaryOp):
 @statement(dialect=dialect)
 class Not(UnaryOp):
     name = "not"
+    result: ir.ResultValue = info.result(types.Bool)
 
 
 @statement(dialect=dialect)

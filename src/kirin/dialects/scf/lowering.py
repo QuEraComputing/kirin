@@ -1,6 +1,7 @@
 import ast
 
 from kirin import ir, types, lowering
+from kirin.dialects.py.boolop import lower_condition
 from kirin.dialects.py.unpack import unpacking
 
 from .stmts import For, Yield, IfElse
@@ -11,7 +12,7 @@ from ._dialect import dialect
 class Lowering(lowering.FromPythonAST):
 
     def lower_IfExp(self, state: lowering.State, node: ast.IfExp) -> lowering.Result:
-        cond = state.lower(node.test).expect_one()
+        cond = lower_condition(state, node.test)
         regions: list[ir.Region] = []
         values: list[ir.SSAValue] = []
         for expression in (node.body, node.orelse):
@@ -31,7 +32,7 @@ class Lowering(lowering.FromPythonAST):
         return state.current_frame.push(stmt)
 
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
-        cond = state.lower(node.test).expect_one()
+        cond = lower_condition(state, node.test)
         # After x = y = flag, the shared SSA value can be named y even in "if x".
         cond_name = cond.name
         if cond_name and isinstance(node.test, ast.Name):

@@ -14,6 +14,7 @@ import ast
 
 from kirin import ir, types, interp, lowering
 from kirin.decl import info, statement
+from kirin.dialects.py import unary
 
 dialect = ir.Dialect("py.boolop")
 
@@ -23,7 +24,11 @@ class BoolOp(ir.Statement):
     traits = frozenset({ir.Pure(), lowering.FromPythonCall()})
     lhs: ir.SSAValue = info.argument(print=False)
     rhs: ir.SSAValue = info.argument(print=False)
-    result: ir.ResultValue = info.result(types.Bool)
+    result: ir.ResultValue = info.result()
+
+    def __post_init__(self):
+        # Python's and/or return one of their operands.
+        self.result.type = self.lhs.type.join(self.rhs.type)
 
 
 @statement(dialect=dialect)
@@ -34,6 +39,17 @@ class And(BoolOp):
 @statement(dialect=dialect)
 class Or(BoolOp):
     name = "or"
+
+
+def lower_condition(state: lowering.State, test: ast.expr) -> ir.SSAValue:
+    """Keep the original Python value separate from its branch predicate."""
+    value = state.lower(test).expect_one()
+    if value.type.is_subseteq(types.Bool) or unary.dialect not in state.parent.dialects:
+        return value
+    # Lower `not not value` using existing operations. Only the first
+    # negation tests the original object. The second acts on a Boolean.
+    negated = state.current_frame.push(unary.Not(value)).result
+    return state.current_frame.push(unary.Not(negated)).result
 
 
 @dialect.register
