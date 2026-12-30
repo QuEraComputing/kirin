@@ -5,11 +5,11 @@ use kirin_lexer::Token;
 use crate::parsers::return_clause;
 use crate::traits::{BoxedParser, DirectlyParsable, HasParser, TokenInput};
 
-impl<T> DirectlyParsable for Signature<T> where T: DirectlyParsable + Clone + PartialEq + 'static {}
+impl<T> DirectlyParsable for Signature<T> where T: DirectlyParsable + Clone + PartialEq {}
 
 impl<'t, T> HasParser<'t> for Signature<T>
 where
-    T: HasParser<'t, Output = T> + Clone + PartialEq + std::fmt::Debug + 'static,
+    T: HasParser<'t, Output = T> + Clone + PartialEq + std::fmt::Debug + 't,
 {
     type Output = Signature<T>;
 

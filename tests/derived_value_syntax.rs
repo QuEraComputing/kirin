@@ -373,6 +373,365 @@ fn an_array_length_may_name_self() {
     assert_eq!(parsed.values, [1, 2]);
 }
 
+#[derive(Clone, Debug, PartialEq, HasParser, kirin::parsers::PrettyPrint)]
+#[chumsky(value)]
+enum RootTy {
+    #[chumsky(format = "int")]
+    Int,
+    #[chumsky(format = "ptr[[{0}]]")]
+    Ptr(Box<crate::RootTy>),
+}
+
+#[test]
+fn crate_qualified_recursive_values_roundtrip() {
+    let source = "ptr[ptr[int]]";
+    assert_eq!(parse_ast::<RootTy>(source).unwrap().to_string(), source);
+}
+
+/// A value that contains itself directly and through lists, maps, optional
+/// sections and wrapper types.
+mod recursive_values {
+    use std::collections::{BTreeMap, HashMap};
+    use std::hash::Hash;
+
+    use kirin::parsers::StrictList;
+    use kirin::prelude::{HasParser, PrettyPrint};
+
+    use super::parse_ast;
+
+    #[test]
+    fn recursive_signatures_borrow_from_the_input() {
+        use kirin::ir::Signature;
+        use kirin::parsers::DirectlyParsable;
+
+        #[derive(Clone, Debug, PartialEq, HasParser)]
+        #[chumsky(value)]
+        enum BorrowedTy<'t> {
+            #[chumsky(format = "var {0}")]
+            Var(&'t str),
+            #[chumsky(format = "fn {0}")]
+            Function(Box<Signature<Self>>),
+        }
+
+        impl DirectlyParsable for BorrowedTy<'_> {}
+
+        fn assert_directly_parsable<T: DirectlyParsable>(_: &T) {}
+
+        let source = String::from("fn (var x) -> var y");
+        let parsed = parse_ast::<BorrowedTy>(&source).unwrap().into_root();
+        let BorrowedTy::Function(signature) = parsed else {
+            panic!("expected a function type");
+        };
+        assert_directly_parsable(signature.as_ref());
+        assert_eq!(
+            *signature,
+            Signature::new()
+                .takes([BorrowedTy::Var("x")])
+                .returns(BorrowedTy::Var("y"))
+        );
+    }
+
+    /// Reads its own brackets before `T`.
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "list[[{item}]]")]
+    struct List<T> {
+        item: Box<T>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Ty {
+        #[chumsky(format = "int")]
+        Int,
+        #[chumsky(format = "ptr[[{0}]]")]
+        Ptr(Box<Ty>),
+        #[chumsky(format = "ref[[{0}]]")]
+        Ref(Box<crate::recursive_values::Ty>),
+        #[chumsky(format = "fn({0}, {1})")]
+        Function(Box<Self>, Box<self::Ty>),
+        #[chumsky(format = "{0}")]
+        List(List<Self>),
+    }
+
+    fn assert_roundtrip<T>(text: &str)
+    where
+        T: for<'t> HasParser<'t, Output = T> + std::fmt::Display,
+    {
+        assert_eq!(parse_ast::<T>(text).unwrap().to_string(), text);
+    }
+
+    #[test]
+    fn recursive_values_roundtrip() {
+        for text in [
+            "int",
+            "ptr[ptr[int]]",
+            "ref[ptr[ref[int]]]",
+            "fn(ptr[int], list[fn(int, int)])",
+            "list[list[ptr[list[int]]]]",
+        ] {
+            assert_roundtrip::<Ty>(text);
+        }
+        let depth = 100;
+        assert_roundtrip::<Ty>(&format!("{}int{}", "ptr[".repeat(depth), "]".repeat(depth)));
+    }
+
+    #[test]
+    fn nested_errors_point_at_the_inner_token() {
+        let errors = parse_ast::<Ty>("ptr[list[float]]").unwrap_err();
+        assert_eq!((errors[0].span.start, errors[0].span.end), (9, 14));
+        assert!(errors[0].message.contains("'int'"), "{}", errors[0].message);
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Tree<T> {
+        #[chumsky(format = "leaf {0}")]
+        Leaf(T),
+        #[chumsky(format = "node({0}, {1})")]
+        Node(Box<Tree<T>>, List<Tree<T>>),
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Flip<A, const N: usize, B> {
+        #[chumsky(format = "first {0}")]
+        First(A),
+        #[chumsky(format = "second {0}")]
+        Second(Box<B>),
+        #[chumsky(format = "flip({0})")]
+        Swap(Box<Flip<B, { N }, A>>),
+    }
+
+    #[test]
+    fn recursive_values_can_swap_type_arguments() {
+        assert_roundtrip::<Flip<i64, 2, bool>>("flip(first true)");
+        assert_roundtrip::<Flip<i64, 2, bool>>("flip(second 42)");
+    }
+
+    #[test]
+    fn generic_recursive_values_roundtrip() {
+        assert_roundtrip::<Tree<i64>>("node(node(leaf 1, list[leaf 2]), list[leaf 3])");
+        assert_roundtrip::<Tree<Ty>>("node(leaf ptr[int], list[leaf int])");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value)]
+    enum MapFlip<A, const N: usize, B> {
+        #[chumsky(format = "first({0})")]
+        First(BTreeMap<A, i64>),
+        #[chumsky(format = "second {0}")]
+        Second(B),
+        #[chumsky(format = "list({0})")]
+        List(#[chumsky(with = StrictList::<1>)] Vec<A>),
+        #[chumsky(format = "flip({0})")]
+        Swap(Box<MapFlip<B, N, A>>),
+    }
+
+    #[test]
+    fn swapped_parameters_keep_map_and_adapter_bounds() {
+        let map = parse_ast::<MapFlip<i64, 2, bool>>("flip(first(true: 42))").unwrap();
+        assert_eq!(
+            map.into_root(),
+            MapFlip::Swap(Box::new(MapFlip::First(BTreeMap::from([(true, 42)]))))
+        );
+        let list = parse_ast::<MapFlip<i64, 2, bool>>("flip(list(false))").unwrap();
+        assert_eq!(
+            list.into_root(),
+            MapFlip::Swap(Box::new(MapFlip::List(vec![false])))
+        );
+        assert!(parse_ast::<MapFlip<i64, 2, bool>>("flip(list())").is_err());
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value)]
+    enum Rotation<A, B, C> {
+        #[chumsky(format = "map({0})")]
+        Map(BTreeMap<A, i64>),
+        #[chumsky(format = "pair({0}, {1})")]
+        Pair(B, C),
+        #[chumsky(format = "rotate({0})")]
+        Rotate(Box<Rotation<B, C, A>>),
+    }
+
+    #[test]
+    fn recursive_bounds_follow_more_than_one_rotation() {
+        let text = "rotate(rotate(map(true: 42)))";
+        let value = parse_ast::<Rotation<i64, String, bool>>(text).unwrap();
+        assert_eq!(
+            value.into_root(),
+            Rotation::Rotate(Box::new(Rotation::Rotate(Box::new(Rotation::Map(
+                BTreeMap::from([(true, 42)])
+            )))))
+        );
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "map({children})")]
+    struct NamedTree<K> {
+        children: BTreeMap<K, Self>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "map({children})")]
+    struct UnorderedTree<K: Eq + Hash> {
+        children: HashMap<K, Self>,
+    }
+
+    #[test]
+    fn recursive_maps_infer_parser_bounds() {
+        let ordered = parse_ast::<NamedTree<i64>>("map(1: map(2: map()))").unwrap();
+        assert!(ordered.children[&1].children[&2].children.is_empty());
+
+        let unordered = parse_ast::<UnorderedTree<i64>>("map(1: map(2: map()))").unwrap();
+        assert!(unordered.children[&1].children[&2].children.is_empty());
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser)]
+    #[chumsky(value, format = "ordered({entries})")]
+    struct OrderedKeys<T> {
+        entries: BTreeMap<Self, T>,
+    }
+
+    #[derive(Clone, Debug, HasParser)]
+    #[chumsky(value, format = "hashed {id} ({entries})")]
+    struct HashedKeys<T> {
+        id: T,
+        entries: HashMap<Self, i64>,
+    }
+
+    // Key identity depends only on the id.
+    impl<T: PartialEq> PartialEq for HashedKeys<T> {
+        fn eq(&self, other: &Self) -> bool {
+            self.id == other.id
+        }
+    }
+
+    impl<T: Eq> Eq for HashedKeys<T> {}
+
+    impl<T: Hash> Hash for HashedKeys<T> {
+        fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+            self.id.hash(state);
+        }
+    }
+
+    #[test]
+    fn recursive_map_keys_preserve_order_and_hash_bounds() {
+        let ordered = parse_ast::<OrderedKeys<i64>>("ordered(ordered(): 1)").unwrap();
+        assert_eq!(ordered.entries.values().next(), Some(&1));
+        let hashed = parse_ast::<HashedKeys<i64>>("hashed 1 (hashed 2 (): 3)").unwrap();
+        assert_eq!(hashed.entries.values().next(), Some(&3));
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser, PrettyPrint)]
+    #[chumsky(value, format = "pair({first}, {second})")]
+    struct Pair<T, U> {
+        first: T,
+        second: Box<U>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, HasParser)]
+    #[chumsky(value, format = "keys({entries})")]
+    struct WrappedKeys<T> {
+        entries: BTreeMap<Pair<T, Self>, i64>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "values({entries})")]
+    struct WrappedValues<T> {
+        entries: HashMap<i64, Pair<T, Self>>,
+    }
+
+    #[test]
+    fn recursive_map_wrappers_infer_independent_parser_bounds() {
+        let keys = parse_ast::<WrappedKeys<i64>>("keys(pair(1, keys()): 2)").unwrap();
+        assert_eq!(keys.entries.keys().next().unwrap().first, 1);
+        let values = parse_ast::<WrappedValues<i64>>("values(1: pair(2, values()))").unwrap();
+        assert_eq!(values.entries[&1].first, 2);
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
+    #[chumsky(value)]
+    enum Chain<T> {
+        #[chumsky(format = "end")]
+        End,
+        #[chumsky(format = "{0}")]
+        Link(Pair<T, Self>),
+    }
+
+    #[test]
+    fn recursive_wrapper_infers_parser_and_display_bounds() {
+        assert_roundtrip::<Chain<i64>>("pair(1, pair(2, end))");
+    }
+
+    #[derive(PrettyPrint)]
+    #[chumsky(value)]
+    enum Signature {
+        #[chumsky(format = "int")]
+        Int,
+        #[chumsky(format = "{0} -> {1}")]
+        Arrow(Box<Self>, Box<Self>),
+    }
+
+    #[test]
+    fn printer_only_formats_can_start_with_self() {
+        let arrow = Signature::Arrow(Box::new(Signature::Int), Box::new(Signature::Int));
+        assert_eq!(arrow.to_string(), "int -> int");
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{value} ({children})")]
+    struct StrictTree<T> {
+        value: T,
+        #[chumsky(with = StrictList)]
+        children: Vec<StrictTree<T>>,
+    }
+
+    #[test]
+    fn strict_lists_can_hold_generic_recursive_values() {
+        let tree = parse_ast::<StrictTree<i64>>("1 (2 (), 3 ())").unwrap();
+        assert_eq!(tree.children[1].value, 3);
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "{items} {next}")]
+    struct StrictPrefix {
+        #[chumsky(with = StrictList::<1>)]
+        items: Vec<i64>,
+        next: Vec<Self>,
+    }
+
+    #[test]
+    fn non_empty_strict_list_prefix_allows_recursion() {
+        let value = parse_ast::<StrictPrefix>("1, 2 3").unwrap();
+        assert_eq!(value.items, [1, 2]);
+        assert_eq!(value.next[0].items, [3]);
+        assert!(value.next[0].next.is_empty());
+    }
+
+    #[derive(Clone, Debug, PartialEq, HasParser)]
+    #[chumsky(value, format = "item {id} ({children}) <{named}>[then {next}]")]
+    struct Item {
+        id: i64,
+        children: Vec<Item>,
+        named: BTreeMap<String, Item>,
+        next: Option<Box<Item>>,
+    }
+
+    #[test]
+    fn collections_and_optional_sections_may_hold_the_value() {
+        let item = parse_ast::<Item>(
+            "item 1 (item 2 () <>, item 3 () <>) <\"a\": item 4 () <>> then item 5 () <>",
+        )
+        .unwrap();
+        assert_eq!(
+            item.children.iter().map(|c| c.id).collect::<Vec<_>>(),
+            [2, 3]
+        );
+        assert_eq!(item.named["a"].id, 4);
+        assert_eq!(item.next.as_ref().unwrap().id, 5);
+    }
+}
+
 /// Names that the parser prelude or the generated code could shadow.
 mod shadowed_names {
     use kirin::parsers::HasParser;

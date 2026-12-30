@@ -152,7 +152,10 @@ impl Syntax<'_> {
             .as_ref()
             .ok_or_else(|| syn::Error::new(stmt.name.span(), "missing chumsky format attribute"))?;
         let collected = &syntax.fields;
-        let occurrences = validate_format(stmt, format, collected)?.occurrences;
+        let mut occurrences = validate_format(stmt, format, collected)?.occurrences;
+        for occurrence in &mut occurrences {
+            occurrence.recursive = syntax.recursive.contains(&occurrence.field.index);
+        }
         let ir_type = &ir_input.attrs.ir_type;
 
         let chain::ParserChain {
