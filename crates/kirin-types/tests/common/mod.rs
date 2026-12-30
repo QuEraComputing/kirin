@@ -148,6 +148,11 @@ impl Fixture {
         }
     }
 
+    /// `term` as text, under `depth` binders named `a0` (outermost) onwards.
+    pub fn show(&self, term: StaticTermId, depth: usize) -> String {
+        self.statics.display(term, depth).to_string()
+    }
+
     pub fn check(&self, term: StaticTermId) -> Result<TestKind, KindError<IntKind>> {
         self.statics.check_kind(term)
     }
