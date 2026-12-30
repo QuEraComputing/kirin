@@ -1,3 +1,4 @@
+mod array_impl;
 mod domain;
 mod interpreter_impl;
 mod lattice_impl;

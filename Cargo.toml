@@ -167,6 +167,7 @@ kirin-test-languages = { workspace = true, features = [
   "pretty",
   "simple-language",
   "struct-language",
+  "array-language",
   "point-array-language",
 ] }
 kirin-test-utils = { workspace = true, features = ["roundtrip"] }

@@ -7,11 +7,13 @@ edition = "2024"
 [dependencies]
 num-traits.workspace = true
 kirin-arith = { workspace = true }
+kirin-array = { path = "../../kirin-array", version = "0.1.0", default-features = false }
 kirin-scf = { workspace = true }
 kirin-bitwise = { workspace = true }
 kirin-cmp = { workspace = true }
 kirin-interpreter = { workspace = true }
 kirin-ir = { workspace = true }
+kirin-prettyless = { workspace = true }
 
 [dev-dependencies]
 kirin-test-utils = { workspace = true }

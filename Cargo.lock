@@ -841,10 +841,12 @@ name = "kirin-constprop"
 version = "0.1.0"
 dependencies = [
  "kirin-arith",
+ "kirin-array",
  "kirin-bitwise",
  "kirin-cmp",
  "kirin-interpreter",
  "kirin-ir",
+ "kirin-prettyless",
  "kirin-scf",
  "kirin-test-utils",
  "num-traits",
