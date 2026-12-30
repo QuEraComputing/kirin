@@ -72,14 +72,25 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     /// it under the quantifiers of a statement signature. Instantiating
     /// the result with the original free variables gives back `term`.
     ///
+    /// Despite the name, the result is usually *not* locally closed: the new
+    /// `Bound` variables have no binder until the caller adds one. For
+    /// example, closing `int(x)` over `x` gives the open term
+    /// `int(Bound(0))`, and only wrapping it in `∀` gives the closed term
+    /// `∀. int(Bound(0))`.
+    ///
     /// # Panics
     ///
-    /// Panics if shifting an existing bound index would overflow.
+    /// Panics if `vars` contains a variable twice, or if shifting an existing
+    /// bound index would overflow.
     pub fn close(&mut self, term: StaticTermId, vars: &[StaticVarId]) -> StaticTermId {
         if vars.is_empty() {
             return term;
         }
         let k = vars.len();
+        assert!(
+            (1..k).all(|i| !vars[..i].contains(&vars[i])),
+            "close needs distinct variables"
+        );
         let Ok(closed) = self.map_term::<Infallible>(term, 0, &|statics, _, node, depth| {
             Ok(match *node {
                 StaticTerm::Free(x) => vars

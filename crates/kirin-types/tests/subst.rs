@@ -91,6 +91,15 @@ fn close_then_instantiate_gives_back_the_term() {
 }
 
 #[test]
+#[should_panic(expected = "distinct variables")]
+fn close_rejects_a_repeated_variable() {
+    let mut f = Fixture::new();
+    let var = f.statics.fresh_var(int(), None);
+    let x = f.term(StaticTerm::Free(var));
+    f.statics.close(x, &[var, var]);
+}
+
+#[test]
 fn instantiate_preserves_sharing_and_allocates_one_node_per_changed_parent() {
     const LEVELS: usize = 20;
     let mut f = Fixture::new();
