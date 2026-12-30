@@ -117,6 +117,15 @@ class Lambda(ir.Statement):
     body: ir.Region = info.region(multi=True)
     result: ir.ResultValue = info.result(types.MethodType)
 
+    @property
+    def method_arg_names(self) -> list[str] | None:
+        # Assignments can rename SSA values. Bind keywords to the declared
+        # parameters, retaining the implicit receiver at index zero.
+        args = self.body.blocks[0].args
+        if len(self.slots) == len(args) - 1:
+            return [args[0].name or "%0", *self.slots]
+        return None
+
     def check(self) -> None:
         assert self.body.blocks, "lambda body must not be empty"
 

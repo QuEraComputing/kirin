@@ -1,7 +1,7 @@
 import pytest
 
 from kirin import ir, types, lowering
-from kirin.prelude import python_no_opt
+from kirin.prelude import basic, basic_no_opt, python_no_opt
 from kirin.dialects import cf, func
 
 lower = lowering.Python(python_no_opt)
@@ -110,3 +110,103 @@ def test_func_kw_call():
     assert len(stmt.inputs) == 2
     assert stmt.inputs[0] is code.body.blocks[0].args[1]
     assert stmt.inputs[1] is code.body.blocks[0].args[2]
+
+
+def test_unexpected_method_keyword():
+    @basic
+    def twice(n: int):
+        return n * 2
+
+    with pytest.raises(
+        lowering.BuildError, match="twice got an unexpected keyword argument 'extra'"
+    ):
+
+        @basic
+        def caller():
+            return twice(5, extra=1)
+
+
+@pytest.mark.parametrize("group", [basic, basic_no_opt])
+def test_closure_keyword_order(group):
+    @group
+    def factory():
+        def inner(a: int, inner_self: int):
+            return a - inner_self
+
+        return inner
+
+    subtract = factory()
+
+    @group
+    def caller():
+        return (
+            subtract(a=8, inner_self=3),
+            subtract(inner_self=3, a=8),
+            subtract(8, inner_self=3),
+        )
+
+    assert caller() == (5, 5, 5)
+
+
+def test_closure_receiver_is_not_a_keyword():
+    @basic
+    def factory():
+        def inner(v: int):
+            return v
+
+        return inner
+
+    identity = factory()
+    with pytest.raises(
+        lowering.BuildError, match="unexpected keyword argument 'inner_self'"
+    ):
+
+        @basic
+        def caller():
+            return identity(inner_self=7)
+
+
+def test_method_keyword_already_bound():
+    @basic
+    def subtract(a: int, b: int):
+        return a - b
+
+    with pytest.raises(lowering.BuildError, match="multiple values for argument 'a'"):
+
+        @basic
+        def caller():
+            return subtract(8, a=3)
+
+
+@pytest.mark.parametrize("names", [["value"], ["self", "value"]])
+def test_explicit_keyword_names(names):
+    @basic_no_opt
+    def identity(v: int):
+        return v
+
+    alias = ir.Method(basic_no_opt, identity.code, arg_names=names)
+
+    @basic_no_opt
+    def caller():
+        return alias(value=3)
+
+    assert caller() == 3
+
+
+@pytest.mark.parametrize("group", [basic, basic_no_opt])
+def test_closure_keyword_survives_chained_assignment(group):
+    @group
+    def factory():
+        def inner(inner_self: int, b: int):
+            x = y = inner_self
+            return x + y - b
+
+        return inner
+
+    combine = factory()
+
+    @group
+    def caller():
+        return combine(b=3, inner_self=8)
+
+    assert caller() == 13

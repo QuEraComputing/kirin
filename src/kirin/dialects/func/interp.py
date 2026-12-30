@@ -50,7 +50,8 @@ class Interpreter(MethodTable):
                 dialects=interp.dialects,
                 code=stmt,
                 nargs=len(stmt.body.blocks[0].args),
-                arg_names=[
+                arg_names=stmt.method_arg_names
+                or [
                     arg.name or f"%{idx}"
                     for idx, arg in enumerate(stmt.body.blocks[0].args)
                 ],

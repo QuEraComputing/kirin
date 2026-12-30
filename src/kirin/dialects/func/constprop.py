@@ -73,6 +73,7 @@ class DialectConstProp(MethodTable):
                     ir.Method(
                         dialects=interp.dialects,
                         code=stmt,
+                        arg_names=stmt.method_arg_names,
                         fields=tuple(each.data for each in captured),
                     )
                 ),

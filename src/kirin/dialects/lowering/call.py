@@ -33,9 +33,29 @@ class Lowering(lowering.FromPythonAST):
             raise lowering.BuildError("method has no argument names, cannot use kwargs")
 
         if method.arg_names and keys:
-            for name in method.arg_names:
-                if name in keys:
-                    inputs.append(kwargs_[name])
+            names = method.arg_names
+            if (
+                type(method.code.get_trait(ir.CallableStmtInterface))
+                is func.FuncOpCallableInterface
+            ):
+                # Generated methods include the receiver in arg_names. Its name
+                # can collide with a parameter. Explicit lists may omit it.
+                if len(names) == method.nargs:
+                    names = names[1:]
+                for name in names[: len(args)]:
+                    if name in kwargs_:
+                        raise lowering.BuildError(
+                            f"{method.sym_name} got multiple values for argument {name!r}"
+                        )
+            for name in names:
+                if name in kwargs_:
+                    inputs.append(kwargs_.pop(name))
+
+        if kwargs_:
+            key = next(iter(kwargs_))
+            raise lowering.BuildError(
+                f"{method.sym_name} got an unexpected keyword argument {key!r}"
+            )
 
         stmt = func.Invoke(tuple(inputs), callee=method)
         stmt.result.type = method.return_type or types.Any
