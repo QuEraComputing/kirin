@@ -1,5 +1,11 @@
 from kirin import lowering
-from kirin.prelude import python_no_opt
+from kirin.prelude import (
+    basic,
+    structural,
+    basic_no_opt,
+    python_no_opt,
+    structural_no_opt,
+)
 from kirin.dialects import cf, func
 
 lower = lowering.Python(python_no_opt)
@@ -113,6 +119,41 @@ def test_recursive_ifelse():
     assert code.body.blocks[2].last_stmt.else_successor is code.body.blocks[4]
     assert isinstance(code.body.blocks[3].last_stmt, func.Return)
     assert isinstance(code.body.blocks[4].last_stmt, func.Return)
+
+
+def test_if_uses_the_tested_binding_after_chained_assignment():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def choose(flag: bool):
+            x = y = flag
+            y = not flag
+            if x:
+                answer = y
+            else:
+                answer = not y
+            return answer, y
+
+        assert choose(True) == (False, False)
+        assert choose(False) == (False, True)
+
+
+def test_named_condition_preserves_skipped_loop_writes():
+    for prelude in (structural_no_opt, structural, basic_no_opt, basic):
+
+        @prelude
+        def repeat(n: int, seed: bool, flag: bool):
+            x = y = seed
+            for i in range(n):
+                if x:
+                    x = y = not flag
+                if x:
+                    y = flag
+            return x, y
+
+        assert repeat(0, True, True) == (True, True)
+        assert repeat(2, True, True) == (False, False)
+        assert repeat(2, True, False) == (True, False)
 
 
 def test_ifelse_order_independent_of_hash_seed(tmp_path):

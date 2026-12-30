@@ -117,21 +117,25 @@ class CfLowering(lowering.FromPythonAST):
 
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
         cond = state.lower(node.test).expect_one()
+        # After x = y = flag, the shared SSA value can be named y even in "if x".
+        cond_name = cond.name
+        if cond_name and isinstance(node.test, ast.Name):
+            cond_name = node.test.id
         frame = state.current_frame
         before_block = frame.curr_block
 
         with state.frame(node.body, region=frame.curr_region) as if_frame:
-            true_cond = if_frame.entr_block.args.append_from(types.Bool, cond.name)
-            if cond.name:
-                if_frame.defs[cond.name] = true_cond
+            true_cond = if_frame.entr_block.args.append_from(types.Bool, cond_name)
+            if cond_name:
+                if_frame.defs[cond_name] = true_cond
 
             if_frame.exhaust()
             self.branch_next_if_not_terminated(if_frame)
 
         with state.frame(node.orelse, region=frame.curr_region) as else_frame:
-            true_cond = else_frame.entr_block.args.append_from(types.Bool, cond.name)
-            if cond.name:
-                else_frame.defs[cond.name] = true_cond
+            true_cond = else_frame.entr_block.args.append_from(types.Bool, cond_name)
+            if cond_name:
+                else_frame.defs[cond_name] = true_cond
             else_frame.exhaust()
             self.branch_next_if_not_terminated(else_frame)
 
