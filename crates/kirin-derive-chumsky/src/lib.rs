@@ -87,11 +87,23 @@ impl Layout for PrettyPrintLayout {
 /// Fields borrowing source text use the type's lifetime. With several
 /// lifetimes, the one borrowing the source must be named `'t`.
 ///
-/// The parser is built eagerly from the field types' parsers, so a value
-/// cannot contain itself, even through a `Box`: there is no recursive value
-/// grammar. The derive reports a direct self-reference, also inside standard
-/// containers. It cannot see one through another type or a custom wrapper;
-/// building such a parser overflows the stack.
+/// A value may contain itself, as in `Box<Self>` or `List<Self>`. The parser of
+/// a field whose type names the value is built when it first runs. The derive
+/// recognizes `Self`, the bare type name, and paths starting with `crate::`,
+/// `self::` or `super::` that end in that name. It cannot resolve aliases or
+/// distinguish another type of the same name on those paths. The format
+/// needs a token before such a field, unless a wrapper type's own parser reads
+/// one first; the derive reports a missing token only for `Self` and standard
+/// containers, including lists parsed with `StrictList`. For recursive wrappers,
+/// independent generic arguments are assumed to parse into themselves.
+/// When recursion permutes type parameters, the derive applies the same
+/// field and adapter bounds to each permutation. It does not infer general
+/// type transformations such as `Tree<T>` containing `Tree<Vec<T>>`.
+/// A preceding array or `StrictList` field counts as consuming
+/// input when the derive can see that its length or minimum is positive.
+/// The derive sees only the field types of this value, so two
+/// values that contain each other still overflow the stack when their parser
+/// is built.
 ///
 /// ```ignore
 /// #[derive(Clone, Debug, PartialEq, HasParser)]
@@ -169,6 +181,9 @@ fn derive_syntax(input: TokenStream, derive_parser: bool) -> TokenStream {
 
 /// Derive a Kirin printer. On a `#[chumsky(value)]` type, this also generates
 /// `Display`. Every field must appear in the format and implement `Display`.
+/// For a recursive wrapper, the derive adds `Display` bounds to generic type
+/// arguments that do not contain the value itself. Put any additional
+/// requirements of a custom wrapper on the value definition.
 /// The value printer supports literal tokens, field interpolations, and a
 /// single trailing optional section with one `Option<T>` field.
 ///

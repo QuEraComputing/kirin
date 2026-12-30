@@ -333,6 +333,9 @@ impl Syntax<'_> {
         match field.collection {
             // Validation requires Option fields to be inside an optional section.
             // The section parser supplies the Option for the entire group.
+            Collection::Single | Collection::Option if occurrence.recursive => {
+                quote! { #crate_path::FieldParser::lazy(|| #base) }
+            }
             Collection::Single | Collection::Option => base,
             Collection::Vec => quote! {
                 #base

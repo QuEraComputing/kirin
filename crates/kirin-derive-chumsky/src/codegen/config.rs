@@ -2,6 +2,7 @@
 //! same field selection, region scopes, generic parameters and trait bounds.
 use std::collections::{HashMap, HashSet};
 
+use super::value_recursion::self_reference;
 use super::{AstShape, ImplBounds, filter_ast_fields, format_for_statement};
 use crate::{
     ChumskyLayout,
@@ -17,6 +18,8 @@ pub(crate) struct StatementSyntax<'a> {
     pub format: Option<Format<'a>>,
     pub fields: Vec<FieldInfo<ChumskyLayout>>,
     pub isolated: HashSet<usize>,
+    /// Parsed fields of a value whose type names the value itself.
+    pub recursive: HashSet<usize>,
     pub fixed_results: usize,
     pub variadic: bool,
     mentioned: HashSet<usize>,
@@ -82,6 +85,7 @@ impl<'a> Syntax<'a> {
         let fields = stmt.collect_fields();
         let mut mentioned = HashSet::new();
         let mut isolated = HashSet::new();
+        let mut recursive = HashSet::new();
         if input.extra_attrs.isolated {
             isolated.extend(stmt.digraphs().map(|f| f.index));
         }
@@ -95,10 +99,9 @@ impl<'a> Syntax<'a> {
                     if mentioned.insert(field.index)
                         && input.extra_attrs.value
                         && let Some(attribute) = Attribute::of(field)
-                        // An explicit adapter need not parse the field's own type.
-                        && attribute.with.is_none()
+                        && self_reference(&input.name, attribute.ty).is_some()
                     {
-                        super::value_recursion::reject_recursive_field(&input.name, attribute.ty)?;
+                        recursive.insert(field.index);
                     }
                     if matches!(option, FormatOption::Body(BodyProjection::Statements)) {
                         isolated.insert(field.index);
@@ -128,6 +131,7 @@ impl<'a> Syntax<'a> {
             fields,
             mentioned,
             isolated,
+            recursive,
             fixed_results,
             variadic,
         })

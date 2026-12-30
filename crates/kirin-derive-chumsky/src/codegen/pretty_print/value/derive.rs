@@ -30,6 +30,7 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
             let target =
                 variant.map_or_else(|| quote! { Self }, |variant| quote! { Self::#variant });
             ValuePrinter::arm(
+                &input.name,
                 stmt,
                 &syntax.statements[&stmt.name],
                 target,
@@ -55,6 +56,7 @@ pub(crate) fn derive_value_print(ast: syn::DeriveInput) -> syn::Result<TokenStre
             .predicates
             .push(syn::parse_quote!(#ty: ::core::fmt::Display));
     }
+    syntax.expand_recursive_bounds(&input, &mut generics)?;
     let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let name = &input.name;
     Ok(quote! {

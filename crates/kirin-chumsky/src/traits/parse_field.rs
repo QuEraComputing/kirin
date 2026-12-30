@@ -54,6 +54,15 @@ impl FieldParser {
             .collect::<Vec<_>>()
             .boxed()
     }
+
+    /// Build the parser when it first runs, so that the parser of a recursive
+    /// value can contain itself.
+    pub fn lazy<'t, I: TokenInput<'t>, T: 't>(
+        build: fn() -> BoxedParser<'t, I, T>,
+    ) -> BoxedParser<'t, I, T> {
+        let parser = std::cell::OnceCell::new();
+        custom(move |input| input.parse(parser.get_or_init(build))).boxed()
+    }
 }
 
 impl<'t, T: super::HasParser<'t>> ParseField<'t, T> for T {

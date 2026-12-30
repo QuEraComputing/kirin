@@ -6,13 +6,13 @@ error[E0277]: the trait bound `kirin::prelude::SSAValue: ParseField<'t, kirin::p
   |
   = help: the following other types implement trait `HasParser<'t>`:
             &'t str
+            Box<T>
             Function
             ModuleSymbolRef
             NameofSSAValue<'t>
             Signature<T>
             SpecializedFunction
             String
-            SymbolName<'t>
           and $N others
   = note: required for `kirin::prelude::SSAValue` to implement `ParseField<'t, kirin::prelude::SSAValue>`
 note: required by a bound in `parse_required_field`
@@ -31,13 +31,13 @@ error[E0277]: the trait bound `kirin::prelude::SSAValue: HasParser<'_>` is not s
   |
   = help: the following other types implement trait `HasParser<'t>`:
             &'t str
+            Box<T>
             Function
             ModuleSymbolRef
             NameofSSAValue<'t>
             Signature<T>
             SpecializedFunction
             String
-            SymbolName<'t>
           and $N others
   = note: required for `kirin::prelude::SSAValue` to implement `ParseField<'t, kirin::prelude::SSAValue>`
   = note: this error originates in the derive macro `HasParser` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -50,13 +50,13 @@ error[E0277]: the trait bound `kirin::prelude::Symbol: ParseField<'t, kirin::pre
   |
   = help: the following other types implement trait `HasParser<'t>`:
             &'t str
+            Box<T>
             Function
             ModuleSymbolRef
             NameofSSAValue<'t>
             Signature<T>
             SpecializedFunction
             String
-            SymbolName<'t>
           and $N others
   = note: required for `kirin::prelude::Symbol` to implement `ParseField<'t, kirin::prelude::Symbol>`
 note: required by a bound in `parse_required_field`
@@ -75,13 +75,13 @@ error[E0277]: the trait bound `kirin::prelude::Symbol: HasParser<'_>` is not sat
   |
   = help: the following other types implement trait `HasParser<'t>`:
             &'t str
+            Box<T>
             Function
             ModuleSymbolRef
             NameofSSAValue<'t>
             Signature<T>
             SpecializedFunction
             String
-            SymbolName<'t>
           and $N others
   = note: required for `kirin::prelude::Symbol` to implement `ParseField<'t, kirin::prelude::Symbol>`
   = note: this error originates in the derive macro `HasParser` (in Nightly builds, run with -Z macro-backtrace for more info)
