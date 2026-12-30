@@ -191,3 +191,22 @@ def test_explicit_keyword_names(names):
         return alias(value=3)
 
     assert caller() == 3
+
+
+@pytest.mark.parametrize("group", [basic, basic_no_opt])
+def test_closure_keyword_survives_chained_assignment(group):
+    @group
+    def factory():
+        def inner(inner_self: int, b: int):
+            x = y = inner_self
+            return x + y - b
+
+        return inner
+
+    combine = factory()
+
+    @group
+    def caller():
+        return combine(b=3, inner_self=8)
+
+    assert caller() == 13
