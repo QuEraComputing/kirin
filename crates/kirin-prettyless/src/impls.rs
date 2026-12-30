@@ -218,8 +218,20 @@ impl_pretty_print_via_display!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usiz
 
 // Macro to reduce boilerplate for floating point types (need decimal point)
 macro_rules! impl_pretty_print_float {
-    ($($ty:ty),*) => {
+    ($($ty:ty => $literal:ident),*) => {
         $(
+            pub fn $literal(value: $ty) -> String {
+                if value.is_nan() {
+                    "nan".to_owned()
+                } else if value.is_infinite() {
+                    if value.is_sign_positive() { "inf" } else { "-inf" }.to_owned()
+                } else if value.fract() == 0.0 {
+                    format!("{value:.1}")
+                } else {
+                    value.to_string()
+                }
+            }
+
             impl PrettyPrint for $ty {
                 fn namespaced_pretty_print<'a, L: Dialect + PrettyPrint>(
                     &self,
@@ -229,28 +241,14 @@ macro_rules! impl_pretty_print_float {
                 where
                     L::Type: std::fmt::Display,
                 {
-                    // Handle special float values explicitly so output roundtrips
-                    // through the parser (NaN and Inf have no decimal representation).
-                    if self.is_nan() {
-                        return doc.text("nan");
-                    }
-                    if self.is_infinite() {
-                        return doc.text(if self.is_sign_positive() { "inf" } else { "-inf" });
-                    }
-                    // Ensure we always print as a float (with decimal point)
-                    if self.fract() == 0.0 {
-                        doc.text(format!("{:.1}", self))
-                    } else {
-                        doc.text(self.to_string())
-                    }
+                    doc.text($literal(*self))
                 }
             }
         )*
     };
 }
 
-// Implement for all floating point types
-impl_pretty_print_float!(f32, f64);
+impl_pretty_print_float!(f32 => format_f32, f64 => format_f64);
 
 impl PrettyPrint for bool {
     fn namespaced_pretty_print<'a, L: Dialect + PrettyPrint>(

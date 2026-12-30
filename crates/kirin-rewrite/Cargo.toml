@@ -8,11 +8,13 @@ edition = "2024"
 kirin-database = { workspace = true }
 kirin-ir = { workspace = true }
 kirin-wildcard = { workspace = true }
+rustc-hash = "2.1.1"
 
 [dev-dependencies]
 kirin = { workspace = true }
 kirin-arith = { workspace = true }
 kirin-cf = { workspace = true }
 kirin-function = { workspace = true }
+kirin-tuple = { workspace = true }
 kirin-scf = { workspace = true }
-kirin-test-languages = { workspace = true, features = ["arith-function-language", "graph-function-language", "scf-function-language"] }
+kirin-test-languages = { workspace = true, features = ["arith-function-language", "graph-function-language", "optional-spacing-language", "scf-function-language"] }

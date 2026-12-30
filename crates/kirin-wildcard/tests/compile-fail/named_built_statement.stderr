@@ -1,0 +1,5 @@
+error: `@` cannot name a statement built in the body of `rewrite!`
+  --> tests/compile-fail/named_built_statement.rs:15:15
+   |
+15 |         let n @ y = create![Arith::neg(x)];
+   |               ^

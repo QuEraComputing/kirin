@@ -47,6 +47,73 @@ fn preserves_punctuation_and_result_names() {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum DottedStatements {
+    #[chumsky(format = "$link {left}.{right}")]
+    Link { left: SSAValue, right: SSAValue },
+    #[chumsky(format = "$slot {value}.3")]
+    Slot { value: SSAValue },
+    #[chumsky(format = "$index {value}.{index}")]
+    Index { value: SSAValue, index: u32 },
+    #[chumsky(format = "$prefix 3.{value}")]
+    Prefix { value: SSAValue },
+    #[chumsky(format = "$literal lead.3 {value}")]
+    Literal { value: u32 },
+    #[chumsky(format = "$quoted lead.{value}")]
+    Quoted { value: String },
+    #[chumsky(format = "$short v.1 {value}")]
+    Short { value: u32 },
+    #[chumsky(format = "$optional {value}[.3 {tag}]")]
+    Optional {
+        value: SSAValue,
+        tag: Option<String>,
+    },
+    #[chumsky(format = "$literal_optional lead[.3 {tag}]")]
+    LiteralOptional { tag: Option<String> },
+    #[chumsky(format = "$strings {left}.{right}")]
+    Strings { left: String, right: String },
+}
+
+#[test]
+fn dots_stay_compact_when_tokens_cannot_merge() {
+    let inputs = [("f", ArithType::F64), ("g", ArithType::F64)];
+    let cases = [
+        "link %f.%g",
+        "slot %f.3",
+        "index %f.3",
+        "prefix 3.%f",
+        "literal lead.3 7",
+        r#"quoted lead."q""#,
+        "short v.1 3",
+        r#"optional %f.3 "q""#,
+        "optional %f",
+        r#"literal_optional lead.3 "q""#,
+        "literal_optional lead",
+        r#"strings "m"."n""#,
+    ];
+    let actual = cases.map(|source| {
+        let (stage, statement) = roundtrip::emit_statement::<DottedStatements>(source, &inputs);
+        roundtrip::render_statement(&stage, statement)
+    });
+    assert_eq!(actual, cases);
+}
+
+#[derive(Debug, Clone, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum RankedLiteral {
+    #[chumsky(format = "$cast {arg} as array<2x?xi64>")]
+    Cast { arg: SSAValue, result: ResultValue },
+}
+
+#[test]
+fn ranked_dimensions_in_format_literals_match_source() {
+    let source = "%a = cast %v as array<2x?xi64>";
+    let (stage, statement) =
+        roundtrip::emit_statement::<RankedLiteral>(source, &[("v", ArithType::F64)]);
+    assert_eq!(roundtrip::render_statement(&stage, statement), source);
+}
+
 #[test]
 fn rejects_wrong_fixed_result_counts() {
     for source in [
@@ -138,4 +205,46 @@ fn slashes_never_print_as_comments() {
             "{printed}"
         );
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Dialect, HasParser, PrettyPrint)]
+#[kirin(type = ArithType)]
+enum FormatExamples {
+    #[chumsky(format = r#"$quote "tag" {value}"#)]
+    Quote { value: i64 },
+    #[chumsky(format = "$literal 1 . 2 {value}")]
+    Literal { value: i64 },
+    #[chumsky(format = "$pair {left}.{right}")]
+    Pair { left: i64, right: i64 },
+    #[chumsky(format = "$dots a . . b {value}")]
+    Dots { value: i64 },
+    #[chumsky(format = "$range a .. . b {value}")]
+    Range { value: i64 },
+    #[chumsky(format = "$punct <tag>? :: ! @entry #meta {value}")]
+    Punctuation { value: i64 },
+}
+
+#[test]
+fn statement_formats_preserve_literal_tokens() {
+    use kirin::parsers::parse_ast;
+
+    let cases = [
+        (r#"quote "tag" 0"#, r#"quote "tag" 0"#),
+        ("literal 1 . 2 0", "literal 1 . 2 0"),
+        ("pair 1 . 2", "pair 1 . 2"),
+        ("dots a . . b 0", "dots a. .b 0"),
+        ("range a .. . b 0", "range a .. .b 0"),
+        (
+            "punct<tag> ? :: ! @entry #meta 0",
+            "punct<tag> ? :: ! @entry #meta 0",
+        ),
+    ];
+    let actual = cases.map(|(source, _)| {
+        let (stage, statement) = roundtrip::emit_statement::<FormatExamples>(source, &[]);
+        let printed = roundtrip::render_statement(&stage, statement);
+        let parses = parse_ast::<FormatExamples>(&printed).is_ok();
+        (printed, parses)
+    });
+    let expected = cases.map(|(_, output)| (output.to_owned(), true));
+    assert_eq!(actual, expected);
 }

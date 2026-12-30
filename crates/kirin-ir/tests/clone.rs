@@ -276,12 +276,12 @@ fn forward_cfg() -> ForwardCfg {
     let b = stage.block().stmt(u).terminator(b_ret).new();
     let c_br = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(b)))
+        .definition(BuilderDialect::branch_no_operands(b))
         .new();
     let c = stage.block().stmt(compute).terminator(c_br).new();
     let a_br = stage
         .statement()
-        .definition(BuilderDialect::Branch(Successor::from_block(c)))
+        .definition(BuilderDialect::branch_no_operands(c))
         .new();
     let a = stage.block().terminator(a_br).new();
     let body = stage.cfg().add_block(a).add_block(b).add_block(c).new();
@@ -446,7 +446,7 @@ fn a_clone_copies_every_block_argument_and_can_reuse_its_map() {
     let x = stage.block_argument().index(0);
     let jump = stage
         .statement()
-        .definition(BuilderDialect::Jump(Successor::from_block(next), vec![x]))
+        .definition(BuilderDialect::Branch(Successor::from_block(next), vec![x]))
         .new();
     let entry = stage.block().argument(TestType::I32).terminator(jump).new();
     let body = stage.cfg().add_block(entry).add_block(next).new();
@@ -472,7 +472,7 @@ fn a_clone_copies_every_block_argument_and_can_reuse_its_map() {
         let jump2 = map.statement(jump).unwrap();
         assert_eq!(
             *definition(rw.stage(), jump2),
-            BuilderDialect::Jump(Successor::from_block(next2), vec![x2])
+            BuilderDialect::Branch(Successor::from_block(next2), vec![x2])
         );
         let use_a2 = map.statement(use_a).unwrap();
         assert_eq!(*definition(rw.stage(), use_a2), BuilderDialect::Use(a2));
@@ -590,11 +590,7 @@ fn a_clone_reuses_a_map_whose_earlier_copy_is_gone() {
 fn a_clone_reuses_a_map_whose_earlier_copy_of_a_self_reading_member_is_gone() {
     // A `DiGraph` member reading its own result: %r = compute %r.
     let mut stage = new_stage();
-    let r = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let r: SSAValue = stage.statement_result().ty(TestType::I32).new().into();
     let member = stage
         .statement()
         .definition(BuilderDialect::Compute(r, r.into()))

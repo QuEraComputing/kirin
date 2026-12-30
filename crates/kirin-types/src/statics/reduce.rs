@@ -1,18 +1,19 @@
 use crate::KindError;
 
-use super::{IndexKind, StaticSig, StaticTerm, StaticTermId, Statics};
+use super::{IndexKind, Kind, StaticSig, StaticTerm, StaticTermId, Statics};
 
 impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
     /// Folds constants in `term`: traverses `term` bottom-up, every
     /// constructor application whose arguments are all literals is replaced
     /// by the literal it evaluates to, if its [`StaticSig::eval`] gives one.
     ///
-    /// Fails if a constructor applied to literals has the wrong number of
-    /// arguments, or evaluates to a value of another kind than its
-    /// signature's result.
+    /// Fails if a constructor applied to literals has the wrong argument
+    /// count or kinds, or if its evaluated result has the wrong kind. Other
+    /// constructors are not checked, so success does not mean that `term` is
+    /// well-kinded: use [`check_kind`](Self::check_kind) for that.
     pub fn reduce(&mut self, term: StaticTermId) -> Result<StaticTermId, KindError<S>> {
-        self.map_term(term, 0, &|statics, original, node, _| {
-            statics.reduce_constructor(original, node)
+        self.map_term(term, 0, &|statics, original, node, depth| {
+            statics.reduce_constructor(original, node, depth)
         })
     }
 
@@ -22,6 +23,7 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
         &mut self,
         term: StaticTermId,
         node: &StaticTerm<S, C>,
+        depth: usize,
     ) -> Result<Option<StaticTermId>, KindError<S>> {
         let StaticTerm::Constructor(con, args) = node else {
             return Ok(None);
@@ -30,7 +32,7 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
         // Get the values of the literal args
         let Some(values) = args
             .iter()
-            .map(|arg| match &*self.terms[*arg] {
+            .map(|arg| match self.term(*arg) {
                 StaticTerm::Lit(value) => Some(value.clone()),
                 _ => None,
             })
@@ -45,10 +47,22 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
         if values.len() != sig.args.len() {
             return Err(KindError::ArityMismatch {
                 term,
-                shown: self.display(term, 0).to_string(),
+                shown: self.display(term, depth).to_string(),
                 expected: sig.args.len(),
                 found: values.len(),
             });
+        }
+
+        for ((&arg, value), expected) in args.iter().zip(&values).zip(sig.args) {
+            let found = Kind::Base(value.kind());
+            if found != expected {
+                return Err(KindError::KindMismatch {
+                    term: arg,
+                    shown: self.display(arg, depth).to_string(),
+                    expected,
+                    found,
+                });
+            }
         }
 
         let Some(value) = con.eval(&values) else {
@@ -61,7 +75,7 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
         if found != sig.result {
             return Err(KindError::EvalKind {
                 term,
-                shown: self.display(term, 0).to_string(),
+                shown: self.display(term, depth).to_string(),
                 expected: sig.result,
                 found,
             });

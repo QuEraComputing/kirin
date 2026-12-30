@@ -31,7 +31,7 @@ pub(in crate::derived) fn derive<L: Dialect>(
         let Some(BlockParent::CFG(parent)) = item.parent else {
             continue;
         };
-        let block = Block::from(Id(raw));
+        let block = Block::from(Id::from_raw(raw));
 
         // A block whose CFG is gone would otherwise be filed under a container
         // that no longer exists.
@@ -91,7 +91,7 @@ impl CFGBlocksMap {
             if item.deleted() {
                 continue;
             }
-            let cfg = CFG::from(Id(raw));
+            let cfg = CFG::from(Id::from_raw(raw));
 
             // A cfg whose body could not be derived has nothing to compare
             // against; the defect was already reported as a `Finding`.

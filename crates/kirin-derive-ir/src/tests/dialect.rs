@@ -64,7 +64,7 @@ fn test_dialect_derive_struct_with_cfg_block() {
 #[test]
 fn test_dialect_derive_struct_with_successors() {
     let input: syn::DeriveInput = syn::parse_quote! {
-        #[kirin(type = SimpleType)]
+        #[kirin(type = SimpleType, branch_statement)]
         struct Branch {
             target: Successor,
             args: Value,
@@ -116,7 +116,7 @@ fn test_dialect_derive_enum_wraps_with_terminator() {
         #[kirin(type = SimpleType)]
         enum CfOps {
             #[wraps]
-            Branch(BranchOp),
+            Branch(BranchStatement),
             #[wraps]
             #[kirin(terminator)]
             Return(ReturnOp),
@@ -284,7 +284,7 @@ fn test_dialect_derive_enum_wraps_with_extra_fields_from_impl() {
 #[test]
 fn test_dialect_derive_enum_builders_emit_constructors() {
     let input: syn::DeriveInput = syn::parse_quote! {
-        #[kirin(type = T, builders)]
+        #[kirin(type = T, builders, branch_statement)]
         enum Arith<T: CompileTimeValue> {
             Add {
                 lhs: SSAValue,
@@ -440,6 +440,20 @@ fn test_lift_project_derive_wrapper_enum_without_wraps() {
     insta::assert_snapshot!(code);
 }
 
+/// Without `#[wraps]`, a boxed field still lifts from and projects to the
+/// boxed type, as with `#[wraps]`.
+#[test]
+fn test_lift_project_derive_wrapper_enum_without_wraps_unboxes() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        enum BoxedFrame {
+            Standard(Box<StandardFrame>),
+            Scf { frame: ::alloc::boxed::Box<ScfFrame> },
+        }
+    };
+    let code = generate_lift_project_code(input);
+    insta::assert_snapshot!(code);
+}
+
 #[test]
 fn test_lift_project_derive_rejects_non_wrapper_enum() {
     let input: syn::DeriveInput = syn::parse_quote! {
@@ -548,4 +562,25 @@ fn module_symbol_marker_rejects_invalid_fields_and_wrappers() {
         let error = generate_dialect(&input).unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
     }
+}
+
+/// A derived `BranchStatement` cannot tell which field holds a successor's
+/// operands, so a statement with a successor is rejected. The error names both
+/// fixes: wrapping the branch in its own type, or `#[kirin(branch_statement)]`.
+#[test]
+fn test_dialect_derive_rejects_successor_without_branch_statement() {
+    let input: syn::DeriveInput = syn::parse_quote! {
+        #[kirin(type = SimpleType)]
+        enum Control {
+            Nop,
+            Jump { target: Successor },
+        }
+    };
+    let err = generate_dialect(&input).unwrap_err().to_string();
+    assert!(
+        err.contains("`Jump` has a successor")
+            && err.contains("#[wraps]")
+            && err.contains("#[kirin(branch_statement)]"),
+        "unexpected error: {err}"
+    );
 }

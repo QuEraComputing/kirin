@@ -155,6 +155,27 @@ impl AttributeBound {
         })
     }
 
+    /// Like [`Self::parse`], with the parsed type fixed to the field type.
+    pub fn parse_into_itself(
+        &self,
+        path: &syn::Path,
+        lt: &syn::Lifetime,
+    ) -> Option<syn::WherePredicate> {
+        if !self.uses_generics {
+            return None;
+        }
+        let adapter = self.attribute().adapter();
+        let ty = &self.ty;
+        let kind = if self.optional {
+            quote!(OptionalField)
+        } else if self.with.is_some() {
+            quote!(ParseField)
+        } else {
+            quote!(RequiredField)
+        };
+        Some(syn::parse_quote! { #adapter: #path::#kind<#lt, #ty, Parsed = #ty> + #lt })
+    }
+
     pub fn emit(
         &self,
         path: &syn::Path,

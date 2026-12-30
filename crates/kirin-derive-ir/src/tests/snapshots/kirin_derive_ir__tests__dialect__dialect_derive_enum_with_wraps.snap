@@ -5,6 +5,7 @@ expression: generate_dialect_code(input)
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArguments<'a> for ArithLanguage {
     type Iter = ArithLanguageArgumentsIter<'a>;
+    #[inline]
     fn arguments(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageArgumentsIter::Add(
@@ -25,22 +26,42 @@ pub enum ArithLanguageArgumentsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentsIter<'a> {
     type Item = &'a ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageArgumentsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageArgumentsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageArgumentsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageArgumentsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageArgumentsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageArgumentsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageArgumentsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageArgumentsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageArgumentsMutIter<'a>;
+    #[inline]
     fn arguments_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageArgumentsMutIter::Add(
@@ -61,22 +82,46 @@ pub enum ArithLanguageArgumentsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::SSAValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageArgumentsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageArgumentsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageArgumentsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageArgumentsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageArgumentsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageArgumentsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageArgumentsMutIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageArgumentsMutIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasArgumentFields<'a> for ArithLanguage {
     type Iter = ArithLanguageArgumentFieldsIter<'a>;
+    #[inline]
     fn argument_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageArgumentFieldsIter::Add(
@@ -97,22 +142,46 @@ pub enum ArithLanguageArgumentFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageArgumentFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::SSAValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageArgumentFieldsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageArgumentFieldsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageArgumentFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageArgumentFieldsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageArgumentFieldsIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageArgumentFieldsIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResults<'a> for ArithLanguage {
     type Iter = ArithLanguageResultsIter<'a>;
+    #[inline]
     fn results(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -133,22 +202,42 @@ pub enum ArithLanguageResultsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultsIter<'a> {
     type Item = &'a ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageResultsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageResultsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageResultsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageResultsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageResultsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageResultsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageResultsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageResultsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageResultsMutIter<'a>;
+    #[inline]
     fn results_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageResultsMutIter::Add(
@@ -169,22 +258,42 @@ pub enum ArithLanguageResultsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::ResultValue;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageResultsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageResultsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageResultsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageResultsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageResultsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageResultsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageResultsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageResultsMutIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasResultFields<'a> for ArithLanguage {
     type Iter = ArithLanguageResultFieldsIter<'a>;
+    #[inline]
     fn result_fields(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageResultFieldsIter::Add(
@@ -205,22 +314,46 @@ pub enum ArithLanguageResultFieldsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageResultFieldsIter<'a> {
     type Item = ::kirin::ir::ValueField<'a, ::kirin::ir::ResultValue>;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageResultFieldsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageResultFieldsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageResultFieldsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageResultFieldsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageResultFieldsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageResultFieldsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageResultFieldsIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageResultFieldsIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocks<'a> for ArithLanguage {
     type Iter = ArithLanguageBlocksIter<'a>;
+    #[inline]
     fn blocks(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -241,22 +374,42 @@ pub enum ArithLanguageBlocksIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageBlocksIter<'a> {
     type Item = &'a ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageBlocksIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageBlocksIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageBlocksIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageBlocksIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageBlocksIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageBlocksIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageBlocksIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageBlocksIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasBlocksMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageBlocksMutIter<'a>;
+    #[inline]
     fn blocks_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageBlocksMutIter::Add(
@@ -277,22 +430,42 @@ pub enum ArithLanguageBlocksMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageBlocksMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Block;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageBlocksMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageBlocksMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageBlocksMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageBlocksMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageBlocksMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageBlocksMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageBlocksMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageBlocksMutIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessors<'a> for ArithLanguage {
     type Iter = ArithLanguageSuccessorsIter<'a>;
+    #[inline]
     fn successors(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageSuccessorsIter::Add(
@@ -313,22 +486,42 @@ pub enum ArithLanguageSuccessorsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSuccessorsIter<'a> {
     type Item = &'a ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageSuccessorsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageSuccessorsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageSuccessorsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageSuccessorsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageSuccessorsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageSuccessorsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageSuccessorsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageSuccessorsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSuccessorsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageSuccessorsMutIter<'a>;
+    #[inline]
     fn successors_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageSuccessorsMutIter::Add(
@@ -349,22 +542,46 @@ pub enum ArithLanguageSuccessorsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSuccessorsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Successor;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageSuccessorsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageSuccessorsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageSuccessorsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageSuccessorsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageSuccessorsMutIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageSuccessorsMutIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFG<'a> for ArithLanguage {
     type Iter = ArithLanguageCFGIter<'a>;
+    #[inline]
     fn cfgs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -385,22 +602,42 @@ pub enum ArithLanguageCFGIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageCFGIter<'a> {
     type Item = &'a ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageCFGIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageCFGIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageCFGIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageCFGIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageCFGIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageCFGIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageCFGIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageCFGIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasCFGMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageCFGMutIter<'a>;
+    #[inline]
     fn cfgs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => {
@@ -421,22 +658,42 @@ pub enum ArithLanguageCFGMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageCFGMutIter<'a> {
     type Item = &'a mut ::kirin::ir::CFG;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageCFGMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageCFGMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageCFGMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageCFGMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageCFGMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageCFGMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageCFGMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageCFGMutIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphs<'a> for ArithLanguage {
     type Iter = ArithLanguageDigraphsIter<'a>;
+    #[inline]
     fn digraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageDigraphsIter::Add(
@@ -457,22 +714,42 @@ pub enum ArithLanguageDigraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageDigraphsIter<'a> {
     type Item = &'a ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageDigraphsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageDigraphsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageDigraphsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageDigraphsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageDigraphsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageDigraphsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageDigraphsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageDigraphsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasDigraphsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageDigraphsMutIter<'a>;
+    #[inline]
     fn digraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageDigraphsMutIter::Add(
@@ -493,22 +770,46 @@ pub enum ArithLanguageDigraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageDigraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::DiGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageDigraphsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageDigraphsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageDigraphsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageDigraphsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageDigraphsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageDigraphsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageDigraphsMutIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageDigraphsMutIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphs<'a> for ArithLanguage {
     type Iter = ArithLanguageUngraphsIter<'a>;
+    #[inline]
     fn ungraphs(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => ArithLanguageUngraphsIter::Add(
@@ -529,22 +830,42 @@ pub enum ArithLanguageUngraphsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageUngraphsIter<'a> {
     type Item = &'a ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageUngraphsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageUngraphsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageUngraphsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageUngraphsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageUngraphsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageUngraphsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageUngraphsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageUngraphsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasUngraphsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageUngraphsMutIter<'a>;
+    #[inline]
     fn ungraphs_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageUngraphsMutIter::Add(
@@ -565,22 +886,46 @@ pub enum ArithLanguageUngraphsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageUngraphsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::UnGraph;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageUngraphsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageUngraphsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageUngraphsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageUngraphsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageUngraphsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageUngraphsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageUngraphsMutIter::Add(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
+            ArithLanguageUngraphsMutIter::Sub(inner) => {
+                ::core::iter::Iterator::fold(inner, init, f)
+            }
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbols<'a> for ArithLanguage {
     type Iter = ArithLanguageSymbolsIter<'a>;
+    #[inline]
     fn symbols(&'a self) -> Self::Iter {
         match self {
             Self::Add(field_0) => {
@@ -601,22 +946,42 @@ pub enum ArithLanguageSymbolsIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSymbolsIter<'a> {
     type Item = &'a ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageSymbolsIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageSymbolsIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageSymbolsIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageSymbolsIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageSymbolsIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageSymbolsIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageSymbolsIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageSymbolsIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
 #[automatically_derived]
 impl<'a> ::kirin::ir::HasSymbolsMut<'a> for ArithLanguage {
     type IterMut = ArithLanguageSymbolsMutIter<'a>;
+    #[inline]
     fn symbols_mut(&'a mut self) -> Self::IterMut {
         match self {
             Self::Add(field_0) => ArithLanguageSymbolsMutIter::Add(
@@ -637,16 +1002,35 @@ pub enum ArithLanguageSymbolsMutIter<'a> {
 #[automatically_derived]
 impl<'a> Iterator for ArithLanguageSymbolsMutIter<'a> {
     type Item = &'a mut ::kirin::ir::Symbol;
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.next(),
-            Self::Sub(inner) => inner.next(),
+            ArithLanguageSymbolsMutIter::Add(inner) => ::core::iter::Iterator::next(inner),
+            ArithLanguageSymbolsMutIter::Sub(inner) => ::core::iter::Iterator::next(inner),
         }
     }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            ArithLanguageSymbolsMutIter::Add(inner) => ::core::iter::Iterator::size_hint(inner),
+            ArithLanguageSymbolsMutIter::Sub(inner) => ::core::iter::Iterator::size_hint(inner),
+        }
+    }
+    #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
-            Self::Add(inner) => inner.nth(n),
-            Self::Sub(inner) => inner.nth(n),
+            ArithLanguageSymbolsMutIter::Add(inner) => ::core::iter::Iterator::nth(inner, n),
+            ArithLanguageSymbolsMutIter::Sub(inner) => ::core::iter::Iterator::nth(inner, n),
+        }
+    }
+    #[inline]
+    fn fold<__KirinAcc, __KirinFold>(self, init: __KirinAcc, f: __KirinFold) -> __KirinAcc
+    where
+        __KirinFold: ::core::ops::FnMut(__KirinAcc, Self::Item) -> __KirinAcc,
+    {
+        match self {
+            ArithLanguageSymbolsMutIter::Add(inner) => ::core::iter::Iterator::fold(inner, init, f),
+            ArithLanguageSymbolsMutIter::Sub(inner) => ::core::iter::Iterator::fold(inner, init, f),
         }
     }
 }
@@ -742,14 +1126,14 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::BranchOp for ArithLanguage {
+impl ::kirin::ir::BranchStatement for ArithLanguage {
     fn successor_operands(&self, index: usize) -> ::core::option::Option<&[::kirin::ir::SSAValue]> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <AddOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
             Self::Sub(field_0) => {
-                <SubOp as ::kirin::ir::BranchOp>::successor_operands(field_0, index)
+                <SubOp as ::kirin::ir::BranchStatement>::successor_operands(field_0, index)
             }
         }
     }
@@ -759,10 +1143,47 @@ impl ::kirin::ir::BranchOp for ArithLanguage {
     ) -> ::core::option::Option<&mut ::std::vec::Vec<::kirin::ir::SSAValue>> {
         match self {
             Self::Add(field_0) => {
-                <AddOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <AddOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
             }
             Self::Sub(field_0) => {
-                <SubOp as ::kirin::ir::BranchOp>::successor_operands_mut(field_0, index)
+                <SubOp as ::kirin::ir::BranchStatement>::successor_operands_mut(field_0, index)
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::YieldsIntoResults for ArithLanguage {
+    fn without_results(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Add(field_0))
+            }
+            Self::Sub(field_0) => {
+                <SubOp as ::kirin::ir::YieldsIntoResults>::without_results(field_0, dropped)
+                    .map(|field_0| Self::Sub(field_0))
+            }
+        }
+    }
+    fn without_yielded(&self, dropped: &[usize]) -> ::core::option::Option<Self> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Add(field_0))
+            }
+            Self::Sub(field_0) => {
+                <SubOp as ::kirin::ir::YieldsIntoResults>::without_yielded(field_0, dropped)
+                    .map(|field_0| Self::Sub(field_0))
+            }
+        }
+    }
+    fn results_from_yields(&self) -> ::core::option::Option<::kirin::ir::ResultsFromYields> {
+        match self {
+            Self::Add(field_0) => {
+                <AddOp as ::kirin::ir::YieldsIntoResults>::results_from_yields(field_0)
+            }
+            Self::Sub(field_0) => {
+                <SubOp as ::kirin::ir::YieldsIntoResults>::results_from_yields(field_0)
             }
         }
     }
@@ -784,6 +1205,26 @@ impl ::kirin::ir::TryProjectTo<AddOp> for ArithLanguage {
     }
 }
 #[automatically_derived]
+impl ::kirin::ir::embed::Wraps<AddOp, ::kirin::ir::embed::At<0usize>> for ArithLanguage {
+    fn wrap(stmt: AddOp) -> Self {
+        <Self as ::core::convert::From<AddOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for ArithLanguage
+where
+    AddOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<AddOp>>::from(<AddOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[automatically_derived]
 impl ::core::convert::From<SubOp> for ArithLanguage {
     fn from(from: SubOp) -> Self {
         ArithLanguage::Sub(from)
@@ -799,21 +1240,41 @@ impl ::kirin::ir::TryProjectTo<SubOp> for ArithLanguage {
         }
     }
 }
-#[doc = "Which [`ArithLanguage`] operation a statement is."]
+#[automatically_derived]
+impl ::kirin::ir::embed::Wraps<SubOp, ::kirin::ir::embed::At<1usize>> for ArithLanguage {
+    fn wrap(stmt: SubOp) -> Self {
+        <Self as ::core::convert::From<SubOp>>::from(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for ArithLanguage
+where
+    SubOp: ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        <Self as ::core::convert::From<SubOp>>::from(<SubOp as ::kirin::ir::embed::Wraps<
+            __KirinStmt,
+            __KirinRoute,
+        >>::wrap(stmt))
+    }
+}
+#[doc = "The kind of a [`ArithLanguage`] statement."]
 #[automatically_derived]
 enum ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
-    Add(<AddOp as ::kirin::ir::OpEquivalence>::Kind),
-    Sub(<SubOp as ::kirin::ir::OpEquivalence>::Kind),
+    Add(<AddOp as ::kirin::ir::StatementEquivalence>::Kind),
+    Sub(<SubOp as ::kirin::ir::StatementEquivalence>::Kind),
 }
 #[automatically_derived]
 impl ::core::clone::Clone for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
     fn clone(&self) -> Self {
         *self
@@ -822,15 +1283,15 @@ where
 #[automatically_derived]
 impl ::core::marker::Copy for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::cmp::PartialEq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -843,15 +1304,15 @@ where
 #[automatically_derived]
 impl ::core::cmp::Eq for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
 }
 #[automatically_derived]
 impl ::core::hash::Hash for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
     fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) {
         ::core::hash::Hash::hash(&::core::mem::discriminant(self), state);
@@ -864,8 +1325,8 @@ where
 #[automatically_derived]
 impl ::core::fmt::Debug for ArithLanguageKind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -875,35 +1336,137 @@ where
     }
 }
 #[automatically_derived]
-impl ::kirin::ir::OpEquivalence for ArithLanguage
+impl ::kirin::ir::Embed<ArithLanguageKind, ::kirin::ir::embed::At<0usize>>
+    for <AddOp as ::kirin::ir::StatementEquivalence>::Kind
 where
-    AddOp: ::kirin::ir::OpEquivalence,
-    SubOp: ::kirin::ir::OpEquivalence,
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> ArithLanguageKind {
+        ArithLanguageKind::Add(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <AddOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<0usize>,
+    > for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <AddOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Add(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<0usize, __KirinRoute>>
+    for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+    <AddOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Add(
+            <<AddOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::Embed<ArithLanguageKind, ::kirin::ir::embed::At<1usize>>
+    for <SubOp as ::kirin::ir::StatementEquivalence>::Kind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn embed(self) -> ArithLanguageKind {
+        ArithLanguageKind::Sub(self)
+    }
+}
+#[automatically_derived]
+impl
+    ::kirin::ir::embed::Wraps<
+        <SubOp as ::kirin::ir::StatementEquivalence>::Kind,
+        ::kirin::ir::embed::At<1usize>,
+    > for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+{
+    fn wrap(stmt: <SubOp as ::kirin::ir::StatementEquivalence>::Kind) -> Self {
+        Self::Sub(stmt)
+    }
+}
+#[automatically_derived]
+impl<__KirinStmt, __KirinRoute>
+    ::kirin::ir::embed::Wraps<__KirinStmt, ::kirin::ir::embed::Via<1usize, __KirinRoute>>
+    for ArithLanguageKind
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
+    <SubOp as ::kirin::ir::StatementEquivalence>::Kind:
+        ::kirin::ir::embed::Wraps<__KirinStmt, __KirinRoute>,
+{
+    fn wrap(stmt: __KirinStmt) -> Self {
+        Self::Sub(
+            <<SubOp as ::kirin::ir::StatementEquivalence>::Kind as ::kirin::ir::embed::Wraps<
+                __KirinStmt,
+                __KirinRoute,
+            >>::wrap(stmt),
+        )
+    }
+}
+#[automatically_derived]
+impl ::kirin::ir::StatementEquivalence for ArithLanguage
+where
+    AddOp: ::kirin::ir::StatementEquivalence,
+    SubOp: ::kirin::ir::StatementEquivalence,
     ArithLanguage: ::kirin::ir::Dialect,
 {
     type Kind = ArithLanguageKind;
-    fn kind(&self) -> <Self as ::kirin::ir::OpEquivalence>::Kind {
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
         match self {
             Self::Add { 0: __self_0, .. } => {
-                ArithLanguageKind::Add(<AddOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                ArithLanguageKind::Add(<AddOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
             Self::Sub { 0: __self_0, .. } => {
-                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::OpEquivalence>::kind(__self_0))
+                ArithLanguageKind::Sub(<SubOp as ::kirin::ir::StatementEquivalence>::kind(__self_0))
             }
         }
     }
     #[allow(unused_variables)]
-    fn same_op(
-        &self,
-        other: &Self,
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
         same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
     ) -> bool {
         match (self, other) {
             (Self::Add { 0: __self_0, .. }, Self::Add { 0: __other_0, .. }) => {
-                (<AddOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<AddOp as ::kirin::ir::StatementEquivalence>::same_statement(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                    same_arguments,
+                ))
             }
             (Self::Sub { 0: __self_0, .. }, Self::Sub { 0: __other_0, .. }) => {
-                (<SubOp as ::kirin::ir::OpEquivalence>::same_op(__self_0, __other_0, same_symbol))
+                (<SubOp as ::kirin::ir::StatementEquivalence>::same_statement(
+                    __self_0,
+                    __other_0,
+                    same_symbol,
+                    same_arguments,
+                ))
             }
             _ => false,
         }

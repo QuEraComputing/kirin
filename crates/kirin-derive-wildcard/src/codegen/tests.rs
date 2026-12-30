@@ -210,17 +210,16 @@ fn hole_builds_an_operand_in_the_stage() {
     let hole = model.value(call_args[0]).stmt;
     let statement = codegen.statement_ident(hole);
     let expected = quote! {
-        let #statement = stage.statement_arena().next_id();
         let value_x: ::kirin_wildcard::__private::ir::ResultValue = stage
-            .ssa()
+            .statement_result()
             .name("x")
             .ty(::kirin_wildcard::__private::ir::Placeholder::placeholder())
-            .kind(::kirin_wildcard::__private::ir::BuilderSSAKind::Result(#statement, 0usize))
-            .new()
-            .into();
-        stage
+            .new();
+        let #statement = stage
             .statement()
-            .definition(::kirin_wildcard::Hole::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_hole(value_x))
+            .definition(::kirin_wildcard::PatternLanguage::<L>::wildcard(
+                ::kirin_wildcard::Hole::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_hole(value_x)
+            ))
             .new();
     };
     assert_eq!(codegen.hole(hole).to_string(), expected.to_string());
@@ -251,55 +250,97 @@ fn results_leaves_an_anonymous_value_unnamed() {
     assert_eq!(code.to_string().matches(". name").count(), 1, "{code}");
 }
 
-// --- op ---
+// --- dialect_statement ---
 
-/// The code `op` generates for the rule's first statement, an op.
-fn first_op(item: &syn::ItemFn) -> (String, String) {
+/// The code `dialect_statement` generates for the rule's first statement, a dialect
+/// statement.
+fn first_dialect_statement(item: &syn::ItemFn) -> (String, String, syn::Ident) {
     let codegen = RuleCodegen::new(RuleParser::parse(item).unwrap(), item.clone(), args());
     let model = &codegen.model;
     let stmt = first_written(model);
-    let StmtKind::Op { op, args: operands } = &model.statement(stmt).kind else {
-        panic!("expected an op");
+    let StmtKind::Dialect {
+        path,
+        args,
+        result_fields,
+    } = &model.statement(stmt).kind
+    else {
+        panic!("expected a dialect statement");
     };
-    let tokens = codegen.op(stmt, op, operands);
-    (tokens.to_string(), codegen.results(stmt).0.to_string())
+    let tokens = codegen.dialect_statement(stmt, path, args, result_fields);
+    let statement = codegen.statement_ident(stmt);
+    (
+        tokens.to_string(),
+        codegen.results(stmt).0.to_string(),
+        statement,
+    )
 }
 
 #[test]
-fn op_builds_the_statement_with_the_dialect_constructor() {
+fn dialect_statement_builds_with_the_dialect_constructor() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![Arith::add(x, y)];
             replace!(r, x)
         }
     );
-    let (tokens, results) = first_op(&item);
+    let (tokens, results, statement) = first_dialect_statement(&item);
     let definition = quote! {
-        stage
+        let #statement = stage
             .statement()
-            .definition(::kirin_wildcard::PatternLanguage::<L>::Op(::core::convert::From::from(
+            .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
                 Arith::new_add(
                     <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
                     <::kirin_wildcard::__private::ir::SSAValue>::from(value_y),
                     value_r
                 )
-            )))
+            ))
             .new();
     };
     assert_eq!(tokens, format!("{results} {definition}"));
 }
 
 #[test]
-fn op_maps_a_raw_op_and_keeps_the_dialect_path() {
+fn dialect_statement_maps_a_raw_name_and_keeps_the_dialect_path() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             let r = match_stmt![scf::Scf::r#if(c)];
             replace!(r, c)
         }
     );
-    let (tokens, _) = first_op(&item);
+    let (tokens, _, _) = first_dialect_statement(&item);
     let constructor = quote!(scf::Scf::new_if).to_string();
     assert!(tokens.contains(&constructor), "{tokens}");
+}
+
+/// A list `[..]` of arguments or results is passed as one `Vec`, spelled out
+/// so an empty list has a type.
+#[test]
+fn dialect_statement_passes_each_list_as_a_vec() {
+    let item: syn::ItemFn = parse_quote!(
+        fn rule() {
+            let (q, [r]) = match_stmt![Func::call(f, [x, y], [])];
+            replace!(q, x)
+        }
+    );
+    let (tokens, results, statement) = first_dialect_statement(&item);
+    let definition = quote! {
+        let #statement = stage
+            .statement()
+            .definition(::kirin_wildcard::PatternLanguage::<L>::stmt(
+                Func::new_call(
+                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_f),
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::SSAValue>>::from([
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
+                    ]),
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::SSAValue>>::from([]),
+                    value_q,
+                    <::std::vec::Vec<::kirin_wildcard::__private::ir::ResultValue>>::from([value_r])
+                )
+            ))
+            .new();
+    };
+    assert_eq!(tokens, format!("{results} {definition}"));
 }
 
 // --- native_name / native_compute ---
@@ -339,17 +380,20 @@ fn native_compute_builds_a_named_native_call() {
     };
 
     let (results, _) = codegen.results(stmt);
+    let statement = codegen.statement_ident(stmt);
     let expected = quote! {
         #results
-        stage
+        let #statement = stage
             .statement()
-            .definition(::kirin_wildcard::NativeCall::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_native_call(
-                ::std::string::String::from("math::divmod"),
-                ::std::vec![
-                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
-                    <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
-                ],
-                ::std::vec![value_q, value_r],
+            .definition(::kirin_wildcard::PatternLanguage::<L>::wildcard(
+                ::kirin_wildcard::NativeCall::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new_native_call(
+                    ::std::string::String::from("math::divmod"),
+                    ::std::vec![
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_x),
+                        <::kirin_wildcard::__private::ir::SSAValue>::from(value_y)
+                    ],
+                    ::std::vec![value_q, value_r],
+                )
             ))
             .new();
     };
@@ -421,15 +465,21 @@ fn constraint_replace_and_erase_use_their_builders() {
         expected.to_string()
     );
 
-    // The erased op is named by the `Statement` built for it.
-    let StmtKind::Erase { stmt: op } = model.statement(erase).kind else {
+    // The erased statement is named by the `Statement` built for it.
+    let StmtKind::Erase { stmt: target } = model.statement(erase).kind else {
         panic!("expected an erase");
     };
-    let (erase_id, op_id) = (codegen.statement_ident(erase), codegen.statement_ident(op));
+    let (erase_id, target_id) = (
+        codegen.statement_ident(erase),
+        codegen.statement_ident(target),
+    );
     let expected = quote! {
-        let #erase_id = ::kirin_wildcard::Erase::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new(stage, #op_id).id;
+        let #erase_id = ::kirin_wildcard::Erase::< <L as ::kirin_wildcard::__private::ir::Dialect>::Type>::new(stage, #target_id).id;
     };
-    assert_eq!(codegen.erase(erase, op).to_string(), expected.to_string());
+    assert_eq!(
+        codegen.erase(erase, target).to_string(),
+        expected.to_string()
+    );
 }
 
 #[test]
@@ -582,8 +632,8 @@ fn pattern_builds_its_body_with_the_rewrite_as_terminator() {
 
 // --- whole expansion ---
 
-/// The whole expansion of a rule using every kind of statement: holes, a
-/// named op, `_`, a constraint, a native call and an op built in the
+/// The whole expansion of a rule using every kind of statement: holes, a named
+/// statement, `_`, a constraint, a native call and a statement built in the
 /// rewrite's body, `replace!` and `erase!`. A snapshot, so a change to the
 /// generated code shows up as a readable diff.
 #[test]
@@ -631,7 +681,8 @@ fn generate_expands_native_calls_with_try() {
 /// The whole expansion of a rule generic over its language, bounded by a
 /// `From` for each dialect it uses. The generated function keeps the
 /// parameter and the bounds, adds the ones its body needs of any language,
-/// and converts the ops it matches and builds through those `From`s.
+/// and converts the statements it matches and builds with
+/// `PatternLanguage::stmt`, whose `Embed` route those `From`s give.
 #[test]
 fn generate_expands_a_rule_generic_over_its_language() {
     let item: syn::ItemFn = parse_quote!(

@@ -24,10 +24,6 @@ fn so(stmt: Statement, index: usize) -> Use {
     Use::StatementOperand { stmt, index }
 }
 
-fn br(target: Block) -> BuilderDialect {
-    BuilderDialect::Branch(Successor::from_block(target))
-}
-
 /// The `index`-th argument of `block`.
 fn arg(stage: &StageInfo<BuilderDialect>, block: Block, index: usize) -> SSAValue {
     block.expect_info(stage).arguments()[index].into()
@@ -135,7 +131,10 @@ fn erase_body_tombstones_contents_and_maintains_mirrors() {
     // branches to exit.
     let exit_ret = stage.statement().definition(BuilderDialect::Return).new();
     let exit = stage.block().terminator(exit_ret).new();
-    let entry_br = stage.statement().definition(br(exit)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let entry = stage
         .block()
         .argument(TestType::I32)
@@ -143,7 +142,10 @@ fn erase_body_tombstones_contents_and_maintains_mirrors() {
         .new();
     let x = stage.block_argument().index(0);
     let use_x = stage.statement().definition(BuilderDialect::Use(x)).new();
-    let dead_br = stage.statement().definition(br(exit)).new();
+    let dead_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let dead = stage
         .block()
         .argument(TestType::I32)
@@ -198,9 +200,15 @@ fn erase_body_rejects_incoming_edges_until_retargeted() {
     // entry -> middle -> exit
     let exit_ret = stage.statement().definition(BuilderDialect::Return).new();
     let exit = stage.block().terminator(exit_ret).new();
-    let middle_br = stage.statement().definition(br(exit)).new();
+    let middle_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let middle = stage.block().terminator(middle_br).new();
-    let entry_br = stage.statement().definition(br(middle)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(middle))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let cfg = stage
         .cfg()
@@ -246,7 +254,10 @@ fn erase_body_allows_self_loop() {
     let mut stage = stage.finalize().unwrap();
     // The builder cannot name `lp` before creating it, so close the loop here.
     Rewriter::new(&mut stage)
-        .create(InsertionPoint::Terminator(lp), br(lp))
+        .create(
+            InsertionPoint::Terminator(lp),
+            BuilderDialect::branch_no_operands(lp),
+        )
         .unwrap();
     assert_eq!(preds(&stage, lp), HashSet::from([lp]));
 
@@ -293,7 +304,10 @@ fn erase_body_rejects_values_used_outside_without_mutating() {
     let use_r0 = stage.statement().definition(BuilderDialect::Use(r0)).new();
     let exit_ret = stage.statement().definition(BuilderDialect::Return).new();
     let exit = stage.block().stmt(use_r0).terminator(exit_ret).new();
-    let middle_br = stage.statement().definition(br(exit)).new();
+    let middle_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let middle = stage
         .block()
         .argument(TestType::I32)
@@ -434,7 +448,10 @@ fn nested_edge() -> NestedEdge {
         .new();
     let host_ret = stage.statement().definition(BuilderDialect::Return).new();
     let host = stage.block().stmt(owner).terminator(host_ret).new();
-    let entry_br = stage.statement().definition(br(inner_block)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(inner_block))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(host).new();
     NestedEdge {
@@ -523,8 +540,11 @@ fn erase_body_allows_edges_from_nested_blocks_to_blocks_it_deletes() {
 
     let mut stage = stage.finalize().unwrap();
     let mut rw = Rewriter::new(&mut stage);
-    rw.create(InsertionPoint::Terminator(inner_block), br(host))
-        .unwrap();
+    rw.create(
+        InsertionPoint::Terminator(inner_block),
+        BuilderDialect::branch_no_operands(host),
+    )
+    .unwrap();
     assert_eq!(preds(rw.stage(), host), HashSet::from([inner_block]));
 
     rw.erase_body(host).unwrap();
@@ -543,7 +563,10 @@ fn split_block_moves_suffix_and_leaves_original_unterminated() {
     let s0 = stage.statement().definition(BuilderDialect::Use(x)).new();
     let s1 = stage.statement().definition(BuilderDialect::Nop).new();
     let s2 = stage.statement().definition(BuilderDialect::Use(x)).new();
-    let entry_br = stage.statement().definition(br(exit)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let entry = stage
         .block()
         .argument(TestType::I32)
@@ -600,7 +623,10 @@ fn split_block_moves_suffix_and_leaves_original_unterminated() {
 
     // Closing the first half with a branch, as a caller would, wires the edge.
     Rewriter::new(&mut stage)
-        .create(InsertionPoint::Terminator(entry), br(tail))
+        .create(
+            InsertionPoint::Terminator(entry),
+            BuilderDialect::branch_no_operands(tail),
+        )
         .unwrap();
     assert_eq!(preds(&stage, tail), HashSet::from([entry]));
     verify_derived(&stage).unwrap();
@@ -613,7 +639,10 @@ fn split_block_at_terminator_moves_only_the_terminator() {
     let exit_ret = stage.statement().definition(BuilderDialect::Return).new();
     let exit = stage.block().terminator(exit_ret).new();
     let s0 = stage.statement().definition(BuilderDialect::Nop).new();
-    let entry_br = stage.statement().definition(br(exit)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let entry = stage.block().stmt(s0).terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(exit).new();
 
@@ -644,10 +673,7 @@ fn split_block_moves_each_edge_of_the_terminator_once() {
     let exit = stage.block().terminator(exit_ret).new();
     let other_br = stage
         .statement()
-        .definition(BuilderDialect::CondBranch(
-            Successor::from_block(exit),
-            Successor::from_block(exit),
-        ))
+        .definition(BuilderDialect::cond_branch_no_operands(exit, exit))
         .new();
     let other = stage.block().terminator(other_br).new();
     let s0 = stage.statement().definition(BuilderDialect::Nop).new();
@@ -664,7 +690,7 @@ fn split_block_moves_each_edge_of_the_terminator_once() {
     Rewriter::new(&mut stage)
         .create(
             InsertionPoint::Terminator(entry),
-            BuilderDialect::CondBranch(Successor::from_block(entry), Successor::from_block(exit)),
+            BuilderDialect::cond_branch_no_operands(entry, exit),
         )
         .unwrap();
     assert_eq!(pred_list(&stage, entry), [entry]);
@@ -692,7 +718,10 @@ fn split_block_at_first_statement_empties_original_chain() {
     let exit = stage.block().terminator(exit_ret).new();
     let s0 = stage.statement().definition(BuilderDialect::Nop).new();
     let s1 = stage.statement().definition(BuilderDialect::Nop).new();
-    let entry_br = stage.statement().definition(br(exit)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let entry = stage.block().stmt(s0).stmt(s1).terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(exit).new();
 
@@ -759,7 +788,7 @@ fn insert_terminator_wires_operands_and_edges() {
         let jump = rw
             .create(
                 InsertionPoint::Terminator(entry),
-                BuilderDialect::Jump(Successor::from_block(target), vec![a]),
+                BuilderDialect::Branch(Successor::from_block(target), vec![a]),
             )
             .unwrap();
         (jump, rw.events().to_vec())
@@ -850,7 +879,10 @@ fn insert_terminator_rejects_without_mutating() {
         ))
     );
     assert_eq!(
-        rw.create(InsertionPoint::Terminator(open), br(dead_block)),
+        rw.create(
+            InsertionPoint::Terminator(open),
+            BuilderDialect::branch_no_operands(dead_block)
+        ),
         Err(cannot_insert(
             InsertionPoint::Terminator(open),
             RewriteError::UnknownBlock(dead_block)
@@ -859,7 +891,7 @@ fn insert_terminator_rejects_without_mutating() {
     assert_eq!(
         rw.create(
             InsertionPoint::Terminator(open),
-            BuilderDialect::Jump(Successor::from_block(terminated), vec![dead_value]),
+            BuilderDialect::Branch(Successor::from_block(terminated), vec![dead_value]),
         ),
         Err(RewriteError::UnknownValue(dead_value))
     );
@@ -890,7 +922,10 @@ fn merge_blocks_splices_successor_and_redirects_arguments() {
     let exit = stage.block().terminator(exit_ret).new();
     let x = stage.block_argument().index(0);
     let use_x = stage.statement().definition(BuilderDialect::Use(x)).new();
-    let succ_br = stage.statement().definition(br(exit)).new();
+    let succ_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let succ = stage
         .block()
         .argument(TestType::I32)
@@ -901,7 +936,7 @@ fn merge_blocks_splices_successor_and_redirects_arguments() {
     let nop = stage.statement().definition(BuilderDialect::Nop).new();
     let jump = stage
         .statement()
-        .definition(BuilderDialect::Jump(Successor::from_block(succ), vec![a]))
+        .definition(BuilderDialect::Branch(Successor::from_block(succ), vec![a]))
         .new();
     let entry = stage
         .block()
@@ -973,7 +1008,10 @@ fn merge_blocks_with_empty_pred_chain_moves_succ_chain_to_head() {
     let s1 = stage.statement().definition(BuilderDialect::Nop).new();
     let ret = stage.statement().definition(BuilderDialect::Return).new();
     let succ = stage.block().stmt(s0).stmt(s1).terminator(ret).new();
-    let entry_br = stage.statement().definition(br(succ)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(succ).new();
 
@@ -995,7 +1033,10 @@ fn merge_blocks_with_empty_succ_chain_keeps_pred_chain() {
     let ret = stage.statement().definition(BuilderDialect::Return).new();
     let succ = stage.block().terminator(ret).new();
     let s0 = stage.statement().definition(BuilderDialect::Nop).new();
-    let entry_br = stage.statement().definition(br(succ)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let entry = stage.block().stmt(s0).terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(succ).new();
 
@@ -1024,7 +1065,10 @@ fn merge_blocks_rejects_replacements_deleted_with_succ() {
         .stmt(use_x)
         .terminator(ret)
         .new();
-    let entry_br = stage.statement().definition(br(succ)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let entry = stage
         .block()
         .argument(TestType::I32)
@@ -1115,14 +1159,20 @@ fn merge_blocks_rejects_self_looping_succ() {
 
     // entry -> succ, succ -> succ
     let succ = stage.block().new();
-    let entry_br = stage.statement().definition(br(succ)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(succ).new();
 
     let mut stage = stage.finalize().unwrap();
     // The builder cannot name `succ` before creating it, so close the loop here.
     Rewriter::new(&mut stage)
-        .create(InsertionPoint::Terminator(succ), br(succ))
+        .create(
+            InsertionPoint::Terminator(succ),
+            BuilderDialect::branch_no_operands(succ),
+        )
         .unwrap();
     let succ_br = succ.terminator(&stage).unwrap();
 
@@ -1150,9 +1200,15 @@ fn merge_blocks_rejects_other_incoming_edges_until_retargeted() {
     // entry -> succ, side -> succ
     let ret = stage.statement().definition(BuilderDialect::Return).new();
     let succ = stage.block().terminator(ret).new();
-    let side_br = stage.statement().definition(br(succ)).new();
+    let side_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let side = stage.block().terminator(side_br).new();
-    let entry_br = stage.statement().definition(br(succ)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(succ))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let cfg = stage
         .cfg()
@@ -1195,10 +1251,7 @@ fn retarget_successor_rewrites_every_matching_slot() {
     let u = stage.block().new();
     let cond = stage
         .statement()
-        .definition(BuilderDialect::CondBranch(
-            Successor::from_block(t),
-            Successor::from_block(t),
-        ))
+        .definition(BuilderDialect::cond_branch_no_operands(t, t))
         .new();
     let entry = stage.block().terminator(cond).new();
     let cfg = stage.cfg().add_block(entry).add_block(t).add_block(u).new();
@@ -1219,7 +1272,7 @@ fn retarget_successor_rewrites_every_matching_slot() {
 
     assert_eq!(
         cond.definition(rw.stage()),
-        &BuilderDialect::CondBranch(Successor::from_block(u), Successor::from_block(u))
+        &BuilderDialect::cond_branch_no_operands(u, u)
     );
     assert!(preds(rw.stage(), t).is_empty());
     assert_eq!(preds(rw.stage(), u), HashSet::from([entry]));
@@ -1232,7 +1285,10 @@ fn retarget_successor_rejects_dead_new_target() {
     let mut stage = new_stage();
 
     let exit = stage.block().new();
-    let entry_br = stage.statement().definition(br(exit)).new();
+    let entry_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(exit))
+        .new();
     let entry = stage.block().terminator(entry_br).new();
     let _cfg = stage.cfg().add_block(entry).add_block(exit).new();
 
@@ -1283,7 +1339,7 @@ fn jump_into_target(
         .collect();
     let jump = stage
         .statement()
-        .definition(BuilderDialect::Jump(
+        .definition(BuilderDialect::Branch(
             Successor::from_block(target),
             forwarded,
         ))
@@ -1301,8 +1357,8 @@ fn jump_into_target(
 
 fn jump_args(stage: &StageInfo<BuilderDialect>, jump: Statement) -> Vec<SSAValue> {
     match jump.definition(stage) {
-        BuilderDialect::Jump(_, args) => args.clone(),
-        other => panic!("expected Jump, got {other:?}"),
+        BuilderDialect::Branch(_, args) => args.clone(),
+        other => panic!("expected Branch, got {other:?}"),
     }
 }
 
@@ -1404,7 +1460,7 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
     // Drop the unused x; the edge must stop forwarding a.
     {
         let mut rw = Rewriter::new(&mut stage);
-        rw.erase_block_arg(target, 0).unwrap();
+        rw.erase_block_arg(target, 0, Incoming::Rewrite).unwrap();
     }
 
     assert_eq!(
@@ -1426,20 +1482,153 @@ fn erase_block_arg_shifts_arguments_and_rewrites_edges() {
 }
 
 #[test]
-fn erase_block_arg_rejects_used_and_out_of_range_arguments() {
+fn erase_block_arg_keeping_incoming_leaves_edges_to_the_caller() {
+    // entry(a, b) -jump(a, b)-> target(x, y) { use y }
+    let (mut stage, entry, target, jump, use_y) =
+        jump_into_target(&[0, 1], &[TestType::I32, TestType::I64], 1);
+    let (real_a, real_b) = (arg(&stage, entry, 0), arg(&stage, entry, 1));
+    let (real_x, real_y) = (arg(&stage, target, 0), arg(&stage, target, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    rw.erase_block_arg(target, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        target.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(target, 0)
+    );
+    assert_eq!(uses_set(rw.stage(), real_y), HashSet::from([so(use_y, 0)]));
+    // The jump still forwards a.
+    assert_eq!(jump_args(rw.stage(), jump), vec![real_a, real_b]);
+
+    // The caller shortens the jump.
+    rw.replace_statement(
+        jump,
+        BuilderDialect::Branch(Successor::from_block(target), vec![real_b]),
+    )
+    .unwrap();
+    assert!(uses_set(rw.stage(), real_a).is_empty());
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_accepts_a_statement_owned_body() {
+    let mut stage = new_stage();
+
+    // own_blocks { ^then(x, y) { use y } } { ^else }
+    let y = stage.block_argument().index(1);
+    let use_y = stage.statement().definition(BuilderDialect::Use(y)).new();
+    let then_block = stage
+        .block()
+        .argument(TestType::I32)
+        .argument(TestType::I64)
+        .stmt(use_y)
+        .new();
+    let else_block = stage.block().new();
+    let owner = stage
+        .statement()
+        .definition(BuilderDialect::OwnBlocks(then_block, else_block))
+        .new();
+    let _block = stage.block().stmt(owner).new();
+    let mut stage = stage.finalize().unwrap();
+    let (real_x, real_y) = (arg(&stage, then_block, 0), arg(&stage, then_block, 1));
+
+    let mut rw = Rewriter::new(&mut stage);
+    // Rewriting the incoming values needs edges, which only a CFG block has.
+    assert_eq!(
+        rw.erase_block_arg(then_block, 0, Incoming::Rewrite),
+        Err(RewriteError::BlockNotInCfg(then_block))
+    );
+    rw.erase_block_arg(then_block, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        then_block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(real_y)]
+    );
+    assert!(ssa_deleted(rw.stage(), real_x));
+    assert_eq!(
+        real_y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(then_block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block: then_block }]
+    );
+    verify_derived(rw.stage()).unwrap();
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_accepts_a_new_block_nothing_owns() {
+    let mut stage = new_stage().finalize().unwrap();
+    let mut rw = Rewriter::new(&mut stage);
+    let block = rw.new_block([TestType::I32, TestType::I64]);
+    let (x, y) = (arg(rw.stage(), block, 0), arg(rw.stage(), block, 1));
+
+    rw.erase_block_arg(block, 0, Incoming::Keep).unwrap();
+
+    assert_eq!(
+        block.expect_info(rw.stage()).arguments(),
+        vec![BlockArgument::from(y)]
+    );
+    assert!(ssa_deleted(rw.stage(), x));
+    assert_eq!(
+        y.get_info(rw.stage()).unwrap().kind(),
+        &SSAKind::BlockArgument(block, 0)
+    );
+    assert_eq!(
+        rw.events(),
+        &[MutationEvent::ChangedBlockArguments { block }]
+    );
+}
+
+#[test]
+fn erase_block_arg_keeping_incoming_rejects_a_block_the_builder_left_unowned() {
+    let mut stage = new_stage();
+    let spare = stage.block().argument(TestType::I32).new();
+    let mut stage = stage.finalize().unwrap();
+
+    let mut rw = Rewriter::new(&mut stage);
+    assert_eq!(
+        rw.erase_block_arg(spare, 0, Incoming::Keep),
+        Err(RewriteError::BodyNotDetached(Body::Block(spare)))
+    );
+    assert_eq!(spare.expect_info(rw.stage()).arguments().len(), 1);
+    assert!(rw.events().is_empty());
+}
+
+#[test]
+fn block_arg_erasure_rejects_used_and_out_of_range_arguments() {
     let (mut stage, _entry, target, _jump, _use_x) = jump_into_target(&[0], &[TestType::I32], 0);
     let args_before = target.expect_info(&stage).arguments().to_vec();
 
     let mut rw = Rewriter::new(&mut stage);
     assert_eq!(
-        rw.erase_block_arg(target, 0),
+        rw.erase_block_arg(target, 0, Incoming::Rewrite),
         Err(RewriteError::BlockArgumentInUse {
             block: target,
             index: 0,
         })
     );
     assert_eq!(
-        rw.erase_block_arg(target, 1),
+        rw.erase_block_arg(target, 1, Incoming::Rewrite),
+        Err(RewriteError::BlockArgumentIndexOutOfRange {
+            block: target,
+            index: 1,
+        })
+    );
+    assert_eq!(
+        rw.erase_block_arg(target, 0, Incoming::Keep),
+        Err(RewriteError::BlockArgumentInUse {
+            block: target,
+            index: 0,
+        })
+    );
+    assert_eq!(
+        rw.erase_block_arg(target, 1, Incoming::Keep),
         Err(RewriteError::BlockArgumentIndexOutOfRange {
             block: target,
             index: 1,
@@ -1454,10 +1643,13 @@ fn erase_block_arg_rejects_used_and_out_of_range_arguments() {
 fn block_arg_edits_reject_edges_without_successor_operands() {
     let mut stage = new_stage();
 
-    // entry -branch-> target(x): `Branch` forwards no operand list, so its
-    // edge cannot gain or lose an operand.
+    // entry -bad_branch-> target(x): `BadBranch` gives no operand list, so
+    // its edge cannot gain or lose an operand.
     let target = stage.block().argument(TestType::I32).new();
-    let branch = stage.statement().definition(br(target)).new();
+    let branch = stage
+        .statement()
+        .definition(BuilderDialect::BadBranch(Successor::from_block(target)))
+        .new();
     let entry = stage.block().terminator(branch).new();
     let _cfg = stage.cfg().add_block(entry).add_block(target).new();
 
@@ -1470,7 +1662,7 @@ fn block_arg_edits_reject_edges_without_successor_operands() {
         stmt: branch,
         successor: 0,
     });
-    assert_eq!(rw.erase_block_arg(target, 0), expected);
+    assert_eq!(rw.erase_block_arg(target, 0, Incoming::Rewrite), expected);
     assert_eq!(
         rw.insert_block_arg(target, 0, TestType::I32, |_, _| x)
             .map(|_| ()),
@@ -1520,7 +1712,10 @@ fn cfg_splice() -> CfgSplice {
     let f = stage.block().stmt(inner_owner).terminator(f_ret).new();
     let a = stage.block_argument().index(0);
     let u = stage.statement().definition(BuilderDialect::Use(a)).new();
-    let e_br = stage.statement().definition(br(f)).new();
+    let e_br = stage
+        .statement()
+        .definition(BuilderDialect::branch_no_operands(f))
+        .new();
     let e = stage
         .block()
         .argument(TestType::I32)

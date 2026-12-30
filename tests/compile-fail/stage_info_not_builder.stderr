@@ -6,12 +6,18 @@ error[E0277]: `StageInfo<SimpleLanguage>` is not a builder stage — cannot cons
   |     |
   |     required by a bound introduced by this call
   |
-  = note: use `stage.with_builder(|b| { ... })` to get a `&mut BuilderStageInfo` for construction
-help: the trait `AsBuildStage<L>` is implemented for `BuilderStageInfo<L>`
- --> crates/kirin-ir/src/builder/stage_info.rs
+  = note: use `stage.with_builder(|b| { ... })` to get a `&mut Builder` for construction
+help: the following other types implement trait `AsBuildStage<L>`
+ --> crates/kirin-ir/src/builder/handle.rs
   |
   | impl<L: Dialect> AsBuildStage<L> for BuilderStageInfo<L> {
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `BuilderStageInfo<L>`
+...
+  | impl<L: Dialect> AsBuildStage<L> for Builder<'_, L> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `kirin::prelude::Builder<'_, L>`
+...
+  | impl<L: Dialect, T: AsBuildStage<L> + ?Sized> AsBuildStage<L> for &mut T {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&mut T`
 note: required by a bound in `SimpleLanguage::op_add`
  --> crates/kirin-test-languages/src/simple_language.rs
   |

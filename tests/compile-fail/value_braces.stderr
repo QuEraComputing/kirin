@@ -1,0 +1,5 @@
+error: literal braces are reserved for statement bodies. Use `[[` and `]]` for brackets
+ --> tests/compile-fail/value_braces.rs:7:5
+  |
+7 |     Map { from: i64, to: i64 },
+  |     ^^^

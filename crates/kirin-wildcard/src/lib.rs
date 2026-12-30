@@ -14,11 +14,12 @@
 //! |-----------|-------------|
 //! | `wildcard.pattern @name block ^bb {..}` | Holds one pattern: the match statements followed by a `rewrite` |
 //! | `%x = wildcard.hole -> T` | Hole: matches any SSA value and binds it to `%x` |
+//! | `%r = wildcard.rest -> T` | Rest: in an operand list, `%r` stands for zero or more values |
 //! | `%k = wildcard.native_call "log2"(%c) -> T` | Calls a registered native function: computes values for a `constraint` in a pattern body, or computes results in a replacement body |
 //! | `wildcard.constraint %ok` | Fails the match unless `%ok`, computed by a `native_call`, is true |
 //! | `wildcard.replace %r with %x` | Redirects every use of the matched `%r` to `%x` |
-//! | `wildcard.erase %r` | Erases the matched op defining `%r` |
-//! | `wildcard.rewrite %r block ^rw {..}` | Terminates a pattern body; the op defining `%r` is the root, the body holds the replacement |
+//! | `wildcard.erase %r` | Erases the matched statement defining `%r` |
+//! | `wildcard.rewrite %r block ^rw {..}` | Terminates a pattern body; the statement defining `%r` is the root, the body holds the replacement |
 //! | `wildcard.advance`, `wildcard.skip`, `wildcard.interrupt` | Terminates a replacement body: the driver goes on walking, goes on without walking the root's nested statements, or ends the current walk |
 //! | `wildcard.walk_result %w` | Terminates a replacement body: the driver goes on as `%w`, computed by a `native_call` in that body, says |
 //!
@@ -37,20 +38,21 @@
 //! ```
 //!
 //! The matched statements are the producers of the `rewrite` root, followed
-//! through operands and stopping at holes (`wildcard.hole`). The
+//! through operands and stopping at holes (`wildcard.hole`) and rests
+//! (`wildcard.rest`). The
 //! replacement body's actions run in order, so a `replace` must redirect a
 //! statement's uses before an `erase` removes it, unless the pattern checks
 //! that they are unused. Erasing a statement whose results are still used
 //! fails the rewrite, and the pass quarantines the stage.
 //!
-//! `rewrite` and `erase` hold an [`OpRef`], the `Statement` id of the op
-//! they act on, so they can name an op without results. It prints as the
-//! op's first result, or for an op without results as the quoted op, with
-//! nested bodies collapsed to `{...}`, followed by its position in the
-//! pattern body (`'effect %n' (#2)`). Patterns are never rewritten, so the
-//! ids stay valid.
+//! `rewrite` and `erase` hold a [`StatementRef`], the `Statement` id of the
+//! statement they act on, so they can name a statement without results. It
+//! prints as the statement's first result, or for a statement without
+//! results as the quoted statement, with nested bodies collapsed to `{...}`,
+//! followed by its position in the pattern body (`'effect %n' (#2)`).
+//! Patterns are never rewritten, so the ids stay valid.
 //!
-//! For example, this pattern is rooted at an `effect` op, which has no
+//! For example, this pattern is rooted at an `effect` statement, which has no
 //! results, and erases it:
 //!
 //! ```text
@@ -84,11 +86,12 @@ mod hole;
 mod language;
 mod native;
 mod native_call;
-mod op_ref;
 mod pattern;
 mod pattern_rule;
 mod replace;
+mod rest;
 mod rewrite;
+mod statement_ref;
 mod walk;
 
 pub use constraint::Constraint;
@@ -99,11 +102,12 @@ pub use native::{
     ActionFn, ActionOutcome, CheckFn, CheckOutcome, NativeError, NativeFailure, NativeValue,
 };
 pub use native_call::NativeCall;
-pub use op_ref::OpRef;
 pub use pattern::Pattern;
 pub use pattern_rule::PatternRule;
 pub use replace::Replace;
+pub use rest::Rest;
 pub use rewrite::Rewrite;
+pub use statement_ref::StatementRef;
 pub use walk::{Advance, Interrupt, Skip, WalkResultOf};
 
 /// What a native function computing a rewrite body's walk result returns;
@@ -142,4 +146,5 @@ pub enum PatternStatement<T: CompileTimeValue> {
     Skip(Skip<T>),
     Interrupt(Interrupt<T>),
     WalkResultOf(WalkResultOf<T>),
+    Rest(Rest<T>),
 }

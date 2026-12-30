@@ -13,8 +13,14 @@ where
     let float_token = select! { Token::Float(v) = e => (v, e.span()) };
     let int_token = select! { Token::Int(v) = e => (v, e.span()) };
 
+    // Keep these as identifiers in the lexer so other grammars can still use them.
+    // `Display` prints `NaN`, the pretty printer `nan`.
+    let special_token =
+        select! { Token::Identifier(v @ ("inf" | "nan" | "NaN")) = e => (v, e.span()) };
+
     float_token
         .or(int_token)
+        .or(special_token)
         .try_map(move |(v, span), _| {
             v.parse::<T>()
                 .map_err(|_| Rich::custom(span, format!("invalid {} literal: {}", type_name, v)))

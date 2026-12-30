@@ -1,7 +1,7 @@
 //! Integers: an index kind with literals, linear arithmetic, comparison, and
 //! the singleton type of an integer.
 
-use std::fmt;
+use std::{convert::Infallible, fmt, marker::PhantomData};
 
 use crate::{BaseKind, IndexKind, Kind, KindValue, Project, StaticCon, StaticSig};
 
@@ -13,6 +13,12 @@ pub struct IntKind;
 /// Wraps around `i64` so other dialect kinds can also use `i64` as their `T`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IntKindT(pub i64);
+
+impl fmt::Display for IntKindT {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 impl IndexKind for IntKind {
     type T = IntKindT;
@@ -30,7 +36,7 @@ impl IndexKind for IntKind {
 /// singleton type of an integer. Equality
 /// is [`BoolStaticCon::Equal`](crate::BoolStaticCon::Equal).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum IntStaticCon {
+pub enum IntStaticCon<S> {
     /// `+ : (int, int) ⇒ int`
     Add,
     /// `- : (int, int) ⇒ int`
@@ -42,9 +48,11 @@ pub enum IntStaticCon {
     Geq,
     /// `int : (int) ⇒ type`, the type of runtime int parameterized their value
     IntOf,
+    #[doc(hidden)]
+    __Phantom(Infallible, PhantomData<S>),
 }
 
-impl<S> StaticSig<S> for IntStaticCon
+impl<S> StaticSig<S> for IntStaticCon<S>
 where
     S: IndexKind + From<IntKind>,
     S::T: From<IntKindT> + Project<IntKindT>,
@@ -69,6 +77,7 @@ where
                 args: vec![arg],
                 result: BaseKind::Type,
             },
+            Self::__Phantom(never, _) => match *never {},
         }
     }
 
@@ -81,13 +90,12 @@ where
             (Self::Mul(k), [a]) => k.checked_mul(int(a)?).map(ext),
             (Self::Geq, [a, b]) => Some(KindValue::Bool(int(a)? >= int(b)?)),
             // `int(n)` is a type, not a value
-            (Self::IntOf, _) => None,
-            _ => unreachable!("`eval` takes one value per argument of `signature`"),
+            _ => None,
         }
     }
 }
 
-impl fmt::Display for IntStaticCon {
+impl<S> fmt::Display for IntStaticCon<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Add => f.write_str("+"),
@@ -95,6 +103,7 @@ impl fmt::Display for IntStaticCon {
             Self::Mul(k) => write!(f, "{k}·"),
             Self::Geq => f.write_str("≥"),
             Self::IntOf => f.write_str("int"),
+            Self::__Phantom(never, _) => match *never {},
         }
     }
 }

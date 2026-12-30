@@ -88,6 +88,12 @@ impl RuleModel {
         self.add_statement(span, StmtKind::Hole, [(name, span)])
     }
 
+    /// Add a rest statement for `..` in a list argument. Its one result marks
+    /// the position of the values it stands for.
+    pub fn add_rest(&mut self, span: Span) -> StmtId {
+        self.add_statement(span, StmtKind::Rest, [(None, span)])
+    }
+
     /// Whether `id` is a hole's value rather than the result of a statement
     /// the rule writes.
     pub fn is_hole(&self, id: ValueId) -> bool {
@@ -116,6 +122,15 @@ impl RuleModel {
         stmt
     }
 
+    /// Set the statements of the [`StmtKind::Block`] statement `block`, which
+    /// is added before them so that they can read its arguments.
+    pub fn set_block_statements(&mut self, block: StmtId, stmts: Vec<StmtId>) {
+        let StmtKind::Block { stmts: slot } = &mut self.statements[block.0].kind else {
+            panic!("only a block statement holds statements");
+        };
+        *slot = stmts;
+    }
+
     /// Append `stmt` to the function body's top-level statements.
     pub fn push_body(&mut self, stmt: StmtId) {
         self.body.push(stmt);
@@ -128,16 +143,16 @@ impl RuleModel {
     }
 
     /// Whether `id` corresponds to the result of a `match_stmt![..]` in the
-    /// match, rather than a hole, a native result, or an op a `rewrite!` body
-    /// builds.
-    pub fn is_matched_op_result(&self, id: ValueId) -> bool {
-        self.is_matched_op(self.value(id).stmt)
+    /// match, rather than a hole, a native result, or a statement a `rewrite!`
+    /// body builds.
+    pub fn is_matched_statement_result(&self, id: ValueId) -> bool {
+        self.is_matched_statement(self.value(id).stmt)
     }
 
     /// Whether `stmt` corresponds to a `match_stmt![..]` in the match, rather
-    /// than a hole, a native call, or an op a `rewrite!` body builds.
-    pub fn is_matched_op(&self, stmt: StmtId) -> bool {
-        self.body.contains(&stmt) && matches!(self.statement(stmt).kind, StmtKind::Op { .. })
+    /// than a hole, a native call, or a statement a `rewrite!` body builds.
+    pub fn is_matched_statement(&self, stmt: StmtId) -> bool {
+        self.body.contains(&stmt) && matches!(self.statement(stmt).kind, StmtKind::Dialect { .. })
     }
 
     /// Whether `id` is the result of a native function called in the match.

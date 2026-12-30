@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use kirin::prelude::*;
-use kirin_arith::Arith;
+use kirin_arith::{Arith, ArithType};
 use kirin_database::{
     Analysis, AnalysisCache, AnalysisError, AnalysisKind, Database, Requirement, RunPassError,
 };
@@ -381,6 +381,29 @@ fn a_pass_with_an_edit_drops_every_result_whatever_its_key() {
     db.run_pass(a, [], fold).unwrap();
     assert_eq!(db.revision(), 1);
     // `b`'s result is dropped too, though the pass edited only `a`.
+    assert!(db.get_cached::<ValueCount>(&a).is_none());
+    assert!(db.get_cached::<ValueCount>(&b).is_none());
+}
+
+/// Changing only a type is an edit: the pass counts as having edited the
+/// IR, so results that may read the type are dropped.
+#[test]
+fn a_pass_that_only_changes_a_type_drops_every_result() {
+    let (mut db, a, b) = database();
+    db.get::<ValueCount>(&a).unwrap();
+    db.get::<ValueCount>(&b).unwrap();
+    db.run_pass(a, [], |rewriter: &mut Rewriter<L>, _| {
+        let value = rewriter
+            .stage()
+            .ssa_arena()
+            .iter()
+            .find_map(|item| item.as_ref().map(|info| info.id()))
+            .expect("the stage has a value");
+        rewriter.set_ssa_type(value, ArithType::I32)?;
+        Ok::<_, RewriteError>(())
+    })
+    .unwrap();
+    assert_eq!(db.revision(), 1);
     assert!(db.get_cached::<ValueCount>(&a).is_none());
     assert!(db.get_cached::<ValueCount>(&b).is_none());
 }

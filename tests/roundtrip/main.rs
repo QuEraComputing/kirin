@@ -10,10 +10,14 @@ mod digraph;
 mod digraph_scf_yield;
 mod field_containers;
 mod function;
+mod math;
 mod module;
 mod namespace;
+mod point_array;
 mod scf;
+mod structs;
 mod tuple;
 mod ungraph;
+mod unit_syntax;
 
 mod module_symbols;

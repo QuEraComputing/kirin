@@ -1,0 +1,5 @@
+error: a `#[chumsky(value)]` type with several lifetimes must name the one borrowing the parsed source `'t`
+ --> tests/compile-fail/value_lifetimes.rs:5:16
+  |
+5 | struct Two<'a, 'b> {
+  |                ^^
