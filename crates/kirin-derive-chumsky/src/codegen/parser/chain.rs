@@ -348,7 +348,7 @@ impl Syntax<'_> {
         ast_name: &syn::Ident,
         variant: Option<&syn::Ident>,
         syntax: &crate::codegen::StatementSyntax<'_>,
-        tuple: bool,
+        (tuple, value): (bool, bool),
         occurrences: &[FieldOccurrence<'_>],
         crate_path: &syn::Path,
     ) -> TokenStream {
@@ -362,12 +362,25 @@ impl Syntax<'_> {
 
         // Named and positional fields use the same result numbering.
         let mut result_index = 0;
-        let mut fields = syntax.ast_fields();
+        // A value record is its own AST, so it also holds the defaulted
+        // fields its format leaves out; a statement's AST omits them.
+        let mut fields = if value {
+            syntax.fields.iter().collect()
+        } else {
+            syntax.ast_fields()
+        };
         if tuple {
             fields.sort_by_key(|field| field.index);
         }
         let values = fields.into_iter().map(|field| {
+            let default = field
+                .default_value()
+                .filter(|_| !field_occurrences.contains_key(&field.index));
             let value = match (field.category(), &field.collection) {
+                _ if default.is_some() => {
+                    let expr = default.map(|default| default.to_expr());
+                    quote!(#expr)
+                }
                 (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
                     field,
                     &field_occurrences,
@@ -384,7 +397,7 @@ impl Syntax<'_> {
                     result_index += 1;
                     value
                 }
-                _ => self.build_field_value(field, &field_occurrences, crate_path, None),
+                _ => self.build_field_value(field, &field_occurrences, crate_path),
             };
             match &field.ident {
                 Some(name) => named_field(name, value),
@@ -434,7 +447,6 @@ impl Syntax<'_> {
             #crate_path::ResultValue {
                 name: __result_names[#result_idx].clone(),
                 ty: #ty_expr,
-                result_index: #result_idx,
             }
         }
     }
@@ -460,11 +472,10 @@ impl Syntax<'_> {
             // Has :type occurrence — zip type list with result names
             let var = &type_occ.var_name;
             quote! {
-                __result_names.iter().skip(#base_idx).zip(#var.iter()).enumerate().map(|(i, (name, ty_val))| {
+                __result_names.iter().skip(#base_idx).zip(#var.iter()).map(|(name, ty_val)| {
                     #crate_path::ResultValue {
                         name: name.clone(),
                         ty: Some(ty_val.ty.clone()),
-                        result_index: #base_idx + i,
                     }
                 }).collect::<::std::vec::Vec<_>>()
             }
@@ -473,8 +484,8 @@ impl Syntax<'_> {
                 .ssa_type()
                 .map_or_else(|| quote!(None), |ty| quote!(Some(#ty)));
             quote! {
-                __result_names.iter().enumerate().skip(#base_idx).map(|(result_index, name)| {
-                    #crate_path::ResultValue { name: name.clone(), ty: #ty, result_index }
+                __result_names.iter().skip(#base_idx).map(|name| {
+                    #crate_path::ResultValue { name: name.clone(), ty: #ty }
                 }).collect::<::std::vec::Vec<_>>()
             }
         }
@@ -485,7 +496,6 @@ impl Syntax<'_> {
         field: &FieldInfo<ChumskyLayout>,
         field_occurrences: &HashMap<usize, Vec<&FieldOccurrence>>,
         crate_path: &syn::Path,
-        result_index: Option<usize>,
     ) -> TokenStream {
         let occs = field_occurrences.get(&field.index);
         match occs {
@@ -517,7 +527,7 @@ impl Syntax<'_> {
 
                 match &occ.option {
                     FormatOption::Name => {
-                        field_kind::construct_from_name_only(field, crate_path, var, result_index)
+                        field_kind::construct_from_name_only(field, crate_path, var)
                             .unwrap_or_else(|| quote! { #var })
                     }
                     FormatOption::Type if field.category().is_ssa_like() => {
@@ -539,7 +549,6 @@ impl Syntax<'_> {
                         crate_path,
                         &name.var_name,
                         &ty.var_name,
-                        result_index,
                     )
                     .unwrap_or_else(|| {
                         let var = &occs[0].var_name;
@@ -649,7 +658,9 @@ impl Syntax<'_> {
             T::EscapedRBrace => quote! { #crate_path::Token::RBrace },
             T::EscapedLBracket => quote! { #crate_path::Token::LBracket },
             T::EscapedRBracket => quote! { #crate_path::Token::RBracket },
-            other => quote! { #other },
+            // Expands to `compile_error!`, which takes no crate path.
+            T::Error => quote! { #token },
+            other => quote! { #crate_path::#other },
         }
     }
 

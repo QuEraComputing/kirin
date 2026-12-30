@@ -48,17 +48,6 @@ fn case_b() {
     Program::<StageInfo<WithScf>>::new().parse(SOURCE).unwrap();
 }
 
-impl From<If<ArithType>> for WithScf {
-    fn from(op: If<ArithType>) -> Self {
-        Self::Scf(StructuredControlFlow::If(op))
-    }
-}
-impl From<Yield<ArithType>> for WithScf {
-    fn from(op: Yield<ArithType>) -> Self {
-        Self::Scf(StructuredControlFlow::Yield(op))
-    }
-}
-
 #[test]
 fn case_c() {
     use ArithType::I64;
@@ -185,9 +174,9 @@ specialize @test fn @main(i64, i64) -> i64 {
             .find(|block| block.name() == Some(symbol))
             .unwrap();
         let terminator = block.terminator().unwrap().expect_info(stage);
-        let WithScf::Scf(StructuredControlFlow::Yield(op)) = terminator.definition() else {
+        let WithScf::Scf(StructuredControlFlow::Yield(stmt)) = terminator.definition() else {
             panic!("expected SCF yield in block {name}");
         };
-        assert_yield(op.values(), output);
+        assert_yield(stmt.values(), output);
     }
 }

@@ -17,7 +17,9 @@ Format {
                     tokens: [
                         Arrow,
                     ],
-                    attached: false,
+                    attached: [
+                        false,
+                    ],
                 },
                 Field(
                     "a",
@@ -31,7 +33,9 @@ Format {
                     tokens: [
                         Arrow,
                     ],
-                    attached: false,
+                    attached: [
+                        false,
+                    ],
                 },
                 Field(
                     "b",

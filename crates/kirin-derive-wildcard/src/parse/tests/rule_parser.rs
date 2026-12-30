@@ -3,7 +3,7 @@ use syn::parse_quote;
 use crate::model::{StmtKind, WalkResult};
 use crate::parse::RuleParser;
 
-use super::helpers::{error, kind_name};
+use super::helpers::{arg_ids, error, kind_name};
 
 // --- check_signature ---
 
@@ -110,40 +110,42 @@ fn parse_lowers_a_whole_rule() {
         kinds,
         [
             "hole",
-            "op",
+            "dialect",
             "hole",
-            "op",
+            "dialect",
             "compute",
             "constraint",
             "compute",
             "rewrite"
         ]
     );
-    // The replacement ops are in the rewrite, not the match, and the root is
-    // the `mul`.
+    // The replacement statements are in the rewrite, not the match, and the
+    // root is the `mul`.
     let StmtKind::Rewrite { root, body, .. } = &model.statement(model.body()[7]).kind else {
         panic!("expected a rewrite");
     };
     assert_eq!(*root, model.body()[3]);
     let kinds: Vec<_> = body.iter().map(|&id| kind_name(&model, id)).collect();
-    assert_eq!(kinds, ["compute", "op", "op", "replace", "erase"]);
+    assert_eq!(kinds, ["compute", "dialect", "dialect", "replace", "erase"]);
 
-    // `val` and `x` are holes shared by every use; `c` is the first op's result.
-    let StmtKind::Op { args: c_args, .. } = &model.statement(model.body()[1]).kind else {
-        panic!("expected an op");
+    // `val` and `x` are holes shared by every use; `c` is the first statement's
+    // result.
+    let StmtKind::Dialect { args: c_args, .. } = &model.statement(model.body()[1]).kind else {
+        panic!("expected a dialect statement");
     };
-    let StmtKind::Op { args: r_args, .. } = &model.statement(model.body()[3]).kind else {
-        panic!("expected an op");
+    let StmtKind::Dialect { args: r_args, .. } = &model.statement(model.body()[3]).kind else {
+        panic!("expected a dialect statement");
     };
-    assert!(model.is_hole(c_args[0].value));
-    assert!(model.is_hole(r_args[0].value));
-    assert_eq!(model.value(c_args[0].value).stmt, model.body()[0]);
-    assert_eq!(model.value(r_args[0].value).stmt, model.body()[2]);
-    assert_eq!(r_args[1].value, model.statement(model.body()[1]).results[0]);
+    let (c_args, r_args) = (arg_ids(c_args), arg_ids(r_args));
+    assert!(model.is_hole(c_args[0]));
+    assert!(model.is_hole(r_args[0]));
+    assert_eq!(model.value(c_args[0]).stmt, model.body()[0]);
+    assert_eq!(model.value(r_args[0]).stmt, model.body()[2]);
+    assert_eq!(r_args[1], model.statement(model.body()[1]).results[0]);
 }
 
 #[test]
-fn parse_accepts_ops_in_the_rewrite_body() {
+fn parse_accepts_statements_in_the_rewrite_body() {
     let model = RuleParser::parse(&parse_quote!(
         fn strength_reduction() {
             let c = match_stmt![Constant::constant(val)];
@@ -165,7 +167,7 @@ fn parse_accepts_ops_in_the_rewrite_body() {
         panic!("expected a rewrite");
     };
     let kinds: Vec<_> = body.iter().map(|&id| kind_name(&model, id)).collect();
-    assert_eq!(kinds, ["compute", "op", "op", "replace", "erase"]);
+    assert_eq!(kinds, ["compute", "dialect", "dialect", "replace", "erase"]);
 }
 
 /// A native call may act on the IR itself, so it is enough for a body.
@@ -182,7 +184,7 @@ fn parse_accepts_a_body_whose_only_action_is_a_native_call() {
     .unwrap();
 
     let (root, body) = model.rewrite();
-    assert_eq!(kind_name(&model, root), "op");
+    assert_eq!(kind_name(&model, root), "dialect");
     let kinds: Vec<_> = body.iter().map(|&id| kind_name(&model, id)).collect();
     assert_eq!(kinds, ["compute"]);
 }
@@ -208,9 +210,9 @@ fn parse_accepts_a_rule_ending_in_a_lone_action() {
         kinds,
         [
             "hole",
-            "op",
+            "dialect",
             "hole",
-            "op",
+            "dialect",
             "compute",
             "constraint",
             "rewrite"
@@ -286,8 +288,8 @@ fn parse_checks_the_signature() {
 }
 
 #[test]
-fn parse_rejects_a_hole_no_matched_op_reads() {
-    let cases: [(syn::ItemFn, &str); 3] = [
+fn parse_rejects_a_hole_no_matched_statement_reads() {
+    let cases: [(syn::ItemFn, &str); 2] = [
         // Only passed to a native call.
         (
             parse_quote!(
@@ -299,19 +301,7 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
             ),
             "y",
         ),
-        // First used in the rewrite.
-        (
-            parse_quote!(
-                fn rule() {
-                    let r = match_stmt![Arith::neg(x)];
-                    rewrite!(r, {
-                        replace!(r, y);
-                    })
-                }
-            ),
-            "y",
-        ),
-        // `_` in an op of the rewrite.
+        // `_` in a statement of the rewrite.
         (
             parse_quote!(
                 fn rule() {
@@ -335,8 +325,36 @@ fn parse_rejects_a_hole_no_matched_op_reads() {
     }
 }
 
+/// A name the replacement reads that nothing bound is reported where it is
+/// read, rather than as a hole matching never binds.
 #[test]
-fn parse_accepts_anonymous_holes_in_matched_ops() {
+fn parse_rejects_a_name_first_read_in_the_replacement() {
+    let cases: [syn::ItemFn; 2] = [
+        parse_quote!(
+            fn rule() {
+                let r = match_stmt![Arith::neg(x)];
+                rewrite!(r, {
+                    replace!(r, y);
+                })
+            }
+        ),
+        parse_quote!(
+            fn rule() {
+                let r = match_stmt![Arith::neg(x)];
+                replace!(r, y)
+            }
+        ),
+    ];
+    for item in cases {
+        assert_eq!(
+            error(RuleParser::parse(&item)),
+            "`y` is not bound here: the replacement reads only names the match binds, or a `let` before it in the `rewrite!` body or in an enclosing block"
+        );
+    }
+}
+
+#[test]
+fn parse_accepts_anonymous_holes_in_matched_statements() {
     let model = RuleParser::parse(&parse_quote!(
         fn rule() {
             let r = match_stmt![Arith::add(x, _)];
@@ -350,7 +368,7 @@ fn parse_accepts_anonymous_holes_in_matched_ops() {
         .iter()
         .map(|&id| kind_name(&model, id))
         .collect();
-    assert_eq!(kinds, ["hole", "hole", "op", "rewrite"]);
+    assert_eq!(kinds, ["hole", "hole", "dialect", "rewrite"]);
 }
 
 #[test]
@@ -387,7 +405,8 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
             ),
             root,
         ),
-        // `erase!` on a hole, a native result, or an op the rewrite builds.
+        // `erase!` on a hole, a native result, or a statement the rewrite
+        // builds.
         (
             parse_quote!(
                 fn rule() {
@@ -440,7 +459,7 @@ fn parse_rejects_rewrites_that_act_on_unmatched_values() {
             ),
             native,
         ),
-        // A body that only builds an op.
+        // A body that only builds a statement.
         (
             parse_quote!(
                 fn rule() {
@@ -520,7 +539,7 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
         "this `match_stmt![..]` does not feed the root of the rewrite, so it is never matched";
     let native = "a matched `match_stmt![..]` cannot take a native function's result as an operand";
     let cases: [(syn::ItemFn, &str); 4] = [
-        // An op beside the root's producers.
+        // A statement beside the root's producers.
         (
             parse_quote!(
                 fn rule() {
@@ -531,7 +550,8 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
             ),
             unreachable,
         ),
-        // An op consuming the root: matching only reads the root's producers.
+        // A statement consuming the root: matching only reads the root's
+        // producers.
         (
             parse_quote!(
                 fn rule() {
@@ -542,7 +562,7 @@ fn parse_rejects_a_match_that_is_not_the_roots_producers() {
             ),
             unreachable,
         ),
-        // A native result as an operand of a matched op.
+        // A native result as an operand of a matched statement.
         (
             parse_quote!(
                 fn rule() {
@@ -592,7 +612,7 @@ fn parse_accepts_operands_shared_in_the_match() {
         .iter()
         .map(|&id| kind_name(&model, id))
         .collect();
-    assert_eq!(kinds, ["hole", "op", "op", "op", "rewrite"]);
+    assert_eq!(kinds, ["hole", "dialect", "dialect", "dialect", "rewrite"]);
 }
 
 /// Every message of a combined error, in order.
@@ -624,7 +644,7 @@ fn parse_reports_every_unbound_hole_at_once() {
 }
 
 #[test]
-fn parse_reports_an_unreachable_op_but_not_the_holes_only_it_reads() {
+fn parse_reports_an_unreachable_statement_but_not_the_holes_only_it_reads() {
     let item: syn::ItemFn = parse_quote!(
         fn rule() {
             is_power_of_two(a);
@@ -633,8 +653,8 @@ fn parse_reports_an_unreachable_op_but_not_the_holes_only_it_reads() {
             replace!(r, x)
         }
     );
-    // `z` is unbound only because its op is unreachable; `a` is a mistake
-    // of its own.
+    // `z` is unbound only because its statement is unreachable; `a` is a
+    // mistake of its own.
     assert_eq!(
         errors(RuleParser::parse(&item)),
         [
@@ -816,7 +836,7 @@ fn parse_rejects_misplaced_or_malformed_walk_results() {
             "`skip!` takes no arguments",
         ),
         // A value no native function in the body computed: a native result
-        // from the match, or a matched op's result.
+        // from the match, or a matched statement's result.
         (
             parse_quote!(
                 fn rule() {

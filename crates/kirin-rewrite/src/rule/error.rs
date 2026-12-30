@@ -20,38 +20,55 @@ pub enum RuleErrorKind {
     MissingRewrite,
     /// The rewrite's root is not a statement of the pattern body.
     RootNotInBody,
-    /// The root is not an op of the matched language.
-    RootNotAnOp,
-    /// A matched op owns blocks, CFGs, graphs, or successors, which the
-    /// matcher does not compare yet.
-    OpWithBodies { position: usize },
-    /// An op in the pattern body is not the root or one of its producers, so
-    /// nothing would match it.
-    UnmatchedOp { position: usize },
-    /// An operand of a matched op is neither a hole nor the result of a
-    /// matched op.
+    /// The root is not a statement of the matched language.
+    RootNotInLanguage,
+    /// A matched statement owns blocks, CFGs, graphs, or successors, which
+    /// the matcher does not compare yet.
+    MatchedStatementWithBodies { position: usize },
+    /// A statement of the language in the pattern body is not the root or
+    /// one of its producers, so nothing would match it.
+    NotRootProducer { position: usize },
+    /// An operand of a matched statement is neither a hole, a rest nor the
+    /// result of a matched statement.
     UnsupportedOperand { position: usize },
+    /// A matched statement has two `wildcard.rest`s in one operand list,
+    /// which leaves open which values each stands for.
+    TwoRestsInList { position: usize },
     /// A pattern-body statement that cannot appear there.
     UnexpectedStatement { position: usize },
     /// A `constraint` tests a value no `native_call` computed.
     ConstraintWithoutNativeCall { position: usize },
-    /// A `replace` redirects a value that is not a result of a matched op.
+    /// A `replace` redirects a value that is not a result of a matched
+    /// statement.
     ReplaceNotMatched { position: usize },
     /// The `erase` at this position of the rewrite body does not name a
-    /// matched op.
+    /// matched statement.
     EraseNotMatched { position: usize },
-    /// The op built at this position of the rewrite body owns blocks, CFGs,
-    /// graphs, or successors, which the driver cannot build yet.
-    BuiltOpWithBodies { position: usize },
-    /// The op built at this position of the rewrite body is a terminator.
-    /// The driver inserts a built op before the root or into the root's
+    /// The statement built at this position of the rewrite body, or one in
+    /// its blocks, owns CFGs, graphs, or successors, which the driver cannot
+    /// build yet. Blocks it can.
+    BuiltStatementWithBodies { position: usize },
+    /// The statement built at this position of the rewrite body is a
+    /// terminator. The driver inserts it before the root or into the root's
     /// graph, and neither can hold a terminator.
     BuiltTerminator { position: usize },
-    /// An operand of the op built at this position of the rewrite body is
-    /// neither a hole a matched op reads, a result of a matched op, nor a
-    /// result of an earlier op or `native_call` of the rewrite body. A hole
-    /// no matched op reads is never bound.
+    /// An operand of the statement built at this position of the rewrite
+    /// body, or of one in its blocks, is neither a hole a matched statement
+    /// reads, a result of a matched statement, a result of an earlier
+    /// statement of the rewrite body or of an enclosing block, nor an
+    /// argument of an enclosing block. A hole no matched statement reads is
+    /// never bound.
     UnboundOperand { position: usize },
+    /// A block of the statement built at this position of the rewrite body
+    /// holds a wildcard statement, such as a hole, an action or a walk
+    /// terminator. A built block holds only statements of the language.
+    WildcardInBlock { position: usize },
+    /// A block of the statement built at this position of the rewrite body
+    /// does not end in a terminator.
+    BlockWithoutTerminator { position: usize },
+    /// A block of the statement built at this position of the rewrite body
+    /// has a terminator before its last statement.
+    TerminatorInBlock { position: usize },
     /// A rewrite-body statement that cannot appear there.
     UnexpectedAction { position: usize },
     /// A `native_call` in the pattern body named this has no check function
@@ -68,6 +85,9 @@ pub enum RuleErrorKind {
     TwoActions(String),
     /// The rewrite body ends in a terminator that is not a walk result.
     UnexpectedTerminator,
+    /// A native rule was added with declared root kinds, but the list is
+    /// empty. A rule tried at every statement is added without kinds.
+    NoRootKinds,
     /// The rewrite body's `walk_result` reads a value no `native_call` of
     /// the rewrite body computed.
     WalkResultWithoutNativeCall,
@@ -98,20 +118,24 @@ impl fmt::Display for RuleError {
             RuleErrorKind::RootNotInBody => {
                 write!(f, "the root is not a statement of the pattern body")
             }
-            RuleErrorKind::RootNotAnOp => {
-                write!(f, "the root is not an op of the matched language")
+            RuleErrorKind::RootNotInLanguage => {
+                write!(f, "the root is not a statement of the matched language")
             }
-            RuleErrorKind::OpWithBodies { position } => write!(
+            RuleErrorKind::MatchedStatementWithBodies { position } => write!(
                 f,
-                "the matched op at position {position} owns bodies or successors, which cannot be matched yet"
+                "the matched statement at position {position} owns bodies or successors, which cannot be matched yet"
             ),
-            RuleErrorKind::UnmatchedOp { position } => write!(
+            RuleErrorKind::NotRootProducer { position } => write!(
                 f,
-                "the op at position {position} is neither the root nor one of its producers"
+                "the statement at position {position} is neither the root nor one of its producers"
             ),
             RuleErrorKind::UnsupportedOperand { position } => write!(
                 f,
-                "an operand of the op at position {position} is neither a hole nor a matched result"
+                "an operand of the statement at position {position} is neither a hole, a rest nor a matched result"
+            ),
+            RuleErrorKind::TwoRestsInList { position } => write!(
+                f,
+                "an operand list of the statement at position {position} has two rests"
             ),
             RuleErrorKind::UnexpectedStatement { position } => {
                 write!(
@@ -129,19 +153,35 @@ impl fmt::Display for RuleError {
             ),
             RuleErrorKind::EraseNotMatched { position } => write!(
                 f,
-                "the `erase` at position {position} of the rewrite body does not name a matched op"
+                "the `erase` at position {position} of the rewrite body does not name a matched statement"
             ),
-            RuleErrorKind::BuiltOpWithBodies { position } => write!(
+            RuleErrorKind::BuiltStatementWithBodies { position } => write!(
                 f,
-                "the op built at position {position} of the rewrite body owns bodies or successors, which cannot be built yet"
+                "the statement built at position {position} of the rewrite body, or one in its blocks, owns CFGs, graphs or successors, which cannot be built yet"
             ),
             RuleErrorKind::BuiltTerminator { position } => write!(
                 f,
-                "the op built at position {position} of the rewrite body is a terminator, which the driver cannot insert"
+                "the statement built at position {position} of the rewrite body is a terminator, which the driver cannot insert"
             ),
             RuleErrorKind::UnboundOperand { position } => write!(
                 f,
-                "an operand of the op built at position {position} of the rewrite body is not bound by the match or an earlier statement"
+                "an operand of the statement built at position {position} of the rewrite body, or of one in its blocks, is not bound by the match, an earlier statement or an enclosing block"
+            ),
+            RuleErrorKind::WildcardInBlock { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body holds a wildcard statement"
+            ),
+            RuleErrorKind::NoRootKinds => write!(
+                f,
+                "the native rule declares no root kinds; add it without kinds to try it at every statement"
+            ),
+            RuleErrorKind::BlockWithoutTerminator { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body does not end in a terminator"
+            ),
+            RuleErrorKind::TerminatorInBlock { position } => write!(
+                f,
+                "a block of the statement built at position {position} of the rewrite body has a terminator before its end"
             ),
             RuleErrorKind::UnexpectedAction { position } => write!(
                 f,

@@ -10,7 +10,9 @@ Format {
                     "fn",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Context(
             Name,
@@ -19,7 +21,9 @@ Format {
             tokens: [
                 LParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "sig",
@@ -32,7 +36,10 @@ Format {
                 RParen,
                 Arrow,
             ],
-            attached: true,
+            attached: [
+                true,
+                false,
+            ],
         },
         Field(
             "sig",

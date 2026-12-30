@@ -56,6 +56,24 @@ pub trait TypeResolution {
 
 pub trait Typeof<Ty> {
     fn type_of(&self) -> Ty;
+
+    /// Resolve this value against an explicit type annotation.
+    ///
+    /// Consumes the value and returns `Ok` with the value to store under
+    /// `annotation`, or gives the original back as `Err` when it cannot have
+    /// that type. A value may be converted, for example when an untyped
+    /// literal is read under a narrower numeric annotation, or kept unchanged
+    /// when the annotation is broader than [`Typeof::type_of`]. The default
+    /// keeps the value unchanged and accepts every annotation, because only
+    /// the language knows its type order; override it to convert values or to
+    /// reject annotations they cannot have.
+    fn resolve_annotation(self, annotation: &Ty) -> Result<Self, Self>
+    where
+        Self: Sized,
+    {
+        let _ = annotation;
+        Ok(self)
+    }
 }
 
 impl<T> CompileTimeValue for T where

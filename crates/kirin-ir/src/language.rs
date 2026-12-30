@@ -22,7 +22,8 @@ pub trait HasResultsMut<'a> {
     fn results_mut(&'a mut self) -> Self::IterMut;
 }
 
-/// Stage-local symbol attributes, in a stable order, including wrapped operations.
+/// Stage-local symbol attributes, in a stable order, including wrapped
+/// statements.
 ///
 /// `#[derive(Dialect)]` collects `Symbol`, `Option<Symbol>` and `Vec<Symbol>`
 /// fields and delegates through `#[wraps]`. A `Symbol` nested in any other
@@ -101,17 +102,17 @@ pub trait IsConstant {
 
 /// Strong purity contract used by semantics-informed rewrites.
 ///
-/// `true` means the operation has no observable behavior except through its
-/// SSA results and is referentially transparent: equal operation kind,
+/// `true` means the statement has no observable behavior except through its
+/// SSA results and is referentially transparent: equal statement kind,
 /// semantic attributes, and operand values produce interchangeable results.
 /// Consequently an instance may be erased when all of its results are
 /// unobservable and may participate in common-subexpression elimination.
 /// Nondeterminism, hidden-state reads, defined errors, and divergence require
-/// `false`. Dialect authors are responsible for classifying their operations
+/// `false`. Dialect authors are responsible for classifying their statements
 /// according to the dialect's semantics.
 ///
-/// This is distinct from [`IsSpeculatable`], which governs whether an
-/// operation may be moved or evaluated earlier.
+/// This is distinct from [`IsSpeculatable`], which governs whether a
+/// statement may be moved or evaluated earlier.
 pub trait IsPure {
     fn is_pure(&self) -> bool;
 }
@@ -128,17 +129,62 @@ pub trait IsEdge {
 /// arguments, after MLIR's `BranchOpInterface`.
 ///
 /// `index` is a successor position in [`HasSuccessors::successors`] order.
-/// Both methods return `None` when the statement forwards nothing to that
-/// successor in an editable list: it is not a branch, `index` is out of
-/// range, or the edge carries no operand list.
+/// A branch returns `Some` for every successor position, an empty list when
+/// it forwards no operands, so rewrites can add and remove block arguments
+/// on any edge. Both methods return `None` only when the statement is not a
+/// branch or `index` is out of range.
 ///
 /// `#[derive(Dialect)]` generates an implementation that forwards through
-/// `#[wraps]` variants and returns `None` otherwise. A dialect whose
-/// operations forward operands marks itself `#[kirin(branch_op)]` and
-/// implements this trait by hand.
-pub trait BranchOp {
+/// `#[wraps]` variants and returns `None` otherwise. It rejects a statement
+/// with a successor, because it cannot tell which field holds that
+/// successor's operands. A dialect with branches gives each successor a
+/// `Vec<SSAValue>` field for its operands, marks itself
+/// `#[kirin(branch_statement)]`, and implements this trait by hand, returning
+/// those fields.
+pub trait BranchStatement {
     fn successor_operands(&self, index: usize) -> Option<&[crate::SSAValue]>;
     fn successor_operands_mut(&mut self, index: usize) -> Option<&mut Vec<crate::SSAValue>>;
+}
+
+/// An operation whose result `i` is operand `i` of the yield ending each of
+/// its bodies, such as `scf.if` and `scf.for`.
+///
+/// Lets a pass drop results nothing needs without knowing the dialect: it
+/// rebuilds the operation with [`without_results`](Self::without_results), the
+/// yields with [`without_yielded`](Self::without_yielded), and removes the
+/// matching body arguments, which
+/// [`results_from_yields`](Self::results_from_yields) locates. Remove those
+/// arguments from the highest index down: each removal renumbers the
+/// arguments after it.
+///
+/// `#[derive(Dialect)]` generates an implementation that forwards through
+/// `#[wraps]` variants and returns `None` otherwise. A dialect with such
+/// operations marks itself `#[kirin(yields_into_results)]` and implements this
+/// trait by hand.
+pub trait YieldsIntoResults: Sized {
+    /// Return this operation without the results at `dropped` and what is
+    /// paired with them (for a loop, the initial values), or `None` if this is
+    /// not such an operation.
+    fn without_results(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return this yield without the values at `dropped`, or `None` if this is
+    /// not a yield.
+    fn without_yielded(&self, dropped: &[usize]) -> Option<Self>;
+
+    /// Return where this operation's bodies receive its results back, or
+    /// `None` if its results do not come from yields, as for a yield itself.
+    fn results_from_yields(&self) -> Option<ResultsFromYields>;
+}
+
+/// Where an operation whose results come from its bodies' yields passes them
+/// back into its bodies; see [`YieldsIntoResults::results_from_yields`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ResultsFromYields {
+    /// The index, in each body's arguments, of the argument that receives
+    /// result 0's value on the next iteration: `None` if the bodies receive
+    /// no values back, as for `scf.if`, and `Some(1)` for `scf.for`, whose
+    /// first argument is the induction variable.
+    pub first_carried_arg: Option<usize>,
 }
 
 /// The base trait that all dialects must implement.
@@ -178,7 +224,8 @@ pub trait Dialect:
     + IsPure
     + IsSpeculatable
     + IsEdge
-    + BranchOp
+    + BranchStatement
+    + YieldsIntoResults
     + Clone
     + PartialEq
     + std::fmt::Debug

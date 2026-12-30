@@ -1,5 +1,5 @@
-//! After `erase!` removes an op, its results are gone too, so redirecting
-//! `r` afterwards is reported at `r`.
+//! After `erase!` removes a statement, its results are gone too, so
+//! redirecting `r` afterwards is reported at `r`.
 //!
 //! The macro then emits only the error, so the imports go unused.
 #![allow(unused_imports)]

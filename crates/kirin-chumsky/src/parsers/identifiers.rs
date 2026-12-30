@@ -1,6 +1,6 @@
 use crate::ast::*;
 use crate::traits::*;
-use chumsky::prelude::*;
+use chumsky::{error::RichPattern, prelude::*, util::MaybeRef};
 use kirin_lexer::Token;
 
 /// Parses a specific identifier keyword.
@@ -18,7 +18,10 @@ where
         value: id,
         span: e.span(),
     }}
-    .labelled(format!("identifier '{}'", name))
+    // Chumsky converts the label each time this parser fails at its start,
+    // including alternatives that are later discarded, so the label is the
+    // expected token itself: building and converting it never allocates.
+    .labelled(RichPattern::Token(MaybeRef::Val(Token::Identifier(name))))
 }
 
 /// Parses any identifier.
@@ -64,4 +67,35 @@ pub fn namespaced_keyword<'t, I: TokenInput<'t>>(
             .boxed();
     }
     parser
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kirin_test_utils::parser::token_stream;
+
+    #[test]
+    fn keyword_errors_keep_their_labels_and_spans() {
+        for (source, span, message, keyword) in [
+            ("wrong.add", 0..5, "found 'wrong' expected 'arith'", "arith"),
+            ("arith.sub", 6..9, "found 'sub' expected 'add'", "add"),
+            ("arith.", 6..6, "found end of input expected 'add'", "add"),
+        ] {
+            let errors = namespaced_keyword(&["arith"], "add")
+                .parse(token_stream(source))
+                .into_errors();
+            assert_eq!(errors[0].span().into_range(), span);
+            assert_eq!(errors[0].to_string(), message);
+            // A failed keyword reports the expected token, not a formatted
+            // label, so failing alternatives stay free of allocation.
+            let expected: Vec<_> = errors[0].expected().collect();
+            assert!(
+                matches!(
+                    expected[..],
+                    [RichPattern::Token(token)] if **token == Token::Identifier(keyword)
+                ),
+                "{expected:?}"
+            );
+        }
+    }
 }

@@ -1,0 +1,41 @@
+---
+source: crates/kirin-derive-ir/src/statement_equivalence/tests.rs
+expression: generate(input)
+---
+#[doc = "The kind of a [`Constant`] statement."]
+#[automatically_derived]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct ConstantKind;
+#[automatically_derived]
+impl ::kirin::ir::StatementEquivalence for Constant
+where
+    Constant: ::kirin::ir::Dialect,
+{
+    type Kind = ConstantKind;
+    fn kind(&self) -> <Self as ::kirin::ir::StatementEquivalence>::Kind {
+        ConstantKind
+    }
+    #[allow(unused_variables)]
+    fn same_statement<'__kirin_a>(
+        &'__kirin_a self,
+        other: &'__kirin_a Self,
+        same_symbol: &mut dyn FnMut(::kirin::ir::Symbol, ::kirin::ir::Symbol) -> bool,
+        same_arguments: &mut dyn FnMut(
+            &'__kirin_a [::kirin::ir::SSAValue],
+            &'__kirin_a [::kirin::ir::SSAValue],
+        ) -> bool,
+    ) -> bool {
+        match (self, other) {
+            (
+                Self {
+                    value: __self_value,
+                    ..
+                },
+                Self {
+                    value: __other_value,
+                    ..
+                },
+            ) => (__self_value == __other_value),
+        }
+    }
+}

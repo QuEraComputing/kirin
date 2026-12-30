@@ -59,7 +59,7 @@ struct Built {
 /// older blocks, sometimes grouped in a new CFG, sometimes a new digraph
 /// yielding an older value. Sometimes it also changes something older, which
 /// makes finalization derive the whole stage again.
-fn session(stage: &mut BuilderStageInfo<BuilderDialect>, built: &mut Built, rng: &mut Lcg) {
+fn session(stage: &mut Builder<'_, BuilderDialect>, built: &mut Built, rng: &mut Lcg) {
     let mut new_blocks = Vec::new();
     for _ in 0..1 + rng.below(3) {
         let arity = 1 + rng.below(2);
@@ -77,12 +77,11 @@ fn session(stage: &mut BuilderStageInfo<BuilderDialect>, built: &mut Built, rng:
         targets.extend(&new_blocks);
         let terminator = match (rng.below(4), targets.is_empty() || readable.is_empty()) {
             (_, true) | (0, _) => BuilderDialect::Return,
-            (1, _) => BuilderDialect::Branch(Successor::from_block(rng.pick(&targets))),
-            (2, _) => BuilderDialect::CondBranch(
-                Successor::from_block(rng.pick(&targets)),
-                Successor::from_block(rng.pick(&targets)),
-            ),
-            _ => BuilderDialect::Jump(
+            (1, _) => BuilderDialect::branch_no_operands(rng.pick(&targets)),
+            (2, _) => {
+                BuilderDialect::cond_branch_no_operands(rng.pick(&targets), rng.pick(&targets))
+            }
+            _ => BuilderDialect::Branch(
                 Successor::from_block(rng.pick(&targets)),
                 vec![rng.pick(&readable)],
             ),
@@ -187,7 +186,7 @@ fn adding_a_reader_keeps_older_uses_in_order() {
             b.digraph().node(node).yield_value(x).new();
             let branch = b
                 .statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(entry)))
+                .definition(BuilderDialect::branch_no_operands(entry))
                 .new();
             b.block().terminator(branch).new();
         })
@@ -389,7 +388,7 @@ fn a_successor_naming_a_later_block_is_undone_with_its_session() {
             let future = b.block_arena().next_id();
             let jump = b
                 .statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .definition(BuilderDialect::branch_no_operands(future))
                 .new();
             b.attach_statements_to_block(block, &[], Some(jump));
         })
@@ -408,14 +407,10 @@ fn a_successor_naming_a_later_block_is_undone_with_its_session() {
 fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Statement) {
     let mut stage = new_stage();
     let x = stage.block_argument().index(0);
-    let r = stage
-        .ssa()
-        .ty(TestType::I32)
-        .kind(BuilderSSAKind::Unresolved(ResolutionInfo::Result(0)))
-        .new();
+    let r = stage.statement_result().ty(TestType::I32).new();
     let compute = stage
         .statement()
-        .definition(BuilderDialect::Compute(x, r.into()))
+        .definition(BuilderDialect::Compute(x, r))
         .new();
     let ret = stage.statement().definition(BuilderDialect::Return).new();
     let entry = stage
@@ -433,7 +428,7 @@ fn stage_with_x() -> (StageInfo<BuilderDialect>, SSAValue, Statement) {
 /// return the findings it was rejected with.
 fn rejected_findings(
     stage: &mut StageInfo<BuilderDialect>,
-    reader: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>) -> BuilderDialect,
+    reader: impl FnOnce(&mut Builder<'_, BuilderDialect>) -> BuilderDialect,
 ) -> Vec<Finding> {
     let err = stage
         .with_builder(|b| {
@@ -562,7 +557,7 @@ fn a_successor_naming_a_never_allocated_block_is_rejected() {
             Id::from(b.block_arena().next_id()).raw() + 1,
         )));
         named = Some(future);
-        BuilderDialect::Branch(Successor::from_block(future))
+        BuilderDialect::branch_no_operands(future)
     });
     assert!(
         matches!(findings.as_slice(), [Finding::DanglingSuccessor { target, .. }] if Some(*target) == named),
@@ -579,7 +574,7 @@ fn a_detached_terminator_naming_a_never_allocated_block_is_rejected() {
             let future = b.block_arena().next_id();
             named = Some(future);
             b.statement()
-                .definition(BuilderDialect::Branch(Successor::from_block(future)))
+                .definition(BuilderDialect::branch_no_operands(future))
                 .new();
         })
         .expect_err("the terminator targets a block that does not exist");
@@ -676,7 +671,7 @@ fn a_session_after_a_rejected_one_does_not_see_it() {
 /// The findings of a session that `build` makes malformed.
 fn malformed(
     stage: &mut StageInfo<BuilderDialect>,
-    build: impl FnOnce(&mut BuilderStageInfo<BuilderDialect>),
+    build: impl FnOnce(&mut Builder<'_, BuilderDialect>),
 ) -> Vec<Finding> {
     let before = dump(stage);
     let err = stage

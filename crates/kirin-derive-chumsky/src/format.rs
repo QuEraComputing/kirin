@@ -105,6 +105,38 @@
 //! "fn {:name}{sig} ({body:args}) {{ {body:body} }}"
 //! ```
 //!
+//! # Value formats
+//!
+//! Use `#[chumsky(value)]` to parse a struct or enum directly. Deriving
+//! `PrettyPrint` generates `Display` and `PrettyPrintViaDisplay` for literals
+//! and field interpolations. The printed fields must implement `Display` and
+//! emit text their parsers accept. A final optional section with one
+//! `Option<T>` field prints only when that field is present. More complex
+//! formats can use `HasParser` with a handwritten printer.
+//!
+//! **Breaking change.** On a `#[chumsky(value)]` type, deriving `PrettyPrint`
+//! generates `Display`. It rejects `$keyword` formats, multiple optional
+//! sections or an optional section outside the final position, and fields
+//! omitted from the format or without `Display` (such as `Vec<i64>`). A
+//! handwritten `Display` conflicts with the generated impl. To migrate,
+//! derive only `HasParser` and write the printer by hand. If the generated
+//! printer meets your needs, you can remove the handwritten `Display` instead.
+//!
+//! Fields declared as `String` are quoted and escaped. Fields declared as
+//! `f64` use the Kirin float spelling, including a decimal point for whole
+//! values. This also applies inside a trailing `Option` section. The derive
+//! cannot resolve type aliases or generic substitutions such as `T = String`.
+//! These fields use `Display` directly and need a handwritten printer when
+//! that spelling does not match their parser.
+//!
+//! A field that prints a lone `.` next to a literal `.` does not round-trip,
+//! because the lexer reads `..` as one token.
+//!
+//! Literal braces are reserved for statement bodies. Use `[[` and `]]` for
+//! brackets, for example `"Boxed[[{0}]]"` and `"Map[[{from} -> {to}]]"`.
+//! The existing unit-enum shorthand still derives its parser and `Display`
+//! from each variant's identifier format.
+//!
 //! # Escaping
 //!
 //! `{{` and `}}` produce literal `{` and `}` tokens, and may only delimit a
@@ -137,7 +169,7 @@
 use chumsky::input::Stream;
 use chumsky::prelude::*;
 use chumsky::span::SimpleSpan;
-use kirin_lexer::{Logos, Token};
+use kirin_lexer::Token;
 use proc_macro2::Span;
 
 /// A parsed format string.
@@ -149,10 +181,13 @@ pub struct Format<'src> {
 /// An element in a format string.
 #[derive(Debug, Clone)]
 pub enum FormatElement<'src> {
-    /// Literal tokens to match exactly.
+    /// Literal tokens to match exactly, with whether each token is attached:
+    /// written right after the preceding text, without whitespace. The
+    /// printer keeps an attached opening bracket, as in `{source}[[{index}]]`,
+    /// and an attached call, as in `{callee}({args})`.
     Token {
         tokens: Vec<Token<'src>>,
-        attached: bool,
+        attached: Vec<bool>,
     },
     /// A field interpolation like `{name}`, `{name:type}`, or `{name:ports}`.
     Field(&'src str, FormatOption),
@@ -228,6 +263,42 @@ impl<'src> Format<'src> {
         &self.elements
     }
 
+    /// Value text may be nested inside a region whose braces are folded.
+    pub(crate) fn check_value_literals(&self, span: Span) -> syn::Result<()> {
+        fn check(elements: &[FormatElement<'_>], span: Span) -> syn::Result<()> {
+            for element in elements {
+                match element {
+                    FormatElement::Optional(inner) => check(inner, span)?,
+                    FormatElement::Token { tokens, .. }
+                        if tokens.iter().any(|token| {
+                            matches!(
+                                token,
+                                Token::LBrace
+                                    | Token::RBrace
+                                    | Token::EscapedLBrace
+                                    | Token::EscapedRBrace
+                            )
+                        }) =>
+                    {
+                        return Err(syn::Error::new(
+                            span,
+                            "literal braces are reserved for statement bodies. Use `[[` and `]]` for brackets",
+                        ));
+                    }
+                    FormatElement::Token { tokens, .. } if tokens.contains(&Token::Error) => {
+                        return Err(syn::Error::new(
+                            span,
+                            "the format contains text the lexer can't read",
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+        check(self.elements(), span)
+    }
+
     /// Yield field projections and whether their section is optional.
     /// Nested optional sections are rejected by validation.
     pub fn fields(&self) -> impl Iterator<Item = (&'src str, &FormatOption, bool)> {
@@ -251,28 +322,24 @@ impl<'src> Format<'src> {
         'src: 'tokens,
         I: chumsky::input::ValueInput<'tokens, Token = Token<'src>, Span = SimpleSpan>,
     {
+        let attached = move |span: SimpleSpan| {
+            span.start > 0 && !input[..span.start].ends_with(char::is_whitespace)
+        };
+        let escaped = move |token: Token<'src>| {
+            just(token.clone()).map_with(move |_, extra| FormatElement::Token {
+                tokens: vec![token.clone()],
+                attached: vec![attached(extra.span())],
+            })
+        };
+
         // Parse escaped braces: {{ -> literal {, }} -> literal }
         // The lexer produces EscapedLBrace/EscapedRBrace tokens for {{ and }}
-        let escaped_lbrace = just(Token::EscapedLBrace).to(FormatElement::Token {
-            tokens: vec![Token::EscapedLBrace],
-            attached: false,
-        });
-
-        let escaped_rbrace = just(Token::EscapedRBrace).to(FormatElement::Token {
-            tokens: vec![Token::EscapedRBrace],
-            attached: false,
-        });
+        let escaped_lbrace = escaped(Token::EscapedLBrace);
+        let escaped_rbrace = escaped(Token::EscapedRBrace);
 
         // Parse escaped brackets: [[ -> literal [, ]] -> literal ]
-        let escaped_lbracket = just(Token::EscapedLBracket).to(FormatElement::Token {
-            tokens: vec![Token::EscapedLBracket],
-            attached: false,
-        });
-
-        let escaped_rbracket = just(Token::EscapedRBracket).to(FormatElement::Token {
-            tokens: vec![Token::EscapedRBracket],
-            attached: false,
-        });
+        let escaped_lbracket = escaped(Token::EscapedLBracket);
+        let escaped_rbracket = escaped(Token::EscapedRBracket);
 
         // Parse dollar keyword like $add
         let dollar_keyword = just(Token::Dollar)
@@ -331,13 +398,13 @@ impl<'src> Format<'src> {
                         | Token::RBracket
                 )
             })
+            .map_with(move |token, extra| (token, attached(extra.span())))
             .repeated()
             .at_least(1)
-            .collect()
-            .map_with(move |tokens, extra| {
-                // Keep adjacency local to this occurrence, including inside optional sections.
-                let span: SimpleSpan = extra.span();
-                let attached = input[..span.start].ends_with('}');
+            .collect::<Vec<_>>()
+            .map(|tokens| {
+                // Adjacency is local to this occurrence, including inside optional sections.
+                let (tokens, attached) = tokens.into_iter().unzip();
                 FormatElement::Token { tokens, attached }
             });
 
@@ -385,10 +452,7 @@ impl<'src> Format<'src> {
             }
         }
 
-        let token_iter = Token::lexer(input).spanned().map(|(tok, span)| match tok {
-            Ok(tok) => (tok, span.into()),
-            Err(()) => (Token::Error, span.into()),
-        });
+        let token_iter = kirin_lexer::lex_format(input).map(|(tok, span)| (tok, span.into()));
         let token_stream =
             Stream::from_iter(token_iter).map((0..input.len()).into(), |(t, s): (_, _)| (t, s));
 
@@ -425,7 +489,7 @@ mod tests {
                 FormatElement::Token { tokens, attached }
                     if tokens.first() == Some(&Token::LParen) =>
                 {
-                    Some(*attached)
+                    Some(attached[0])
                 }
                 _ => None,
             })
@@ -588,6 +652,24 @@ mod tests {
         let input = "$op {x}[ -> {a:type}][ -> {b:type}]";
         let format = Format::parse(input, None).expect("Failed to parse format");
         insta::assert_debug_snapshot!(format);
+    }
+
+    #[test]
+    fn ranked_dimensions_in_literals_split_like_source() {
+        let format = Format::parse("$cast {arg} as array<2x?xi64>", None).unwrap();
+        let literals: Vec<_> = format
+            .elements()
+            .iter()
+            .filter_map(|element| match element {
+                FormatElement::Token { tokens, .. } => Some(tokens.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let source: Vec<_> = kirin_lexer::lex_source("as array<2x?xi64>")
+            .map(|(token, _)| token)
+            .collect();
+        assert_eq!(literals, source);
     }
 
     #[test]

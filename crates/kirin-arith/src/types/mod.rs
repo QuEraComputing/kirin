@@ -10,6 +10,7 @@
 
 mod arith_type;
 mod arith_value;
+mod float;
 
 pub use arith_type::ArithType;
 pub use arith_value::{ArithConversionError, ArithValue};
@@ -26,6 +27,47 @@ mod tests {
         assert_eq!(parse_ast::<ArithType>("i64").unwrap(), ArithType::I64);
         assert_eq!(parse_ast::<ArithType>("u32").unwrap(), ArithType::U32);
         assert_eq!(parse_ast::<ArithType>("f64").unwrap(), ArithType::F64);
+    }
+
+    #[test]
+    fn test_arith_value_resolves_numeric_annotations() {
+        let int = ArithValue::I64(200);
+        assert_eq!(
+            int.clone().resolve_annotation(&ArithType::U8).ok(),
+            Some(ArithValue::U8(200))
+        );
+        assert_eq!(
+            int.clone().resolve_annotation(&ArithType::I32).ok(),
+            Some(ArithValue::I32(200))
+        );
+        assert_eq!(int.clone().resolve_annotation(&ArithType::I8).ok(), None);
+        assert_eq!(
+            ArithValue::I64(-1).resolve_annotation(&ArithType::U64).ok(),
+            None
+        );
+        assert_eq!(int.clone().resolve_annotation(&ArithType::F32).ok(), None);
+        assert_eq!(
+            ArithValue::F64(1.5)
+                .resolve_annotation(&ArithType::F32)
+                .ok(),
+            Some(ArithValue::F32(1.5))
+        );
+        assert_eq!(
+            ArithValue::F64(1e300)
+                .resolve_annotation(&ArithType::F32)
+                .ok(),
+            None
+        );
+        assert_eq!(
+            ArithValue::F64(1.5)
+                .resolve_annotation(&ArithType::I64)
+                .ok(),
+            None
+        );
+        assert_eq!(
+            ArithValue::I32(3).resolve_annotation(&ArithType::I64).ok(),
+            None
+        );
     }
 
     #[test]

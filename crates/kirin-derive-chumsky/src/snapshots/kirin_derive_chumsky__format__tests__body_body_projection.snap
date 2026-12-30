@@ -8,7 +8,9 @@ Format {
             tokens: [
                 EscapedLBrace,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "body",
@@ -20,7 +22,9 @@ Format {
             tokens: [
                 EscapedRBrace,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
     ],
 }

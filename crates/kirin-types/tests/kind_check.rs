@@ -103,7 +103,7 @@ fn constructor_with_wrong_arity_is_rejected() {
         f.check(add),
         Err(KindError::ArityMismatch {
             term: add,
-            shown: "+(Index(IntKindT(1)))".into(),
+            shown: "+(1)".into(),
             expected: 2,
             found: 1
         })
@@ -120,7 +120,7 @@ fn constructor_with_wrong_argument_kind_is_rejected() {
         f.check(geq),
         Err(KindError::KindMismatch {
             term: yes,
-            shown: "Bool(true)".into(),
+            shown: "true".into(),
             expected: int(),
             found: boolean()
         })
@@ -157,7 +157,7 @@ fn quantifier_body_must_be_a_type() {
         f.check(exists),
         Err(KindError::KindMismatch {
             term: geq,
-            shown: "≥(a0, Index(IntKindT(0)))".into(),
+            shown: "≥(a0, 0)".into(),
             expected: ty(),
             found: boolean()
         })
@@ -231,7 +231,7 @@ fn terms_render_with_variables_named_by_level() {
     let forall = f.term(StaticTerm::Forall(int(), exists));
     assert_eq!(
         f.statics.display(forall, 0).to_string(),
-        "∀a0: int. (∃a1: bool. (a1 ⊃ Fn([(≥(a0, Index(IntKindT(0))) ∧ token), Fn([token], [])], [])))"
+        "∀a0: int. (∃a1: bool. (a1 ⊃ Fn([(≥(a0, 0) ∧ token), Fn([token], [])], [])))"
     );
     assert_eq!(f.check(forall), Ok(ty()));
     let list_var = f.term(StaticTerm::Forall(types(), token));
@@ -240,10 +240,7 @@ fn terms_render_with_variables_named_by_level() {
         "∀a0: [type]. token"
     );
     // the same body under a context of one variable, and an unbound variable
-    assert_eq!(
-        f.statics.display(nonneg, 2).to_string(),
-        "≥(a0, Index(IntKindT(0)))"
-    );
+    assert_eq!(f.statics.display(nonneg, 2).to_string(), "≥(a0, 0)");
     let dangling = f.bound(3);
     assert_eq!(f.statics.display(dangling, 1).to_string(), "?3");
     let free = f.free(int());
@@ -262,6 +259,28 @@ fn free_variables_render_by_their_name_hint() {
 }
 
 #[test]
+fn clashing_name_hints_render_with_their_id() {
+    let mut f = Fixture::new();
+    let mut named = |name: &str| {
+        let var = f.statics.fresh_var(int(), Some(name.into()));
+        f.term(StaticTerm::Free(var))
+    };
+    let (a0, n, other_n) = (named("a0"), named("n"), named("n"));
+    let (bound, token) = (f.bound(0), f.token());
+    let geq = f.int_con(IntStaticCon::Geq, vec![a0, bound]);
+    let guarded = f.term(StaticTerm::Guard(geq, token));
+    let forall = f.term(StaticTerm::Forall(int(), guarded));
+    assert_eq!(
+        f.statics.display(forall, 0).to_string(),
+        "∀a0: int. (≥(a0#0, a0) ⊃ token)"
+    );
+    let sum = f.int_con(IntStaticCon::Add, vec![n, other_n]);
+    assert_eq!(f.statics.display(sum, 0).to_string(), "+(n#1, n#2)");
+    // on its own, `n` is unambiguous
+    assert_eq!(f.statics.display(n, 0).to_string(), "n");
+}
+
+#[test]
 fn errors_display_the_offending_term() {
     let mut f = Fixture::new();
     let (token, yes) = (f.token(), f.bool_lit(true));
@@ -274,7 +293,7 @@ fn errors_display_the_offending_term() {
     let add = f.int_con(IntStaticCon::Add, vec![one]);
     assert_eq!(
         f.check(add).unwrap_err().to_string(),
-        "`+(Index(IntKindT(1)))` expects 2 arguments, but got 1"
+        "`+(1)` expects 2 arguments, but got 1"
     );
 }
 
@@ -302,7 +321,7 @@ fn list_items_must_have_the_element_kind() {
         f.check(mixed),
         Err(KindError::KindMismatch {
             term: one,
-            shown: "Index(IntKindT(1))".into(),
+            shown: "1".into(),
             expected: ty(),
             found: int()
         })
@@ -391,7 +410,7 @@ fn constructors_take_lists_of_index_kinds() {
         f.check(bad),
         Err(KindError::KindMismatch {
             term: two,
-            shown: "Index(IntKindT(2))".into(),
+            shown: "2".into(),
             expected: Kind::Seq(BaseKind::Index(IntKind)),
             found: int()
         })
@@ -401,11 +420,11 @@ fn constructors_take_lists_of_index_kinds() {
 #[test]
 fn term_eq_compares_structure_not_ids() {
     let mut f = Fixture::new();
-    // two separately allocated copies of ∀(n: int). (n ≥ 0) ⊃ (token * token)
+    // two separately allocated copies of ∀(n: int). (n ≥ 0) ⊃ Tuple([token, token])
     let build = |f: &mut Fixture| {
         let (n, zero, token) = (f.bound(0), f.lit(0), f.token());
         let guard = f.int_con(IntStaticCon::Geq, vec![n, zero]);
-        let pair = f.types(vec![token, token]);
+        let pair = f.tuple(vec![token, token]);
         let guarded = f.term(StaticTerm::Guard(guard, pair));
         f.term(StaticTerm::Forall(int(), guarded))
     };
@@ -457,4 +476,120 @@ fn unit_is_a_constructor_equal_to_any_other_unit() {
     assert!(f.statics.term_eq(unit, other));
     let token = f.token();
     assert!(!f.statics.term_eq(unit, token));
+}
+
+#[test]
+fn shared_terms_are_checked_under_each_relevant_binder_kind() {
+    let mut f = Fixture::new();
+    let (prop, token) = (f.bound(0), f.token());
+    let body = f.term(StaticTerm::Guard(prop, token));
+    let valid = f.term(StaticTerm::Forall(boolean(), body));
+    let invalid = f.term(StaticTerm::Forall(int(), body));
+    let pair = f.tuple(vec![valid, invalid]);
+
+    assert_eq!(
+        f.check(pair),
+        Err(KindError::KindMismatch {
+            term: prop,
+            shown: "a0".into(),
+            expected: boolean(),
+            found: int(),
+        })
+    );
+}
+
+#[test]
+fn shared_dags_are_traversed_without_expanding_every_path() {
+    let mut f = Fixture::new();
+    let build = |f: &mut Fixture| {
+        let mut term = f.token();
+        for _ in 0..32 {
+            let left = f.term(StaticTerm::Forall(boolean(), term));
+            let right = f.term(StaticTerm::Forall(int(), term));
+            term = f.tuple(vec![left, right]);
+        }
+        term
+    };
+
+    let (a, b) = (build(&mut f), build(&mut f));
+    let unused = f.statics.fresh_var(boolean(), None);
+    assert_eq!(f.check(a), Ok(ty()));
+    assert!(f.statics.term_eq(a, b));
+    assert!(!f.statics.mentions(a, unused));
+
+    let token = f.token();
+    let invalid = f.term(StaticTerm::Guard(a, token));
+    let Err(KindError::KindMismatch { shown, .. }) = f.check(invalid) else {
+        panic!("expected a kind mismatch for the guard");
+    };
+    assert!(shown.contains('…'));
+    assert!(shown.len() < 4096);
+}
+
+#[test]
+fn binders_a_term_does_not_use_do_not_cause_rechecks() {
+    let mut f = Fixture::new();
+    // only the outermost binder is used, below 32 levels of sharing
+    let outermost = f.bound(32);
+    let mut term = f.int_con(IntStaticCon::IntOf, vec![outermost]);
+    for _ in 0..32 {
+        let left = f.term(StaticTerm::Forall(boolean(), term));
+        let right = f.term(StaticTerm::Forall(int(), term));
+        term = f.tuple(vec![left, right]);
+    }
+    let valid = f.term(StaticTerm::Forall(int(), term));
+    assert_eq!(f.check(valid), Ok(ty()));
+    let invalid = f.term(StaticTerm::Forall(boolean(), term));
+    assert!(matches!(
+        f.check(invalid),
+        Err(KindError::KindMismatch { term, .. }) if term == outermost
+    ));
+
+    // the same below 100,000 nested binders
+    let outermost = f.bound(99_999);
+    let mut nested = f.int_con(IntStaticCon::IntOf, vec![outermost]);
+    for _ in 0..100_000 {
+        nested = f.term(StaticTerm::Forall(int(), nested));
+    }
+    assert_eq!(f.check(nested), Ok(ty()));
+}
+
+#[test]
+fn deep_terms_do_not_overflow_the_stack() {
+    let mut f = Fixture::new();
+    let one = f.lit(1);
+    let mut index = one;
+    for _ in 0..100_000 {
+        index = f.int_con(IntStaticCon::Add, vec![index, one]);
+    }
+    let mut term = f.int_con(IntStaticCon::IntOf, vec![index]);
+    for _ in 0..100_000 {
+        term = f.term(StaticTerm::Forall(int(), term));
+    }
+    assert_eq!(f.check(term), Ok(ty()));
+}
+
+#[test]
+fn an_error_inside_a_term_is_reported_before_the_terms_own_mismatch() {
+    let mut f = Fixture::new();
+    let (one, truth, token) = (f.lit(1), f.bool_lit(true), f.token());
+    let sum = f.int_con(IntStaticCon::Add, vec![one, truth]);
+    // `sum` isn't a proposition either, but `true` inside it comes first
+    let guard = f.term(StaticTerm::Guard(sum, token));
+    assert_eq!(
+        f.check(guard),
+        Err(KindError::KindMismatch {
+            term: truth,
+            shown: "true".into(),
+            expected: int(),
+            found: boolean(),
+        })
+    );
+}
+
+#[test]
+#[should_panic(expected = "not in this arena")]
+fn allocation_rejects_a_child_that_does_not_exist_yet() {
+    let first = Fixture::new().token();
+    Fixture::new().types(vec![first, first]);
 }
