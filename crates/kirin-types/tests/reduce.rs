@@ -2,7 +2,7 @@ mod common;
 
 use std::fmt;
 
-use common::{Fixture, boolean, int};
+use common::{Fixture, TestCon, boolean, int};
 use kirin_types::{
     BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticCon,
     StaticSig, StaticTerm, Statics,
@@ -35,6 +35,19 @@ fn reduce_stops_at_variables_and_folds_around_them() {
 
     let folded = f.statics.reduce(forall).unwrap();
     assert_eq!(f.show(folded, 0), "∀a0: int. (≥(a0, 2) ⊃ token)");
+}
+
+#[test]
+fn reduce_folds_the_items_of_a_list_but_not_the_constructor_around_it() {
+    let mut f = Fixture::new();
+    let (one, token) = (f.lit(1), f.token());
+    let sum = f.int_con(IntStaticCon::Add, vec![one, one]);
+    let shape = f.term(StaticTerm::Seq(BaseKind::Index(IntKind), vec![sum, one]));
+    let tensor = f.term(StaticTerm::Constructor(TestCon::Tensor, vec![token, shape]));
+    assert_eq!(f.show(tensor, 0), "Tensor(token, [+(1, 1), 1])");
+
+    let folded = f.statics.reduce(tensor).unwrap();
+    assert_eq!(f.show(folded, 0), "Tensor(token, [2, 1])");
 }
 
 #[test]

@@ -143,6 +143,25 @@ fn instantiate_replaces_a_list_variable_whole() {
 }
 
 #[test]
+fn close_then_instantiate_gives_back_a_term_with_a_list_variable() {
+    let mut f = Fixture::new();
+    let var = f.statics.fresh_var(types(), Some("ts".into()));
+    let (ts, token) = (f.term(StaticTerm::Free(var)), f.token());
+    let tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![ts]));
+    let pair = f.tuple(vec![tuple, token]);
+    assert_eq!(f.show(pair, 0), "Tuple([Tuple(ts), token])");
+
+    let closed = f.statics.close(pair, &[var]);
+    assert_eq!(f.show(closed, 1), "Tuple([Tuple(a0), token])");
+    let forall = f.term(StaticTerm::Forall(types(), closed));
+    assert_eq!(f.check(forall), Ok(ty()));
+
+    let reopened = f.statics.instantiate(closed, &[ts]);
+    assert_eq!(f.show(reopened, 0), "Tuple([Tuple(ts), token])");
+    assert!(f.statics.term_eq(reopened, pair));
+}
+
+#[test]
 #[should_panic(expected = "distinct variables")]
 fn close_rejects_a_repeated_variable() {
     let mut f = Fixture::new();

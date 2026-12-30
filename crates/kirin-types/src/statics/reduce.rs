@@ -6,6 +6,8 @@ impl<S: IndexKind, C: StaticSig<S>> Statics<S, C> {
     /// Folds constants in `term`: traverses `term` bottom-up, every
     /// constructor application whose arguments are all literals is replaced
     /// by the literal it evaluates to, if its [`StaticSig::eval`] gives one.
+    /// A list is not a literal, so a constructor that takes one is never
+    /// folded, but the items of the list are.
     ///
     /// Fails if a constructor applied to literals has the wrong argument
     /// count or kinds, or if its evaluated result has the wrong kind. Other

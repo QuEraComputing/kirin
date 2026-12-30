@@ -5,6 +5,11 @@ use kirin_types::{IndexKind, Kind, KindValue, StaticSig};
 /// Asserts that `con`, applied to the sample `args`, evaluates consistently
 /// with its signature: `args` must match the signature's argument kinds, and
 /// a value `eval` returns must have the signature's result kind.
+///
+/// # Panics
+///
+/// Panics if a check fails, or if `con` takes a list: a [`KindValue`] cannot
+/// hold one, so such a constructor is never evaluated.
 pub fn assert_eval_matches_signature<S, C>(con: &C, args: &[KindValue<S::T>])
 where
     S: IndexKind,
@@ -19,8 +24,11 @@ where
         args.len()
     );
     for (arg, expected) in args.iter().zip(&sig.args) {
+        let Kind::Base(expected) = expected else {
+            panic!("`{con}` takes a list of kind `{expected}`, so it is never evaluated");
+        };
         assert_eq!(
-            Kind::Base(arg.kind::<S>()),
+            arg.kind::<S>(),
             *expected,
             "the sample argument {arg:?} of `{con}` has the wrong kind"
         );

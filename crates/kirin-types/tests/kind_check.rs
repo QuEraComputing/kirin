@@ -417,11 +417,11 @@ fn constructors_take_lists_of_index_kinds() {
 #[test]
 fn term_eq_compares_structure_not_ids() {
     let mut f = Fixture::new();
-    // two separately allocated copies of ∀(n: int). (n ≥ 0) ⊃ (token * token)
+    // two separately allocated copies of ∀(n: int). (n ≥ 0) ⊃ Tuple([token, token])
     let build = |f: &mut Fixture| {
         let (n, zero, token) = (f.bound(0), f.lit(0), f.token());
         let guard = f.int_con(IntStaticCon::Geq, vec![n, zero]);
-        let pair = f.types(vec![token, token]);
+        let pair = f.tuple(vec![token, token]);
         let guarded = f.term(StaticTerm::Guard(guard, pair));
         f.term(StaticTerm::Forall(int(), guarded))
     };

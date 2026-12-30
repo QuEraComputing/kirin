@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Fixture, boolean, int, ty};
+use common::{Fixture, TestCon, boolean, int, ty};
 use kirin_test_utils::types::assert_eval_matches_signature;
 use kirin_types::{
     BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticSig,
@@ -176,6 +176,13 @@ fn eval_matches_signatures() {
         &[two, three],
     );
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(BaseKind::Bool), &[yes, no]);
+}
+
+#[test]
+#[should_panic(expected = "takes a list of kind `[type]`")]
+fn eval_check_rejects_constructors_that_take_a_list() {
+    let yes = KindValue::Bool(true);
+    assert_eval_matches_signature::<IntKind, _>(&TestCon::Tuple, &[yes]);
 }
 
 #[test]

@@ -17,7 +17,8 @@ pub enum BoolStaticCon<S> {
     Or,
     /// `⇒ : (bool, bool) ⇒ bool`
     Implies,
-    /// `= : (σ, σ) ⇒ bool`, equality at the kind `σ`: one constructor per kind.
+    /// `= : (σ, σ) ⇒ bool`, equality at the base kind `σ`: one constructor
+    /// per base kind. Lists have no equality.
     Equal(BaseKind<S>),
     /// `bool : (bool) ⇒ type`, the singleton type of the boolean `B`: branching
     /// on its value establishes `B` in one arm and `¬B` in the other.

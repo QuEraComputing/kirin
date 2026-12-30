@@ -46,6 +46,8 @@ impl<B: IndexKind, C: Display> Statics<B, C> {
     /// variable by its name hint, or else `x` followed by its id. A hint that
     /// another variable could also be shown as gets `#` and the id. Expansion
     /// stops after 256 term occurrences, with `…` for omitted subterms.
+    /// A list does not show its element kind, so the empty lists of different
+    /// kinds all render as `[]`.
     pub fn display(&self, term: StaticTermId, depth: usize) -> impl Display + '_ {
         TermDisplay {
             statics: self,

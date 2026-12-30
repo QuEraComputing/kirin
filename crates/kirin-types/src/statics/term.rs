@@ -133,6 +133,9 @@ pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
     /// Returns `None` if this constructor does not evaluate to a value
     /// (e.g. [`crate::IntStaticCon::IntOf`]) or `args`
     /// don't match its signature in number or kind.
+    ///
+    /// A [`KindValue`] cannot hold a list, so a constructor that takes a list
+    /// is never evaluated.
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
 }
 
