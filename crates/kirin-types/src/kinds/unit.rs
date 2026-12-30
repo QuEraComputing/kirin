@@ -4,8 +4,11 @@ use std::fmt;
 
 use crate::{BaseKind, IndexKind, KindValue, StaticCon, StaticSig};
 
-/// `unit : () ⇒ type`. Unlike the empty list `[]`, which is no values at
-/// all, `unit` is the type of one value.
+/// `unit : () ⇒ type`, the type with a single value. A function of type
+/// `Fn([], [unit])` returns that value, one of type `Fn([], [])` returns none.
+///
+/// It works for every index kind `S`, so a call to [`StaticSig::eval`] has to
+/// name `S`: `StaticSig::<IntKind>::eval(&UnitStaticCon, args)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UnitStaticCon;
 

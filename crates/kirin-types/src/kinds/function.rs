@@ -6,6 +6,9 @@ use crate::{BaseKind, IndexKind, Kind, KindValue, StaticCon, StaticSig};
 
 /// `Fn : ([type], [type]) ⇒ type`, the type `Fn(T̄, Ū)` of a function value
 /// taking arguments `T̄` and returning results `Ū`.
+///
+/// It works for every index kind `S`, so a call to [`StaticSig::eval`] has to
+/// name `S`: `StaticSig::<IntKind>::eval(&FnStaticCon, args)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FnStaticCon;
 

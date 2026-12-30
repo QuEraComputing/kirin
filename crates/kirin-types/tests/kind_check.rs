@@ -184,7 +184,7 @@ fn guard_and_assert_need_a_bool_then_a_type() {
 }
 
 #[test]
-fn function_types_take_lists_of_types() {
+fn tuple_and_function_types_take_lists_of_types() {
     let mut f = Fixture::new();
     let token = f.token();
     let triple = f.types(vec![token, token, token]);

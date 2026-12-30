@@ -29,8 +29,8 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.signature(),
             Self::Int(con) => con.signature(),
-            Self::Fn => StaticSig::<IntKind>::signature(&FnStaticCon),
-            Self::Unit => StaticSig::<IntKind>::signature(&UnitStaticCon),
+            Self::Fn => FnStaticCon.signature(),
+            Self::Unit => UnitStaticCon.signature(),
             Self::Token => StaticCon {
                 args: vec![],
                 result: BaseKind::Type,
@@ -50,7 +50,9 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.eval(args),
             Self::Int(con) => con.eval(args),
-            Self::Fn | Self::Unit | Self::Token | Self::Tuple | Self::Tensor => None,
+            Self::Fn => StaticSig::<IntKind>::eval(&FnStaticCon, args),
+            Self::Unit => StaticSig::<IntKind>::eval(&UnitStaticCon, args),
+            Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
 }
