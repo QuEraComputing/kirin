@@ -56,7 +56,6 @@ impl<T> Project<T> for T {
 ///   - a `bool` for [`Kind::Bool`],
 ///   - a value `V` for [`Kind::Index`]
 ///
-///
 /// [`Kind::Type`] has no underlying value
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KindValue<V> {
@@ -139,7 +138,7 @@ pub enum StaticTerm<S: IndexKind, C> {
     ///  - `Bound(i)`, a de Bruijn index: references the `i`-th innermost
     ///    binder around the variable, e.g. `Bound(0)` is the innermost.
     ///    Binders are [`StaticTerm::Forall`]/[`StaticTerm::Exists`] and the
-    ///    quantifiers of a dynamic signature.
+    ///    quantifiers of a statement's signature.
     Bound(usize),
     ///  - `Free(x)`, a variable whose kind is recorded in [`Statics::var`],
     ///    introduced by the dynamics' static binders or by whoever builds the term.
@@ -174,6 +173,19 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
             Self::Forall(_, body) | Self::Exists(_, body) => (std::slice::from_ref(body), None),
         };
         children.iter().copied().chain(last)
+    }
+
+    /// The direct children, left to right.
+    pub(super) fn children_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut StaticTermId> {
+        use StaticTerm::*;
+        let (init, last) = match self {
+            Bound(_) | Free(_) | Lit(_) => (&mut [][..], None),
+            Constructor(_, args) | Product(args) => (&mut args[..], None),
+            Function(args, result) => (&mut args[..], Some(result)),
+            Guard(p, t) | Assert(p, t) => (std::slice::from_mut(p), Some(t)),
+            Forall(_, body) | Exists(_, body) => (&mut [][..], Some(body)),
+        };
+        init.iter_mut().chain(last)
     }
 }
 

@@ -1,0 +1,109 @@
+use std::convert::Infallible;
+
+use super::{IndexKind, StaticTerm, StaticTermId, StaticVarId, Statics};
+
+impl<B: IndexKind, C: Clone> Statics<B, C> {
+    /// Apply static arguments to a binder term's body. For example,
+    ///   - `∀x:σ. T`: Static argument `a` substitutes for `x` in `T`
+    ///   - `∃x:σ. T`: Static argument `a` substitutes for `x` in `T`
+    ///   - A statement's signature: The statement's static arguments
+    ///     substitute for the quantifiers in the signature's guards,
+    ///     arguments, and results.
+    ///
+    /// The caller is expected to remove the binder term itself (e.g.
+    /// [`StaticTerm::Forall`] or [`StaticTerm::Exists`]).
+    ///
+    /// This function
+    ///  1. Replaces `term`'s bound variables with the corresponding argument
+    ///     supplied in `args`: `Bound(i)` is replaced by ith arg from the
+    ///     back in `args`,
+    ///  2. Lowers the variables of binders outside the replaced ones by the
+    ///     number of arguments, i.e. 1 in the case of Forall/Exists, and
+    ///     args.len() in the case of a statement signature's quantifiers.
+    ///
+    /// Variables bound inside `term` stay as they are.
+    ///
+    /// The arguments are inserted as they are, so they must be locally
+    /// closed: they may contain free variables but no `Bound` variable
+    /// without its binder.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an argument is not locally closed.
+    pub fn instantiate(&mut self, term: StaticTermId, args: &[StaticTermId]) -> StaticTermId {
+        if args.is_empty() {
+            return term;
+        }
+        assert!(
+            args.iter().all(|arg| self.used_binders(*arg).is_empty()),
+            "instantiate needs locally closed arguments"
+        );
+        let k = args.len();
+
+        // Applies the corresponding argument to `term`'s bound variables
+        // and lowers those of binders outside the replaced ones.
+        let instantiate_bound_with_arg =
+            |statics: &mut Statics<B, C>, node: &StaticTerm<B, C>, depth| {
+                let StaticTerm::Bound(i) = *node else {
+                    return None;
+                };
+                match i.checked_sub(depth) {
+                    None => None,
+                    Some(level) if level < k => Some(args[k - 1 - level]),
+                    Some(_) => Some(statics.alloc(StaticTerm::Bound(i - k))),
+                }
+            };
+
+        let Ok(instantiated) = self.map_term::<Infallible>(term, 0, &|statics, _, node, depth| {
+            Ok(instantiate_bound_with_arg(statics, node, depth))
+        });
+        instantiated
+    }
+
+    /// Bind the distinct free variables in `vars`, outermost first.
+    /// Under `depth` binders, `Free(vars[i])` becomes
+    /// `Bound(depth + vars.len() - 1 - i)`.
+    ///
+    /// Shifts references to binders outside `term` up by `vars.len()`
+    /// so the new binders cannot capture them. References to binders
+    /// inside `term` are unchanged.
+    ///
+    /// The caller can wrap the result in one binder per variable, or use
+    /// it under the quantifiers of a statement signature. Instantiating
+    /// the result with the original free variables gives back `term`.
+    ///
+    /// Despite the name, the result is usually *not* locally closed: the new
+    /// `Bound` variables have no binder until the caller adds one. For
+    /// example, closing `int(x)` over `x` gives the open term
+    /// `int(Bound(0))`, and only wrapping it in `∀` gives the closed term
+    /// `∀. int(Bound(0))`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `vars` contains a variable twice, or if shifting an existing
+    /// bound index would overflow.
+    pub fn close(&mut self, term: StaticTermId, vars: &[StaticVarId]) -> StaticTermId {
+        if vars.is_empty() {
+            return term;
+        }
+        let k = vars.len();
+        assert!(
+            (1..k).all(|i| !vars[..i].contains(&vars[i])),
+            "close needs distinct variables"
+        );
+        let Ok(closed) = self.map_term::<Infallible>(term, 0, &|statics, _, node, depth| {
+            Ok(match *node {
+                StaticTerm::Free(x) => vars
+                    .iter()
+                    .position(|var| *var == x)
+                    .map(|i| statics.alloc(StaticTerm::Bound(depth + (k - 1 - i)))),
+                StaticTerm::Bound(i) if i >= depth => {
+                    let shifted = i.checked_add(k).expect("bound index overflow in close");
+                    Some(statics.alloc(StaticTerm::Bound(shifted)))
+                }
+                _ => None,
+            })
+        });
+        closed
+    }
+}
