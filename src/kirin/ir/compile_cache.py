@@ -56,8 +56,8 @@ if TYPE_CHECKING:
 ENV_VAR = "KIRIN_COMPILE_CACHE_DIR"
 """Override the source-local cache directory; `FALSE` disables caching (case-insensitive)."""
 
-FORMAT = "3"
-"""Part of every key; bump it when the key or the file layout changes."""
+FORMAT = "4"
+"""Bump when keys, the file layout or previously compiled kernels become incompatible."""
 
 _keys: dict[int, str] = {}
 """Keys of the kernels compiled or loaded with the cache, by `id` of the method."""
