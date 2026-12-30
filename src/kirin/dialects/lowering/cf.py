@@ -12,7 +12,7 @@ dialect = ir.Dialect("lowering.cf")
 class CfLowering(lowering.FromPythonAST):
 
     def lower_IfExp(self, state: lowering.State, node: ast.IfExp) -> lowering.Result:
-        cond = state.lower(node.test).expect_one()
+        cond = py.boolop.lower_condition(state, node.test)
         frame = state.current_frame
         merge = ir.Block()
         branches: list[ir.Block] = []
@@ -116,7 +116,7 @@ class CfLowering(lowering.FromPythonAST):
             frame.defs[name] = input
 
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
-        cond = state.lower(node.test).expect_one()
+        cond = py.boolop.lower_condition(state, node.test)
         # After x = y = flag, the shared SSA value can be named y even in "if x".
         cond_name = cond.name
         if cond_name and isinstance(node.test, ast.Name):

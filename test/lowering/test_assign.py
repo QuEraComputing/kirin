@@ -1,6 +1,6 @@
 import pytest
 
-from kirin import ir, lowering
+from kirin import ir, types, lowering
 from kirin.decl import info, statement
 from kirin.prelude import basic_no_opt
 from kirin.dialects import cf, py
@@ -79,6 +79,9 @@ def test_named_expr():
     y = named_expr.callable_region.blocks[0].args[1]
     assert isinstance(stmt, py.binop.Add)
     assert stmt.lhs is y
-    br = named_expr.callable_region.blocks[0].stmts.at(2)
+    br = named_expr.callable_region.blocks[0].last_stmt
     assert isinstance(br, cf.ConditionalBranch)
-    assert stmt.result is br.cond
+    assert br.cond.type == types.Bool
+    assert named_expr(6) == 7
+    zero = named_expr(-1)
+    assert zero == 0 and type(zero) is int

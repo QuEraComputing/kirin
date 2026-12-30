@@ -134,6 +134,46 @@ def test_truthiness(prelude: ir.DialectGroup, flag):
     verify(choose)
 
 
+def test_constant_integer_conditions(prelude: ir.DialectGroup):
+    @prelude
+    def choose():
+        return (10 if 0 else 20), (30 if -7 else 40), (50 if 7 else 60)
+
+    assert choose() == (20, 30, 50)
+    verify(choose)
+
+
+def test_branch_preserves_tested_integer(prelude: ir.DialectGroup):
+    @prelude
+    def choose(value: int):
+        if value:
+            yes, no = value, 90
+        else:
+            yes, no = 90, value
+        return yes, no
+
+    for value in (-7, 0, 7):
+        result = choose(value)
+        assert result == ((value, 90) if value else (90, value))
+        assert all(type(x) is int for x in result)
+    verify(choose)
+
+
+def test_compound_condition_carried_into_loop(prelude: ir.DialectGroup):
+    @prelude
+    def choose(n: int):
+        value = 0 or -7
+        result = 90
+        for i in range(n):
+            if value:
+                result = value
+        return result
+
+    assert choose(0) == 90
+    assert choose(2) == -7
+    verify(choose)
+
+
 def test_optional_result(prelude: ir.DialectGroup):
     @prelude
     def choose(flag: bool) -> int | None:
