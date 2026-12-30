@@ -32,18 +32,22 @@ class Lowering(lowering.FromPythonAST):
 
     def lower_If(self, state: lowering.State, node: ast.If) -> lowering.Result:
         cond = state.lower(node.test).expect_one()
+        # After x = y = flag, the shared SSA value can be named y even in "if x".
+        cond_name = cond.name
+        if cond_name and isinstance(node.test, ast.Name):
+            cond_name = node.test.id
         frame = state.current_frame
 
         with state.frame(node.body, finalize_next=False) as body_frame:
-            then_cond = body_frame.curr_block.args.append_from(types.Bool, cond.name)
-            if cond.name:
-                body_frame.defs[cond.name] = then_cond
+            then_cond = body_frame.curr_block.args.append_from(types.Bool, cond_name)
+            if cond_name:
+                body_frame.defs[cond_name] = then_cond
             body_frame.exhaust()
 
         with state.frame(node.orelse, finalize_next=False) as else_frame:
-            else_cond = else_frame.curr_block.args.append_from(types.Bool, cond.name)
-            if cond.name:
-                else_frame.defs[cond.name] = else_cond
+            else_cond = else_frame.curr_block.args.append_from(types.Bool, cond_name)
+            if cond_name:
+                else_frame.defs[cond_name] = else_cond
             else_frame.exhaust()
 
         yield_names: list[str] = []
