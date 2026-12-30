@@ -2,9 +2,9 @@ mod common;
 
 use std::fmt;
 
-use common::{Fixture, boolean, int};
+use common::{Fixture, TestCon, boolean, int};
 use kirin_types::{
-    BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue, StaticCon,
+    BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticCon,
     StaticSig, StaticTerm, Statics,
 };
 
@@ -35,6 +35,19 @@ fn reduce_stops_at_variables_and_folds_around_them() {
 
     let folded = f.statics.reduce(forall).unwrap();
     assert_eq!(f.show(folded, 0), "∀a0: int. (≥(a0, 2) ⊃ token)");
+}
+
+#[test]
+fn reduce_folds_the_items_of_a_list_but_not_the_constructor_around_it() {
+    let mut f = Fixture::new();
+    let (one, token) = (f.lit(1), f.token());
+    let sum = f.int_con(IntStaticCon::Add, vec![one, one]);
+    let shape = f.term(StaticTerm::Seq(BaseKind::Index(IntKind), vec![sum, one]));
+    let tensor = f.term(StaticTerm::Constructor(TestCon::Tensor, vec![token, shape]));
+    assert_eq!(f.show(tensor, 0), "Tensor(token, [+(1, 1), 1])");
+
+    let folded = f.statics.reduce(tensor).unwrap();
+    assert_eq!(f.show(folded, 0), "Tensor(token, [2, 1])");
 }
 
 #[test]
@@ -70,7 +83,10 @@ fn reduce_checks_the_arity_before_evaluating() {
 fn reduce_rejects_literal_arguments_of_the_wrong_kind() {
     let mut f = Fixture::new();
     let (yes, no) = (f.bool_lit(true), f.bool_lit(false));
-    let eq = f.bool_con(BoolStaticCon::Equal(int()), vec![yes, no]);
+    let eq = f.bool_con(
+        BoolStaticCon::Equal(BaseKind::Index(IntKind)),
+        vec![yes, no],
+    );
     assert_eq!(f.show(eq, 0), "=(true, false)");
     assert_eq!(
         f.statics.reduce(eq),
@@ -105,7 +121,7 @@ impl StaticSig<IntKind> for Liar {
     fn signature(&self) -> StaticCon<IntKind> {
         StaticCon {
             args: vec![],
-            result: int(),
+            result: BaseKind::Index(IntKind),
         }
     }
 
@@ -129,8 +145,8 @@ fn reduce_rejects_a_value_of_the_wrong_kind() {
         Err(KindError::EvalKind {
             term: liar,
             shown: "liar".into(),
-            expected: int(),
-            found: Kind::Bool
+            expected: BaseKind::Index(IntKind),
+            found: BaseKind::Bool
         })
     );
     assert_eq!(

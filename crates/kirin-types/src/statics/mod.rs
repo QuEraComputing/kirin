@@ -8,6 +8,6 @@ mod term;
 mod traverse;
 
 pub use term::{
-    IndexKind, Kind, KindValue, Project, StaticCon, StaticSig, StaticTerm, StaticTermId, StaticVar,
-    StaticVarId, Statics,
+    BaseKind, IndexKind, Kind, KindValue, Project, StaticCon, StaticSig, StaticTerm, StaticTermId,
+    StaticVar, StaticVarId, Statics,
 };

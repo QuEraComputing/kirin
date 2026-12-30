@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::KindError;
 
-use super::{IndexKind, Kind, StaticSig, StaticTerm, StaticTermId, Statics};
+use super::{BaseKind, IndexKind, Kind, StaticSig, StaticTerm, StaticTermId, Statics};
 
 impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// The kind of the locally closed `term`.
@@ -124,7 +124,7 @@ impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
                 depth: self.context.len(),
             }),
             StaticTerm::Free(var) => Ok(statics.var(*var).kind),
-            StaticTerm::Lit(value) => Ok(value.kind()),
+            StaticTerm::Lit(value) => Ok(value.kind().into()),
             StaticTerm::Constructor(constructor, args) => {
                 let sig = constructor.signature();
                 if args.len() != sig.args.len() {
@@ -138,39 +138,32 @@ impl<B: IndexKind, C: StaticSig<B>> KindChecker<'_, B, C> {
                 for (arg, expected) in args.iter().zip(sig.args) {
                     self.expect(*arg, expected);
                 }
-                Ok(sig.result)
+                Ok(sig.result.into())
             }
-            StaticTerm::Product(components) => {
-                if components.len() < 2 {
-                    return Err(KindError::ShortProduct {
-                        term,
-                        shown: self.shown(term),
-                        found: components.len(),
-                    });
+            StaticTerm::Seq(element, items) => {
+                for item in items {
+                    self.expect(*item, Kind::Base(*element));
                 }
-                for component in components {
-                    self.expect(*component, Kind::Type);
-                }
-                Ok(Kind::Type)
+                Ok(Kind::Seq(*element))
             }
             StaticTerm::Function(args, result) => {
                 for arg in args.iter().chain([result]) {
-                    self.expect(*arg, Kind::Type);
+                    self.expect(*arg, BaseKind::Type.into());
                 }
-                Ok(Kind::Type)
+                Ok(BaseKind::Type.into())
             }
             StaticTerm::Guard(prop, ty) | StaticTerm::Assert(prop, ty) => {
-                self.expect(*prop, Kind::Bool);
-                self.expect(*ty, Kind::Type);
-                Ok(Kind::Type)
+                self.expect(*prop, BaseKind::Bool.into());
+                self.expect(*ty, BaseKind::Type.into());
+                Ok(BaseKind::Type.into())
             }
             StaticTerm::Forall(kind, body) | StaticTerm::Exists(kind, body) => {
                 // The body is the only child, so it is visited next, under
                 // this binder
                 self.context.push(*kind);
-                self.expect(*body, Kind::Type);
+                self.expect(*body, BaseKind::Type.into());
                 self.pending.push(Step::Unbind);
-                Ok(Kind::Type)
+                Ok(BaseKind::Type.into())
             }
         }
     }

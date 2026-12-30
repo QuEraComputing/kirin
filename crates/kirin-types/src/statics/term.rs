@@ -19,9 +19,9 @@ pub trait IndexKind: Copy + Eq + Hash + Debug {
     fn name(&self) -> &'static str;
 }
 
-/// The statics are first-order: every kind is a base kind.
+/// The kind of a single static term. The statics are first-order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind<S> {
+pub enum BaseKind<S> {
     /// `type`: the kind of types of dynamic terms.
     Type,
     /// `bool`: the kind of static propositions, e.g. guards.
@@ -32,10 +32,34 @@ pub enum Kind<S> {
     Index(S),
 }
 
-/// Automtically convert an [`IndexKind`] to a [`Kind`]
+/// Automatically convert an [`IndexKind`] to a [`BaseKind`]
+impl<S: IndexKind> From<S> for BaseKind<S> {
+    fn from(base: S) -> Self {
+        BaseKind::Index(base)
+    }
+}
+
+/// The kind of a static term or variable: a base kind, or a list of terms
+/// of one base kind. There are no lists of lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind<S> {
+    /// One term of a base kind, e.g. `int`.
+    Base(BaseKind<S>),
+    /// A list, possibly empty, of terms of a base kind, e.g. `[type]`: the
+    /// kind of a variable-length quantifier `∀τ̄:[type]`.
+    Seq(BaseKind<S>),
+}
+
+impl<S> From<BaseKind<S>> for Kind<S> {
+    fn from(base: BaseKind<S>) -> Self {
+        Self::Base(base)
+    }
+}
+
+/// Automatically convert an [`IndexKind`] to a [`Kind`]
 impl<S: IndexKind> From<S> for Kind<S> {
     fn from(base: S) -> Self {
-        Kind::Index(base)
+        Self::Base(BaseKind::Index(base))
     }
 }
 
@@ -52,11 +76,11 @@ impl<T> Project<T> for T {
     }
 }
 
-/// The underlying value of a [`Kind`]:
-///   - a `bool` for [`Kind::Bool`],
-///   - a value `V` for [`Kind::Index`]
+/// The underlying value of a [`BaseKind`]:
+///   - a `bool` for [`BaseKind::Bool`],
+///   - a value `V` for [`BaseKind::Index`]
 ///
-/// [`Kind::Type`] has no underlying value
+/// [`BaseKind::Type`] has no underlying value
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KindValue<V> {
     Bool(bool),
@@ -84,19 +108,22 @@ impl<V> KindValue<V> {
     }
 
     /// The kind this value belongs to.
-    pub fn kind<S: IndexKind<T = V>>(&self) -> Kind<S> {
+    pub fn kind<S: IndexKind<T = V>>(&self) -> BaseKind<S> {
         match self {
-            KindValue::Bool(_) => Kind::Bool,
-            KindValue::Index(value) => Kind::Index(S::kind_of(value)),
+            KindValue::Bool(_) => BaseKind::Bool,
+            KindValue::Index(value) => BaseKind::Index(S::kind_of(value)),
         }
     }
 }
 
 /// The constructor for a static term defined in the dialect.
+///
+/// An argument may be a list (e.g. `Tuple : ([type]) ⇒ type`), but the result
+/// is always a single term.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StaticCon<S> {
     pub args: Vec<Kind<S>>,
-    pub result: Kind<S>,
+    pub result: BaseKind<S>,
 }
 
 pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
@@ -106,6 +133,9 @@ pub trait StaticSig<S: IndexKind>: Clone + PartialEq + Display {
     /// Returns `None` if this constructor does not evaluate to a value
     /// (e.g. [`crate::IntStaticCon::IntOf`]) or `args`
     /// don't match its signature in number or kind.
+    ///
+    /// A [`KindValue`] cannot hold a list, so a constructor that takes a list
+    /// is never evaluated.
     fn eval(&self, args: &[KindValue<S::T>]) -> Option<KindValue<S::T>>;
 }
 
@@ -147,8 +177,9 @@ pub enum StaticTerm<S: IndexKind, C> {
     Lit(KindValue<S::T>),
     /// A dialect's signature applied to its arguments.
     Constructor(C, Vec<StaticTermId>),
-    /// `T_1 * … * T_n` with `n ≥ 2`, of kind `type`.
-    Product(Vec<StaticTermId>),
+    /// `[x_1, …, x_n]`, a list of kind `[σ]` whose elements have base kind `σ`.
+    /// The element kind is specified so that we can derive the kind of `[]`.
+    Seq(BaseKind<S>, Vec<StaticTermId>),
     /// `(T_1, …, T_n) → T`, of kind `type`.
     Function(Vec<StaticTermId>, StaticTermId),
     /// `B ⊃ T`: a guarded type, usable only where `B` holds.
@@ -165,7 +196,7 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
     pub(crate) fn children(&self) -> impl Iterator<Item = StaticTermId> + '_ {
         let (children, last): (&[_], _) = match self {
             Self::Bound(_) | Self::Free(_) | Self::Lit(_) => (&[], None),
-            Self::Constructor(_, args) | Self::Product(args) => (args, None),
+            Self::Constructor(_, args) | Self::Seq(_, args) => (args, None),
             Self::Function(args, result) => (args, Some(*result)),
             Self::Guard(prop, ty) | Self::Assert(prop, ty) => {
                 (std::slice::from_ref(prop), Some(*ty))
@@ -180,7 +211,7 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
         use StaticTerm::*;
         let (init, last) = match self {
             Bound(_) | Free(_) | Lit(_) => (&mut [][..], None),
-            Constructor(_, args) | Product(args) => (&mut args[..], None),
+            Constructor(_, args) | Seq(_, args) => (&mut args[..], None),
             Function(args, result) => (&mut args[..], Some(result)),
             Guard(p, t) | Assert(p, t) => (std::slice::from_mut(p), Some(t)),
             Forall(_, body) | Exists(_, body) => (&mut [][..], Some(body)),

@@ -1,9 +1,9 @@
 mod common;
 
-use common::{Fixture, boolean, int, ty};
+use common::{Fixture, TestCon, boolean, int, ty};
 use kirin_test_utils::types::assert_eval_matches_signature;
 use kirin_types::{
-    BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticSig,
+    BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticSig,
 };
 
 #[test]
@@ -14,7 +14,7 @@ fn connectives_and_equality_have_kind_bool() {
     let zero = f.lit(0);
     let not = f.bool_con(Not, vec![p]);
     let and = f.bool_con(And, vec![not, q]);
-    let eq = f.bool_con(Equal(int()), vec![n, zero]);
+    let eq = f.bool_con(Equal(BaseKind::Index(IntKind)), vec![n, zero]);
     let implies = f.bool_con(Implies, vec![and, eq]);
     let or = f.bool_con(Or, vec![implies, p]);
     assert_eq!(f.check(or), Ok(boolean()));
@@ -28,7 +28,10 @@ fn connectives_and_equality_have_kind_bool() {
 fn equality_compares_terms_of_its_kind() {
     let mut f = Fixture::new();
     let (p, zero) = (f.free(boolean()), f.lit(0));
-    let eq = f.bool_con(BoolStaticCon::Equal(int()), vec![p, zero]);
+    let eq = f.bool_con(
+        BoolStaticCon::Equal(BaseKind::Index(IntKind)),
+        vec![p, zero],
+    );
     assert_eq!(
         f.check(eq),
         Err(KindError::KindMismatch {
@@ -54,8 +57,8 @@ fn bool_of_is_the_singleton_type_of_a_proposition() {
 fn equality_is_distinguished_by_its_kind() {
     let mut f = Fixture::new();
     let n = f.free(int());
-    let eq_int = f.bool_con(BoolStaticCon::Equal(int()), vec![n, n]);
-    let eq_bool = f.bool_con(BoolStaticCon::Equal(boolean()), vec![n, n]);
+    let eq_int = f.bool_con(BoolStaticCon::Equal(BaseKind::Index(IntKind)), vec![n, n]);
+    let eq_bool = f.bool_con(BoolStaticCon::Equal(BaseKind::Bool), vec![n, n]);
     assert!(!f.statics.term_eq(eq_int, eq_bool));
 }
 
@@ -98,7 +101,10 @@ fn constructors_evaluate_across_kinds() {
     );
     // equality at `int` compares integers
     assert_eq!(
-        bool_eval(BoolStaticCon::Equal(int()), &[three, three]),
+        bool_eval(
+            BoolStaticCon::Equal(BaseKind::Index(IntKind)),
+            &[three, three]
+        ),
         Some(KindValue::Bool(true))
     );
     // bool ⇒ bool
@@ -122,7 +128,10 @@ fn constructors_evaluate_across_kinds() {
         (BoolStaticCon::And, [false, false, false, true]),
         (BoolStaticCon::Or, [false, true, true, true]),
         (BoolStaticCon::Implies, [true, true, false, true]),
-        (BoolStaticCon::Equal(boolean()), [true, false, false, true]),
+        (
+            BoolStaticCon::Equal(BaseKind::Bool),
+            [true, false, false, true],
+        ),
     ] {
         for (row, expected) in table.into_iter().enumerate() {
             let args = [KindValue::Bool(row >= 2), KindValue::Bool(row % 2 == 1)];
@@ -162,8 +171,18 @@ fn eval_matches_signatures() {
     }
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Not, &[yes]);
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::BoolOf, &[no]);
-    assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(int()), &[two, three]);
-    assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(boolean()), &[yes, no]);
+    assert_eval_matches_signature::<IntKind, _>(
+        &BoolStaticCon::Equal(BaseKind::Index(IntKind)),
+        &[two, three],
+    );
+    assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(BaseKind::Bool), &[yes, no]);
+}
+
+#[test]
+#[should_panic(expected = "takes a list of kind `[type]`")]
+fn eval_check_rejects_constructors_that_take_a_list() {
+    let yes = KindValue::Bool(true);
+    assert_eval_matches_signature::<IntKind, _>(&TestCon::Tuple, &[yes]);
 }
 
 #[test]
@@ -183,10 +202,11 @@ fn constructors_with_wrong_eval_arity_return_none() {
 fn boolean_constructors_with_wrong_argument_kinds_return_none() {
     use BoolStaticCon::*;
     let (no, one) = (KindValue::Bool(false), KindValue::Index(IntKindT(1)));
-    for con in [And, Or, Implies, Equal(int()), Equal(boolean())] {
+    let (eq_int, eq_bool) = (Equal(BaseKind::Index(IntKind)), Equal(BaseKind::Bool));
+    for con in [And, Or, Implies, eq_int, eq_bool] {
         assert_eq!(con.eval(&[no, one]), None, "{con}");
         assert_eq!(con.eval(&[one, no]), None, "{con}");
     }
-    assert_eq!(Equal(int()).eval(&[no, no]), None);
-    assert_eq!(Equal(boolean()).eval(&[one, one]), None);
+    assert_eq!(eq_int.eval(&[no, no]), None);
+    assert_eq!(eq_bool.eval(&[one, one]), None);
 }

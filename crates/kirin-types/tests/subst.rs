@@ -1,8 +1,8 @@
 mod common;
 
-use common::{Fixture, int, ty};
+use common::{Fixture, TestCon, int, ty, types};
 use kirin_ir::Id;
-use kirin_types::{BoolStaticCon, IntStaticCon, StaticTerm};
+use kirin_types::{BaseKind, BoolStaticCon, IntKind, IntStaticCon, StaticTerm};
 
 // `f.show(term, depth)` names the binders around `term` `a0` (outermost) to
 // `a{depth - 1}`, and those inside it from `a{depth}` on. `instantiate` removes
@@ -27,7 +27,10 @@ fn instantiate_skips_inner_binders_and_lowers_outer_indices() {
     let n = f.term(StaticTerm::Free(n_var));
     let (a2, a1, a0, token) = (f.bound(0), f.bound(1), f.bound(2), f.token());
     let sum = f.int_con(IntStaticCon::Add, vec![a1, a0]);
-    let eq = f.bool_con(BoolStaticCon::Equal(int()), vec![a2, sum]);
+    let eq = f.bool_con(
+        BoolStaticCon::Equal(BaseKind::Index(IntKind)),
+        vec![a2, sum],
+    );
     let guarded = f.term(StaticTerm::Guard(eq, token));
     let forall = f.term(StaticTerm::Forall(int(), guarded));
     assert_eq!(f.show(forall, 2), "∀a2: int. (=(a2, +(a1, a0)) ⊃ token)");
@@ -44,8 +47,8 @@ fn instantiate_skips_inner_binders_and_lowers_outer_indices() {
 fn instantiate_shares_terms_without_variables() {
     let mut f = Fixture::new();
     let (token, one) = (f.token(), f.lit(1));
-    let pair = f.term(StaticTerm::Product(vec![token, token]));
-    assert_eq!(f.show(pair, 1), "(token * token)");
+    let pair = f.types(vec![token, token]);
+    assert_eq!(f.show(pair, 1), "[token, token]");
     assert_eq!(f.statics.instantiate(pair, &[one]), pair);
     // without arguments, nothing changes even if the term is open
     let open = f.bound(0);
@@ -115,6 +118,50 @@ fn close_then_instantiate_gives_back_the_term() {
 }
 
 #[test]
+fn instantiate_replaces_a_list_variable_whole() {
+    let mut f = Fixture::new();
+    let (s, tau, five, token) = (f.bound(1), f.bound(0), f.lit(5), f.token());
+    let int_s = f.int_con(IntStaticCon::IntOf, vec![s]);
+    let tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![tau]));
+    let args = f.types(vec![int_s, tuple]);
+    // under the quantifiers (a0: int, a1: [type])
+    assert_eq!(f.show(args, 2), "[int(a0), Tuple(a1)]");
+
+    let two = f.types(vec![token, token]);
+    let instantiated = f.statics.instantiate(args, &[five, two]);
+    assert_eq!(f.show(instantiated, 0), "[int(5), Tuple([token, token])]");
+    let int_five = f.int_con(IntStaticCon::IntOf, vec![five]);
+    let expected_tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![two]));
+    let expected = f.types(vec![int_five, expected_tuple]);
+    assert!(f.statics.term_eq(instantiated, expected));
+    assert_eq!(f.check(instantiated), Ok(types()));
+
+    // the empty list
+    let none = f.types(vec![]);
+    let empty = f.statics.instantiate(args, &[five, none]);
+    assert_eq!(f.show(empty, 0), "[int(5), Tuple([])]");
+}
+
+#[test]
+fn close_then_instantiate_gives_back_a_term_with_a_list_variable() {
+    let mut f = Fixture::new();
+    let var = f.statics.fresh_var(types(), Some("ts".into()));
+    let (ts, token) = (f.term(StaticTerm::Free(var)), f.token());
+    let tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![ts]));
+    let pair = f.tuple(vec![tuple, token]);
+    assert_eq!(f.show(pair, 0), "Tuple([Tuple(ts), token])");
+
+    let closed = f.statics.close(pair, &[var]);
+    assert_eq!(f.show(closed, 1), "Tuple([Tuple(a0), token])");
+    let forall = f.term(StaticTerm::Forall(types(), closed));
+    assert_eq!(f.check(forall), Ok(ty()));
+
+    let reopened = f.statics.instantiate(closed, &[ts]);
+    assert_eq!(f.show(reopened, 0), "Tuple([Tuple(ts), token])");
+    assert!(f.statics.term_eq(reopened, pair));
+}
+
+#[test]
 #[should_panic(expected = "distinct variables")]
 fn close_rejects_a_repeated_variable() {
     let mut f = Fixture::new();
@@ -127,19 +174,29 @@ fn close_rejects_a_repeated_variable() {
 fn instantiate_preserves_sharing_and_allocates_one_node_per_changed_parent() {
     let mut f = Fixture::new();
     let (a0, token) = (f.bound(0), f.token());
-    let pair = f.term(StaticTerm::Product(vec![a0, a0]));
-    let pairs = f.term(StaticTerm::Product(vec![pair, pair]));
-    assert_eq!(f.show(pairs, 1), "((a0 * a0) * (a0 * a0))");
+    let pair = f.tuple(vec![a0, a0]);
+    let pairs = f.tuple(vec![pair, pair]);
+    assert_eq!(
+        f.show(pairs, 1),
+        "Tuple([Tuple([a0, a0]), Tuple([a0, a0])])"
+    );
 
     let before = f.token();
     let mapped = f.statics.instantiate(pairs, &[token]);
     let after = f.token();
-    assert_eq!(f.show(mapped, 0), "((token * token) * (token * token))");
+    assert_eq!(
+        f.show(mapped, 0),
+        "Tuple([Tuple([token, token]), Tuple([token, token])])"
+    );
 
-    // one new node for `pairs` and one for the `pair` it contains twice
-    assert_eq!(Id::from(after).raw() - Id::from(before).raw() - 1, 2);
-    let StaticTerm::Product(children) = f.statics.term(mapped) else {
-        panic!("expected a product");
+    // a new `Tuple` and a new list for `pairs`, and only once for the `pair`
+    // it contains twice
+    assert_eq!(Id::from(after).raw() - Id::from(before).raw() - 1, 4);
+    let StaticTerm::Constructor(TestCon::Tuple, args) = f.statics.term(mapped) else {
+        panic!("expected a tuple");
+    };
+    let StaticTerm::Seq(_, children) = f.statics.term(args[0]) else {
+        panic!("expected a list");
     };
     assert_eq!(children[0], children[1]);
 }
@@ -150,16 +207,24 @@ fn instantiate_maps_a_shared_node_at_each_binder_depth() {
     // the same node is `a0` outside the quantifier and `a1` inside it
     let (bound, token) = (f.bound(0), f.token());
     let quantified = f.term(StaticTerm::Forall(ty(), bound));
-    let pair = f.term(StaticTerm::Product(vec![bound, quantified]));
-    assert_eq!(f.show(pair, 1), "(a0 * (∀a1: type. a1))");
+    let pair = f.types(vec![bound, quantified]);
+    assert_eq!(f.show(pair, 1), "[a0, (∀a1: type. a1)]");
 
     let mapped = f.statics.instantiate(pair, &[token]);
-    assert_eq!(f.show(mapped, 0), "(token * (∀a0: type. a0))");
+    assert_eq!(f.show(mapped, 0), "[token, (∀a0: type. a0)]");
     // the quantifier has nothing to replace, so it is shared
     assert_eq!(
         f.statics.term(mapped),
-        &StaticTerm::Product(vec![token, quantified])
+        &StaticTerm::Seq(BaseKind::Type, vec![token, quantified])
     );
+}
+
+#[test]
+fn instantiate_replaces_a_bare_list_variable_with_the_list() {
+    let mut f = Fixture::new();
+    let (tau, token) = (f.bound(0), f.token());
+    let list = f.types(vec![token, token]);
+    assert_eq!(f.statics.instantiate(tau, &[list]), list);
 }
 
 #[test]

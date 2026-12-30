@@ -8,17 +8,26 @@ use std::{
 
 use kirin_ir::Id;
 
-use crate::{IndexKind, Kind, KindValue, StaticTerm, StaticTermId, StaticVarId, Statics};
+use crate::{BaseKind, IndexKind, Kind, KindValue, StaticTerm, StaticTermId, StaticVarId, Statics};
 
 const TERM_DISPLAY_LIMIT: usize = 256;
 
-impl<B: IndexKind> Display for Kind<B> {
+impl<B: IndexKind> Display for BaseKind<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Type => "type",
             Self::Bool => "bool",
             Self::Index(base) => base.name(),
         })
+    }
+}
+
+impl<B: IndexKind> Display for Kind<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Base(base) => base.fmt(f),
+            Self::Seq(base) => write!(f, "[{base}]"),
+        }
     }
 }
 
@@ -37,6 +46,8 @@ impl<B: IndexKind, C: Display> Statics<B, C> {
     /// variable by its name hint, or else `x` followed by its id. A hint that
     /// another variable could also be shown as gets `#` and the id. Expansion
     /// stops after 256 term occurrences, with `…` for omitted subterms.
+    /// A list does not show its element kind, so the empty lists of different
+    /// kinds all render as `[]`.
     pub fn display(&self, term: StaticTermId, depth: usize) -> impl Display + '_ {
         TermDisplay {
             statics: self,
@@ -166,10 +177,10 @@ impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
                 self.list(f, args, ", ", remaining)?;
                 f.write_str(")")?;
             }
-            StaticTerm::Product(components) => {
-                f.write_str("(")?;
-                self.list(f, components, " * ", remaining)?;
-                f.write_str(")")?;
+            StaticTerm::Seq(_, items) => {
+                f.write_str("[")?;
+                self.list(f, items, ", ", remaining)?;
+                f.write_str("]")?;
             }
             StaticTerm::Function(args, result) => {
                 f.write_str("(")?;
