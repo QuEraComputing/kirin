@@ -399,6 +399,38 @@ mod recursive_values {
 
     use super::parse_ast;
 
+    #[test]
+    fn recursive_signatures_borrow_from_the_input() {
+        use kirin::ir::Signature;
+        use kirin::parsers::DirectlyParsable;
+
+        #[derive(Clone, Debug, PartialEq, HasParser)]
+        #[chumsky(value)]
+        enum BorrowedTy<'t> {
+            #[chumsky(format = "var {0}")]
+            Var(&'t str),
+            #[chumsky(format = "fn {0}")]
+            Function(Box<Signature<Self>>),
+        }
+
+        impl DirectlyParsable for BorrowedTy<'_> {}
+
+        fn assert_directly_parsable<T: DirectlyParsable>(_: &T) {}
+
+        let source = String::from("fn (var x) -> var y");
+        let parsed = parse_ast::<BorrowedTy>(&source).unwrap().into_root();
+        let BorrowedTy::Function(signature) = parsed else {
+            panic!("expected a function type");
+        };
+        assert_directly_parsable(signature.as_ref());
+        assert_eq!(
+            *signature,
+            Signature::new()
+                .takes([BorrowedTy::Var("x")])
+                .returns(BorrowedTy::Var("y"))
+        );
+    }
+
     /// Reads its own brackets before `T`.
     #[derive(Clone, Debug, PartialEq, HasParser, PrettyPrint)]
     #[chumsky(value, format = "list[[{item}]]")]
