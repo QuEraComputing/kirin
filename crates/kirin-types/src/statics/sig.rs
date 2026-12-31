@@ -4,7 +4,10 @@ use super::{IndexKind, Kind, StaticTermId, Statics};
 /// (a statement's blocks are attached to it through [`StatementSig`]):
 ///  `∀ā:σ̄. B̄ ⊃ T̄ ⇒ ∃b̄:ρ̄. C̄ ∧ Ū`
 ///  No argument or result contains a `∀`, `∃`, `⊃` or `∧` anywhere: those go
-/// in the fields above.
+/// in the fields above. The static arguments and witnesses a use supplies must
+/// not contain one either, or the instantiated signature is no longer in
+/// prenex form: `∀τ:type. [] ⇒ [τ]` applied to `∀a:int. int(a)` is not.
+/// [`Statics::check_static_arg`] checks this.
 ///
 /// - Each use instantiates the quantifiers `ā` and must prove the guards `B̄`.
 /// - Each use opens the existentials `b̄` with fresh rigid variables and may
@@ -13,6 +16,8 @@ use super::{IndexKind, Kind, StaticTermId, Statics};
 ///   statement. An entry has kind `type` for a single value, or `[type]` for
 ///   a list of values (e.g. a `Vec<SSAValue>` field). A quantifier of list
 ///   kind, e.g. `∀τ̄:[type]`, lets one signature serve any number of values.
+///   Match entries with [`ValueField`](kirin_ir::ValueField)s, not with the
+///   flattened operands: in `[τ̄, ρ̄]` those do not say where `τ̄` ends.
 ///
 /// Binders, as [`Bound`](crate::StaticTerm::Bound) indices (the innermost
 /// binder is `Bound(0)`):
@@ -21,6 +26,9 @@ use super::{IndexKind, Kind, StaticTermId, Statics};
 /// - `asserts` and `results` are under the quantifiers and then the
 ///   existentials, so the last existential is `Bound(0)`. Instantiate them
 ///   with the quantifiers' arguments followed by the existentials' witnesses.
+///
+/// The derived `PartialEq` is shallow: it compares term ids, not the terms
+/// they point to. Use [`Statics::term_eq`] to compare terms.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TypeSig<S> {
     /// The kinds `σ̄` of the quantifiers `ā`.
@@ -50,6 +58,11 @@ pub struct TypeSig<S> {
 /// quantifier is `Bound(k)`. To open a block at a use of the statement,
 /// [instantiate](Statics::instantiate) its terms with the statement's static
 /// arguments followed by witnesses for the block's own quantifiers.
+///
+/// Only `Block` fields are described. `CFG` and graph bodies, and the arguments
+/// a terminator passes to its successors, have no place here yet.
+///
+/// The derived `PartialEq` is shallow, as [`TypeSig`]'s is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StatementSig<S> {
     /// The statement's own signature: one argument per operand field and one
@@ -60,7 +73,10 @@ pub struct StatementSig<S> {
     ///
     /// - The arguments are the block's arguments and the results are the
     ///   values its terminator yields; each entry, `type` or `[type]`, covers
-    ///   the next one or many of those values in order.
+    ///   the next one or many of those values in order. A block's values are
+    ///   not grouped into fields, so at most one list among the arguments, and
+    ///   one among the results, may have a length that does not follow from
+    ///   the statement's static arguments or the block's other entries.
     /// - The guards are what the body may assume: the statement establishes
     ///   them whenever it enters the block.
     pub blocks: Vec<TypeSig<S>>,

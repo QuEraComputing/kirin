@@ -26,6 +26,23 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
         self.check_sig_under(sig, &[])
     }
 
+    /// Checks that `arg` can instantiate a quantifier or existential of kind
+    /// `expected` in a [`TypeSig`]: it is locally closed, has that kind, and
+    /// contains no `∀`, `∃`, `⊃` or `∧`, so that the signature stays in prenex
+    /// form.
+    ///
+    /// A free variable passes. If it is solved later, its solution must be
+    /// checked too.
+    pub fn check_static_arg(
+        &self,
+        arg: StaticTermId,
+        expected: Kind<B>,
+    ) -> Result<(), KindError<B>> {
+        let mut checker = KindChecker::new(self, Vec::new());
+        checker.check(arg, Some(expected))?;
+        checker.check_prenex(arg)
+    }
+
     /// Checks that `sig` and each of its block signatures are well-formed, as
     /// [`check_sig`](Self::check_sig) does. Each block is checked under the
     /// statement's quantifiers, then its own.
@@ -151,8 +168,13 @@ impl<'a, B: IndexKind, C: StaticSig<B>> KindChecker<'a, B, C> {
             });
         }
 
-        match self.find_binder(entry) {
-            // No binder encloses the one found within `entry`, so it is
+        self.check_prenex(entry)
+    }
+
+    /// Checks that `term` contains no `∀`, `∃`, `⊃` or `∧`.
+    fn check_prenex(&self, term: StaticTermId) -> Result<(), KindError<B>> {
+        match self.find_binder(term) {
+            // No binder encloses the one found within `term`, so it is
             // displayed under `context` alone.
             Some(binder) => Err(KindError::NotPrenex {
                 term: binder,
