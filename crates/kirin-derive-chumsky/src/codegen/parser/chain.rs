@@ -375,38 +375,47 @@ impl Syntax<'_> {
         if tuple {
             fields.sort_by_key(|field| field.index);
         }
-        let values = fields.into_iter().map(|field| {
-            let default = field
-                .default_value()
-                .filter(|_| !field_occurrences.contains_key(&field.index));
-            let value = match (field.category(), &field.collection) {
-                _ if default.is_some() => {
-                    let expr = default.map(|default| default.to_expr());
-                    quote!(#expr)
-                }
-                (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
-                    field,
-                    &field_occurrences,
-                    crate_path,
-                    result_index,
-                ),
-                (FieldCategory::Result, _) => {
-                    let value = self.build_result_value(
+        let mut values: Vec<_> = fields
+            .into_iter()
+            .map(|field| {
+                let default = field
+                    .default_value()
+                    .filter(|_| !field_occurrences.contains_key(&field.index));
+                let value = match (field.category(), &field.collection) {
+                    _ if default.is_some() => {
+                        let expr = default.map(|default| default.to_expr());
+                        quote!(#expr)
+                    }
+                    (FieldCategory::Result, Collection::Vec) => self.build_vec_result_values(
                         field,
                         &field_occurrences,
                         crate_path,
                         result_index,
-                    );
-                    result_index += 1;
-                    value
-                }
-                _ => self.build_field_value(field, &field_occurrences, crate_path),
-            };
-            match &field.ident {
-                Some(name) => named_field(name, value),
-                None => value,
-            }
-        });
+                    ),
+                    (FieldCategory::Result, _) => {
+                        let value = self.build_result_value(
+                            field,
+                            &field_occurrences,
+                            crate_path,
+                            result_index,
+                        );
+                        result_index += 1;
+                        value
+                    }
+                    _ => self.build_field_value(field, &field_occurrences, crate_path),
+                };
+                let value = match &field.ident {
+                    Some(name) => named_field(name, value),
+                    None => value,
+                };
+                (field.category() != FieldCategory::Result, value)
+            })
+            .collect();
+        if !tuple {
+            // The type of a result can read another field, so the results come before the code that moves the fields.
+            values.sort_by_key(|(after_results, _)| *after_results);
+        }
+        let values = values.into_iter().map(|(_, value)| value);
         let constructor = match variant {
             Some(name) => quote!(#ast_name::#name),
             None => quote!(#ast_name),
