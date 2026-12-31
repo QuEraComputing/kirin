@@ -1,14 +1,18 @@
 //! Scalar math operations and floating-point constants.
 //!
-//! Wrap `Math<T>` in a language with IR type `T`. The primitive `f32` and `f64`
-//! implementations of [`MathValue`] return boolean predicates. The interpreter
-//! stores these results as `0.0` for false and `1.0` for true.
+//! Wrap `Math<T>` in a language with IR type `T`. With the default `libm`
+//! feature, the primitive `f32` and `f64` types implement [`MathValue`]; their
+//! predicates return `bool`, which the interpreter stores as `0.0` for false and
+//! `1.0` for true. Disable default features to drop `libm` when the language
+//! uses its own value type.
 //!
 //! ```
+//! # #[cfg(feature = "libm")] {
 //! use kirin_math::MathValue;
 //!
 //! let root = MathValue::sqrt(-1.0_f64).unwrap();
 //! assert_eq!(root.isnan(), Some(true));
+//! # }
 //! ```
 
 pub mod interpreter;
@@ -27,6 +31,13 @@ pub mod constants {
     }
 }
 
+/// Scalar math operations over the language's value type.
+///
+/// Every operation is pure, so an unused result can be discarded. None is
+/// speculatable: an operation fails with
+/// [`MathTypeMismatch`](interpreter::MathTypeMismatch) when the value type does
+/// not support it, so it must not be hoisted to where it would run on a path
+/// that did not run it before.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Dialect, HasParser, PrettyPrint)]
 #[non_exhaustive]
 #[kirin(pure, builders, type = T)]
