@@ -68,19 +68,17 @@ where
             Arith::Div {
                 lhs, rhs, result, ..
             } => {
-                let value = interp
-                    .read(*lhs)?
-                    .checked_div(interp.read(*rhs)?)
-                    .ok_or_else(|| I::Error::from(DivisionByZero))?;
+                let Some(value) = interp.read(*lhs)?.checked_div(interp.read(*rhs)?) else {
+                    return Ok(SparseForwardEffect::Trap(DivisionByZero.into()));
+                };
                 interp.write(*result, value)?;
             }
             Arith::Rem {
                 lhs, rhs, result, ..
             } => {
-                let value = interp
-                    .read(*lhs)?
-                    .checked_rem(interp.read(*rhs)?)
-                    .ok_or_else(|| I::Error::from(DivisionByZero))?;
+                let Some(value) = interp.read(*lhs)?.checked_rem(interp.read(*rhs)?) else {
+                    return Ok(SparseForwardEffect::Trap(DivisionByZero.into()));
+                };
                 interp.write(*result, value)?;
             }
             Arith::Neg {

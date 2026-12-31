@@ -122,6 +122,7 @@ where
 
         match interp.run_statement(self.stage, statement, self.index)? {
             SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
+            SparseForwardEffect::Trap(error) => Err(error),
             SparseForwardEffect::Push { frame, results } => {
                 self.resume_slots = Some(results);
                 Ok(FrameEffect::Push {

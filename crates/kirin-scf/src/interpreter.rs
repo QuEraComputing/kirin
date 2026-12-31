@@ -791,7 +791,7 @@ where
                 self.join_acc(interp, values)?;
                 Ok(FrameEffect::Continue(self))
             }
-            // This arm returned (no finish value): skip it, try the next.
+            // This arm did not yield: try the next.
             AbstractCompletion::Finished(None) => Ok(FrameEffect::Continue(self)),
             AbstractCompletion::FunctionDone => Err(E::from(InterpreterError::Custom(
                 "scf.if frame resumed with a function completion",
@@ -1045,7 +1045,7 @@ where
     ) -> Result<FrameEffect<Self, AbstractCompletion<V>, F>, E> {
         let yielded = match completion {
             AbstractCompletion::Finished(Some(values)) => values,
-            // The body returned: the loop finishes with what it has joined.
+            // The body did not yield. Keep any exits already joined.
             AbstractCompletion::Finished(None) => {
                 return Ok(FrameEffect::Complete(AbstractCompletion::Finished(
                     self.finish,

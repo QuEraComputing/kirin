@@ -258,7 +258,7 @@ impl ForwardDataflowFrameEngine for AbstractOnlyEngine {
         _stage: CompileStage,
         _call: CallEffect<i64>,
         _index: EnvIndex,
-    ) -> Result<(), InterpreterError> {
+    ) -> Result<bool, InterpreterError> {
         unimplemented!("compile-time capability test")
     }
 

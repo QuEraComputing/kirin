@@ -83,6 +83,7 @@ where
 
         match interp.run_statement(self.stage, statement, self.index)? {
             SparseForwardEffect::Next => Ok(FrameEffect::Continue(self)),
+            SparseForwardEffect::Trap(error) => Err(error),
             SparseForwardEffect::Jump(edge) => {
                 cursor.enter_block(interp, edge.target, &edge.args)?;
                 Ok(FrameEffect::Continue(self))

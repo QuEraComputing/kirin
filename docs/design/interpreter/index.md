@@ -151,7 +151,7 @@ restores it afterward, so a rule can read it back without a separate context
 object. A rule produces `I::Effect` — the **analysis-specific** effect algebra —
 not a single universal enum. Forward rules bound `I: SparseForwardInterp`, the
 flavor of `Interp` whose `Semantics = ForwardEval` and `Effect = SparseForwardEffect<I::Value,
-I::Frame>`, so they build and return `SparseForwardEffect` values (which are `I::Effect`).
+I::Frame, I::Error>`, so they build and return `SparseForwardEffect` values (which are `I::Effect`).
 For concrete execution, `I::Frame` is the private frame-stack-item type. A
 structured dialect obtains a stack item through narrow generic conversions
 without naming its type or variants; ordinary dialects never mention it. A
@@ -212,8 +212,9 @@ algebra among potential several**: a future analysis defines its own `I::Effect`
 rather than adding variants here.
 
 ```rust
-pub enum SparseForwardEffect<V, F> {
+pub enum SparseForwardEffect<V, F, E = InterpreterError> {
     Next,                                          // atomic statement done
+    Trap(E),                                       // path ends here
     Jump(Edge<V>),                                 // decided CFG transfer
     Branch(Vec<Edge<V>>),                          // undecided CFG transfer
     Call(CallEffect<V>),                           // function invocation (resolved by the linker)
@@ -222,6 +223,9 @@ pub enum SparseForwardEffect<V, F> {
     Push { frame: F, results: Product<SSAValue> }, // run a dialect-owned frame; bind its finish values
 }
 ```
+
+`Trap` carries the error reported by concrete execution. Abstract execution
+ends the current path and continues processing other reachable paths.
 
 `F` is the engine's configured child representation: current heterogeneous
 configurations instantiate it as their stack-item type. The frame-free variants
@@ -554,12 +558,10 @@ nested fixpoints:
   using the engine's `analysis_merge`.
 - **Functions**: each resolved call target is summarized under a key chosen by
   the analysis, with an entry/return `Product<V>` summary. Calls join arguments
-  into the callee's entry (enqueueing it on change) and read its current return
-  summary (`bottom` until it converges); return-summary changes re-enqueue
-  recorded callers — *including same-key (self-)recursion*, so a recursive
-  function's rising return propagates back to its own call site (without this,
-  recursion sees only the base case). Recursion converges by monotone iteration
-  from `bottom`.
+  into the callee's entry and record the caller dependency. When the callee has
+  reached a return, the call binds the current summary and continues. The
+  first return and later changes to returned facts re-enqueue callers, including
+  same-key recursive callers.
 
 `kirin-constprop` supplies the `ConstPropValue` lattice and the
 `ConstPropAnalysis` definition. The `ConstProp` entry point binds both to the
