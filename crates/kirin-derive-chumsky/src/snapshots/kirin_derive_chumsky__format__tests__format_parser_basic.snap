@@ -13,7 +13,10 @@ Format {
                     "something",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+                false,
+            ],
         },
         Field(
             "value",
@@ -25,7 +28,9 @@ Format {
                     "from",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "address",

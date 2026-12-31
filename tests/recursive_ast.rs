@@ -16,6 +16,14 @@ fn asts_do_not_name_their_host() {
 }
 
 #[test]
+fn boxed_language_parses_nested_bodies() {
+    let source = "scope block ^body() { unknown; }";
+    assert!(parse_ast::<Language>(source).is_err());
+    assert!(parse_ast::<Box<Language>>(source).is_err());
+    assert!(parse_ast::<Box<Language>>("scope block ^body() { ret; }").is_ok());
+}
+
+#[test]
 fn alternating_graph_and_block() {
     let input = "fork digraph ^a() { scope block ^b() { fork digraph ^c() { yield; } else digraph ^d() { yield; }; }; yield; } else digraph ^e() { yield; }";
     let tree = parse_ast::<Language>(input).unwrap();

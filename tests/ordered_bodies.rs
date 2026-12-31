@@ -489,3 +489,67 @@ fn a_failed_parse_restores_arena_lengths_and_ids() {
         before
     );
 }
+
+/// Inside a session, a failed parse through the lent `Builder` undoes only
+/// its own attempt: the arenas and next ids are as before it, the earlier
+/// statement stays, and a later valid parse in the same session commits.
+#[test]
+fn a_failed_parse_in_a_session_keeps_the_session_usable() {
+    let valid = "wrap digraph ^h(%q: f64) { %c = copy %q; yield %c; }";
+    let broken = "wrap digraph ^g(%p: f64) { %a = copy %zz; yield %a; }";
+    let mut stage = StageInfo::<Ordered>::default();
+    let mut clone = StageInfo::<Ordered>::default();
+    let (first, second) = stage
+        .try_with_builder(|b| -> Result<_, ChumskyError> {
+            let first = ParseStatementTextExt::parse_statement(b, valid)?;
+            let before = (
+                b.next_ssa_id(),
+                b.statement_arena().next_id(),
+                b.block_arena().next_id(),
+                b.digraph_arena().next_id(),
+                b.block_arena().len(),
+                b.statement_arena().len(),
+            );
+            let err = ParseStatementTextExt::parse_statement(b, broken)
+                .expect_err("`%zz` is never defined");
+            assert!(matches!(err, ChumskyError::Emit(_)), "{err:?}");
+            let after = (
+                b.next_ssa_id(),
+                b.statement_arena().next_id(),
+                b.block_arena().next_id(),
+                b.digraph_arena().next_id(),
+                b.block_arena().len(),
+                b.statement_arena().len(),
+            );
+            assert_eq!(after, before);
+            assert!(b.statement_arena().get(first).is_some());
+            let second = ParseStatementTextExt::parse_statement(b, valid)?;
+            Ok((first, second))
+        })
+        .expect("the session commits");
+    let expected = clone
+        .try_with_builder(|b| -> Result<_, ChumskyError> {
+            Ok((
+                ParseStatementTextExt::parse_statement(b, valid)?,
+                ParseStatementTextExt::parse_statement(b, valid)?,
+            ))
+        })
+        .expect("the session commits");
+    assert_eq!((first, second), expected);
+    let dump = |stage: &StageInfo<Ordered>| {
+        let ssas = stage.ssa_arena().iter().map(|i| format!("{:?}", **i));
+        let stmts = stage.statement_arena().iter().map(|i| format!("{:?}", **i));
+        ssas.chain(stmts).collect::<Vec<_>>()
+    };
+    assert_eq!(dump(&stage), dump(&clone));
+    kirin::ir::verify_derived(&stage).expect("derived facts are consistent");
+}
+
+/// `EmitContext::new` accepts a `&mut &mut BuilderStageInfo`, as callers that
+/// hold the builder by reference write it.
+#[test]
+fn emit_context_accepts_a_builder_reference() {
+    let mut owned = BuilderStageInfo::<Ordered>::default();
+    let mut stage: &mut BuilderStageInfo<Ordered> = &mut owned;
+    let _ctx = EmitContext::new(&mut stage);
+}

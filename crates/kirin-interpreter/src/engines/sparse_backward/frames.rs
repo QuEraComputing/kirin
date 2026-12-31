@@ -1,7 +1,7 @@
 //! The demand frame: one work item = dispatch one statement's rule in the
 //! callable context the work carries.
 
-use kirin_ir::{CompileStage, HasBottom, Lattice, StageMeta, Statement};
+use kirin_ir::{CompileStage, HasBottom, HasTop, Lattice, StageMeta, Statement};
 
 use super::{
     SparseBackwardAnalysis, SparseBackwardDriver, SparseBackwardEffect, SparseBackwardTransfer,
@@ -34,7 +34,7 @@ impl DemandFrame {
 impl<'ir, S, V, E, A, Lk, Sem> Frame<SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>> for DemandFrame
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,

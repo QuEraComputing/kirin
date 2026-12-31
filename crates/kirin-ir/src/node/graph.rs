@@ -171,6 +171,11 @@ impl<L: Dialect, D: EdgeType, Extra> GraphInfo<L, D, Extra> {
         self.members.iter().map(|(&stmt, &member)| (stmt, member))
     }
 
+    /// Every member statement, in member order.
+    pub(crate) fn member_statements(&self) -> indexmap::map::Keys<'_, Statement, GraphMember> {
+        self.members.keys()
+    }
+
     /// The first member in member order.
     pub fn first_member(&self) -> Option<Statement> {
         self.members.get_index(0).map(|(&stmt, _)| stmt)

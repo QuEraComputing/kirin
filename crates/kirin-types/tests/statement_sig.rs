@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Fixture, TestCon, TestTerm, boolean, int, types, universal};
+use common::{Fixture, TestCon, boolean, int, types, universal};
 use kirin_types::{
     BoolStaticCon, HasTypeSig, IntKind, IntKindT, IntStaticCon, KindError, KindValue, SigContext,
     SigError, StatementSig, StaticRole, StaticTerm, StaticTermId, Statics, TypeSig,
@@ -18,12 +18,12 @@ fn sig_of(
         .expect("only calls need a program")
 }
 
-fn alloc(statics: &mut TestStatics, term: TestTerm) -> StaticTermId {
-    statics.alloc(term)
-}
-
-fn int_con(statics: &mut TestStatics, con: IntStaticCon, args: Vec<StaticTermId>) -> StaticTermId {
-    alloc(statics, StaticTerm::Constructor(TestCon::Int(con), args))
+fn int_con(
+    statics: &mut TestStatics,
+    con: IntStaticCon<IntKind>,
+    args: Vec<StaticTermId>,
+) -> StaticTermId {
+    statics.alloc(StaticTerm::Constructor(TestCon::Int(con), args))
 }
 
 fn bool_con(
@@ -31,11 +31,11 @@ fn bool_con(
     con: BoolStaticCon<IntKind>,
     args: Vec<StaticTermId>,
 ) -> StaticTermId {
-    alloc(statics, StaticTerm::Constructor(TestCon::Bool(con), args))
+    statics.alloc(StaticTerm::Constructor(TestCon::Bool(con), args))
 }
 
 fn int_lit(statics: &mut TestStatics, n: i64) -> StaticTermId {
-    alloc(statics, StaticTerm::Lit(KindValue::Index(IntKindT(n))))
+    statics.alloc(StaticTerm::Lit(KindValue::Index(IntKindT(n))))
 }
 
 /// `if %cond then {..} else {..}`, with the fields of `kirin_scf::If`.
@@ -49,8 +49,8 @@ impl HasTypeSig<IntKind, TestCon> for If {
     fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntKind>, SigError> {
         let statics = cx.statics();
         let (tau, b) = (
-            alloc(statics, StaticTerm::Bound(1)),
-            alloc(statics, StaticTerm::Bound(0)),
+            statics.alloc(StaticTerm::Bound(1)),
+            statics.alloc(StaticTerm::Bound(0)),
         );
         let bool_b = bool_con(statics, BoolStaticCon::BoolOf, vec![b]);
         let not_b = bool_con(statics, BoolStaticCon::Not, vec![b]);
@@ -78,7 +78,7 @@ impl HasTypeSig<IntKind, TestCon> for For {
     /// ```
     fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntKind>, SigError> {
         let statics = cx.statics();
-        let [s, e, z, tau] = [3, 2, 1, 0].map(|i| alloc(statics, StaticTerm::Bound(i)));
+        let [s, e, z, tau] = [3, 2, 1, 0].map(|i| statics.alloc(StaticTerm::Bound(i)));
         let one = int_lit(statics, 1);
         let positive = int_con(statics, IntStaticCon::Geq, vec![z, one]);
         let [int_s, int_e, int_z] =
@@ -91,7 +91,7 @@ impl HasTypeSig<IntKind, TestCon> for For {
         );
 
         // under the body's `∀i` too: everything else moves out by one
-        let [s, e, tau, i] = [4, 3, 1, 0].map(|i| alloc(statics, StaticTerm::Bound(i)));
+        let [s, e, tau, i] = [4, 3, 1, 0].map(|i| statics.alloc(StaticTerm::Bound(i)));
         let from_start = int_con(statics, IntStaticCon::Geq, vec![i, s]);
         let next = int_con(statics, IntStaticCon::Add, vec![i, one]);
         let before_end = int_con(statics, IntStaticCon::Geq, vec![e, next]);
@@ -144,8 +144,8 @@ fn if_arms_assume_the_condition() {
     let guard = f.statics.instantiate(sig.blocks[1].guards[0], &[list, yes]);
     let reduced = f.statics.reduce(guard).unwrap();
     assert_eq!(
-        *f.statics.terms[reduced],
-        StaticTerm::Lit(KindValue::Bool(false))
+        f.statics.term(reduced),
+        &StaticTerm::Lit(KindValue::Bool(false))
     );
     let yielded = f
         .statics
@@ -171,7 +171,7 @@ fn for_body_quantifies_the_induction_variable() {
     let before_end = f.statics.instantiate(body.guards[1], &opened);
     assert_eq!(
         f.statics.display(before_end, 0).to_string(),
-        "≥(Index(IntKindT(10)), +(i, Index(IntKindT(1))))"
+        "≥(10, +(i, 1))"
     );
     let carried = f.statics.instantiate(body.args[1], &opened);
     assert!(f.statics.term_eq(carried, list));
@@ -232,7 +232,7 @@ fn a_signature_may_depend_on_attributes() {
     }
     assert_eq!(
         f.statics.display(five.sig.results[0], 0).to_string(),
-        "int(Index(IntKindT(5)))"
+        "int(5)"
     );
     assert!(
         f.statics

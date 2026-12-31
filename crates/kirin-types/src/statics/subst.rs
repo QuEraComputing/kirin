@@ -1,4 +1,4 @@
-use std::convert::Infallible;
+use std::{collections::HashSet, convert::Infallible};
 
 use indexmap::IndexSet;
 
@@ -21,18 +21,31 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     ///  1. Replaces `term`'s bound variables with the corresponding argument
     ///     supplied in `args`: `Bound(i)` is replaced by ith arg from the
     ///     back in `args`,
-    ///  2. Shifts all other bound variables by the number of arguments
-    ///     i.e. 1 in the case of Forall/Exists, and args.len() in the case of
-    ///     a `TypeSig`'s quantifiers.
+    ///  2. Lowers the variables of binders outside the replaced ones by the
+    ///     number of arguments, i.e. 1 in the case of Forall/Exists, and
+    ///     args.len() in the case of a `TypeSig`'s quantifiers.
+    ///
+    /// Variables bound inside `term` stay as they are.
     ///
     /// The arguments are inserted as they are, so they must be locally
     /// closed: they may contain free variables but no `Bound` variable
     /// without its binder.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an argument is not locally closed.
     pub fn instantiate(&mut self, term: StaticTermId, args: &[StaticTermId]) -> StaticTermId {
+        if args.is_empty() {
+            return term;
+        }
+        assert!(
+            args.iter().all(|arg| self.used_binders(*arg).is_empty()),
+            "instantiate needs locally closed arguments"
+        );
         let k = args.len();
 
         // Applies the corresponding argument to `term`'s bound variables
-        // and shifts all other bound variables.
+        // and lowers those of binders outside the replaced ones.
         let instantiate_bound_with_arg =
             |statics: &mut Statics<B, C>, node: &StaticTerm<B, C>, depth| {
                 let StaticTerm::Bound(i) = *node else {
@@ -51,42 +64,51 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
         instantiated
     }
 
-    /// The inverse of [`instantiate`](Self::instantiate): binds the distinct
-    /// free variables `vars` in `term`, the first of them outermost, so that
-    /// instantiating the result with `Free(vars[0]), …, Free(vars[k - 1])`
-    /// gives back `term`.
+    /// Bind the distinct free variables in `vars`, outermost first.
+    /// Under `depth` binders, `Free(vars[i])` becomes
+    /// `Bound(depth + vars.len() - 1 - i)`.
     ///
-    /// Under `depth` binders of `term`, with `k = vars.len()`:
-    ///  1. `Free(vars[i])` becomes `Bound(depth + k - 1 - i)`, so the last of
-    ///     `vars` is the innermost of the new binders;
-    ///  2. a `Bound(j)` already in `term` whose binder is outside `term`
-    ///     (`j >= depth`) becomes `Bound(j + k)`. The `k` new binders sit
-    ///     between it and its own binder, so its index grows by `k`.
+    /// Shifts references to binders outside `term` up by `vars.len()`
+    /// so the new binders cannot capture them. References to binders
+    /// inside `term` are unchanged.
     ///
-    /// The caller should then wrap the result in `k` binders, or use it as a
-    /// [`TypeSig`](crate::TypeSig) term whose quantifiers are `vars`.
+    /// The caller can wrap the result in one binder per variable, or use
+    /// it under the quantifiers of a statement signature. Instantiating
+    /// the result with the original free variables gives back `term`.
     ///
-    /// [`close`](Self::close) is used to build a function's signature. During
-    /// inference, every static variable in a function body's terms is `Free`
-    /// (e.g. index `n` in a parameter's type `int(n)`). Generalization chooses
-    /// which of those static variables become the signature's quantifiers and
-    /// existentials. The function's terms (e.g. guards, arguments) are then
-    /// *closed* over these newly specified quantifier static variables.
+    /// Despite the name, the result is usually *not* locally closed: the new
+    /// `Bound` variables have no binder until the caller adds one. For
+    /// example, closing `int(x)` over `x` gives the open term
+    /// `int(Bound(0))`, and only wrapping it in `∀` gives the closed term
+    /// `∀. int(Bound(0))`.
     ///
-    /// For example, a parameter type `int(n)` closed over `ā = (n, m)`
-    /// becomes `int(Bound(1))`.
+    /// Inference uses this to build a function's signature. Its body's static
+    /// variables are `Free` at first, and generalization chooses which of them
+    /// become the signature's quantifiers and existentials.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `vars` contains a variable twice, or if shifting an existing
+    /// bound index would overflow.
     pub fn close(&mut self, term: StaticTermId, vars: &[StaticVarId]) -> StaticTermId {
-        let k = vars.len();
-        if k == 0 {
+        if vars.is_empty() {
             return term;
         }
+        let k = vars.len();
+        assert!(
+            (1..k).all(|i| !vars[..i].contains(&vars[i])),
+            "close needs distinct variables"
+        );
         let Ok(closed) = self.map_term::<Infallible>(term, 0, &|statics, _, node, depth| {
             Ok(match *node {
                 StaticTerm::Free(x) => vars
                     .iter()
                     .position(|var| *var == x)
-                    .map(|i| statics.alloc(StaticTerm::Bound(depth + k - 1 - i))),
-                StaticTerm::Bound(j) if j >= depth => Some(statics.alloc(StaticTerm::Bound(j + k))),
+                    .map(|i| statics.alloc(StaticTerm::Bound(depth + (k - 1 - i)))),
+                StaticTerm::Bound(i) if i >= depth => {
+                    let shifted = i.checked_add(k).expect("bound index overflow in close");
+                    Some(statics.alloc(StaticTerm::Bound(shifted)))
+                }
                 _ => None,
             })
         });
@@ -119,27 +141,21 @@ impl<B: IndexKind, C> Statics<B, C> {
     /// occur, searching each node's children left to right.
     pub fn free_vars(&self, term: StaticTermId) -> IndexSet<StaticVarId> {
         let mut vars = IndexSet::new();
-        self.collect_free_vars(term, &mut vars);
-        vars
-    }
-
-    fn collect_free_vars(&self, term: StaticTermId, vars: &mut IndexSet<StaticVarId>) {
-        use StaticTerm::*;
-        match &*self.terms[term] {
-            Free(x) => {
-                vars.insert(*x);
+        let mut pending = vec![term];
+        let mut visited = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
             }
-            Bound(_) | Lit(_) => {}
-            Constructor(_, args) | Seq(_, args) => {
-                for arg in args {
-                    self.collect_free_vars(*arg, vars);
-                }
+            let term = self.term(id);
+            if let StaticTerm::Free(var) = term {
+                vars.insert(*var);
             }
-            Guard(p, t) | Assert(p, t) => {
-                self.collect_free_vars(*p, vars);
-                self.collect_free_vars(*t, vars);
-            }
-            Forall(_, body) | Exists(_, body) => self.collect_free_vars(*body, vars),
+            // The stack pops from the end, so the first child goes last
+            let first = pending.len();
+            pending.extend(term.children());
+            pending[first..].reverse();
         }
+        vars
     }
 }

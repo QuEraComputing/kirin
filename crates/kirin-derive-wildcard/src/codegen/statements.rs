@@ -3,14 +3,19 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{ext::IdentExt, spanned::Spanned};
 
 use super::RuleCodegen;
-use crate::model::{RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
+use crate::model::{Arg, ResultField, RuleModel, StmtId, StmtKind, Use, ValueId, WalkResult};
 
 impl RuleCodegen {
     /// The code building statement `id`, by its kind.
     pub(super) fn statement(&self, id: StmtId) -> TokenStream {
         match &self.model.statement(id).kind {
             StmtKind::Hole => self.hole(id),
-            StmtKind::Op { op, args } => self.op(id, op, args),
+            StmtKind::Rest => self.rest(id),
+            StmtKind::Dialect {
+                path,
+                args,
+                result_fields,
+            } => self.dialect_statement(id, path, args, result_fields),
             StmtKind::NativeCompute { func, args, .. } => self.native_compute(id, func, args),
             StmtKind::Constraint { success } => self.constraint(id, *success),
             StmtKind::Rewrite {
@@ -22,51 +27,42 @@ impl RuleCodegen {
                 matched,
                 replacement,
             } => self.replace(id, matched.value, replacement.value),
-            StmtKind::Erase { stmt: op } => self.erase(id, *op),
+            StmtKind::Erase { stmt: target } => self.erase(id, *target),
             StmtKind::WalkResult(walk_result) => self.walk_result(id, walk_result),
+            StmtKind::Block { stmts } => self.block(id, stmts),
         }
     }
 
-    /// Reserve the id of `stmt` and create its results in order.
-    /// The `stmt` needs to be reserved ahead of the results since these
-    /// must point at the statement defining it before that statement exists.
+    /// Allocate the results of `stmt` in order with `statement_result()`,
+    /// before the statement exists; inserting the statement binds each at its
+    /// position in the result list.
     ///
-    /// Returns the code generating the `stmt` id and the `ResultValue`s,
-    /// alongside the results' idents in order.
+    /// Returns the code generating the `ResultValue`s, alongside the results'
+    /// idents in order.
     pub(super) fn results(&self, stmt: StmtId) -> (TokenStream, Vec<syn::Ident>) {
         let ir = self.ir_path();
         let stage = self.stage_ident();
-        let statement = self.statement_ident(stmt);
         let values = &self.model.statement(stmt).results;
 
         let idents: Vec<_> = values.iter().map(|&id| self.value_ident(id)).collect();
-        let declarations = values
-            .iter()
-            .zip(&idents)
-            .enumerate()
-            .map(|(index, (&id, value))| {
-                // Give the SSA value the name from the rule's binding, unless it is `_`.
-                let name = self.model.value(id).name.as_ref().map(|name| {
-                    let name = name.unraw().to_string();
-                    quote! { .name(#name) }
-                });
-                quote! {
-                    let #value: #ir::ResultValue = #stage
-                        .ssa()
-                        #name
-                        // A matched op's result types are not compared, and
-                        // a built op's results keep this type, as the
-                        // builder gives a result without `#[kirin(type = ..)]`.
-                        .ty(#ir::Placeholder::placeholder())
-                        .kind(#ir::BuilderSSAKind::Result(#statement, #index))
-                        .new()
-                        .into();
-                }
+        let declarations = values.iter().zip(&idents).map(|(&id, value)| {
+            // Give the SSA value the name from the rule's binding, unless it is `_`.
+            let name = self.model.value(id).name.as_ref().map(|name| {
+                let name = name.unraw().to_string();
+                quote! { .name(#name) }
             });
-        let code = quote! {
-            let #statement = #stage.statement_arena().next_id();
-            #(#declarations)*
-        };
+            quote! {
+                let #value: #ir::ResultValue = #stage
+                    .statement_result()
+                    #name
+                    // A matched statement's result types are not compared,
+                    // and a built statement's results keep this type, as the
+                    // builder gives a result without `#[kirin(type = ..)]`.
+                    .ty(#ir::Placeholder::placeholder())
+                    .new();
+            }
+        });
+        let code = quote! { #(#declarations)* };
         (code, idents)
     }
 
@@ -88,57 +84,186 @@ impl RuleCodegen {
     pub(super) fn hole(&self, stmt: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
         let ty = self.ir_type();
+        self.wildcard_value(stmt, quote! { #krate::Hole::<#ty>::new_hole })
+    }
+
+    /// Generate a `wildcard.rest` for the rest statement `stmt`, written `..`.
+    pub(super) fn rest(&self, stmt: StmtId) -> TokenStream {
+        let krate = &self.args.crate_path;
+        let ty = self.ir_type();
+        self.wildcard_value(stmt, quote! { #krate::Rest::<#ty>::new_rest })
+    }
+
+    /// Generate the wildcard statement `stmt`, built by `constructor` from
+    /// its one result.
+    fn wildcard_value(&self, stmt: StmtId, constructor: TokenStream) -> TokenStream {
+        let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let stage = self.stage_ident();
 
+        let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         quote! {
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
-                .definition(#krate::Hole::<#ty>::new_hole(#(#result_values),*))
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #constructor(#(#result_values),*)
+                ))
                 .new();
         }
     }
 
     /// `let r = match_stmt![Arith::mul(x, c)];`, or `create![..]` in a
-    /// `rewrite!` body: an op of the language, as `PatternLanguage::Op(..)`,
-    /// built by the dialect's generated constructor `Arith::new_mul(x, c, r)`
-    /// and converted into the pattern's language via its `From` impl.
+    /// `rewrite!` body: a statement of the language, built by the dialect's
+    /// generated constructor `Arith::new_mul(x, c, r)` and passed to
+    /// `PatternLanguage::stmt`, which converts it with `Embed`, so the
+    /// statement may sit in a dialect the language wraps, as `NewTuple` sits
+    /// in `Tuple`.
     ///
-    /// Operands are passed as `SSAValue` and results as `ResultValue`, so an
-    /// op declaring its fields in another order fails to compile.
-    pub(super) fn op(&self, stmt: StmtId, op: &syn::Path, args: &[Use]) -> TokenStream {
+    /// Operands are passed as `SSAValue` and results as `ResultValue`, so a
+    /// statement declaring its fields in another order fails to compile. A
+    /// list `[..]` is passed as a `Vec` of them, so a list where the statement
+    /// has a single value, or the reverse, fails to compile too.
+    pub(super) fn dialect_statement(
+        &self,
+        stmt: StmtId,
+        path: &syn::Path,
+        args: &[Arg],
+        result_fields: &[ResultField],
+    ) -> TokenStream {
+        let ir = self.ir_path();
         let krate = &self.args.crate_path;
         let language = &self.args.language;
         let stage = self.stage_ident();
 
         // `Arith::add` becomes `Arith::new_add`, located at `add` so a
-        // missing op is reported there.
-        let mut constructor = op.clone();
+        // missing statement is reported there.
+        let mut constructor = path.clone();
         let name = &mut constructor
             .segments
             .last_mut()
-            .expect("the parser checks that an op path names its dialect")
+            .expect("the parser checks that a statement path names its dialect")
             .ident;
         let span = Span::mixed_site().located_at(name.span());
         *name = format_ident!("new_{}", name.unraw(), span = span);
 
-        // The call to `from` for converting to the pattern's language is
-        // spanned at the op to report there when the language does not
-        // contain that op's dialect.
-        let into_language = quote_spanned! {op.span()=> ::core::convert::From::from };
-
+        let statement = self.statement_ident(stmt);
+        // The blocks are built before the statement, whose constructor takes
+        // them.
+        let blocks = args.iter().filter_map(|arg| match *arg {
+            Arg::Block(block) => Some(self.statement(block)),
+            _ => None,
+        });
+        let blocks = quote! { #(#blocks)* };
         let (declare_results, result_values) = self.results(stmt);
-        let operands = args.iter().map(|&arg| self.operand(arg));
+        let operand_ty = quote!(#ir::SSAValue);
+        let operands = args
+            .iter()
+            .map(|arg| match arg {
+                Arg::One(value) => self.operand(*value),
+                Arg::List(values, span) => Self::list(
+                    values.iter().map(|&value| self.operand(value)),
+                    *span,
+                    &operand_ty,
+                ),
+                Arg::Block(block) => {
+                    let block = self.block_ident(*block);
+                    quote!(#block)
+                }
+            })
+            .collect::<Vec<_>>();
+        let result_ty = quote!(#ir::ResultValue);
+        let mut result_values = result_values.iter().map(|value| quote!(#value));
+        let results = result_fields
+            .iter()
+            .map(|field| match *field {
+                ResultField::One => result_values
+                    .next()
+                    .expect("the parser gives each result field its values"),
+                ResultField::List { len, span } => {
+                    Self::list(result_values.by_ref().take(len), span, &result_ty)
+                }
+            })
+            .collect::<Vec<_>>();
+        // `PatternLanguage::stmt` is spanned at the statement's path to report
+        // there when the language does not hold the statement.
+        let pattern_stmt =
+            quote_spanned! {path.span()=> #krate::PatternLanguage::<#language>::stmt };
         quote! {
+            #blocks
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
-                .definition(#krate::PatternLanguage::<#language>::Op(#into_language(
-                    #constructor(#(#operands,)* #(#result_values),*)
-                )))
+                .definition(#pattern_stmt(#constructor(#(#operands,)* #(#results),*)))
                 .new();
         }
+    }
+
+    /// A block written in `create![..]`, bound to [`Self::block_ident`].
+    /// The block is built with its block arguments before its statements,
+    /// which may read them, then the statements are attached to it. A
+    /// placeholder for one of its block arguments would be resolved by the
+    /// first block built that reads it, which for a block nested in this one
+    /// is the wrong one.
+    ///
+    /// The statements are built inside a Rust block, so their locals, named
+    /// after the rule's names, go out of scope with the block's names.
+    pub(super) fn block(&self, id: StmtId, stmts: &[StmtId]) -> TokenStream {
+        let ir = self.ir_path();
+        let ty = self.ir_type();
+        let stage = self.stage_ident();
+        let block = self.block_ident(id);
+
+        let params = &self.model.statement(id).results;
+        let arguments = params.iter().map(|&param| {
+            let name = self.model.value(param).name.as_ref().map(|name| {
+                let name = name.unraw().to_string();
+                quote! { .arg_name(#name) }
+            });
+            quote! { .argument(<#ty as #ir::Placeholder>::placeholder()) #name }
+        });
+        let read_arguments = params.iter().enumerate().map(|(index, &param)| {
+            let value = self.value_ident(param);
+            quote! {
+                let #value: #ir::BlockArgument = #stage
+                    .block_arena()
+                    .get(#block)
+                    .expect("the block was just built")
+                    .arguments()[#index];
+            }
+        });
+        let build = stmts.iter().map(|&stmt| self.statement(stmt));
+        let ids = stmts.iter().map(|&stmt| self.statement_ident(stmt));
+        // The terminator goes in the chain with the others: in the pattern,
+        // no statement of the language is a terminator, as a pattern body
+        // matching one also ends in its `wildcard.rewrite`.
+        quote! {
+            let #block = {
+                let #block = #stage.block() #(#arguments)* .new();
+                #(#read_arguments)*
+                #(#build)*
+                #stage.attach_statements_to_block(
+                    #block,
+                    &[#(#ids),*],
+                    ::core::option::Option::None,
+                );
+                #block
+            };
+        }
+    }
+
+    /// A list field's values as a `Vec<ty>` located at the list, so a list
+    /// the statement takes as one value is reported there. The `Vec` is
+    /// spelled out so an empty list `[]` has a type.
+    fn list(
+        values: impl IntoIterator<Item = TokenStream>,
+        span: Span,
+        ty: &TokenStream,
+    ) -> TokenStream {
+        let values = values.into_iter();
+        let span = Span::mixed_site().located_at(span);
+        quote_spanned! {span=> <::std::vec::Vec<#ty>>::from([#(#values),*]) }
     }
 
     /// `let log_val = math::log2(val);`: a `wildcard.native_call` named
@@ -152,19 +277,23 @@ impl RuleCodegen {
     ) -> TokenStream {
         let name = RuleModel::native_name(func);
         let krate = &self.args.crate_path;
+        let language = &self.args.language;
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
+        let statement = self.statement_ident(stmt);
         let (declare_results, result_values) = self.results(stmt);
         let operands = args.iter().map(|&arg| self.operand(arg));
         quote! {
             #declare_results
-            #stage
+            let #statement = #stage
                 .statement()
-                .definition(#krate::NativeCall::<#ty>::new_native_call(
-                    ::std::string::String::from(#name),
-                    ::std::vec![#(#operands),*],
-                    ::std::vec![#(#result_values),*],
+                .definition(#krate::PatternLanguage::<#language>::wildcard(
+                    #krate::NativeCall::<#ty>::new_native_call(
+                        ::std::string::String::from(#name),
+                        ::std::vec![#(#operands),*],
+                        ::std::vec![#(#result_values),*],
+                    )
                 ))
                 .new();
         }
@@ -249,18 +378,18 @@ impl RuleCodegen {
         }
     }
 
-    /// `erase!(matched);`: a `wildcard.erase` of the matched op `op` which is
-    /// identified by the `Statement` built for it in the pattern body.
-    pub(super) fn erase(&self, stmt: StmtId, op: StmtId) -> TokenStream {
+    /// `erase!(matched);`: a `wildcard.erase` of the matched statement `target`
+    /// which is identified by the `Statement` built for it in the pattern body.
+    pub(super) fn erase(&self, stmt: StmtId, target: StmtId) -> TokenStream {
         let krate = &self.args.crate_path;
         let stage = self.stage_ident();
         let ty = self.ir_type();
 
-        let op_id = self.statement_ident(op);
+        let target_id = self.statement_ident(target);
         let stmt_id = self.statement_ident(stmt);
 
         quote! {
-            let #stmt_id = #krate::Erase::<#ty>::new(#stage, #op_id).id;
+            let #stmt_id = #krate::Erase::<#ty>::new(#stage, #target_id).id;
         }
     }
 

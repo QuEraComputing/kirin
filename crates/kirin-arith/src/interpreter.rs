@@ -7,7 +7,7 @@ use kirin_interpreter::dialect::{
 };
 use thiserror::Error;
 
-use crate::{Arith, CheckedDiv, CheckedRem};
+use crate::{Arith, ArithConversionError, CheckedDiv, CheckedRem};
 
 /// Classic (weak) per-point liveness: kill the result, gen all operands.
 impl<I, T> Interpretable<I, ClassicLiveness> for Arith<T>
@@ -102,5 +102,11 @@ pub struct DivisionByZero;
 impl From<DivisionByZero> for InterpreterError {
     fn from(_: DivisionByZero) -> Self {
         Self::Custom("division by zero")
+    }
+}
+
+impl From<ArithConversionError> for InterpreterError {
+    fn from(_: ArithConversionError) -> Self {
+        Self::Custom("ArithValue cannot be converted losslessly")
     }
 }

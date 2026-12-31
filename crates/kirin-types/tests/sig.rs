@@ -2,12 +2,13 @@ mod common;
 
 use common::{Fixture, TestCon, boolean, int, ty, types, universal};
 use kirin_types::{
-    BaseKind, BoolStaticCon, IntKind, IntStaticCon, KindError, StaticTerm, StaticTermId, TypeSig,
+    BaseKind, BoolStaticCon, IntKind, IntStaticCon, Kind, KindError, StaticTerm, StaticTermId,
+    TypeSig,
 };
 
 /// The number of items in the list `term`.
 fn len(f: &Fixture, term: StaticTermId) -> usize {
-    match &*f.statics.terms[term] {
+    match f.statics.term(term) {
         StaticTerm::Seq(_, items) => items.len(),
         other => panic!("{other:?} is not a list"),
     }
@@ -56,7 +57,7 @@ fn display_sig_names_the_quantifiers_by_level() {
     let sig = scf_for(&mut f);
     assert_eq!(
         f.statics.display_sig(&sig).to_string(),
-        "∀a0: int, a1: int, a2: int, a3: [type]. ≥(a2, Index(IntKindT(1))) ⊃ \
+        "∀a0: int, a1: int, a2: int, a3: [type]. ≥(a2, 1) ⊃ \
          [int(a0), int(a1), int(a2), a3] ⇒ [a3]"
     );
 
@@ -116,10 +117,7 @@ fn existentials_relate_the_results() {
     let (k, j) = (f.term(StaticTerm::Free(k)), f.term(StaticTerm::Free(j)));
     let opened = [token, ten, k, j];
     let assumed = f.statics.instantiate(sig.asserts[0], &opened);
-    assert_eq!(
-        f.statics.display(assumed, 0).to_string(),
-        "=(+(k, j), Index(IntKindT(10)))"
-    );
+    assert_eq!(f.statics.display(assumed, 0).to_string(), "=(+(k, j), 10)");
     let right = f.statics.instantiate(sig.results[1], &opened);
     assert_eq!(
         f.statics.display(right, 0).to_string(),
@@ -165,9 +163,22 @@ fn entries_are_types_or_lists_of_types() {
         f.statics.check_sig(&sig),
         Err(KindError::KindMismatch {
             term: one,
-            shown: "Index(IntKindT(1))".into(),
+            shown: "1".into(),
             expected: ty(),
             found: int()
+        })
+    );
+
+    // a list of another kind should have been a list of types
+    let ints = f.term(StaticTerm::Seq(BaseKind::Index(IntKind), vec![one]));
+    let sig = universal(vec![], vec![], vec![ints], vec![]);
+    assert_eq!(
+        f.statics.check_sig(&sig),
+        Err(KindError::KindMismatch {
+            term: ints,
+            shown: "[1]".into(),
+            expected: types(),
+            found: Kind::Seq(BaseKind::Index(IntKind)),
         })
     );
 }
@@ -214,7 +225,7 @@ fn entries_are_not_quantified_guarded_or_asserting() {
         f.statics.check_sig(&sig),
         Err(KindError::NotPrenex {
             term: guarded,
-            shown: "Bool(true) ⊃ token".into(),
+            shown: "true ⊃ token".into(),
         })
     );
 }
@@ -255,4 +266,55 @@ fn entries_contain_no_binders_at_any_depth() {
     let plain = f.fun(args, nothing);
     let sig = universal(vec![int()], vec![], vec![plain], vec![]);
     assert_eq!(f.statics.check_sig(&sig), Ok(()));
+}
+
+#[test]
+fn deep_and_shared_entries_are_checked_once() {
+    let mut f = Fixture::new();
+    // 100,000 levels, each containing the one below twice
+    let mut entry = f.token();
+    for _ in 0..100_000 {
+        entry = f.tuple(vec![entry, entry]);
+    }
+    let sig = universal(vec![], vec![], vec![entry], vec![entry]);
+    assert_eq!(f.statics.check_sig(&sig), Ok(()));
+}
+
+#[test]
+fn static_arguments_keep_the_signature_prenex() {
+    let mut f = Fixture::new();
+    // ∀τ: type. [] ⇒ [τ]
+    let tau = f.bound(0);
+    let sig = universal(vec![ty()], vec![], vec![], vec![tau]);
+    assert_eq!(f.statics.check_sig(&sig), Ok(()));
+
+    // ∀a: int. int(a) has kind `type`, but would bring a binder back
+    let int_a = f.int_con(IntStaticCon::IntOf, vec![tau]);
+    let forall = f.term(StaticTerm::Forall(int(), int_a));
+    let not_prenex = Err(KindError::NotPrenex {
+        term: forall,
+        shown: "∀a0: int. int(a0)".into(),
+    });
+    assert_eq!(f.statics.check_static_arg(forall, ty()), not_prenex);
+    let result = f.statics.instantiate(sig.results[0], &[forall]);
+    let used = universal(vec![], vec![], vec![], vec![result]);
+    assert_eq!(f.statics.check_sig(&used), not_prenex);
+
+    // nor may an item of a list argument
+    let token = f.token();
+    let list = f.types(vec![token, forall]);
+    assert_eq!(f.statics.check_static_arg(list, types()), not_prenex);
+
+    let list = f.types(vec![token, token]);
+    assert_eq!(f.statics.check_static_arg(token, ty()), Ok(()));
+    assert_eq!(f.statics.check_static_arg(list, types()), Ok(()));
+    // the argument must have the quantifier's kind, and be locally closed
+    assert!(matches!(
+        f.statics.check_static_arg(token, int()),
+        Err(KindError::KindMismatch { .. })
+    ));
+    assert!(matches!(
+        f.statics.check_static_arg(tau, ty()),
+        Err(KindError::UnboundVar { .. })
+    ));
 }

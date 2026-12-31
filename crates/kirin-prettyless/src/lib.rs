@@ -48,6 +48,13 @@ pub use traits::{PrettyPrint, PrettyPrintExt, PrettyPrintViaDisplay, RenderBuild
 pub use prettyless::{Arena, DocAllocator};
 pub type ArenaDoc<'a> = prettyless::DocBuilder<'a, Arena<'a>>;
 
+/// Literal formatting used by generated value printers.
+#[doc(hidden)]
+pub mod value_literals {
+    pub use crate::impls::format_f64;
+    pub use kirin_lexer::escape_string_literal;
+}
+
 /// Prelude module for common imports.
 pub mod prelude {
     pub use crate::{

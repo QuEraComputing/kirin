@@ -2,9 +2,8 @@ use std::marker::PhantomData;
 
 use kirin_ir::walk::{PreOrder, WalkOrder, WalkResult};
 use kirin_ir::{
-    Block, BlockParent, Dialect, GetInfo, OpEquivalence, Rewriter, StageInfo, Statement,
+    Block, BlockParent, Dialect, GetInfo, Rewriter, StageInfo, Statement, StatementEquivalence,
 };
-use kirin_wildcard::PatternLanguage;
 
 use super::{DriverError, Match, Worklist};
 use crate::rule::{NativeRule, Recipe, Rule};
@@ -45,16 +44,22 @@ impl std::ops::AddAssign for RewriteSummary {
 /// [`MutationEvent`](kirin_ir::MutationEvent)s add to the worklist the
 /// statements they may have given a new match: for each statement changed,
 /// replaced, created or newly placed under the root, the statement itself and
-/// the users of its results. If the rule set has a [`StatementRule`] or
+/// the users of its results; for each value whose type changed, its defining
+/// statement and its users. If the rule set has a [`StatementRule`] or
 /// [`BlockRule`], which may read anything around a statement, also its owner,
 /// unless that is the root, and the producers of its operands; a pattern rule
 /// cannot gain a match there.
 /// A run never hands a rule a statement outside the root's tree. If an edit
-/// moves a queued statement out of that tree, the
-/// statement is not visited. If a rule moves the statement it is visiting
-/// out of the tree, the rules after it are not tried there. A statement
-/// still in the queue keeps its place, so it is visited once, after the
-/// edit; one already visited goes to the back.
+/// moves a queued statement out of that tree, the statement is not visited. If
+/// a rule moves the statement it is visiting out of the tree, the rules after
+/// it are not tried there. A statement still in the queue keeps its place, so
+/// it is visited once, after the edit; one already visited goes to the back.
+/// A created statement counts as under the root whatever order the edits
+/// recorded it and its owners in, so the statements of a body filled before
+/// its owner was created, such as the blocks a `create![..]` builds, are
+/// added with it. Code built during one visit and attached during a later one
+/// is added when it is attached, but the statements in its bodies are visited
+/// from the next sweep.
 /// Other edits, such as erasing a statement or changing a `CFG`, add
 /// nothing: the next sweep, which starts from every statement again, sees
 /// them.
@@ -85,25 +90,25 @@ impl std::ops::AddAssign for RewriteSummary {
 /// erasing its root. The rules after it are not tried there.
 ///
 /// A [`StatementRule`] is tried at every statement the sweep visits, in its
-/// place in the rule list. It counts as applied when it edits the IR. Each
-/// sweep, the driver builds a fresh copy of the rule with the recipe given
-/// to [`RuleSet::add_statement_rule`]. The copy may be handed a statement
-/// more than once in a sweep, when an edit adds it to the worklist again
-/// after its visit.
+/// place in the rule list; added with [`RuleSet::add_statement_rule_for`], only
+/// at statements of its kinds. It counts as applied when it edits the IR. Each
+/// sweep, the driver builds a fresh copy of the rule with the recipe it was
+/// added with. The copy may be handed a statement more than once in a sweep,
+/// when an edit adds it to the worklist again after its visit.
 ///
 /// A [`BlockRule`] runs, in its place in the rule list, on each block the
-/// visited statement owns: its `Block`s, then the blocks of its `CFG`s.
-/// Graph bodies are not handed to it. The blocks are listed when its turn
-/// comes, so it sees the edits of the rules before it at that statement. A
-/// statement visited again, such as the owner of a block whose statements an
-/// edit changed, hands its blocks to the rule again. A listed block an
-/// earlier copy erased or moved out of the statement is skipped, and a copy
-/// erasing the statement or moving it out of the root's tree leaves the
-/// remaining blocks unrun. For every block, the driver
-/// builds a fresh copy of the rule with the recipe given to
-/// [`RuleSet::add_block_rule`], and each block whose run edits the IR counts
-/// as one application. An `interrupt` ends the sweep at once, leaving the
-/// remaining blocks unrun.
+/// visited statement owns: its `Block`s, then the blocks of its `CFG`s. Added
+/// with [`RuleSet::add_block_rule_for`], it runs only on the blocks of
+/// statements of its kinds. Graph bodies are not handed to it. The blocks are
+/// listed when its turn comes, so it sees the edits of the rules before it at
+/// that statement. A statement visited again, such as the owner of a block
+/// whose statements an edit changed, hands its blocks to the rule again. A
+/// listed block an earlier copy erased or moved out of the statement is
+/// skipped, and a copy erasing the statement or moving it out of the root's
+/// tree leaves the remaining blocks unrun. For every block, the driver builds a
+/// fresh copy of the rule with the recipe it was added with, and each block
+/// whose run edits the IR counts as one application. An `interrupt` ends the
+/// sweep at once, leaving the remaining blocks unrun.
 ///
 /// Rules that keep undoing each other never reach a fixpoint. As safety
 /// nets, a run still changing after [`max_sweeps`](Self::max_sweeps) sweeps
@@ -132,7 +137,7 @@ impl std::ops::AddAssign for RewriteSummary {
 ///     RewriteDriver::new(&rules).with_cache(cache).run(rewriter)
 /// })?;
 /// ```
-pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
+pub struct RewriteDriver<'r, L: StatementEquivalence, O: WalkOrder = PreOrder> {
     rules: &'r RuleSet<L>,
     cache: &'r AnalysisCache,
     max_sweeps: usize,
@@ -140,7 +145,7 @@ pub struct RewriteDriver<'r, L: OpEquivalence, O: WalkOrder = PreOrder> {
     order: PhantomData<O>,
 }
 
-impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
+impl<'r, L: StatementEquivalence> RewriteDriver<'r, L> {
     /// A driver applying `rules` in [`PreOrder`], with the default limits.
     pub fn new(rules: &'r RuleSet<L>) -> Self {
         Self {
@@ -153,7 +158,7 @@ impl<'r, L: OpEquivalence> RewriteDriver<'r, L> {
     }
 }
 
-impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
+impl<'r, L: StatementEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     /// The sweep limit of a new driver.
     pub const DEFAULT_MAX_SWEEPS: usize = 10_000;
 
@@ -269,7 +274,7 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     }
 
     /// Visit the statements under `root` from `worklist` until it is empty,
-    /// applying every rule that matches and every native rule, and adding
+    /// applying the rules for each statement's kind, and adding
     /// what each visit's edits may affect. Returns how many applications
     /// edited the IR.
     ///
@@ -283,12 +288,11 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
     ) -> Result<usize, DriverError> {
         let mut applied = 0;
         worklist.seed::<O, L>(rewriter.stage(), root, self.rules.has_native_rules());
-        let patterns = self.rules.patterns();
         let mut sweep_rules: Vec<SweepRule<'_, L>> = self
             .rules
             .rules()
             .iter()
-            .map(|rule| SweepRule::new(patterns, rule, cache))
+            .map(|rule| SweepRule::new(rule, cache))
             .collect();
         while let Some(stmt) = worklist.pop() {
             // An earlier visit erased it, or moved it out of the root's tree.
@@ -321,15 +325,19 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         Ok(applied)
     }
 
-    /// Try `sweep_rules` at `stmt`, in order, adding to `applied` each
+    /// Try the rules of `sweep_rules` for `stmt`'s kind (see
+    /// [`RuleSet::rules_for`]) at `stmt`, in order, adding to `applied` each
     /// application that edited the IR, and return how the walk goes on.
     ///
-    /// A pattern rule whose root is an op of another kind than `stmt`'s is
-    /// skipped, as it cannot match. After a `skip`, the remaining rules
-    /// still run at `stmt`, and the result is `Skip`. An `interrupt` stops
-    /// trying rules at once. A rule erasing `stmt`, or moving it or an
-    /// ancestor out of the root's tree, ends the visit, since the later rules
-    /// must not see it.
+    /// A rule replacing `stmt`'s definition with one of another kind moves the
+    /// visit on to the rules of the new kind that come after it in the set;
+    /// pattern rules of the old kind are no longer tried, nor earlier ones of
+    /// the new kind. Going back could loop without end within one visit, as two
+    /// rules turning a statement into each other's root kind would. After a
+    /// `skip`, the remaining rules still run at `stmt`, and the result is
+    /// `Skip`. An `interrupt` stops trying rules at once. A rule erasing
+    /// `stmt`, or moving it or an ancestor out of the root's tree, ends the
+    /// visit, since the later rules must not see it.
     fn visit(
         &self,
         sweep_rules: &mut [SweepRule<'r, L>],
@@ -342,16 +350,14 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
         let kind_of =
             |rewriter: &Rewriter<'_, L>| stmt.expect_info(rewriter.stage()).definition().kind();
         let mut kind = kind_of(rewriter);
+        let mut order = self.rules.rules_for(kind);
+        // The index in `order` of the next rule to try.
+        let mut next = 0;
         let mut walk_result = WalkResult::Advance;
-        for rule in sweep_rules {
-            if let SweepRule::Pattern {
-                kind: root_kind, ..
-            } = rule
-                && *root_kind != kind
-            {
-                continue;
-            }
+        while let Some(&position) = order.get(next) {
+            next += 1;
             let num_prior_events = rewriter.events().len();
+            let rule = &mut sweep_rules[position];
             match rule.apply(self.rules, cache, rewriter, worklist, stmt, applied)? {
                 WalkResult::Advance => {}
                 WalkResult::Skip => walk_result = WalkResult::Skip,
@@ -366,9 +372,16 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
             ) {
                 break;
             }
-            // A rule may have replaced `stmt`'s op with another.
+            // A rule may have replaced `stmt`'s definition with one of
+            // another kind: go on with that kind's rules after this one. The
+            // lists are in set order, so a binary search finds the place.
             if rewriter.events().len() != num_prior_events {
-                kind = kind_of(rewriter);
+                let new_kind = kind_of(rewriter);
+                if new_kind != kind {
+                    kind = new_kind;
+                    order = self.rules.rules_for(kind);
+                    next = order.partition_point(|&p| p <= position);
+                }
             }
         }
         Ok(walk_result)
@@ -379,13 +392,8 @@ impl<'r, L: OpEquivalence, O: WalkOrder> RewriteDriver<'r, L, O> {
 /// copies, at different times: a statement rule one per sweep, so the sweep
 /// builds it at the start and keeps it; a block rule one per block, so the
 /// sweep keeps its recipe and builds a copy at each block.
-enum SweepRule<'r, L: OpEquivalence> {
-    Pattern {
-        rule: &'r CheckedRule<L>,
-        /// The kind of the rule's root op: the rule can only match a
-        /// statement of this kind.
-        kind: L::Kind,
-    },
+enum SweepRule<'r, L: StatementEquivalence> {
+    Pattern(&'r CheckedRule<L>),
     Statement {
         name: &'r str,
         rule: Box<dyn StatementRule<L>>,
@@ -393,23 +401,10 @@ enum SweepRule<'r, L: OpEquivalence> {
     Block(&'r NativeRule<Recipe<dyn BlockRule<L>>>),
 }
 
-impl<'r, L: OpEquivalence> SweepRule<'r, L> {
-    fn new(
-        patterns: &StageInfo<PatternLanguage<L>>,
-        rule: &'r Rule<L>,
-        cache: &AnalysisCache,
-    ) -> Self {
+impl<'r, L: StatementEquivalence> SweepRule<'r, L> {
+    fn new(rule: &'r Rule<L>, cache: &AnalysisCache) -> Self {
         match rule {
-            Rule::Pattern(rule) => {
-                let PatternLanguage::Op(root) = rule.root().expect_info(patterns).definition()
-                else {
-                    unreachable!("CheckedRule::new checks that the root is an op")
-                };
-                SweepRule::Pattern {
-                    rule,
-                    kind: root.kind(),
-                }
-            }
+            Rule::Pattern(rule) => SweepRule::Pattern(rule),
             Rule::Statement(native) => SweepRule::Statement {
                 name: native.name(),
                 rule: native.build(cache),
@@ -442,7 +437,7 @@ impl<'r, L: OpEquivalence> SweepRule<'r, L> {
         };
         let before = rewriter.events().len();
         let walk_result = match self {
-            SweepRule::Pattern { rule, .. } => {
+            SweepRule::Pattern(rule) => {
                 let Some(found) = Match::find(rules, rule, rewriter.stage(), stmt)? else {
                     return Ok(WalkResult::Advance);
                 };

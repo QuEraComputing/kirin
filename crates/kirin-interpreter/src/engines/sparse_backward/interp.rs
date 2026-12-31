@@ -365,7 +365,18 @@ pub struct SparseBackwardTransfer<
     /// the facts on the call's results. Applied after the work completes, so
     /// discovery never re-enters rule dispatch.
     activations: Vec<(EnvIndex, LinkTarget, Product<V>)>,
+    /// Responses solved before this analysis, by summary key. A call whose
+    /// callee context has one takes it instead of solving the callee.
+    summaries: Option<&'ir HashMap<A::SummaryKey, Product<V>>>,
     _marker: PhantomData<fn() -> (E, Sem)>,
+}
+
+/// The configuration a [`SparseBackwardTransfer`] is rebuilt from.
+pub(super) struct TransferParts<'ir, S, V, A: SparseBackwardAnalysis<V>, Lk> {
+    pub(super) program: &'ir Program<S>,
+    pub(super) linker: Lk,
+    pub(super) analysis: A,
+    pub(super) summaries: Option<&'ir HashMap<A::SummaryKey, Product<V>>>,
 }
 
 impl<'ir, S: StageMeta, V, E, A, Lk, Sem> SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>
@@ -383,12 +394,18 @@ where
             context: None,
             changed: Vec::new(),
             activations: Vec::new(),
+            summaries: None,
             _marker: PhantomData,
         }
     }
 
-    pub(super) fn into_parts(self) -> (&'ir Program<S>, Lk, A) {
-        (self.program, self.linker, self.analysis)
+    pub(super) fn into_parts(self) -> TransferParts<'ir, S, V, A, Lk> {
+        TransferParts {
+            program: self.program,
+            linker: self.linker,
+            analysis: self.analysis,
+            summaries: self.summaries,
+        }
     }
 
     pub fn program(&self) -> &'ir Program<S> {
@@ -427,21 +444,35 @@ where
     A: SparseBackwardAnalysis<V>,
     Sem: SparseBackwardSemantic,
 {
-    /// Resolve a callable, select its demand context, allocate the context's
-    /// environment (so callers can subscribe to its parameters), and queue
-    /// its activation. Discovery stays deferred until the current work
-    /// completes.
-    pub(super) fn submit_call(
+    /// Resolve a callable and select the summary key of its demand context.
+    pub(super) fn select_context(
         &mut self,
         lookup_stage: CompileStage,
         callee: &Callee,
-        outputs: Product<V>,
-    ) -> Result<(LinkTarget, A::SummaryKey, EnvIndex), E> {
+        outputs: &Product<V>,
+    ) -> Result<(LinkTarget, A::SummaryKey), E> {
         let target = self.linker.resolve(self.program, lookup_stage, callee)?;
-        let key = self.analysis.summary_key(target, &outputs);
-        let env = self.env.get_or_allocate(key.clone());
+        let key = self.analysis.summary_key(target, outputs);
+        Ok((target, key))
+    }
+
+    /// Allocate the environment of `key`'s context (so callers can subscribe
+    /// to its parameters) and queue its activation with the requested
+    /// `outputs`. Discovery stays deferred until the current work completes.
+    pub(super) fn activate(
+        &mut self,
+        target: LinkTarget,
+        key: A::SummaryKey,
+        outputs: Product<V>,
+    ) -> EnvIndex {
+        let env = self.env.get_or_allocate(key);
         self.activations.push((env, target, outputs));
-        Ok((target, key, env))
+        env
+    }
+
+    /// The response solved before this analysis for `key`'s context, if any.
+    pub(super) fn known_response(&self, key: &A::SummaryKey) -> Option<&'ir Product<V>> {
+        self.summaries.and_then(|summaries| summaries.get(key))
     }
 
     /// Dispatch one statement's backward rule at `stage` in context `env`
@@ -518,7 +549,7 @@ where
             Body::DiGraph(graph) => {
                 query::dispatch(self.program, stage, query::DiGraphBoundary::Ports(graph))?
             }
-            Body::UnGraph(_) => return Err(E::from(InterpreterError::NoDefaultWalker(body))),
+            Body::UnGraph(_) => query::body_values(self.program, stage, body)?.inputs,
         };
         Ok((body, params))
     }
@@ -609,7 +640,7 @@ where
 impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardDriver<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,
@@ -628,6 +659,11 @@ where
         }
         let (body, params) = self.inner().callable_entry(target)?;
         let stage = target.stage;
+        if let Body::UnGraph(_) = body {
+            let context = CallableContext::new(target, params);
+            self.inner_mut().contexts.insert(env, context);
+            return self.demand_everything(env, stage, body);
+        }
         let mut context = CallableContext::new(target, params);
         // A callable digraph declares one implicit return, in yield-slot order.
         if let Body::DiGraph(graph) = body {
@@ -655,6 +691,47 @@ where
         Ok(())
     }
 
+    /// Demand every value of the callable body `body` in context `env`, at
+    /// any depth, without running a rule. An undirected graph says nothing
+    /// about which way values flow, so this is the one sound answer for a
+    /// callable with an `UnGraph` body: its parameters are all demanded, and
+    /// so is everything in it. The bodies of callables nested in it are their
+    /// own contexts and are not entered.
+    fn demand_everything(
+        &mut self,
+        env: EnvIndex,
+        stage: CompileStage,
+        body: Body,
+    ) -> Result<(), E> {
+        let top = V::top();
+        let params = self
+            .inner()
+            .contexts
+            .get(&env)
+            .ok_or(UNDISCOVERED)?
+            .params
+            .clone();
+        // A rise on a parameter wakes the callers subscribed to it.
+        for param in params {
+            self.inner_mut().raise(env, param, &top)?;
+        }
+        // Nothing reads the rest: no rule in this body ever runs.
+        let mut bodies = VecDeque::from([body]);
+        let mut visited = HashSet::new();
+        while let Some(body) = bodies.pop_front() {
+            if !visited.insert(body) {
+                continue;
+            }
+            let program = self.inner().program;
+            let values = query::body_values(program, stage, body)?;
+            for value in values.inputs.into_iter().chain(values.results) {
+                self.inner_mut().env.join(env, value, &top)?;
+            }
+            bodies.extend(query::body_contents(program, stage, body)?.children);
+        }
+        Ok(())
+    }
+
     /// Apply the call boundaries crossed by the work that just completed:
     /// discover each callee context if needed, then raise the call's result
     /// facts on its return operands.
@@ -674,22 +751,39 @@ where
         Ok(())
     }
 
-    /// Summarize a call without descending: queue the callee context,
-    /// register the caller's work on each callee parameter fact, and raise
-    /// the callee's current parameter facts on the call's arguments.
+    /// Summarize a call without descending. If the callee context's response
+    /// was stored before this analysis, raise it on the call's arguments.
+    /// Otherwise queue the callee context, register the caller's work on each
+    /// callee parameter fact, and raise the callee's current parameter facts
+    /// on the call's arguments.
     pub(super) fn summarize_call(
         &mut self,
         caller_stage: CompileStage,
         call: CallEffect<V>,
     ) -> Result<(), E> {
-        let (target, _, callee) = self.inner_mut().submit_call(
+        let (target, key) = self.inner_mut().select_context(
             call.stage.unwrap_or(caller_stage),
             &call.callee,
-            call.inputs,
+            &call.inputs,
         )?;
         let work = *self
             .current_work()
             .ok_or_else(|| E::from(CALL_OUTSIDE_WORK))?;
+        // A response solved before this analysis is final: raise it on the
+        // arguments without solving the callee or subscribing to it.
+        if let Some(response) = self.inner().known_response(&key) {
+            if response.len() != call.outputs.len() {
+                return Err(E::from(InterpreterError::ProductArityMismatch {
+                    expected: response.len(),
+                    actual: call.outputs.len(),
+                }));
+            }
+            for (argument, fact) in call.outputs.into_iter().zip(response.iter()) {
+                self.inner_mut().raise(work.0, argument, fact)?;
+            }
+            return Ok(());
+        }
+        let callee = self.inner_mut().activate(target, key, call.inputs);
         // Subscribe before the first deferred discovery scan. Later visits
         // can reuse the same context's parameter list.
         let params = match self.inner().contexts.get(&callee) {
@@ -746,7 +840,7 @@ impl<'ir, S, V, E, A, Lk, Sem>
     for SparseBackwardWorkAnalysis
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,
@@ -863,10 +957,31 @@ where
         self,
         linker: Lk2,
     ) -> SparseBackwardInterpreter<'ir, S, V, E, A, Lk2, Sem> {
-        let (program, _, analysis) = self.driver.into_inner().into_parts();
-        SparseBackwardInterpreter::from_transfer(SparseBackwardTransfer::with_parts(
-            program, linker, analysis,
-        ))
+        let parts = self.driver.into_inner().into_parts();
+        let mut transfer =
+            SparseBackwardTransfer::with_parts(parts.program, linker, parts.analysis);
+        transfer.summaries = parts.summaries;
+        SparseBackwardInterpreter::from_transfer(transfer)
+    }
+
+    /// Reuse responses solved by earlier analyses: a call whose callee
+    /// context's summary key is in `summaries` raises that response on its
+    /// arguments instead of solving the callee. The root is always solved.
+    /// Resets the analysis state.
+    ///
+    /// A stored response is reused for every call with the same key, so it
+    /// must be the same no matter which analysis solved it. A key that names
+    /// the callee and the requested outputs satisfies this. The shared key
+    /// that a callee's requests fall into once its
+    /// [`SummaryBudget`](crate::SummaryBudget) is used up does not: its
+    /// response covers only the requests that analysis happened to send it,
+    /// and reusing it for a different request can miss demand. Never store it.
+    pub fn with_summaries(self, summaries: &'ir HashMap<A::SummaryKey, Product<V>>) -> Self {
+        let parts = self.driver.into_inner().into_parts();
+        let mut transfer =
+            SparseBackwardTransfer::with_parts(parts.program, parts.linker, parts.analysis);
+        transfer.summaries = Some(summaries);
+        Self::from_transfer(transfer)
     }
 
     pub fn program(&self) -> &'ir Program<S> {
@@ -877,7 +992,7 @@ where
 impl<'ir, S, V, E, A, Lk, Sem> SparseBackwardInterpreter<'ir, S, V, E, A, Lk, Sem>
 where
     S: StageMeta + StageQuery + InterpDispatch<SparseBackwardTransfer<'ir, S, V, E, A, Lk, Sem>>,
-    V: Clone + PartialEq + Lattice + HasBottom,
+    V: Clone + PartialEq + Lattice + HasBottom + HasTop,
     E: From<InterpreterError>,
     Lk: Linker<S>,
     A: SparseBackwardAnalysis<V>,
@@ -928,10 +1043,13 @@ where
         result_values: impl IntoIterator<Item = V>,
     ) -> Result<AnalysisResults<A::SummaryKey, SSAValue, V, Sem>, E> {
         let outputs: Product<V> = result_values.into_iter().collect();
-        let (_, root, _) = self
+        let (target, root) = self
             .driver
             .inner_mut()
-            .submit_call(stage, &callee, outputs)?;
+            .select_context(stage, &callee, &outputs)?;
+        self.driver
+            .inner_mut()
+            .activate(target, root.clone(), outputs);
         self.driver.apply_activations()?;
         self.driver.wake_changed()?;
         self.driver

@@ -7,7 +7,10 @@ use quote::{ToTokens, quote};
 
 use crate::ChumskyLayout;
 use crate::attrs::ChumskyFieldAttrs;
-use crate::codegen::Statements;
+use crate::codegen::{
+    Statements,
+    value_recursion::{independent_types, map_parser_bounds},
+};
 
 pub(crate) struct Attribute<'a> {
     pub ty: &'a syn::Type,
@@ -21,6 +24,14 @@ impl<'a> Attribute<'a> {
         Some(Self {
             ty: field.value_type()?,
             with: field.extra()?.with.as_ref(),
+        })
+    }
+
+    pub fn uses_element_parser(&self) -> bool {
+        self.with.is_none_or(|path| {
+            path.segments
+                .last()
+                .is_some_and(|s| s.ident == "StrictList")
         })
     }
 
@@ -75,6 +86,7 @@ pub(crate) struct AttributeBound {
     with: Option<syn::Path>,
     optional: bool,
     uses_generics: bool,
+    recursive: bool,
 }
 
 impl AttributeBound {
@@ -92,7 +104,7 @@ impl AttributeBound {
             }
             let statement = &syntax[&stmt.name];
             let fields = &statement.fields;
-            let mut record = |attribute: Attribute<'_>, optional: bool| {
+            let mut record = |attribute: Attribute<'_>, optional: bool, recursive: bool| {
                 let ty = attribute.ty.clone();
                 let with = attribute.with.cloned();
                 if seen.insert((quote!(#ty #with).to_string(), optional)) {
@@ -101,6 +113,7 @@ impl AttributeBound {
                         with,
                         optional,
                         uses_generics: attribute.uses_generics(&input.generics),
+                        recursive,
                     });
                 }
             };
@@ -110,14 +123,17 @@ impl AttributeBound {
                     .filter(|field| !field.has_default())
                     .filter_map(Attribute::of)
                 {
-                    record(attr, false);
+                    record(attr, false, false);
                 }
                 continue;
             };
             let names = crate::visitor::build_field_map(stmt, fields);
             for (name, _, optional) in format.fields() {
-                if let Some(attr) = names.get(name).and_then(|field| Attribute::of(field)) {
-                    record(attr, optional);
+                if let Some(field) = names.get(name)
+                    && let Some(attr) = Attribute::of(field)
+                {
+                    let recursive = statement.recursive.contains(&field.index);
+                    record(attr, optional, recursive);
                 }
             }
         }
@@ -153,6 +169,48 @@ impl AttributeBound {
         } else {
             syn::parse_quote! { #adapter: #path::RequiredField<#lt, #ty, Parsed: ::core::fmt::Debug> + #lt }
         })
+    }
+
+    /// Like [`Self::parse`], with the parsed type fixed to the field type.
+    pub fn parse_into_itself(
+        &self,
+        path: &syn::Path,
+        lt: &syn::Lifetime,
+        input: &Input<ChumskyLayout>,
+    ) -> Vec<syn::WherePredicate> {
+        // Self can refer to a generic key without spelling any parameters.
+        if self.recursive && self.attribute().uses_element_parser() {
+            if input.generics.params.is_empty() {
+                return Vec::new();
+            }
+            let mut independent = Vec::new();
+            let mut bounds = map_parser_bounds(&input.name, &self.ty, &mut independent, path, lt);
+            if bounds.is_empty() {
+                independent_types(&input.name, &self.ty, &mut independent);
+            }
+            for ty in independent {
+                if uses_generics(ty.to_token_stream(), &input.generics) {
+                    bounds.push(syn::parse_quote! {
+                        #ty: #path::HasParser<#lt, Output = #ty> + ::core::clone::Clone
+                            + ::core::cmp::PartialEq + ::core::fmt::Debug + #lt
+                    });
+                }
+            }
+            return bounds;
+        }
+        if !self.uses_generics {
+            return Vec::new();
+        }
+        let adapter = self.attribute().adapter();
+        let ty = &self.ty;
+        let kind = if self.optional {
+            quote!(OptionalField)
+        } else if self.with.is_some() {
+            quote!(ParseField)
+        } else {
+            quote!(RequiredField)
+        };
+        vec![syn::parse_quote! { #adapter: #path::#kind<#lt, #ty, Parsed = #ty> + #lt }]
     }
 
     pub fn emit(

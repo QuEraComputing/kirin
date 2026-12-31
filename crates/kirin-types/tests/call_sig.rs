@@ -57,7 +57,7 @@ fn a_call_packs_the_arguments_and_results_into_one_entry_each() {
     assert_eq!(f.statics.check_statement_sig(&call), Ok(()));
     assert_eq!(
         f.statics.display_sig(&call.sig).to_string(),
-        "∀a0: int. ≥(a0, Index(IntKindT(1))) ⊃ [[int(a0), int(a0)]] ⇒ \
+        "∀a0: int. ≥(a0, 1) ⊃ [[int(a0), int(a0)]] ⇒ \
          ∃a1: int. ≥(a1, a0) ∧ [[int(a1)]]"
     );
 }

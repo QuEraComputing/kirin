@@ -33,10 +33,12 @@ pub(crate) mod pass;
 mod pass_tests;
 pub(crate) mod quarantine;
 mod results;
+mod retype;
 pub(crate) mod rewriter;
 pub(crate) mod ungraph;
 pub mod walk;
 
+pub use cfg::Incoming;
 pub use clone::IRMap;
 pub use insert::InsertionPoint;
 pub use quarantine::{QuarantineCause, Quarantined};

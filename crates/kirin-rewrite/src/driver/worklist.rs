@@ -2,7 +2,8 @@ use std::collections::{HashSet, VecDeque};
 
 use kirin_ir::walk::WalkOrder;
 use kirin_ir::{
-    Dialect, GetInfo, MutationEvent, SSAValue, StageInfo, Statement, StatementParent, Use,
+    BlockParent, Dialect, GetInfo, MutationEvent, PortParent, SSAKind, SSAValue, StageInfo,
+    Statement, StatementParent, Use,
 };
 
 use crate::rule::producer;
@@ -30,8 +31,17 @@ pub(super) struct Worklist {
     /// The statements added since the sweep began, after the rest of
     /// `snapshot`.
     queue: VecDeque<Statement>,
-    /// The statements created or placed under the root during the sweep.
+    /// The statements [`Self::adopt`] counted under the root during the
+    /// sweep: those created or placed there, and the owners counted with
+    /// them.
     adopted: Vec<Statement>,
+    /// The statements found not under the root by [`Self::adopt`] in the
+    /// current [`Self::push_affected`] call. Valid only for that call: a
+    /// later edit may attach them.
+    outside: HashSet<Statement>,
+    /// Scratch space for [`Self::adopt`]'s walk, kept so the walk does not
+    /// allocate each time.
+    route: Vec<Statement>,
     /// Each statement's status.
     status: Statuses,
     /// The sweep's root.
@@ -54,10 +64,21 @@ enum Status {
     OutsideRoot,
     /// In the queue, to be visited.
     InQueue,
-    /// Counted as under the root but not in the queue: visited already, or
-    /// adopted and not added yet. A statement moved out of the root since
-    /// keeps this status.
-    VisitedOrAdopted,
+    /// Visited already, and not in the queue. A statement moved out of the
+    /// root since keeps this status.
+    Visited,
+    /// Counted as under the root by [`Worklist::adopt`], on the walk up from
+    /// a created or placed statement, and not added to the queue yet. A
+    /// statement moved out of the root since keeps this status.
+    Adopted,
+}
+
+impl Status {
+    /// Whether the statement is counted as under the root: in the queue,
+    /// visited or adopted. Only such statements are ever queued.
+    fn is_under_root(self) -> bool {
+        matches!(self, Self::InQueue | Self::Visited | Self::Adopted)
+    }
 }
 
 /// Each statement's [`Status`], at its arena index. A statement past the
@@ -161,14 +182,14 @@ impl Worklist {
             }
             None => self.queue.pop_front()?,
         };
-        self.status.set(stmt, Status::VisitedOrAdopted);
+        self.status.set(stmt, Status::Visited);
         Some(stmt)
     }
 
     /// Add `stmt` at the back of the queue, unless it is already in it or was
     /// not counted as under the root.
     pub(super) fn push(&mut self, stmt: Statement) {
-        if self.status.get(stmt) == Status::VisitedOrAdopted {
+        if matches!(self.status.get(stmt), Status::Visited | Status::Adopted) {
             self.status.set(stmt, Status::InQueue);
             self.queue.push_back(stmt);
         }
@@ -182,8 +203,12 @@ impl Worklist {
     /// [`MutationEvent::PlacedStatement`] for a statement whose status is
     /// [`Status::OutsideRoot`] (a detached statement `insert` placed, one
     /// moved in from outside the root, or one a `CFG` splice brought under
-    /// it) counts as newly placed, as a created one does; for any other it
-    /// is a move. A move or splice adds nothing.
+    /// it) or [`Status::Adopted`] (counted on the walk up from another
+    /// statement, but never queued) counts as newly placed, as a created one
+    /// does; for any other it is a move. A move or splice adds nothing. A
+    /// [`MutationEvent::ChangedType`] adds the statements that read the
+    /// value's type: its defining statement and its users, and with native
+    /// rules the owners of the bodies that declare or yield it.
     /// It is recorded (see [`move_occurred`](Self::move_occurred)) only if it
     /// took statements out of the root's tree, and so is the placement of a
     /// newly placed statement with a body that lands outside the root: a
@@ -203,6 +228,7 @@ impl Worklist {
         // destination can only leave the root if an ancestor moves out, and
         // that move's own check sets `move_occurred`.
         let mut inside_root: HashSet<StatementParent> = HashSet::new();
+        self.outside.clear();
         for event in events {
             match *event {
                 MutationEvent::CreatedStatement { stmt } => {
@@ -211,8 +237,10 @@ impl Worklist {
                 }
                 MutationEvent::ChangedOperands { stmt }
                 | MutationEvent::ReplacedStatement { stmt } => self.push_neighbors(stage, stmt),
+                MutationEvent::ChangedType { value } => self.push_retyped(stage, value),
                 MutationEvent::PlacedStatement { stmt } => {
-                    let newly_placed = self.status.get(stmt) == Status::OutsideRoot;
+                    let newly_placed =
+                        matches!(self.status.get(stmt), Status::OutsideRoot | Status::Adopted);
                     if newly_placed {
                         self.adopt(stage, stmt);
                         self.push_neighbors(stage, stmt);
@@ -267,14 +295,106 @@ impl Worklist {
         }
     }
 
-    /// Count the created or placed `stmt` under the root if its owner is.
+    /// Count the created or placed `stmt` as under the root, if it lies
+    /// there. The owners above it that are not counted yet, such as that of
+    /// a body filled before its owner was created, are counted with it.
+    /// Each is [`Status::Adopted`] until it is queued: the caller queues
+    /// `stmt`, and an owner is queued by its own creation or placement,
+    /// whether that event comes later in this visit or in a later one.
     fn adopt<L: Dialect>(&mut self, stage: &StageInfo<L>, stmt: Statement) {
-        if let Some(owner) = stmt.owner(stage)
-            && self.status.get(owner) != Status::OutsideRoot
-            && self.status.get(stmt) == Status::OutsideRoot
+        // Walk up through the owners until the answer is known: at a
+        // statement counted under the root, at one found outside it in this
+        // call, or at the top of detached or unrelated code.
+        self.route.clear();
+        let mut current = stmt;
+        let under_root = loop {
+            if self.status.get(current).is_under_root() {
+                break true;
+            }
+            if self.outside.contains(&current) {
+                break false;
+            }
+            self.route.push(current);
+            match current.owner(stage) {
+                Some(owner) => current = owner,
+                None => break false,
+            }
+        };
+        // Give every statement on the route the answer, so no later walk in
+        // this call passes it again.
+        if under_root {
+            for &stmt in &self.route {
+                self.status.set(stmt, Status::Adopted);
+                self.adopted.push(stmt);
+            }
+        } else {
+            self.outside.extend(&self.route);
+        }
+    }
+
+    /// Add the statements that read the type of `value`: the statement
+    /// defining it, if it is a result, and the statements using it as an
+    /// operand, with native rules also their owners, the statement owning
+    /// the block or graph that declares it, if it is a block argument or a
+    /// port, and the statement owning each graph that yields it. A pattern
+    /// rooted at a definer or user may match on the type; only a native rule
+    /// reads a body's arguments, ports or yields. As in
+    /// [`push_neighbors`](Self::push_neighbors), the root is never added as
+    /// an owner.
+    /// Nothing if `value` is not live.
+    fn push_retyped<L: Dialect>(&mut self, stage: &StageInfo<L>, value: SSAValue) {
+        let Some(info) = value.get_info(stage) else {
+            return;
+        };
+        match *info.kind() {
+            SSAKind::Result(stmt, _) => self.push_reader(stage, stmt),
+            SSAKind::BlockArgument(block, _) => {
+                let owner = block
+                    .get_info(stage)
+                    .and_then(|b| b.parent())
+                    .and_then(|parent| match parent {
+                        BlockParent::CFG(cfg) => cfg.get_info(stage).and_then(|c| c.parent()),
+                        BlockParent::Statement(owner) => Some(owner),
+                    });
+                self.push_body_owner(owner);
+            }
+            SSAKind::Port(PortParent::DiGraph(graph), _) => {
+                self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+            }
+            SSAKind::Port(PortParent::UnGraph(graph), _) => {
+                self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+            }
+        }
+        for site in info.uses() {
+            match *site {
+                Use::StatementOperand { stmt, .. } => self.push_reader(stage, stmt),
+                Use::DiGraphYield { graph, .. } => {
+                    self.push_body_owner(graph.get_info(stage).and_then(|g| g.parent()));
+                }
+            }
+        }
+    }
+
+    /// Add `stmt`, which reads a retyped value, and with native rules its
+    /// owner unless that is the root.
+    fn push_reader<L: Dialect>(&mut self, stage: &StageInfo<L>, stmt: Statement) {
+        if self.native_rules_present
+            && let Some(owner) = stmt.owner(stage)
+            && Some(owner) != self.root
         {
-            self.status.set(stmt, Status::VisitedOrAdopted);
-            self.adopted.push(stmt);
+            self.push(owner);
+        }
+        self.push(stmt);
+    }
+
+    /// With native rules, add `owner`, the statement owning a body that
+    /// declares or yields a retyped value, unless it is the root.
+    fn push_body_owner(&mut self, owner: Option<Statement>) {
+        if self.native_rules_present
+            && let Some(owner) = owner
+            && Some(owner) != self.root
+        {
+            self.push(owner);
         }
     }
 

@@ -1,0 +1,5 @@
+error: generated value printing supports literals, field interpolations, and one trailing optional section
+ --> tests/compile-fail/value_print_optional.rs:5:8
+  |
+5 | struct Entry {
+  |        ^^^^^

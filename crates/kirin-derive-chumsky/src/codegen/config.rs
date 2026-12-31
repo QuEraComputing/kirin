@@ -2,9 +2,11 @@
 //! same field selection, region scopes, generic parameters and trait bounds.
 use std::collections::{HashMap, HashSet};
 
+use super::value_recursion::self_reference;
 use super::{AstShape, ImplBounds, filter_ast_fields, format_for_statement};
 use crate::{
     ChumskyLayout,
+    attribute::Attribute,
     format::{BodyProjection, Format, FormatOption},
 };
 use kirin_derive_toolkit::ir::{
@@ -16,6 +18,8 @@ pub(crate) struct StatementSyntax<'a> {
     pub format: Option<Format<'a>>,
     pub fields: Vec<FieldInfo<ChumskyLayout>>,
     pub isolated: HashSet<usize>,
+    /// Parsed fields of a value whose type names the value itself.
+    pub recursive: HashSet<usize>,
     pub fixed_results: usize,
     pub variadic: bool,
     mentioned: HashSet<usize>,
@@ -81,17 +85,32 @@ impl<'a> Syntax<'a> {
         let fields = stmt.collect_fields();
         let mut mentioned = HashSet::new();
         let mut isolated = HashSet::new();
+        let mut recursive = HashSet::new();
         if input.extra_attrs.isolated {
             isolated.extend(stmt.digraphs().map(|f| f.index));
         }
         if let Some(format) = &format {
             let names = crate::visitor::build_field_map(stmt, &fields);
+            if input.extra_attrs.value {
+                format.check_value_literals(stmt.name.span())?;
+            }
             for (name, option, _) in format.fields() {
                 if let Some(field) = names.get(name) {
-                    mentioned.insert(field.index);
+                    if mentioned.insert(field.index)
+                        && input.extra_attrs.value
+                        && let Some(attribute) = Attribute::of(field)
+                        && self_reference(&input.name, attribute.ty).is_some()
+                    {
+                        recursive.insert(field.index);
+                    }
                     if matches!(option, FormatOption::Body(BodyProjection::Statements)) {
                         isolated.insert(field.index);
                     }
+                } else if input.extra_attrs.value {
+                    return Err(syn::Error::new(
+                        stmt.name.span(),
+                        format!("`{name}` is not a field of `{}`", stmt.name),
+                    ));
                 }
             }
         }
@@ -112,6 +131,7 @@ impl<'a> Syntax<'a> {
             fields,
             mentioned,
             isolated,
+            recursive,
             fixed_results,
             variadic,
         })

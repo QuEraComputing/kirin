@@ -44,8 +44,9 @@ pub enum KindError<B> {
         found: Kind<B>,
     },
     #[error(
-        "a signature's argument or result contains `{shown}`, which is quantified, guarded or \
-         asserting; move that into the signature's own quantifiers, guards, existentials or asserts"
+        "`{shown}` is quantified, guarded or asserting, so it cannot occur in a signature's \
+         arguments, results or static arguments; a signature states these in its own \
+         quantifiers, guards, existentials and asserts"
     )]
     NotPrenex { term: StaticTermId, shown: String },
     #[error(

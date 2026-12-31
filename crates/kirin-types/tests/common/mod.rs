@@ -16,7 +16,7 @@ use kirin_types::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TestCon {
     Bool(BoolStaticCon<IntKind>),
-    Int(IntStaticCon),
+    Int(IntStaticCon<IntKind>),
     Fn,
     Unit,
     Token,
@@ -29,8 +29,8 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.signature(),
             Self::Int(con) => con.signature(),
-            Self::Fn => StaticSig::<IntKind>::signature(&FnStaticCon),
-            Self::Unit => StaticSig::<IntKind>::signature(&UnitStaticCon),
+            Self::Fn => FnStaticCon.signature(),
+            Self::Unit => UnitStaticCon.signature(),
             Self::Token => StaticCon {
                 args: vec![],
                 result: BaseKind::Type,
@@ -49,8 +49,10 @@ impl StaticSig<IntKind> for TestCon {
     fn eval(&self, args: &[KindValue<IntKindT>]) -> Option<KindValue<IntKindT>> {
         match self {
             Self::Bool(con) => con.eval(args),
-            Self::Int(con) => StaticSig::<IntKind>::eval(con, args),
-            Self::Fn | Self::Unit | Self::Token | Self::Tuple | Self::Tensor => None,
+            Self::Int(con) => con.eval(args),
+            Self::Fn => StaticSig::<IntKind>::eval(&FnStaticCon, args),
+            Self::Unit => StaticSig::<IntKind>::eval(&UnitStaticCon, args),
+            Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
 }
@@ -132,7 +134,7 @@ impl Fixture {
         self.term(StaticTerm::Free(var))
     }
 
-    pub fn int_con(&mut self, con: IntStaticCon, args: Vec<StaticTermId>) -> StaticTermId {
+    pub fn int_con(&mut self, con: IntStaticCon<IntKind>, args: Vec<StaticTermId>) -> StaticTermId {
         self.term(StaticTerm::Constructor(TestCon::Int(con), args))
     }
 
@@ -168,8 +170,52 @@ impl Fixture {
         self.term(StaticTerm::Constructor(TestCon::Unit, vec![]))
     }
 
+    /// The tuple type `Tuple([items])`.
+    pub fn tuple(&mut self, items: Vec<StaticTermId>) -> StaticTermId {
+        let items = self.types(items);
+        self.term(StaticTerm::Constructor(TestCon::Tuple, vec![items]))
+    }
+
     pub fn token(&mut self) -> StaticTermId {
         self.term(StaticTerm::Constructor(TestCon::Token, vec![]))
+    }
+
+    /// `∀…∀. int(leaf + 1 + … + 1)` with `levels` binders and `levels`
+    /// additions, deep enough to overflow the call stack of a recursive walk
+    /// when `levels` is large.
+    pub fn deep(&mut self, leaf: StaticTermId, levels: usize) -> StaticTermId {
+        let one = self.lit(1);
+        let sum = (0..levels).fold(leaf, |sum, _| {
+            self.int_con(IntStaticCon::Add, vec![sum, one])
+        });
+        let singleton = self.int_con(IntStaticCon::IntOf, vec![sum]);
+        (0..levels).fold(singleton, |body, _| {
+            self.term(StaticTerm::Forall(int(), body))
+        })
+    }
+
+    /// The number of binders and constructors above the leftmost leaf of a
+    /// term built by [`Self::deep`], and that leaf.
+    pub fn deep_leaf(&self, mut term: StaticTermId) -> (usize, usize, &TestTerm) {
+        let (mut binders, mut constructors) = (0, 0);
+        loop {
+            match self.statics.term(term) {
+                StaticTerm::Forall(_, body) => {
+                    binders += 1;
+                    term = *body;
+                }
+                StaticTerm::Constructor(_, args) => {
+                    constructors += 1;
+                    term = args[0];
+                }
+                leaf => return (binders, constructors, leaf),
+            }
+        }
+    }
+
+    /// `term` as text, under `depth` binders named `a0` (outermost) onwards.
+    pub fn show(&self, term: StaticTermId, depth: usize) -> String {
+        self.statics.display(term, depth).to_string()
     }
 
     pub fn check(&self, term: StaticTermId) -> Result<TestKind, KindError<IntKind>> {

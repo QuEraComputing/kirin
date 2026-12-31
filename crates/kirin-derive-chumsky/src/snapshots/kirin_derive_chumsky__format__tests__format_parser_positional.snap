@@ -15,7 +15,10 @@ Format {
                     "add",
                 ),
             ],
-            attached: false,
+            attached: [
+                false,
+                false,
+            ],
         },
         Field(
             "1",
@@ -25,7 +28,9 @@ Format {
             tokens: [
                 Comma,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "2",
@@ -35,7 +40,9 @@ Format {
             tokens: [
                 Arrow,
             ],
-            attached: false,
+            attached: [
+                false,
+            ],
         },
         Field(
             "0",
