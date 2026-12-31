@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use crate::KindError;
 
 use super::{
-    BaseKind, IndexKind, Kind, StatementSig, StaticSig, StaticTerm, StaticTermId, Statics, TypeSig,
+    BaseKind, FunctionSig, Implicit, IndexKind, Kind, StatementSig, StaticSig, StaticTerm,
+    StaticTermId, Statics, TypeSig,
 };
 
 impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
@@ -48,7 +49,8 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
 
     /// Checks that `sig` and each of its block signatures are well-formed, as
     /// [`check_sig`](Self::check_sig) does. Each block is checked under the
-    /// statement's quantifiers, then its own.
+    /// statement's quantifiers, then its own. The implicit quantifiers are
+    /// checked as [`check_function_sig`](Self::check_function_sig) does.
     ///
     /// This does not see the statement, so the caller must compare the number
     /// of entries and blocks, and each entry's kind, with the statement's
@@ -57,6 +59,30 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
         self.check_sig(&sig.sig)?;
         for block in &sig.blocks {
             self.check_sig_under(block, &sig.sig.quantifiers)?;
+        }
+        self.check_implicit(&sig.sig, &sig.implicit)
+    }
+
+    /// Checks that `sig` is well-formed, as [`check_sig`](Self::check_sig)
+    /// does, and that each implicit quantifier is one of its quantifiers and
+    /// has a type of kind `type` that contains no `∀`, `∃`, `⊃` or `∧`.
+    pub fn check_function_sig(&self, sig: &FunctionSig<B>) -> Result<(), KindError<B>> {
+        self.check_sig(&sig.sig)?;
+        self.check_implicit(&sig.sig, &sig.implicit)
+    }
+
+    /// Checks the `implicit` quantifiers of `sig`.
+    fn check_implicit(&self, sig: &TypeSig<B>, implicit: &[Implicit]) -> Result<(), KindError<B>> {
+        let mut checker = KindChecker::new(self, sig.quantifiers.clone());
+        for Implicit { quantifier, ty } in implicit {
+            if *quantifier >= sig.quantifiers.len() {
+                return Err(KindError::UnknownQuantifier {
+                    quantifier: *quantifier,
+                    count: sig.quantifiers.len(),
+                });
+            }
+            checker.check(*ty, Some(BaseKind::Type.into()))?;
+            checker.check_prenex(*ty)?;
         }
         Ok(())
     }

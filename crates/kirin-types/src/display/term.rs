@@ -1,5 +1,3 @@
-//! Rendering kinds and static terms for diagnostics.
-
 use std::{
     collections::{HashMap, HashSet},
     fmt::{self, Display},
@@ -49,21 +47,32 @@ impl<B: IndexKind, C: Display> Statics<B, C> {
     /// A list does not show its element kind, so the empty lists of different
     /// kinds all render as `[]`.
     pub fn display(&self, term: StaticTermId, depth: usize) -> impl Display + '_ {
+        self.display_among(term, depth, &Rc::new(self.clashing_hints(vec![term])))
+    }
+
+    /// [`display`](Self::display) for a term shown together with others, where
+    /// `clashing` are the [`clashing_hints`](Self::clashing_hints) of them all.
+    pub(super) fn display_among(
+        &self,
+        term: StaticTermId,
+        depth: usize,
+        clashing: &Rc<HashSet<StaticVarId>>,
+    ) -> impl Display + '_ + use<'_, B, C> {
         TermDisplay {
             statics: self,
             term,
             depth,
             nested: false,
-            clashing: Rc::new(self.clashing_hints(term)),
+            clashing: Rc::clone(clashing),
         }
     }
 
-    /// The free variables of `term` whose name hint is shared with another one
-    /// or looks like a generated name.
-    fn clashing_hints(&self, term: StaticTermId) -> HashSet<StaticVarId> {
+    /// The free variables of `terms` whose name hint is shared with another
+    /// one or looks like a generated name.
+    pub(super) fn clashing_hints(&self, terms: Vec<StaticTermId>) -> HashSet<StaticVarId> {
         let mut clashing = HashSet::new();
         let mut by_hint = HashMap::new();
-        let mut pending = vec![term];
+        let mut pending = terms;
         let mut visited = HashSet::new();
         while let Some(id) = pending.pop() {
             if !visited.insert(id) {

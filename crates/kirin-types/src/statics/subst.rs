@@ -1,4 +1,6 @@
-use std::convert::Infallible;
+use std::{collections::HashSet, convert::Infallible};
+
+use indexmap::IndexSet;
 
 use super::{IndexKind, StaticTerm, StaticTermId, StaticVarId, Statics};
 
@@ -80,6 +82,10 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     /// `int(Bound(0))`, and only wrapping it in `∀` gives the closed term
     /// `∀. int(Bound(0))`.
     ///
+    /// Inference uses this to build a function's signature. Its body's static
+    /// variables are `Free` at first, and generalization chooses which of them
+    /// become the signature's quantifiers and existentials.
+    ///
     /// # Panics
     ///
     /// Panics if `vars` contains a variable twice, or if shifting an existing
@@ -107,5 +113,58 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
             })
         });
         closed
+    }
+
+    /// Replaces each free variable `x` of `term` by `replace(x)`, when
+    /// `replace(x)` is `Some`. The replacements are inserted as they are,
+    /// so they must be locally closed: they may contain free variables
+    /// but no `Bound` variable without its binder.
+    ///
+    /// Terms that contain no replaced variable are shared, not copied.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a replacement is not locally closed.
+    pub fn substitute(
+        &mut self,
+        term: StaticTermId,
+        replace: &impl Fn(StaticVarId) -> Option<StaticTermId>,
+    ) -> StaticTermId {
+        let Ok(substituted) = self.map_term::<Infallible>(term, 0, &|statics, _, node, _| {
+            let StaticTerm::Free(x) = *node else {
+                return Ok(None);
+            };
+            let replacement = replace(x);
+            assert!(
+                replacement.is_none_or(|new| statics.used_binders(new).is_empty()),
+                "substitute needs locally closed replacements"
+            );
+            Ok(replacement)
+        });
+        substituted
+    }
+}
+
+impl<B: IndexKind, C> Statics<B, C> {
+    /// The free variables of `term`, deduplicated, in the order they first
+    /// occur, searching each node's children left to right.
+    pub fn free_vars(&self, term: StaticTermId) -> IndexSet<StaticVarId> {
+        let mut vars = IndexSet::new();
+        let mut pending = vec![term];
+        let mut visited = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            let term = self.term(id);
+            if let StaticTerm::Free(var) = term {
+                vars.insert(*var);
+            }
+            // The stack pops from the end, so the first child goes last
+            let first = pending.len();
+            pending.extend(term.children());
+            pending[first..].reverse();
+        }
+        vars
     }
 }

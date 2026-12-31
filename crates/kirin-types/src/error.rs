@@ -1,8 +1,27 @@
-//! Errors from checking terms.
+//! Errors from checking terms and building statement signatures.
 
+use kirin_ir::{Function, Symbol};
 use thiserror::Error;
 
 use crate::{BaseKind, Kind, StaticTermId};
+
+/// A statement whose signature cannot be built yet, from
+/// [`HasTypeSig::type_sig`](crate::HasTypeSig::type_sig). Only calls fail:
+/// a call's signature is its callee's, which must be known.
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+pub enum SigError {
+    /// The callee's signature has not been inferred yet. Inference infers
+    /// it and builds the caller's signature again.
+    #[error("the signature of function {0:?} is not known")]
+    MissingCallee(Function),
+    /// The callee's name does not resolve to a function.
+    #[error("symbol {0:?} does not name a function")]
+    UnresolvedSymbol(Symbol),
+    /// The callee is one staged or specialized version of a function, but
+    /// signatures are inferred per function.
+    #[error("a call of a staged or specialized function has no signature yet")]
+    UnsupportedCallee,
+}
 
 /// A static term that has no kind. `term` is where the error was found;
 /// `shown` renders it for the message.
@@ -34,6 +53,8 @@ pub enum KindError<B> {
          quantifiers, guards, existentials and asserts"
     )]
     NotPrenex { term: StaticTermId, shown: String },
+    #[error("implicit quantifier {quantifier} does not exist: there are only {count} quantifiers")]
+    UnknownQuantifier { quantifier: usize, count: usize },
     #[error(
         "`{shown}` evaluates to a value of kind `{found}`, but its signature's result is `{expected}`"
     )]
