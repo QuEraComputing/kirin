@@ -17,6 +17,22 @@ pub trait IndexKind: Copy + Eq + Hash + Debug {
 
     /// How the kind is written, e.g. `int`.
     fn name(&self) -> &'static str;
+
+    /// Whether the proposition `a = b` holds for two literals of one kind, or
+    /// `None` if that can't be decided. This is what
+    /// [`BoolStaticCon::Equal`](crate::BoolStaticCon::Equal) evaluates to.
+    ///
+    /// By default, `a = b` holds if the values are `==`. Override it for a kind
+    /// whose equality is coarser, e.g. floats that are equal up to a rounding
+    /// error. `==` and `Hash` stay the identity of the literals, which
+    /// [`Statics::term_eq`] compares.
+    ///
+    /// The result must not depend on the order of `a` and `b`, and values that
+    /// are `==` must not give `Some(false)`. A kind composed of others must
+    /// forward to theirs.
+    fn literals_equal(a: &Self::T, b: &Self::T) -> Option<bool> {
+        Some(a == b)
+    }
 }
 
 /// The kind of a single static term. The statics are first-order.
