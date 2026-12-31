@@ -11,6 +11,7 @@ pub mod ssa;
 pub mod stmt;
 pub mod symbol;
 pub(crate) mod ungraph;
+pub(crate) mod use_index;
 
 pub use block::{Block, BlockInfo, BlockParent, Successor};
 pub use cfg::{CFG, CFGInfo};
