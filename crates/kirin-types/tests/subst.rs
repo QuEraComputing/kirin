@@ -122,24 +122,25 @@ fn instantiate_replaces_a_list_variable_whole() {
     let mut f = Fixture::new();
     let (s, tau, five, token) = (f.bound(1), f.bound(0), f.lit(5), f.token());
     let int_s = f.int_con(IntStaticCon::IntOf, vec![s]);
-    let tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![tau]));
-    let args = f.types(vec![int_s, tuple]);
+    let args = f.types(vec![int_s]);
+    let fun_ty = f.fun(args, tau);
     // under the quantifiers (a0: int, a1: [type])
-    assert_eq!(f.show(args, 2), "[int(a0), Tuple(a1)]");
+    assert_eq!(f.show(fun_ty, 2), "Fn([int(a0)], a1)");
 
-    let two = f.types(vec![token, token]);
-    let instantiated = f.statics.instantiate(args, &[five, two]);
-    assert_eq!(f.show(instantiated, 0), "[int(5), Tuple([token, token])]");
+    let unit = f.unit();
+    let two = f.types(vec![token, unit]);
+    let instantiated = f.statics.instantiate(fun_ty, &[five, two]);
+    assert_eq!(f.show(instantiated, 0), "Fn([int(5)], [token, unit])");
     let int_five = f.int_con(IntStaticCon::IntOf, vec![five]);
-    let expected_tuple = f.term(StaticTerm::Constructor(TestCon::Tuple, vec![two]));
-    let expected = f.types(vec![int_five, expected_tuple]);
+    let expected_args = f.types(vec![int_five]);
+    let expected = f.fun(expected_args, two);
     assert!(f.statics.term_eq(instantiated, expected));
-    assert_eq!(f.check(instantiated), Ok(types()));
+    assert_eq!(f.check(instantiated), Ok(ty()));
 
     // the empty list
     let none = f.types(vec![]);
-    let empty = f.statics.instantiate(args, &[five, none]);
-    assert_eq!(f.show(empty, 0), "[int(5), Tuple([])]");
+    let no_results = f.statics.instantiate(fun_ty, &[five, none]);
+    assert_eq!(f.show(no_results, 0), "Fn([int(5)], [])");
 }
 
 #[test]
@@ -225,6 +226,23 @@ fn instantiate_replaces_a_bare_list_variable_with_the_list() {
     let (tau, token) = (f.bound(0), f.token());
     let list = f.types(vec![token, token]);
     assert_eq!(f.statics.instantiate(tau, &[list]), list);
+}
+
+#[test]
+fn instantiate_replaces_list_variables_under_inner_binders() {
+    let mut f = Fixture::new();
+    let (i, tau, token) = (f.bound(0), f.bound(1), f.token());
+    let int_i = f.int_con(IntStaticCon::IntOf, vec![i]);
+    let args = f.types(vec![int_i]);
+    let body = f.fun(args, tau);
+    let forall = f.term(StaticTerm::Forall(int(), body));
+    // `a0` is the list variable, bound outside the quantifier
+    assert_eq!(f.show(forall, 1), "∀a1: int. Fn([int(a1)], a0)");
+
+    let carried = f.types(vec![token]);
+    let instantiated = f.statics.instantiate(forall, &[carried]);
+    assert_eq!(f.show(instantiated, 0), "∀a0: int. Fn([int(a0)], [token])");
+    assert_eq!(f.check(instantiated), Ok(ty()));
 }
 
 #[test]

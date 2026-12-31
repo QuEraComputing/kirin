@@ -40,7 +40,6 @@ impl<S: IndexKind, C: PartialEq> Statics<S, C> {
                 (Lit(x), Lit(y)) => x == y,
                 (Constructor(c, xs), Constructor(d, ys)) => c == d && xs.len() == ys.len(),
                 (Seq(s, xs), Seq(t, ys)) => s == t && xs.len() == ys.len(),
-                (Function(xs, _), Function(ys, _)) => xs.len() == ys.len(),
                 (Guard(..), Guard(..)) | (Assert(..), Assert(..)) => true,
                 (Forall(s, _), Forall(t, _)) | (Exists(s, _), Exists(t, _)) => s == t,
                 _ => false,

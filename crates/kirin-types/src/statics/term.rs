@@ -180,8 +180,6 @@ pub enum StaticTerm<S: IndexKind, C> {
     /// `[x_1, …, x_n]`, a list of kind `[σ]` whose elements have base kind `σ`.
     /// The element kind is specified so that we can derive the kind of `[]`.
     Seq(BaseKind<S>, Vec<StaticTermId>),
-    /// `(T_1, …, T_n) → T`, of kind `type`.
-    Function(Vec<StaticTermId>, StaticTermId),
     /// `B ⊃ T`: a guarded type, usable only where `B` holds.
     Guard(StaticTermId, StaticTermId),
     /// `B ∧ T`: an asserting type, whose values establish `B`.
@@ -197,7 +195,6 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
         let (children, last): (&[_], _) = match self {
             Self::Bound(_) | Self::Free(_) | Self::Lit(_) => (&[], None),
             Self::Constructor(_, args) | Self::Seq(_, args) => (args, None),
-            Self::Function(args, result) => (args, Some(*result)),
             Self::Guard(prop, ty) | Self::Assert(prop, ty) => {
                 (std::slice::from_ref(prop), Some(*ty))
             }
@@ -212,7 +209,6 @@ impl<S: IndexKind, C> StaticTerm<S, C> {
         let (init, last) = match self {
             Bound(_) | Free(_) | Lit(_) => (&mut [][..], None),
             Constructor(_, args) | Seq(_, args) => (&mut args[..], None),
-            Function(args, result) => (&mut args[..], Some(result)),
             Guard(p, t) | Assert(p, t) => (std::slice::from_mut(p), Some(t)),
             Forall(_, body) | Exists(_, body) => (&mut [][..], Some(body)),
         };

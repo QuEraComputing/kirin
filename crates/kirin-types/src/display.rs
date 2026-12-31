@@ -143,8 +143,7 @@ impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
         let term = self.statics.term(self.term);
         let compound = matches!(
             term,
-            StaticTerm::Function(..)
-                | StaticTerm::Guard(..)
+            StaticTerm::Guard(..)
                 | StaticTerm::Assert(..)
                 | StaticTerm::Forall(..)
                 | StaticTerm::Exists(..)
@@ -181,12 +180,6 @@ impl<B: IndexKind, C: Display> TermDisplay<'_, B, C> {
                 f.write_str("[")?;
                 self.list(f, items, ", ", remaining)?;
                 f.write_str("]")?;
-            }
-            StaticTerm::Function(args, result) => {
-                f.write_str("(")?;
-                self.list(f, args, ", ", remaining)?;
-                f.write_str(") → ")?;
-                self.child(*result, self.depth).render(f, remaining)?;
             }
             StaticTerm::Guard(prop, ty) | StaticTerm::Assert(prop, ty) => {
                 let connective = if matches!(term, StaticTerm::Guard(..)) {

@@ -4,11 +4,11 @@
 use std::fmt;
 
 use kirin_types::{
-    BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError, KindValue,
-    StaticCon, StaticSig, StaticTerm, StaticTermId, Statics,
+    BaseKind, BoolStaticCon, FnStaticCon, IntKind, IntKindT, IntStaticCon, Kind, KindError,
+    KindValue, StaticCon, StaticSig, StaticTerm, StaticTermId, Statics, UnitStaticCon,
 };
 
-/// The `bool` and `int` constructors plus:
+/// The `bool`, `int`, `Fn` and `unit` constructors plus:
 ///  - `token : () ⇒ type`, a type with no structure to stand in wherever a
 ///    test needs some type,
 ///  - `Tuple : ([type]) ⇒ type`, a language-defined tuple type,
@@ -17,6 +17,8 @@ use kirin_types::{
 pub enum TestCon {
     Bool(BoolStaticCon<IntKind>),
     Int(IntStaticCon<IntKind>),
+    Fn,
+    Unit,
     Token,
     Tuple,
     Tensor,
@@ -27,6 +29,8 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.signature(),
             Self::Int(con) => con.signature(),
+            Self::Fn => FnStaticCon.signature(),
+            Self::Unit => UnitStaticCon.signature(),
             Self::Token => StaticCon {
                 args: vec![],
                 result: BaseKind::Type,
@@ -46,6 +50,8 @@ impl StaticSig<IntKind> for TestCon {
         match self {
             Self::Bool(con) => con.eval(args),
             Self::Int(con) => con.eval(args),
+            Self::Fn => StaticSig::<IntKind>::eval(&FnStaticCon, args),
+            Self::Unit => StaticSig::<IntKind>::eval(&UnitStaticCon, args),
             Self::Token | Self::Tuple | Self::Tensor => None,
         }
     }
@@ -56,6 +62,8 @@ impl fmt::Display for TestCon {
         match self {
             Self::Bool(con) => con.fmt(f),
             Self::Int(con) => con.fmt(f),
+            Self::Fn => FnStaticCon.fmt(f),
+            Self::Unit => UnitStaticCon.fmt(f),
             Self::Token => f.write_str("token"),
             Self::Tuple => f.write_str("Tuple"),
             Self::Tensor => f.write_str("Tensor"),
@@ -134,6 +142,15 @@ impl Fixture {
     /// The list of types `[items]`.
     pub fn types(&mut self, items: Vec<StaticTermId>) -> StaticTermId {
         self.term(StaticTerm::Seq(BaseKind::Type, items))
+    }
+
+    /// The function type `Fn(args, results)`.
+    pub fn fun(&mut self, args: StaticTermId, results: StaticTermId) -> StaticTermId {
+        self.term(StaticTerm::Constructor(TestCon::Fn, vec![args, results]))
+    }
+
+    pub fn unit(&mut self) -> StaticTermId {
+        self.term(StaticTerm::Constructor(TestCon::Unit, vec![]))
     }
 
     /// The tuple type `Tuple([items])`.

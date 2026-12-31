@@ -4,6 +4,7 @@ use common::{Fixture, TestCon, boolean, int, ty};
 use kirin_test_utils::types::assert_eval_matches_signature;
 use kirin_types::{
     BaseKind, BoolStaticCon, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StaticSig,
+    UnitStaticCon,
 };
 
 #[test]
@@ -176,6 +177,7 @@ fn eval_matches_signatures() {
         &[two, three],
     );
     assert_eval_matches_signature::<IntKind, _>(&BoolStaticCon::Equal(BaseKind::Bool), &[yes, no]);
+    assert_eval_matches_signature::<IntKind, _>(&UnitStaticCon, &[]);
 }
 
 #[test]
