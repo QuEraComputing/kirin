@@ -20,7 +20,7 @@ use frame::ToyFrame;
 
 use std::hash::Hash;
 
-use kirin::prelude::{CFG, CompileStage, Program, SSAValue};
+use kirin::prelude::{CFG, CompileStage, GetInfo, Program, SSAValue};
 use kirin_constprop::{ConstPropAnalysis, ConstPropValue};
 use kirin_demand::{Demand, DemandAnalysis, DemandSummaryKey};
 use kirin_interpreter::engine::{
@@ -210,5 +210,20 @@ pub fn analyze_demand(
     let function = program
         .lookup_function_by_name(function_name)
         .ok_or_else(|| InterpreterError::MissingFunctionName(function_name.into()))?;
-    DemandAnalysis::<_>::new(program).analyze(stage, Callee::Function(function), [Demand::Live])
+    let root = SameStageLinker
+        .resolve(program, stage, &Callee::Function(function))?
+        .specialization;
+    let returns = match program
+        .stage(stage)
+        .ok_or(InterpreterError::MissingStage(stage))?
+    {
+        Stage::Source(info) => root.get_info(info).and_then(|f| f.return_types(info)),
+        Stage::Lowered(info) => root.get_info(info).and_then(|f| f.return_types(info)),
+    }
+    .ok_or(InterpreterError::Custom("demand root has no signature"))?;
+    DemandAnalysis::<_>::new(program).analyze(
+        stage,
+        Callee::Specialized(root),
+        std::iter::repeat_n(Demand::Live, returns.len()),
+    )
 }
