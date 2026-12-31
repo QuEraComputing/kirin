@@ -116,12 +116,17 @@ pub trait HasTypeSig<S: IndexKind, C> {
     /// [static-only](StaticRole::StaticOnly) statement. Realization replaces
     /// local unknowns with code computing the value that inference chose, and
     /// deletes static-only statements.
-    fn role(&self) -> StaticRole {
-        StaticRole::Runtime
-    }
+    ///
+    /// There is no default, so that a language enum that forwards `type_sig`
+    /// to the dialects it wraps cannot forget to forward the role too.
+    fn role(&self) -> StaticRole;
 }
 
 /// What a call statement calls: a function, or a stage-local name for one.
+///
+/// Signatures are inferred per function, so a staged or specialized function
+/// cannot be a callee here. A call statement with such a target returns
+/// [`SigError::UnsupportedCallee`] from [`HasTypeSig::type_sig`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Callee {
     Function(Function),
@@ -129,6 +134,11 @@ pub enum Callee {
 }
 
 /// A function's signature, as inference infers it.
+///
+/// Its terms belong to the [`Statics`] they were allocated in. A
+/// [`SigContext`] that a call reads it from must use the same one.
+///
+/// The derived `PartialEq` is shallow, as [`TypeSig`]'s is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FunctionSig<S> {
     /// One argument entry per parameter that callers write, and one result
@@ -234,6 +244,11 @@ impl<'a, S: IndexKind, C> SigContext<'a, S, C> {
     /// A context inside a program: `signatures` are the functions inferred
     /// so far, and `resolve` turns a stage-local name into a function, e.g.
     /// with [`Program::resolve_function`](kirin_ir::Program::resolve_function).
+    ///
+    /// The terms of all `signatures` must be allocated in `statics`: a call's
+    /// signature reuses the callee's term ids, and nothing detects ids that
+    /// come from other statics. `signatures` holds one signature per function,
+    /// so it covers a single stage.
     pub fn new(
         statics: &'a mut Statics<S, C>,
         signatures: &'a HashMap<Function, FunctionSig<S>>,

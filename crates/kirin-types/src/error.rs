@@ -17,6 +17,10 @@ pub enum SigError {
     /// The callee's name does not resolve to a function.
     #[error("symbol {0:?} does not name a function")]
     UnresolvedSymbol(Symbol),
+    /// The callee is one staged or specialized version of a function, but
+    /// signatures are inferred per function.
+    #[error("a call of a staged or specialized function has no signature yet")]
+    UnsupportedCallee,
 }
 
 /// A static term that has no kind. `term` is where the error was found;

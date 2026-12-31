@@ -65,6 +65,10 @@ impl HasTypeSig<IntKind, TestCon> for If {
             implicit: vec![],
         })
     }
+
+    fn role(&self) -> StaticRole {
+        StaticRole::Runtime
+    }
 }
 
 /// `for %i in %s..%e step %z iter_args(..) do {..}`, with the fields of
@@ -111,6 +115,10 @@ impl HasTypeSig<IntKind, TestCon> for For {
             implicit: vec![],
         })
     }
+
+    fn role(&self) -> StaticRole {
+        StaticRole::Runtime
+    }
 }
 
 /// `constant <value>`: a signature that depends on an attribute.
@@ -129,6 +137,10 @@ impl HasTypeSig<IntKind, TestCon> for Constant {
             blocks: vec![],
             implicit: vec![],
         })
+    }
+
+    fn role(&self) -> StaticRole {
+        StaticRole::Runtime
     }
 }
 
@@ -241,8 +253,61 @@ fn a_signature_may_depend_on_attributes() {
     assert!(!f.statics.term_eq(five.sig.results[0], six.sig.results[0]));
 }
 
+/// `Int X;`: a local unknown.
+struct Unknown;
+
+impl HasTypeSig<IntKind, TestCon> for Unknown {
+    /// `∀n:int. [] ⇒ [int(n)]`
+    fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntKind>, SigError> {
+        let statics = cx.statics();
+        let n = statics.alloc(StaticTerm::Bound(0));
+        let int_n = int_con(statics, IntStaticCon::IntOf, vec![n]);
+        Ok(StatementSig {
+            sig: universal(vec![int()], vec![], vec![], vec![int_n]),
+            blocks: vec![],
+            implicit: vec![],
+        })
+    }
+
+    fn role(&self) -> StaticRole {
+        StaticRole::LocalUnknown
+    }
+}
+
+/// A language that wraps two dialects.
+enum Language {
+    Constant(Constant),
+    Unknown(Unknown),
+}
+
+impl HasTypeSig<IntKind, TestCon> for Language {
+    fn type_sig(&self, cx: &mut TestCx<'_>) -> Result<StatementSig<IntKind>, SigError> {
+        match self {
+            Self::Constant(inner) => inner.type_sig(cx),
+            Self::Unknown(inner) => inner.type_sig(cx),
+        }
+    }
+
+    fn role(&self) -> StaticRole {
+        match self {
+            Self::Constant(inner) => inner.role(),
+            Self::Unknown(inner) => inner.role(),
+        }
+    }
+}
+
 #[test]
-fn statements_run_unless_they_say_otherwise() {
-    assert_eq!(If.role(), StaticRole::Runtime);
-    assert_eq!(Constant { value: 1 }.role(), StaticRole::Runtime);
+fn a_language_forwards_signatures_and_roles() {
+    let mut f = Fixture::new();
+    let constant = Language::Constant(Constant { value: 5 });
+    let unknown = Language::Unknown(Unknown);
+    assert_eq!(constant.role(), StaticRole::Runtime);
+    assert_eq!(unknown.role(), StaticRole::LocalUnknown);
+
+    let sig = sig_of(&unknown, &mut f.statics);
+    assert_eq!(f.statics.check_statement_sig(&sig), Ok(()));
+    assert_eq!(
+        f.statics.display_sig(&sig.sig).to_string(),
+        "∀a0: int. [] ⇒ [int(a0)]"
+    );
 }
