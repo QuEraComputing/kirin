@@ -79,6 +79,9 @@ pub struct StatementSig<S> {
     ///   the statement's static arguments or the block's other entries.
     /// - The guards are what the body may assume: the statement establishes
     ///   them whenever it enters the block.
+    /// - The existentials and asserts are what the body must provide: its
+    ///   terminator chooses the witnesses and must prove the asserts, and the
+    ///   statement may assume them.
     pub blocks: Vec<TypeSig<S>>,
 }
 

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Fixture, TestCon, TestTerm, boolean, int, types, universal};
+use common::{Fixture, TestCon, boolean, int, types, universal};
 use kirin_types::{
     BoolStaticCon, HasTypeSig, IntKind, IntKindT, IntStaticCon, KindError, KindValue, StatementSig,
     StaticTerm, StaticTermId, Statics, TypeSig,
@@ -8,16 +8,12 @@ use kirin_types::{
 
 type TestStatics = Statics<IntKind, TestCon>;
 
-fn alloc(statics: &mut TestStatics, term: TestTerm) -> StaticTermId {
-    statics.alloc(term)
-}
-
 fn int_con(
     statics: &mut TestStatics,
     con: IntStaticCon<IntKind>,
     args: Vec<StaticTermId>,
 ) -> StaticTermId {
-    alloc(statics, StaticTerm::Constructor(TestCon::Int(con), args))
+    statics.alloc(StaticTerm::Constructor(TestCon::Int(con), args))
 }
 
 fn bool_con(
@@ -25,11 +21,11 @@ fn bool_con(
     con: BoolStaticCon<IntKind>,
     args: Vec<StaticTermId>,
 ) -> StaticTermId {
-    alloc(statics, StaticTerm::Constructor(TestCon::Bool(con), args))
+    statics.alloc(StaticTerm::Constructor(TestCon::Bool(con), args))
 }
 
 fn int_lit(statics: &mut TestStatics, n: i64) -> StaticTermId {
-    alloc(statics, StaticTerm::Lit(KindValue::Index(IntKindT(n))))
+    statics.alloc(StaticTerm::Lit(KindValue::Index(IntKindT(n))))
 }
 
 /// `if %cond then {..} else {..}`, with the fields of `kirin_scf::If`.
@@ -42,8 +38,8 @@ impl HasTypeSig<IntKind, TestCon> for If {
     /// ```
     fn type_sig(&self, statics: &mut TestStatics) -> StatementSig<IntKind> {
         let (tau, b) = (
-            alloc(statics, StaticTerm::Bound(1)),
-            alloc(statics, StaticTerm::Bound(0)),
+            statics.alloc(StaticTerm::Bound(1)),
+            statics.alloc(StaticTerm::Bound(0)),
         );
         let bool_b = bool_con(statics, BoolStaticCon::BoolOf, vec![b]);
         let not_b = bool_con(statics, BoolStaticCon::Not, vec![b]);
@@ -69,7 +65,7 @@ impl HasTypeSig<IntKind, TestCon> for For {
     ///   { body: ∀i: int. [i ≥ s, e ≥ i + 1] ⊃ [int(i), τ̄] ⇒ [τ̄] }
     /// ```
     fn type_sig(&self, statics: &mut TestStatics) -> StatementSig<IntKind> {
-        let [s, e, z, tau] = [3, 2, 1, 0].map(|i| alloc(statics, StaticTerm::Bound(i)));
+        let [s, e, z, tau] = [3, 2, 1, 0].map(|i| statics.alloc(StaticTerm::Bound(i)));
         let one = int_lit(statics, 1);
         let positive = int_con(statics, IntStaticCon::Geq, vec![z, one]);
         let [int_s, int_e, int_z] =
@@ -82,7 +78,7 @@ impl HasTypeSig<IntKind, TestCon> for For {
         );
 
         // under the body's `∀i` too: everything else moves out by one
-        let [s, e, tau, i] = [4, 3, 1, 0].map(|i| alloc(statics, StaticTerm::Bound(i)));
+        let [s, e, tau, i] = [4, 3, 1, 0].map(|i| statics.alloc(StaticTerm::Bound(i)));
         let from_start = int_con(statics, IntStaticCon::Geq, vec![i, s]);
         let next = int_con(statics, IntStaticCon::Add, vec![i, one]);
         let before_end = int_con(statics, IntStaticCon::Geq, vec![e, next]);

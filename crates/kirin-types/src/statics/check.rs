@@ -22,6 +22,9 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// The signature must be in prenex form: no argument or result may
     /// contain a `∀`, `∃`, `⊃` or `∧` anywhere; those belong in the
     /// signature's own fields.
+    ///
+    /// Free variables are allowed, but no use instantiates them: all uses
+    /// share them. [`close`](Self::close) turns them into quantifiers.
     pub fn check_sig(&self, sig: &TypeSig<B>) -> Result<(), KindError<B>> {
         self.check_sig_under(sig, &[])
     }
@@ -46,6 +49,10 @@ impl<B: IndexKind, C: StaticSig<B>> Statics<B, C> {
     /// Checks that `sig` and each of its block signatures are well-formed, as
     /// [`check_sig`](Self::check_sig) does. Each block is checked under the
     /// statement's quantifiers, then its own.
+    ///
+    /// This does not see the statement, so the caller must compare the number
+    /// of entries and blocks, and each entry's kind, with the statement's
+    /// fields.
     pub fn check_statement_sig(&self, sig: &StatementSig<B>) -> Result<(), KindError<B>> {
         self.check_sig(&sig.sig)?;
         for block in &sig.blocks {
@@ -163,7 +170,10 @@ impl<'a, B: IndexKind, C: StaticSig<B>> KindChecker<'a, B, C> {
             return Err(KindError::KindMismatch {
                 term: entry,
                 shown: self.shown(entry),
-                expected: BaseKind::Type.into(),
+                expected: match found {
+                    Kind::Base(_) => Kind::Base(BaseKind::Type),
+                    Kind::Seq(_) => Kind::Seq(BaseKind::Type),
+                },
                 found,
             });
         }

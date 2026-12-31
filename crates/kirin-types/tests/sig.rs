@@ -2,7 +2,8 @@ mod common;
 
 use common::{Fixture, TestCon, boolean, int, ty, types, universal};
 use kirin_types::{
-    BaseKind, BoolStaticCon, IntKind, IntStaticCon, KindError, StaticTerm, StaticTermId, TypeSig,
+    BaseKind, BoolStaticCon, IntKind, IntStaticCon, Kind, KindError, StaticTerm, StaticTermId,
+    TypeSig,
 };
 
 /// The number of items in the list `term`.
@@ -145,6 +146,19 @@ fn entries_are_types_or_lists_of_types() {
             shown: "1".into(),
             expected: ty(),
             found: int()
+        })
+    );
+
+    // a list of another kind should have been a list of types
+    let ints = f.term(StaticTerm::Seq(BaseKind::Index(IntKind), vec![one]));
+    let sig = universal(vec![], vec![], vec![ints], vec![]);
+    assert_eq!(
+        f.statics.check_sig(&sig),
+        Err(KindError::KindMismatch {
+            term: ints,
+            shown: "[1]".into(),
+            expected: types(),
+            found: Kind::Seq(BaseKind::Index(IntKind)),
         })
     );
 }
