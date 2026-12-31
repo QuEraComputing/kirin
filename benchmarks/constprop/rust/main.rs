@@ -2,8 +2,8 @@
 use std::{hint::black_box, io::Read, time::Instant};
 
 use kirin::prelude::*;
-use kirin_constprop::{ConstProp, ConstPropValue};
-use kirin_interpreter::{InterpreterError, expect_single};
+use kirin_constprop::{ConstProp, ConstPropSummaryKey, ConstPropValue};
+use kirin_interpreter::{AnalysisResults, ForwardEval, InterpreterError, expect_single};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +14,7 @@ use common::{BenchmarkLanguage, workload};
 
 type IR = Program<StageInfo<BenchmarkLanguage>>;
 type V = ConstPropValue<i64>;
+type Results = AnalysisResults<ConstPropSummaryKey<i64>, SSAValue, V, ForwardEval>;
 
 /// An abstract argument tuple; `null` is an unknown (top) argument.
 #[derive(Deserialize)]
@@ -42,7 +43,11 @@ impl Input {
     }
 }
 
-fn project(result: &Result<V, InterpreterError>) -> Value {
+fn project(result: Result<Results, InterpreterError>) -> Value {
+    let result = result.and_then(|results| match results.response(results.root()) {
+        Some(values) => expect_single::<V, InterpreterError>(values),
+        None => Ok(V::Bottom),
+    });
     match result {
         Ok(V::Const(c)) => json!(c),
         Ok(V::Top) => json!("top"),
@@ -59,24 +64,20 @@ fn main() {
     let mut ir = IR::new();
     ir.parse(&workload::workload(&request.family, request.size))
         .expect("generated workload parses");
-    // Returns the analysis with its result so fact-store destruction stays outside the timer.
+    // The owned results keep the fact store alive until after timing stops.
     let analyze = |args: [V; 4]| {
-        let mut analysis = ConstProp::<_, i64, InterpreterError>::new(&ir);
-        let result = analysis
-            .analyze_by_name("test", "benchmark", args)
-            .and_then(expect_single::<V, InterpreterError>);
-        (analysis, result)
+        ConstProp::<_, i64, InterpreterError>::new(&ir).analyze_by_name("test", "benchmark", args)
     };
     let check: Vec<_> = request
         .check
         .iter()
-        .map(|input| project(&analyze(input.args()).1))
+        .map(|input| project(analyze(input.args())))
         .collect();
     let time: Vec<_> = request
         .time
         .iter()
         .map(|input| {
-            let result = project(&analyze(input.args()).1);
+            let result = project(analyze(input.args()));
             for _ in 0..request.warmups {
                 drop(black_box(analyze(input.args())));
             }
