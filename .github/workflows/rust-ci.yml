@@ -54,9 +54,13 @@ jobs:
         # Compile-fail snapshots include standard-library source excerpts.
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component rust-src
       - uses: Swatinem/rust-cache@v2
-      - name: Build workspace
-        run: cargo "+$RUST_TOOLCHAIN" build --workspace --all-targets --locked
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.23.0"
       - name: Test workspace (including doctests)
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
         run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
 
   # The one check to require in the branch ruleset: it passes only when every
