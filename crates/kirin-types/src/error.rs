@@ -29,6 +29,12 @@ pub enum KindError<B> {
         found: Kind<B>,
     },
     #[error(
+        "`{shown}` is quantified, guarded or asserting, so it cannot occur in a signature's \
+         arguments, results or static arguments; a signature states these in its own \
+         quantifiers, guards, existentials and asserts"
+    )]
+    NotPrenex { term: StaticTermId, shown: String },
+    #[error(
         "`{shown}` evaluates to a value of kind `{found}`, but its signature's result is `{expected}`"
     )]
     EvalKind {

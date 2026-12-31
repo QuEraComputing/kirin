@@ -6,9 +6,11 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     /// Apply static arguments to a binder term's body. For example,
     ///   - `∀x:σ. T`: Static argument `a` substitutes for `x` in `T`
     ///   - `∃x:σ. T`: Static argument `a` substitutes for `x` in `T`
-    ///   - A statement's signature: The statement's static arguments
-    ///     substitute for the quantifiers in the signature's guards,
-    ///     arguments, and results.
+    ///   - [`TypeSig`](crate::TypeSig): A statement's static arguments
+    ///     substitute for the quantifiers in the signature's guards and
+    ///     arguments. Its asserts and results are also under the
+    ///     existentials, so they take the static arguments followed by the
+    ///     existentials' witnesses.
     ///
     /// The caller is expected to remove the binder term itself (e.g.
     /// [`StaticTerm::Forall`] or [`StaticTerm::Exists`]).
@@ -19,7 +21,7 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     ///     back in `args`,
     ///  2. Lowers the variables of binders outside the replaced ones by the
     ///     number of arguments, i.e. 1 in the case of Forall/Exists, and
-    ///     args.len() in the case of a statement signature's quantifiers.
+    ///     args.len() in the case of a `TypeSig`'s quantifiers.
     ///
     /// Variables bound inside `term` stay as they are.
     ///
