@@ -193,6 +193,12 @@ impl std::error::Error for DeriveError {}
 /// step. Both sides are retained because the difference is the diagnosis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mismatch {
+    /// The reverse-use position cache of `value` disagrees with its use list:
+    /// at `site`, or, for `None`, in whether the list is tracked at all. Only
+    /// reported when [`StageInfo::set_use_positions`](crate::StageInfo::set_use_positions)
+    /// turned the cache on.
+    PositionCache { value: SSAValue, site: Option<Use> },
+
     /// `SSAInfo::uses` disagrees for `value`.
     Uses {
         value: SSAValue,
@@ -246,6 +252,13 @@ pub enum Mismatch {
 impl fmt::Display for Mismatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Mismatch::PositionCache { value, site: None } => {
+                write!(f, "position cache tracks a short use list of {value}")
+            }
+            Mismatch::PositionCache {
+                value,
+                site: Some(site),
+            } => write!(f, "position cache disagrees on use {site:?} of {value}"),
             Mismatch::Uses {
                 value,
                 installed,

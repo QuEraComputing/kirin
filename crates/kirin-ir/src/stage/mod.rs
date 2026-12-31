@@ -5,6 +5,7 @@ mod error;
 mod helpers;
 pub(crate) mod info;
 mod meta;
+pub(crate) mod positions;
 mod program_impl;
 mod slot;
 mod storage;
