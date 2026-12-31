@@ -332,7 +332,11 @@ The frames defined with the engine encode things no dialect gets to define:
   per variant of a `Body` defined in the IR. That a block is a linear statement
   sequence, that a CFG follows jump edges, and that a digraph runs in dependency
   order are facts about the representation, identical for every language, so
-  there is exactly one walker each. (`UnGraph` has no default walker, since an
+  there is exactly one walker each. The default digraph schedule preserves
+  stored node order when all dependencies point forward. Otherwise it uses a
+  topological sort and rejects cycles. Express required ordering with edges,
+  since graph edits can change node order.
+  (`UnGraph` has no default walker, since an
   undirected graph has no inherent execution order.)
 - `CallFrame` can be thought of as interpreter runtime bookkeeping. It holds the
   callee’s `EnvIndex` and where its returned values must go. Despite the name,
