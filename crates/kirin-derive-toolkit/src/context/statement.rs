@@ -15,10 +15,34 @@ pub struct StatementContext<'ir, L: Layout> {
     pub is_wrapper: bool,
     /// The wrapper metadata, if `#[wraps]` is present.
     pub wrapper: Option<&'ir Wrapper>,
-    /// The Rust type of the wrapped value (e.g., `InnerOp`), if `#[wraps]` is present.
+    /// The delegated type (e.g., `InnerOp`), if `#[wraps]` is present.
+    ///
+    /// This is [`Wrapper::ty`]: for a `Box<InnerOp>` field it is still
+    /// `InnerOp`, not the field's declared type ([`Wrapper::field_ty`]).
     pub wrapper_type: Option<&'ir syn::Type>,
-    /// Token expression to access the wrapper field binding (e.g., `inner` or `field_0`).
+    /// Shared borrow of the delegated value, of type `&wrapper_type`, built
+    /// from the field binding of [`Self::pattern`] matched against `&self`
+    /// (e.g., `inner`, or `&**(inner)` for a `Box<InnerOp>` field).
+    ///
+    /// Use [`Self::wrapper_binding_mut`] for `&mut self` methods.
     pub wrapper_binding: Option<proc_macro2::TokenStream>,
+    /// Mutable borrow of the delegated value, of type `&mut wrapper_type`,
+    /// built from the same field binding matched against `&mut self`
+    /// (e.g., `inner`, or `&mut **(inner)` for a `Box<InnerOp>` field).
+    pub wrapper_binding_mut: Option<proc_macro2::TokenStream>,
+}
+
+impl<L: Layout> StatementContext<'_, L> {
+    /// The delegated-value borrow matching the method receiver: the shared
+    /// [`Self::wrapper_binding`] for `&self`, or [`Self::wrapper_binding_mut`]
+    /// for `&mut self`.
+    pub fn wrapper_binding_for(&self, mutable: bool) -> Option<&proc_macro2::TokenStream> {
+        if mutable {
+            self.wrapper_binding_mut.as_ref()
+        } else {
+            self.wrapper_binding.as_ref()
+        }
+    }
 }
 
 pub(crate) fn build_statement_context<'ir, L: Layout>(
@@ -56,7 +80,11 @@ pub(crate) fn build_statement_context<'ir, L: Layout>(
     let wrapper_type = stmt.wraps.as_ref().map(|w| &w.ty);
     let wrapper_binding = stmt.wraps.as_ref().map(|w| {
         let name = w.field.name();
-        quote::quote! { #name }
+        w.borrow(quote::quote! { #name })
+    });
+    let wrapper_binding_mut = stmt.wraps.as_ref().map(|w| {
+        let name = w.field.name();
+        w.borrow_mut(quote::quote! { #name })
     });
 
     StatementContext {
@@ -66,5 +94,6 @@ pub(crate) fn build_statement_context<'ir, L: Layout>(
         wrapper,
         wrapper_type,
         wrapper_binding,
+        wrapper_binding_mut,
     }
 }

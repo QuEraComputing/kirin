@@ -1,6 +1,6 @@
 use crate::codegen::ConstructorBuilder;
 use crate::context::InputMeta;
-use crate::ir::fields::{Collection, FieldCategory, FieldIndex, FieldInfo};
+use crate::ir::fields::{Collection, FieldCategory, FieldInfo, Wrapper};
 use crate::ir::{self, BuilderOptions, StandardLayout};
 use crate::misc::{is_type, to_snake_case};
 use quote::{format_ident, quote};
@@ -12,15 +12,12 @@ pub(super) struct StatementInfo {
     pub(super) fields: Vec<FieldInfo<StandardLayout>>,
     pub(super) build_fn_name: syn::Ident,
     pub(super) constructor_name: syn::Ident,
-    pub(super) is_wrapper: bool,
-    pub(super) wrapper_type: Option<syn::Type>,
-    pub(super) wrapper_field: Option<FieldIndex>,
+    pub(super) wrapper: Option<Wrapper>,
 }
 
-/// The op's name in generated function names: the statement's Rust name in
-/// snake case. So `Add` gives builder name `op_add` and constructor name
-/// `new_add`.
-fn op_name(statement: &ir::Statement<StandardLayout>) -> String {
+/// The statement's name in generated function names: its Rust name in snake
+/// case. So `Add` gives builder name `op_add` and constructor name `new_add`.
+fn statement_name(statement: &ir::Statement<StandardLayout>) -> String {
     to_snake_case(statement.name.to_string())
 }
 
@@ -29,7 +26,11 @@ pub(super) fn build_fn_name(
     statement: &ir::Statement<StandardLayout>,
 ) -> syn::Ident {
     let default_name = if is_enum {
-        format_ident!("op_{}", op_name(statement), span = statement.name.span())
+        format_ident!(
+            "op_{}",
+            statement_name(statement),
+            span = statement.name.span()
+        )
     } else {
         format_ident!("new", span = statement.name.span())
     };
@@ -43,9 +44,13 @@ pub(super) fn build_fn_name(
 }
 
 /// The name of the constructor returning the statement as a value:
-/// `new_{op}` for enum variants and structs alike.
+/// `new_{stmt}` for enum variants and structs alike.
 pub(super) fn constructor_name(statement: &ir::Statement<StandardLayout>) -> syn::Ident {
-    format_ident!("new_{}", op_name(statement), span = statement.name.span())
+    format_ident!(
+        "new_{}",
+        statement_name(statement),
+        span = statement.name.span()
+    )
 }
 
 fn build_result_module_name(input: &InputMeta) -> syn::Ident {
@@ -297,7 +302,7 @@ fn build_fn_body(
     let statement_id = statement_id_name(info);
     let let_inputs = build_fn_let_inputs(info, &input.ir_type);
     let arg_type_checks = build_fn_arg_type_checks(info, crate_path);
-    let let_results = let_name_eq_result_value(info, result_name_map, crate_path);
+    let let_results = let_name_eq_result_value(info, result_name_map);
 
     let is_tuple = info.fields.iter().all(|f| f.ident.is_none());
     // For Result fields with non-Copy collections (Vec, Option), clone when
@@ -332,14 +337,13 @@ fn build_fn_body(
     let result_names = result_names(info);
 
     quote! {{
-        let #statement_id = stage.statement_arena().next_id();
         #(#let_inputs)*
         #(#arg_type_checks)*
         #let_results
 
-        stage
+        let #statement_id = stage
             .statement()
-            .definition(<Lang as ::core::convert::From<#self_ty>>::from(#constructor))
+            .definition(<#self_ty as #crate_path::Embed<Lang, Route>>::embed(#constructor))
             .new();
 
         #build_result_path {
@@ -349,96 +353,48 @@ fn build_fn_body(
     }}
 }
 
-/// Returns `true` if any Result field in `info` uses a dynamic collection
-/// (`Vec` or `Option`), requiring a runtime result-index counter.
-fn has_dynamic_result_index(info: &StatementInfo) -> bool {
-    info.fields.iter().any(|f| {
-        f.category() == FieldCategory::Result && !matches!(f.collection, Collection::Single)
-    })
-}
-
+/// Allocate each result field's values with `statement_result()`; inserting
+/// the statement binds them by their position in its result list.
 fn let_name_eq_result_value(
     info: &StatementInfo,
     result_name_map: &std::collections::HashMap<usize, syn::Ident>,
-    crate_path: &syn::Path,
 ) -> proc_macro2::TokenStream {
     let mut results = Vec::new();
-    let statement_id = statement_id_name(info);
-    let dynamic = has_dynamic_result_index(info);
-
-    // When any Vec/Option result field is present, we track result_index at runtime.
-    // Otherwise we use compile-time literal indices.
-    let mut static_index = 0usize;
-    if dynamic {
-        results.push(quote! {
-            let mut __result_index: usize = 0;
-        });
-    }
-
     for field in info.fields.iter() {
         if field.category() != FieldCategory::Result {
             continue;
         }
-        let collection = &field.collection;
         let ssa_ty = field.ssa_type().expect("Result field must have ssa_type");
         let name = result_name_map
             .get(&field.index)
             .cloned()
             .unwrap_or_else(|| format_ident!("result", span = info.name.span()));
+        let new_result = quote! {
+            stage.statement_result().ty(Lang::Type::from(#ssa_ty)).new()
+        };
 
-        match collection {
-            Collection::Single => {
-                let index_expr = if dynamic {
-                    quote! { __result_index }
-                } else {
-                    let idx = static_index;
-                    quote! { #idx }
-                };
-                results.push(quote! {
-                    let #name: ResultValue = stage
-                        .ssa()
-                        .kind(#crate_path::BuilderSSAKind::Result(#statement_id, #index_expr))
-                        .ty(Lang::Type::from(#ssa_ty))
-                        .new()
-                        .into();
-                });
-                static_index += 1;
-                if dynamic {
-                    results.push(quote! { __result_index += 1; });
-                }
-            }
+        results.push(match field.collection {
+            Collection::Single => quote! {
+                let #name: ResultValue = #new_result;
+            },
             Collection::Vec => {
                 let count_param = format_ident!("{}_count", name);
-                results.push(quote! {
-                    let #name: Vec<ResultValue> = (0..#count_param).map(|__i| {
-                        stage
-                            .ssa()
-                            .kind(#crate_path::BuilderSSAKind::Result(#statement_id, __result_index + __i))
-                            .ty(Lang::Type::from(#ssa_ty))
-                            .new()
-                            .into()
-                    }).collect();
-                    __result_index += #count_param;
-                });
+                quote! {
+                    let #name: Vec<ResultValue> =
+                        (0..#count_param).map(|_| #new_result).collect();
+                }
             }
             Collection::Option => {
                 let has_param = format_ident!("has_{}", name);
-                results.push(quote! {
+                quote! {
                     let #name: Option<ResultValue> = if #has_param {
-                        let __val = stage
-                            .ssa()
-                            .kind(#crate_path::BuilderSSAKind::Result(#statement_id, __result_index))
-                            .ty(Lang::Type::from(#ssa_ty))
-                            .new()
-                            .into();
-                        __result_index += 1;
-                        Some(__val)
+                        Some(#new_result)
                     } else {
                         None
                     };
-                });
+                }
             }
-        }
+        });
     }
     quote! { #(#results)* }
 }
@@ -449,7 +405,7 @@ pub(super) fn build_fn_for_statement(
     crate_path: &syn::Path,
     is_enum: bool,
 ) -> darling::Result<proc_macro2::TokenStream> {
-    if info.is_wrapper {
+    if info.wrapper.is_some() {
         return Ok(proc_macro2::TokenStream::new());
     }
 
@@ -491,14 +447,18 @@ pub(super) fn build_fn_for_statement(
     let constructor_fn = super::constructor::constructor_fn(info, input);
     let fn_tokens = quote! {
         #[allow(clippy::too_many_arguments)]
-        pub fn #build_fn_name<Lang>(stage: &mut impl #crate_path::AsBuildStage<Lang>, #(#inputs),*) -> #build_result_path
+        pub fn #build_fn_name<Lang, Route>(
+            stage: &mut impl #crate_path::AsBuildStage<Lang>,
+            #(#inputs),*
+        ) -> #build_result_path
         where
-            Lang: #crate_path::Dialect + ::core::convert::From<#self_ty>,
+            Lang: #crate_path::Dialect,
+            #self_ty: #crate_path::Embed<Lang, Route>,
             Lang::Type: From<#ir_type>
             #placeholder_bound
             #resolution_bound
         {
-            let stage = stage.as_build_stage();
+            let stage = &mut stage.as_build_stage();
             #body
         }
 
@@ -647,17 +607,9 @@ where
 pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2::TokenStream {
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let name = &input.name;
-    let wrapper_ty = info
-        .wrapper_type
-        .clone()
-        .unwrap_or_else(|| syn::parse_quote!(()));
-
-    // Determine if the wrapper field itself is a tuple (positional) field.
-    let wrapper_is_tuple = info
-        .wrapper_field
-        .as_ref()
-        .map(|f| f.ident.is_none())
-        .unwrap_or(true);
+    let wrapper = info.wrapper.as_ref().expect("From impl requires a wrapper");
+    let wrapper_ty = &wrapper.ty;
+    let value = wrapper.store(quote!(value));
 
     let let_name_eq_input: Vec<_> = info
         .fields
@@ -686,13 +638,7 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
     };
 
     if info.fields.is_empty() {
-        // P1-11: Use wrapper_is_tuple to determine tuple vs named constructor.
-        let initialization = if wrapper_is_tuple {
-            quote! { (value) }
-        } else {
-            let wrapper_name = info.wrapper_field.as_ref().unwrap().name();
-            quote! { { #wrapper_name: value } }
-        };
+        let initialization = wrapper.single_field(value);
 
         quote! {
             #[automatically_derived]
@@ -704,12 +650,8 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
         }
     } else {
         // P1-10: Build constructor that includes BOTH the wrapper field and extra fields.
-        let wrapper_field_ref = info
-            .wrapper_field
-            .as_ref()
-            .expect("wrapper field should be present when is_wrapper is true");
-
-        let constructor = if wrapper_is_tuple {
+        let wrapper_field_ref = &wrapper.field;
+        let constructor = if wrapper_field_ref.ident.is_none() {
             // Tuple variant/struct: position matters. Build a full positional list
             // where the wrapper index gets `value` and extras get their defaulted names.
             let wrapper_idx = wrapper_field_ref.index;
@@ -718,7 +660,7 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
             let mut extra_iter = info.fields.iter();
             for i in 0..total_fields {
                 if i == wrapper_idx {
-                    values.push(quote! { value });
+                    values.push(value.clone());
                 } else {
                     let field = extra_iter
                         .next()
@@ -746,9 +688,9 @@ pub(super) fn from_impl(input: &InputMeta, info: &StatementInfo) -> proc_macro2:
                 .collect();
             if input.is_enum {
                 let variant_name = &info.name;
-                quote! { Self::#variant_name { #wrapper_name: value, #(#extra_assigns),* } }
+                quote! { Self::#variant_name { #wrapper_name: #value, #(#extra_assigns),* } }
             } else {
-                quote! { Self { #wrapper_name: value, #(#extra_assigns),* } }
+                quote! { Self { #wrapper_name: #value, #(#extra_assigns),* } }
             }
         };
 
@@ -804,9 +746,7 @@ mod tests {
             fields,
             build_fn_name: format_ident!("op_{}", name.to_lowercase()),
             constructor_name: format_ident!("new_{}", name.to_lowercase()),
-            is_wrapper: false,
-            wrapper_type: None,
-            wrapper_field: None,
+            wrapper: None,
         }
     }
 
@@ -843,8 +783,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("vec_result_value_let_name", formatted);
     }
@@ -859,8 +798,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("option_result_value_let_name", formatted);
     }
@@ -907,8 +845,7 @@ mod tests {
             ],
         );
         let name_map = result_name_map_from(&info);
-        let crate_path: syn::Path = syn::parse_quote!(kirin_ir);
-        let tokens = let_name_eq_result_value(&info, &name_map, &crate_path);
+        let tokens = let_name_eq_result_value(&info, &name_map);
         let formatted = crate::test_util::rustfmt_tokens(&tokens);
         insta::assert_snapshot!("single_result_value_let_name", formatted);
     }

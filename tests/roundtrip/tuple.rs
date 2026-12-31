@@ -55,6 +55,19 @@ fn test_unpack_single_result_roundtrip() {
     );
 }
 
+#[test]
+fn test_unpack_repeated_result_name_is_an_error() {
+    let (_, statement) = roundtrip::try_emit_statement::<TupleLanguage>(
+        "%a, %a = unpack %t -> i32, i32",
+        &[("t", ArithType::I32)],
+    );
+    let err = statement.expect_err("a repeated result name must not parse");
+    assert!(
+        err.to_string().contains("duplicate SSA definition"),
+        "unexpected error: {err}"
+    );
+}
+
 // --- Program-level roundtrip tests ---
 
 #[test]

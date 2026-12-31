@@ -72,7 +72,7 @@ pub struct StatementSig<S> {
 /// Generic over the kinds `S` and constructors `C`, so that a dialect can
 /// state its signatures for any language whose kinds and constructors
 /// include its own, e.g. `impl<S, C> HasTypeSig<S, C> for Add where C:
-/// From<IntStaticCon>`.
+/// From<IntStaticCon<S>>`.
 pub trait HasTypeSig<S: IndexKind, C> {
     /// The signature of `self`, with its terms allocated in `statics`. It may
     /// depend on the statement's attributes, e.g. `constant 5 : [] ⇒ [int(5)]`.

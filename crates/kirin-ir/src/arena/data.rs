@@ -12,6 +12,7 @@ use super::journal::Frame;
     ))
 )]
 pub struct Arena<I: Identifier, T> {
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_items"))]
     pub(crate) items: Vec<Item<T>>,
     /// The slots below this are sealed: the stage's derived metadata covers
     /// them, so they need not be derived again until one changes. See
@@ -34,6 +35,17 @@ pub struct Arena<I: Identifier, T> {
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(super) frames: Vec<Frame<T>>,
     marker: std::marker::PhantomData<I>,
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_items<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Item<T>>, D::Error> {
+    let items = <Vec<Item<T>> as serde::Deserialize>::deserialize(deserializer)?;
+    if items.len() > Id::MAX_SLOTS {
+        return Err(serde::de::Error::custom("too many arena slots"));
+    }
+    Ok(items)
 }
 
 /// A copy of the arena as it is now: its items, seal and derivation, but
@@ -91,8 +103,10 @@ impl<I: Identifier, T> Arena<I, T> {
         (!self.written).then_some(self.sealed)
     }
 
+    /// The next slot. Panics if all `u32::MAX` slots have been allocated,
+    /// including deleted slots.
     pub fn next_id(&self) -> I {
-        I::from(Id(self.items.len()))
+        I::from(Id::from_raw(self.items.len()))
     }
 
     /// Returns the total number of slots (including deleted tombstones).
@@ -101,11 +115,17 @@ impl<I: Identifier, T> Arena<I, T> {
         self.items.len()
     }
 
+    /// Allocated slot capacity, including tombstones and spare slots.
+    pub fn capacity(&self) -> usize {
+        self.items.capacity()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
     /// Allocate a new item in the arena and return its identifier.
+    /// Panics on ID exhaustion, as in [`Self::next_id`].
     #[must_use]
     pub fn alloc(&mut self, item: T) -> I {
         let id = self.next_id();
@@ -116,6 +136,10 @@ impl<I: Identifier, T> Arena<I, T> {
     /// Append items after the last slot, keeping their deletion flags. An
     /// empty arena takes the vector over rather than copying it.
     pub(crate) fn append(&mut self, mut items: Vec<Item<T>>) {
+        assert!(
+            items.len() <= Id::MAX_SLOTS - self.len(),
+            "too many arena slots"
+        );
         if self.items.is_empty() {
             self.items = items;
         } else {
@@ -123,6 +147,8 @@ impl<I: Identifier, T> Arena<I, T> {
         }
     }
 
+    /// Construct an item with its assigned identifier. Panics before calling
+    /// `f` on ID exhaustion, as in [`Self::next_id`].
     #[must_use]
     pub fn alloc_with_id(&mut self, f: impl FnOnce(I) -> T) -> I {
         let id = self.next_id();
@@ -206,6 +232,15 @@ impl<I: Identifier, T> Arena<I, T> {
 
     pub fn iter(&self) -> impl Iterator<Item = &Item<T>> {
         self.items.iter().filter(|arena_item| !arena_item.deleted)
+    }
+
+    /// Live items paired with their identifiers, in arena order.
+    pub(crate) fn iter_with_ids(&self) -> impl Iterator<Item = (I, &Item<T>)> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, arena_item)| !arena_item.deleted)
+            .map(|(index, arena_item)| (I::from(Id::from_raw(index)), arena_item))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Item<T>> {
@@ -409,10 +444,10 @@ mod tests {
 
         let map = arena.gc();
         assert_eq!(arena.len(), 2);
-        assert_eq!(map.get(a), Some(TestId(Id(0))));
+        assert_eq!(map.get(a), Some(TestId(Id::from_raw(0))));
         assert_eq!(map.get(b), None);
         let new_c = map.get(c).unwrap();
-        assert_eq!(new_c, TestId(Id(1)));
+        assert_eq!(new_c, TestId(Id::from_raw(1)));
         assert_eq!(**arena.get(new_c).unwrap(), "c");
     }
 

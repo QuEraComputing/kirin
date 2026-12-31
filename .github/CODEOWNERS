@@ -19,3 +19,6 @@
 /crates/kirin-demand/ @zhenrongliew @planza-quera
 /crates/kirin-liveness/ @zhenrongliew @planza-quera
 /crates/kirin-interval/ @zhenrongliew @planza-quera
+
+# Types
+/crates/kirin-types/ @planza-quera @ystade

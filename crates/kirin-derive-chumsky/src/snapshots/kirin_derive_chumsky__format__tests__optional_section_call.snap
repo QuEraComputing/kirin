@@ -15,7 +15,9 @@ Format {
             tokens: [
                 LParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Field(
             "args",
@@ -25,7 +27,9 @@ Format {
             tokens: [
                 RParen,
             ],
-            attached: true,
+            attached: [
+                true,
+            ],
         },
         Optional(
             [
@@ -33,7 +37,9 @@ Format {
                     tokens: [
                         Arrow,
                     ],
-                    attached: false,
+                    attached: [
+                        false,
+                    ],
                 },
                 Field(
                     "results",

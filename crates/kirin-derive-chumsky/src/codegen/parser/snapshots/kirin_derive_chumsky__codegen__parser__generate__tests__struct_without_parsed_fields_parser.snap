@@ -1,6 +1,5 @@
 ---
 source: crates/kirin-derive-chumsky/src/codegen/parser/generate.rs
-assertion_line: 303
 expression: generate_parser_code(input)
 ---
 #[automatically_derived]
@@ -17,11 +16,8 @@ where
         I: kirin_chumsky::TokenInput<'t>,
     {
         use kirin_chumsky::chumsky::prelude::*;
-        {
-            use kirin_chumsky::Token;
-            kirin_chumsky::namespaced_keyword(namespace, "skip").map(|_| -> SkipAST { SkipAST {} })
-        }
-        .boxed()
+        { kirin_chumsky::namespaced_keyword(namespace, "skip").map(|_| -> SkipAST { SkipAST {} }) }
+            .boxed()
     }
 }
 #[automatically_derived]

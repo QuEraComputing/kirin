@@ -1,0 +1,5 @@
+error: `isolated` applies to a statement's graph bodies; a `#[chumsky(value)]` type has none
+ --> tests/compile-fail/value_isolated.rs:5:8
+  |
+5 | struct Memory {
+  |        ^^^^^^

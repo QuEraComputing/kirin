@@ -1,0 +1,25 @@
+[package]
+rust-version.workspace = true
+name = "kirin-struct"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { workspace = true, optional = true }
+chumsky = { workspace = true }
+kirin = { workspace = true }
+kirin-array = { workspace = true, optional = true }
+kirin-chumsky = { workspace = true }
+kirin-interpreter = { workspace = true }
+kirin-lexer = { workspace = true }
+kirin-prettyless = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+array = ["dep:kirin-array"]
+serde = ["dep:serde", "kirin/serde"]
+
+[dev-dependencies]
+kirin-array = { workspace = true }
+kirin-test-types = { workspace = true, features = ["point-array"] }
+serde_json = "1.0"

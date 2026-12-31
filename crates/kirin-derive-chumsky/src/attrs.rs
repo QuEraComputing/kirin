@@ -11,6 +11,10 @@ pub struct ChumskyGlobalAttrs {
     #[darling(rename = "crate")]
     pub crate_path: Option<syn::Path>,
 
+    /// Parse a record directly into Self without generating a dialect AST.
+    #[darling(default)]
+    pub value: bool,
+
     /// Isolate all directed graph fields from the surrounding SSA scope.
     #[darling(default)]
     pub isolated: bool,

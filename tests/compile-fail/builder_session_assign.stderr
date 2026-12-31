@@ -1,0 +1,10 @@
+error[E0308]: mismatched types
+ --> tests/compile-fail/builder_session_assign.rs:9:14
+  |
+9 |         *b = BuilderStageInfo::default();
+  |         --   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Builder<'_, SimpleLanguage>`, found `BuilderStageInfo<_>`
+  |         |
+  |         expected due to the type of this binding
+  |
+  = note: expected struct `kirin::prelude::Builder<'_, SimpleLanguage>`
+             found struct `BuilderStageInfo<_>`

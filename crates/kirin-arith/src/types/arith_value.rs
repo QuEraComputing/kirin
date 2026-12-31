@@ -157,7 +157,7 @@ impl Display for ArithValue {
     }
 }
 
-/// Error returned when an [`ArithValue`] cannot be losslessly converted to `i64`.
+/// Error returned when an [`ArithValue`] cannot be converted losslessly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArithConversionError {
     /// A human-readable description of the value that could not be converted.
@@ -168,7 +168,7 @@ impl std::fmt::Display for ArithConversionError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "ArithValue cannot be losslessly converted to i64: {}",
+            "ArithValue cannot be converted losslessly: {}",
             self.value
         )
     }
@@ -267,6 +267,39 @@ impl Typeof<ArithType> for ArithValue {
             ArithValue::F64(_) => ArithType::F64,
         }
     }
+
+    /// Read a parsed literal under a numeric annotation.
+    ///
+    /// Integer literals parse as `I64` and float literals as `F64`, so an
+    /// annotation selects the width: `constant 1 -> i32` stores `I32(1)`. An
+    /// integer converts to any integer type that holds it exactly; a float
+    /// rounds to `f32` unless it overflows. Integers and floats never convert
+    /// into each other.
+    fn resolve_annotation(self, annotation: &ArithType) -> Result<Self, Self> {
+        if self.type_of() == *annotation {
+            return Ok(self);
+        }
+        let resolved = match self {
+            ArithValue::I64(value) => match annotation {
+                ArithType::I8 => i8::try_from(value).ok().map(ArithValue::I8),
+                ArithType::I16 => i16::try_from(value).ok().map(ArithValue::I16),
+                ArithType::I32 => i32::try_from(value).ok().map(ArithValue::I32),
+                ArithType::I128 => Some(ArithValue::I128(value.into())),
+                ArithType::U8 => u8::try_from(value).ok().map(ArithValue::U8),
+                ArithType::U16 => u16::try_from(value).ok().map(ArithValue::U16),
+                ArithType::U32 => u32::try_from(value).ok().map(ArithValue::U32),
+                ArithType::U64 => u64::try_from(value).ok().map(ArithValue::U64),
+                ArithType::U128 => u128::try_from(value).ok().map(ArithValue::U128),
+                _ => None,
+            },
+            ArithValue::F64(value) if *annotation == ArithType::F32 => {
+                let narrowed = value as f32;
+                (narrowed.is_finite() || !value.is_finite()).then_some(ArithValue::F32(narrowed))
+            }
+            _ => None,
+        };
+        resolved.ok_or(self)
+    }
 }
 
 impl DirectlyParsable for ArithValue {}
@@ -278,19 +311,18 @@ impl<'t> HasParser<'t> for ArithValue {
     where
         I: TokenInput<'t>,
     {
-        let integer =
-            select! { Token::Int(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<i64>().map(ArithValue::I64).map_err(|_| {
-                    Rich::custom(span, format!("invalid i64 literal for ArithValue: {value}"))
-                })
-            });
+        let integer_token = select! { Token::Int(value) = e => (value, e.span()) };
+        let integer = integer_token.try_map(|(value, span), _| {
+            value.parse::<i64>().map(ArithValue::I64).map_err(|_| {
+                Rich::custom(span, format!("invalid i64 literal for ArithValue: {value}"))
+            })
+        });
 
-        let float =
-            select! { Token::Float(value) = e => (value, e.span()) }.try_map(|(value, span), _| {
-                value.parse::<f64>().map(ArithValue::F64).map_err(|_| {
-                    Rich::custom(span, format!("invalid f64 literal for ArithValue: {value}"))
-                })
-            });
+        // The primitive float parser also accepts integer tokens, even if they overflow i64.
+        let float = integer_token
+            .not()
+            .ignore_then(f64::parser::<I>())
+            .map(ArithValue::F64);
 
         float.or(integer).labelled("arith value").boxed()
     }

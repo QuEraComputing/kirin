@@ -12,7 +12,11 @@ fn alloc(statics: &mut TestStatics, term: TestTerm) -> StaticTermId {
     statics.alloc(term)
 }
 
-fn int_con(statics: &mut TestStatics, con: IntStaticCon, args: Vec<StaticTermId>) -> StaticTermId {
+fn int_con(
+    statics: &mut TestStatics,
+    con: IntStaticCon<IntKind>,
+    args: Vec<StaticTermId>,
+) -> StaticTermId {
     alloc(statics, StaticTerm::Constructor(TestCon::Int(con), args))
 }
 
@@ -128,8 +132,8 @@ fn if_arms_assume_the_condition() {
     let guard = f.statics.instantiate(sig.blocks[1].guards[0], &[list, yes]);
     let reduced = f.statics.reduce(guard).unwrap();
     assert_eq!(
-        *f.statics.terms[reduced],
-        StaticTerm::Lit(KindValue::Bool(false))
+        f.statics.term(reduced),
+        &StaticTerm::Lit(KindValue::Bool(false))
     );
     let yielded = f
         .statics
@@ -155,7 +159,7 @@ fn for_body_quantifies_the_induction_variable() {
     let before_end = f.statics.instantiate(body.guards[1], &opened);
     assert_eq!(
         f.statics.display(before_end, 0).to_string(),
-        "≥(Index(IntKindT(10)), +(i, Index(IntKindT(1))))"
+        "≥(10, +(i, 1))"
     );
     let carried = f.statics.instantiate(body.args[1], &opened);
     assert!(f.statics.term_eq(carried, list));
@@ -214,7 +218,7 @@ fn a_signature_may_depend_on_attributes() {
     }
     assert_eq!(
         f.statics.display(five.sig.results[0], 0).to_string(),
-        "int(Index(IntKindT(5)))"
+        "int(5)"
     );
     assert!(
         f.statics

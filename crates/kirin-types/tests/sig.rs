@@ -7,7 +7,7 @@ use kirin_types::{
 
 /// The number of items in the list `term`.
 fn len(f: &Fixture, term: StaticTermId) -> usize {
-    match &*f.statics.terms[term] {
+    match f.statics.term(term) {
         StaticTerm::Seq(_, items) => items.len(),
         other => panic!("{other:?} is not a list"),
     }
@@ -96,10 +96,7 @@ fn existentials_relate_the_results() {
     let (k, j) = (f.term(StaticTerm::Free(k)), f.term(StaticTerm::Free(j)));
     let opened = [token, ten, k, j];
     let assumed = f.statics.instantiate(sig.asserts[0], &opened);
-    assert_eq!(
-        f.statics.display(assumed, 0).to_string(),
-        "=(+(k, j), Index(IntKindT(10)))"
-    );
+    assert_eq!(f.statics.display(assumed, 0).to_string(), "=(+(k, j), 10)");
     let right = f.statics.instantiate(sig.results[1], &opened);
     assert_eq!(
         f.statics.display(right, 0).to_string(),
@@ -145,7 +142,7 @@ fn entries_are_types_or_lists_of_types() {
         f.statics.check_sig(&sig),
         Err(KindError::KindMismatch {
             term: one,
-            shown: "Index(IntKindT(1))".into(),
+            shown: "1".into(),
             expected: ty(),
             found: int()
         })
@@ -194,7 +191,7 @@ fn entries_are_not_quantified_guarded_or_asserting() {
         f.statics.check_sig(&sig),
         Err(KindError::NotPrenex {
             term: guarded,
-            shown: "Bool(true) ⊃ token".into(),
+            shown: "true ⊃ token".into(),
         })
     );
 }
@@ -234,5 +231,17 @@ fn entries_contain_no_binders_at_any_depth() {
     // the same function types without binders are fine
     let plain = f.fun(args, nothing);
     let sig = universal(vec![int()], vec![], vec![plain], vec![]);
+    assert_eq!(f.statics.check_sig(&sig), Ok(()));
+}
+
+#[test]
+fn deep_and_shared_entries_are_checked_once() {
+    let mut f = Fixture::new();
+    // 100,000 levels, each containing the one below twice
+    let mut entry = f.token();
+    for _ in 0..100_000 {
+        entry = f.tuple(vec![entry, entry]);
+    }
+    let sig = universal(vec![], vec![], vec![entry], vec![entry]);
     assert_eq!(f.statics.check_sig(&sig), Ok(()));
 }

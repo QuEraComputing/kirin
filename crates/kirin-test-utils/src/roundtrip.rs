@@ -1,11 +1,26 @@
 use std::fmt::Display;
 
-use kirin_chumsky::{ParseProgramText, ParseStatementTextExt, PrettyPrint};
+use kirin_chumsky::{ChumskyError, ParseProgramText, ParseStatementTextExt, PrettyPrint};
 use kirin_ir::{BuilderSSAKind, Dialect, Program, StageInfo, Statement};
 use kirin_prettyless::{Config, Document, ProgramPrintExt, RenderDispatch};
 
 /// Parse a single statement with pre-registered operands.
 pub fn emit_statement<L>(input: &str, operands: &[(&str, L::Type)]) -> (StageInfo<L>, Statement)
+where
+    L: Dialect,
+    StageInfo<L>: ParseStatementTextExt<L>,
+    L::Type: Clone,
+{
+    let (stage, statement) = try_emit_statement::<L>(input, operands);
+    (stage, statement.expect("parse should succeed"))
+}
+
+/// Parse a single statement with pre-registered operands, returning the
+/// parse result instead of panicking on an error.
+pub fn try_emit_statement<L>(
+    input: &str,
+    operands: &[(&str, L::Type)],
+) -> (StageInfo<L>, Result<Statement, ChumskyError>)
 where
     L: Dialect,
     StageInfo<L>: ParseStatementTextExt<L>,
@@ -27,7 +42,7 @@ where
         })
         .expect("the session builds valid IR");
 
-    let statement = stage.parse_statement(input).expect("parse should succeed");
+    let statement = stage.parse_statement(input);
     (stage, statement)
 }
 
