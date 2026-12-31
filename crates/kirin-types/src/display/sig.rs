@@ -1,19 +1,34 @@
-use std::fmt::{self, Display};
+use std::{
+    collections::HashSet,
+    fmt::{self, Display},
+    rc::Rc,
+};
 
-use crate::{IndexKind, Kind, StaticTermId, Statics, TypeSig};
+use crate::{IndexKind, Kind, StaticTermId, StaticVarId, Statics, TypeSig};
 
 impl<B: IndexKind, C: Display> Statics<B, C> {
     /// Renders `sig` as `∀a0: σ0, …. B̄ ⊃ [T̄] ⇒ ∃ak: ρ0, …. C̄ ∧ [Ū]`.
     /// Empty binders, guards and asserts are left out, and guards and asserts
     /// are separated by commas.
+    ///
+    /// A block's signature is shown without the statement's quantifiers around
+    /// it, so it refers to them as `?0`, `?1`, ….
     pub fn display_sig<'a>(&'a self, sig: &'a TypeSig<B>) -> impl Display + 'a {
-        SigDisplay { statics: self, sig }
+        let terms = [&sig.guards, &sig.args, &sig.asserts, &sig.results];
+        let terms = terms.into_iter().flatten().copied().collect();
+        SigDisplay {
+            statics: self,
+            sig,
+            clashing: Rc::new(self.clashing_hints(terms)),
+        }
     }
 }
 
 struct SigDisplay<'a, B: IndexKind, C> {
     statics: &'a Statics<B, C>,
     sig: &'a TypeSig<B>,
+    /// The free variables of `sig` whose name hint needs their id.
+    clashing: Rc<HashSet<StaticVarId>>,
 }
 
 impl<B: IndexKind, C: Display> SigDisplay<'_, B, C> {
@@ -28,7 +43,9 @@ impl<B: IndexKind, C: Display> SigDisplay<'_, B, C> {
             if i > 0 {
                 f.write_str(", ")?;
             }
-            self.statics.display(*term, depth).fmt(f)?;
+            self.statics
+                .display_among(*term, depth, &self.clashing)
+                .fmt(f)?;
         }
         Ok(())
     }

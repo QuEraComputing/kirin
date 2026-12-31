@@ -121,16 +121,25 @@ impl<B: IndexKind, C: Clone> Statics<B, C> {
     /// but no `Bound` variable without its binder.
     ///
     /// Terms that contain no replaced variable are shared, not copied.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a replacement is not locally closed.
     pub fn substitute(
         &mut self,
         term: StaticTermId,
         replace: &impl Fn(StaticVarId) -> Option<StaticTermId>,
     ) -> StaticTermId {
-        let Ok(substituted) = self.map_term::<Infallible>(term, 0, &|_, _, node, _| {
-            Ok(match *node {
-                StaticTerm::Free(x) => replace(x),
-                _ => None,
-            })
+        let Ok(substituted) = self.map_term::<Infallible>(term, 0, &|statics, _, node, _| {
+            let StaticTerm::Free(x) = *node else {
+                return Ok(None);
+            };
+            let replacement = replace(x);
+            assert!(
+                replacement.is_none_or(|new| statics.used_binders(new).is_empty()),
+                "substitute needs locally closed replacements"
+            );
+            Ok(replacement)
         });
         substituted
     }

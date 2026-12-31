@@ -210,6 +210,19 @@ fn substitute_replaces_only_the_given_variables() {
 }
 
 #[test]
+#[should_panic(expected = "locally closed replacements")]
+fn substitute_rejects_an_open_replacement() {
+    let mut f = Fixture::new();
+    let var = f.statics.fresh_var(int(), Some("n".into()));
+    let (n, open) = (f.term(StaticTerm::Free(var)), f.bound(0));
+    let geq = f.int_con(IntStaticCon::Geq, vec![open, n]);
+    let forall = f.term(StaticTerm::Forall(int(), geq));
+    // in place of `n`, the replacement would refer to the inner binder
+    f.statics
+        .substitute(forall, &|x| (x == var).then_some(open));
+}
+
+#[test]
 fn free_vars_lists_each_variable_once_in_order_of_occurrence() {
     let mut f = Fixture::new();
     // Fn([int(y)], [int(x + y)]) under a ∀: y, then x
@@ -384,4 +397,12 @@ fn substitution_handles_deep_terms() {
     );
     // nothing is left to replace, so the term is shared
     assert_eq!(f.statics.instantiate(reopened, &[n]), reopened);
+
+    assert_eq!(
+        f.statics.free_vars(open).into_iter().collect::<Vec<_>>(),
+        [var]
+    );
+    let five = f.lit(5);
+    let substituted = f.statics.substitute(open, &|x| (x == var).then_some(five));
+    assert!(f.statics.free_vars(substituted).is_empty());
 }

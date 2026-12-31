@@ -318,3 +318,18 @@ fn static_arguments_keep_the_signature_prenex() {
         Err(KindError::UnboundVar { .. })
     ));
 }
+
+#[test]
+fn display_sig_tells_apart_variables_of_different_entries() {
+    let mut f = Fixture::new();
+    let [arg, result] = [(); 2].map(|()| {
+        let n = f.statics.fresh_var(int(), Some("n".into()));
+        let n = f.term(StaticTerm::Free(n));
+        f.int_con(IntStaticCon::IntOf, vec![n])
+    });
+    let sig = universal(vec![], vec![], vec![arg], vec![result]);
+    assert_eq!(
+        f.statics.display_sig(&sig).to_string(),
+        "[int(n#0)] ⇒ [int(n#1)]"
+    );
+}

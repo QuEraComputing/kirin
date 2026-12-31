@@ -2,10 +2,11 @@ mod common;
 
 use std::collections::HashMap;
 
-use common::{Fixture, int};
+use common::{Fixture, int, universal};
 use kirin_ir::{Arena, Function, Symbol};
 use kirin_types::{
-    Callee, FunctionSig, Implicit, IntKind, IntStaticCon, SigContext, SigError, TypeSig,
+    Callee, FunctionSig, Implicit, IntKind, IntStaticCon, KindError, SigContext, SigError,
+    StatementSig, StaticTerm, TypeSig,
 };
 
 /// `∀n:int. n ≥ 1 ⊃ [int(n), int(n)] ⇒ ∃k:int. k ≥ n ∧ [int(k)]`
@@ -128,7 +129,7 @@ fn implicit_parameters_come_after_the_ordinary_ones() {
             ty: int_b,
         }],
     };
-    assert_eq!(f.statics.check_sig(&shift.sig), Ok(()));
+    assert_eq!(f.statics.check_function_sig(&shift), Ok(()));
     assert_eq!(shift.realized_args(), vec![int_a, int_b]);
 
     // a call keeps the quantifiers in order, so the implicit one is still
@@ -197,4 +198,41 @@ fn outside_a_program_no_callee_is_known() {
         cx.callee(Callee::Named(name)),
         Err(SigError::UnresolvedSymbol(name))
     );
+}
+
+#[test]
+fn implicit_quantifiers_are_checked() {
+    let mut f = Fixture::new();
+    let n = f.bound(0);
+    let (one, int_n) = (f.lit(1), f.int_con(IntStaticCon::IntOf, vec![n]));
+    let quantified = f.term(StaticTerm::Forall(int(), int_n));
+    let check = |quantifier, ty| {
+        let sig = universal(vec![int()], vec![], vec![], vec![]);
+        let implicit = vec![Implicit { quantifier, ty }];
+        let statement = StatementSig {
+            sig: sig.clone(),
+            blocks: vec![],
+            implicit: implicit.clone(),
+        };
+        let checked = f.statics.check_function_sig(&FunctionSig { sig, implicit });
+        assert_eq!(f.statics.check_statement_sig(&statement), checked);
+        checked
+    };
+
+    assert_eq!(check(0, int_n), Ok(()));
+    assert_eq!(
+        check(1, int_n),
+        Err(KindError::UnknownQuantifier {
+            quantifier: 1,
+            count: 1
+        })
+    );
+    assert!(matches!(
+        check(0, one),
+        Err(KindError::KindMismatch { term, .. }) if term == one
+    ));
+    assert!(matches!(
+        check(0, quantified),
+        Err(KindError::NotPrenex { term, .. }) if term == quantified
+    ));
 }

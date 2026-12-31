@@ -53,6 +53,8 @@ pub enum KindError<B> {
          quantifiers, guards, existentials and asserts"
     )]
     NotPrenex { term: StaticTermId, shown: String },
+    #[error("implicit quantifier {quantifier} does not exist: there are only {count} quantifiers")]
+    UnknownQuantifier { quantifier: usize, count: usize },
     #[error(
         "`{shown}` evaluates to a value of kind `{found}`, but its signature's result is `{expected}`"
     )]
