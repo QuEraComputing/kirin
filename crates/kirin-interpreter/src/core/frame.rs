@@ -79,7 +79,8 @@
 use kirin_ir::{Block, CFG, CompileStage, Product, SSAValue, Statement};
 
 use crate::{
-    Body, CallEffect, Callee, Env, EnvIndex, Interp, InterpreterError, LinkTarget, SSABinding,
+    Body, CallEffect, Callee, Env, EnvIndex, FrameStack, Interp, InterpreterError, LinkTarget,
+    SSABinding,
 };
 
 /// Structural effect a [`Frame`] returns to the engine driver loop.
@@ -165,44 +166,60 @@ pub trait Frame<I: FrameEngine, F = Self>: Sized {
     ) -> Result<FrameEffect<Self, Self::Completion, F>, I::Error>;
 }
 
-/// Shared frame-stepping loop.
-pub fn drive_frames<I, F>(engine: &mut I, frames: &mut Vec<F>) -> Result<F::Completion, I::Error>
+/// Run a caller-owned stack of frames until the root completes.
+///
+/// The stack must already contain a frame. Every return leaves the stack
+/// empty: a successful run consumes it, and an error drops the failed run's
+/// unconsumed continuations, so a reused stack never resumes a stale parent.
+/// The shipped engines keep a `Vec<F>`; a hand-written engine may pass any
+/// [`FrameStack`] with the same LIFO semantics.
+pub fn drive_frames<I, F>(
+    engine: &mut I,
+    frames: &mut impl FrameStack<Item = F>,
+) -> Result<F::Completion, I::Error>
 where
     I: FrameEngine,
     I::Error: From<InterpreterError>,
     F: Frame<I, F>,
 {
-    loop {
-        let frame = frames
-            .pop()
-            .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
-        let mut effect = frame.step_into(engine)?;
+    let mut run = || -> Result<F::Completion, I::Error> {
         loop {
-            match effect {
-                FrameEffect::Continue(frame) => {
-                    frames.push(frame);
-                    break;
-                }
-                FrameEffect::Push { parent, child } => {
-                    frames.push(parent);
-                    frames.push(child);
-                    break;
-                }
-                FrameEffect::Done => {
-                    let parent = frames
-                        .pop()
-                        .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
-                    effect = parent.resume_done_into(engine)?;
-                }
-                FrameEffect::Complete(completion) => match frames.pop() {
-                    Some(parent) => {
-                        effect = parent.resume_into(completion, engine)?;
+            let frame = frames
+                .pop_frame()
+                .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
+            let mut effect = frame.step_into(engine)?;
+            loop {
+                match effect {
+                    FrameEffect::Continue(frame) => {
+                        frames.push_frame(frame);
+                        break;
                     }
-                    None => return Ok(completion),
-                },
+                    FrameEffect::Push { parent, child } => {
+                        frames.push_frame(parent);
+                        frames.push_frame(child);
+                        break;
+                    }
+                    FrameEffect::Done => {
+                        let parent = frames
+                            .pop_frame()
+                            .ok_or_else(|| I::Error::from(InterpreterError::EmptyFrameStack))?;
+                        effect = parent.resume_done_into(engine)?;
+                    }
+                    FrameEffect::Complete(completion) => match frames.pop_frame() {
+                        Some(parent) => {
+                            effect = parent.resume_into(completion, engine)?;
+                        }
+                        None => return Ok(completion),
+                    },
+                }
             }
         }
+    };
+    let result = run();
+    if result.is_err() {
+        while frames.pop_frame().is_some() {}
     }
+    result
 }
 
 /// Engine capability for dispatching a statement to its dialect rule.

@@ -1263,3 +1263,39 @@ fn digraph_port_arity_mismatch_is_reported() {
         "expected a port arity mismatch abstractly, got {abstract_:?}"
     );
 }
+
+// ===========================================================================
+// 5. A failed call leaves no continuation behind.
+// ===========================================================================
+
+/// `main` fails inside a nested call. The suspended frames of that run must
+/// not be resumed by the next call on the same interpreter.
+const FAILING_CALL_PROGRAM: &str = r#"
+stage @test fn @quot(i64, i64) -> i64;
+stage @test fn @main(i64, i64) -> i64;
+
+specialize @test fn @quot(i64, i64) -> i64 block ^body(%x: i64, %y: i64) {
+  %q = div %x, %y -> i64;
+  ret %q;
+}
+
+specialize @test fn @main(i64, i64) -> i64 cfg {
+  ^entry(%x: i64, %y: i64) {
+    %q = call.named @quot(%x, %y) -> i64;
+    %one = constant 1 -> i64;
+    %r = add %q, %one -> i64;
+    ret %r;
+  }
+}
+"#;
+
+#[test]
+fn failed_call_does_not_leak_frames_into_next_call() {
+    let program = parse(FAILING_CALL_PROGRAM);
+    let mut interp: Engine<'_> = ConcreteInterpreter::new(&program).with_linker(SameStageLinker);
+    assert!(interp.call_by_name("test", "main", [1, 0]).is_err());
+    let product = interp
+        .call_by_name("test", "quot", [6, 3])
+        .expect("second call runs on a clean stack");
+    assert_eq!(expect_single::<_, TestError>(product).unwrap(), 2);
+}

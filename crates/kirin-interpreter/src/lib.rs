@@ -69,7 +69,8 @@ pub use self::core::{
 };
 pub use self::core::{
     BlockQueries, CFGQueries, CallServices, DiGraphQueries, ForwardDataflowFrameEngine,
-    ForwardFrameEngine, Frame, FrameEffect, FrameEngine, StatementDispatch, drive_frames,
+    ForwardFrameEngine, Frame, FrameEffect, FrameEngine, FrameStack, StatementDispatch,
+    drive_frames,
 };
 pub use self::core::{BranchCondition, HasProductValue, expect_single};
 pub use self::core::{CallEffect, Callee, Edge, SparseForwardEffect};

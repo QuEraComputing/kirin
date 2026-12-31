@@ -9,6 +9,7 @@ pub(crate) mod effect;
 pub(crate) mod env;
 pub(crate) mod error;
 pub(crate) mod frame;
+pub(crate) mod frame_stack;
 pub(crate) mod interp;
 pub(crate) mod linker;
 pub(crate) mod query;
@@ -22,6 +23,7 @@ pub use frame::{
     BlockQueries, CFGQueries, CallServices, DiGraphQueries, ForwardDataflowFrameEngine,
     ForwardFrameEngine, Frame, FrameEffect, FrameEngine, StatementDispatch, drive_frames,
 };
+pub use frame_stack::FrameStack;
 pub use interp::{AbstractInterpreter, Interp, InterpLocation, SparseForwardInterp};
 pub use linker::{CrossStageLinker, LinkTarget, Linker, SameStageLinker};
 pub use query::{GraphWalkPlan, StageQuery, TerminatorArgs};
