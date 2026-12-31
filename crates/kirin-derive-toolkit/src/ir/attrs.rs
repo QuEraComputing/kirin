@@ -9,6 +9,8 @@ pub struct KirinStructOptions {
     #[darling(rename = "type")]
     pub ir_type: syn::Path,
     pub signatures: Option<syn::Path>,
+    #[darling(default)]
+    pub resources: darling::util::PathList,
     pub format: Option<String>,
     #[darling(rename = "builders")]
     pub builder: Option<BuilderOptions>,
@@ -39,6 +41,8 @@ pub struct KirinEnumOptions {
     #[darling(rename = "type")]
     pub ir_type: syn::Path,
     pub signatures: Option<syn::Path>,
+    #[darling(default)]
+    pub resources: darling::util::PathList,
     #[darling(rename = "builders")]
     pub builder: Option<BuilderOptions>,
     #[darling(default)]
@@ -172,6 +176,8 @@ pub struct GlobalOptions {
     /// The `#[kirin(signatures = ...)]` signature semantics of the dialect;
     /// `None` selects the IR crate's `ShapeSemantics`.
     pub signatures: Option<syn::Path>,
+    /// Local resource types declared by `#[kirin(resources(T, U))]`.
+    pub resources: darling::util::PathList,
     /// Builder function configuration from `#[kirin(builders)]` or `#[kirin(builders = name)]`.
     pub builder: Option<BuilderOptions>,
     /// Whether the statement is marked `#[kirin(constant)]`.
@@ -226,6 +232,7 @@ impl From<KirinStructOptions> for GlobalOptions {
             crate_path: opts.crate_path,
             ir_type: opts.ir_type,
             signatures: opts.signatures,
+            resources: opts.resources,
             builder: opts.builder,
             constant: opts.constant,
             pure: opts.pure,
@@ -259,6 +266,7 @@ impl From<KirinEnumOptions> for GlobalOptions {
             crate_path: value.crate_path,
             ir_type: value.ir_type,
             signatures: value.signatures,
+            resources: value.resources,
             builder: value.builder,
             constant: value.constant,
             pure: value.pure,

@@ -299,17 +299,40 @@ pub struct MarkerTemplate {
 impl Template<StandardLayout> for MarkerTemplate {
     fn emit(&self, ctx: &DeriveContext<'_, StandardLayout>) -> darling::Result<Vec<TokenStream>> {
         let ir_type = &self.ir_type;
-        let result = TraitImpl::new(ctx.meta.generics.clone(), &self.trait_path, &ctx.meta.name)
-            .assoc_type(
-                syn::Ident::new("Type", proc_macro2::Span::call_site()),
-                ir_type,
-            )
-            .assoc_type(
-                syn::Ident::new("Signatures", proc_macro2::Span::call_site()),
-                &self.signatures,
-            )
-            .to_token_stream();
-        Ok(vec![result])
+        let mut result =
+            TraitImpl::new(ctx.meta.generics.clone(), &self.trait_path, &ctx.meta.name)
+                .assoc_type(
+                    syn::Ident::new("Type", proc_macro2::Span::call_site()),
+                    ir_type,
+                )
+                .assoc_type(
+                    syn::Ident::new("Signatures", proc_macro2::Span::call_site()),
+                    &self.signatures,
+                );
+
+        let declared = ctx.input.attrs.resources.iter();
+        let wrapped = ctx.statements.values().filter_map(|stmt| stmt.wrapper_type);
+        let dialect = &self.trait_path;
+        let body = quote! {
+            #(schema.register::<#declared>();)*
+            #(<#wrapped as #dialect>::register_resources(schema);)*
+        };
+        if !body.is_empty() {
+            let ir = ctx
+                .meta
+                .path_builder(&syn::parse_quote!(::kirin::ir))
+                .full_crate_path();
+            result = result.method(Method {
+                name: syn::parse_quote!(register_resources),
+                self_arg: quote!(schema: &mut #ir::ResourceSchema),
+                params: vec![],
+                return_type: None,
+                body,
+                generics: None,
+                method_where_clause: None,
+            });
+        }
+        Ok(vec![result.to_token_stream()])
     }
 }
 

@@ -1067,6 +1067,9 @@ impl ::kirin::ir::IsEdge for MixedOps {
 impl ::kirin::ir::Dialect for MixedOps {
     type Type = SimpleType;
     type Signatures = ::kirin::ir::ShapeSemantics;
+    fn register_resources(schema: &mut ::kirin::ir::ResourceSchema) {
+        <AddOp as ::kirin::ir::Dialect>::register_resources(schema);
+    }
 }
 #[automatically_derived]
 impl ::kirin::ir::HasModuleSymbols for MixedOps {
