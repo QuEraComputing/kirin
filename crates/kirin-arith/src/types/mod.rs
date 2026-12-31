@@ -218,6 +218,31 @@ mod tests {
     }
 
     #[test]
+    fn try_from_float_checks_i64_bounds() {
+        let limit = -(i64::MIN as f64);
+        let limit32 = limit as f32;
+        for (min, below_min, max_inside, above_max) in [
+            (
+                ArithValue::F64(-limit),
+                ArithValue::F64((-limit).next_down()),
+                ArithValue::F64(limit.next_down()),
+                ArithValue::F64(limit),
+            ),
+            (
+                ArithValue::F32(-limit32),
+                ArithValue::F32((-limit32).next_down()),
+                ArithValue::F32(limit32.next_down()),
+                ArithValue::F32(limit32),
+            ),
+        ] {
+            assert_eq!(i64::try_from(min), Ok(i64::MIN));
+            assert!(i64::try_from(below_min).is_err());
+            assert!(i64::try_from(max_inside).is_ok());
+            assert!(i64::try_from(above_max).is_err());
+        }
+    }
+
+    #[test]
     fn try_from_float_fractional_is_err() {
         assert!(i64::try_from(ArithValue::F64(2.5)).is_err());
         assert!(i64::try_from(ArithValue::F32(0.1)).is_err());
