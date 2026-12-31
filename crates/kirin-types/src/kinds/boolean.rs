@@ -18,7 +18,8 @@ pub enum BoolStaticCon<S> {
     /// `⇒ : (bool, bool) ⇒ bool`
     Implies,
     /// `= : (σ, σ) ⇒ bool`, equality at the base kind `σ`: one constructor
-    /// per base kind. Lists have no equality.
+    /// per base kind. An index kind decides when two of its literals are equal,
+    /// see [`IndexKind::literals_equal`]. Lists have no equality.
     Equal(BaseKind<S>),
     /// `bool : (bool) ⇒ type`, the singleton type of the boolean `B`: branching
     /// on its value establishes `B` in one arm and `¬B` in the other.
@@ -48,7 +49,10 @@ impl<S: IndexKind> StaticSig<S> for BoolStaticCon<S> {
             (Self::And, [p, q]) => p.as_bool()? & q.as_bool()?,
             (Self::Or, [p, q]) => p.as_bool()? | q.as_bool()?,
             (Self::Implies, [p, q]) => !p.as_bool()? | q.as_bool()?,
-            (Self::Equal(kind), [a, b]) if a.kind() == *kind && b.kind() == *kind => a == b,
+            (Self::Equal(kind), [a, b]) if a.kind() == *kind && b.kind() == *kind => match (a, b) {
+                (KindValue::Index(a), KindValue::Index(b)) => S::literals_equal(a, b)?,
+                _ => a == b,
+            },
             // `bool(B)` is a type, not a value, or `args` don't fit
             _ => return None,
         };
