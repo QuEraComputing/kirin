@@ -463,6 +463,12 @@ The driver holds the worklist and one engine-chosen side store (each engine's
 dependency map). An engine schedules dependents itself when a fact rises.
 `solve_many` seeds the worklist, including single-root runs via a one-element
 iterator; `drain_worklist` pops and analyses work items until it is empty.
+`schedule` coalesces requests for the same pending item. The item keeps its
+place in the FIFO deque and reads current facts when it runs. The driver
+indexes pending items in an `FxHashSet` for expected constant-time membership
+checks. Scanning the deque on every insertion would make seeding a worklist of
+distinct items quadratic. The driver clears membership as soon as it dequeues
+an item, so a change during its analysis can enqueue it again.
 Widening stays in the forward engine's analysis policy; the shared driver has
 no phase or strategy state.
 

@@ -10,6 +10,8 @@
 
 use std::collections::VecDeque;
 
+use rustc_hash::FxHashSet;
+
 use crate::Interp;
 
 use super::FixpointProfile;
@@ -22,7 +24,8 @@ where
 {
     pub(super) inner: I,
     pub(super) store: Store,
-    pub(super) worklist: VecDeque<P::Work>,
+    worklist: VecDeque<P::Work>,
+    queued: FxHashSet<P::Work>,
     pub(super) frame_stack: Vec<P::Frame>,
     pub(super) current_work: Option<P::Work>,
 }
@@ -38,6 +41,7 @@ where
             inner,
             store,
             worklist: VecDeque::new(),
+            queued: FxHashSet::default(),
             frame_stack: Vec::new(),
             current_work: None,
         }
@@ -68,9 +72,21 @@ where
         &mut self.store
     }
 
-    /// Enqueue `work` for (re)analysis.
+    /// Request (re)analysis of `work`. Requests for an already pending item
+    /// coalesce at its existing position in the queue. When the item runs, it
+    /// reads the current facts. Once dequeued, it can be scheduled again,
+    /// including while its analysis is running.
     pub fn schedule(&mut self, work: P::Work) {
-        self.worklist.push_back(work);
+        if self.queued.insert(work.clone()) {
+            self.worklist.push_back(work);
+        }
+    }
+
+    /// Dequeue the next item and clear its membership before analysis begins.
+    pub(super) fn next_work(&mut self) -> Option<P::Work> {
+        let work = self.worklist.pop_front()?;
+        self.queued.remove(&work);
+        Some(work)
     }
 
     /// The work item currently being analysed, if any.
