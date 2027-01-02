@@ -10,11 +10,11 @@ where
     T: std::str::FromStr + Clone + PartialEq + 't,
 {
     select! { Token::Int(v) = e => (v, e.span()) }
+        .labelled(type_name)
         .try_map(move |(v, span), _| {
             v.parse::<T>()
                 .map_err(|_| Rich::custom(span, format!("invalid {} literal: {}", type_name, v)))
         })
-        .labelled(type_name)
         .boxed()
 }
 
@@ -30,6 +30,7 @@ where
 
     decimal
         .or(hex)
+        .labelled(type_name)
         .try_map(move |(v, span, is_hex), _| {
             if is_hex {
                 T::from_str_radix(v, 16).map_err(|_| {
@@ -41,7 +42,6 @@ where
                 })
             }
         })
-        .labelled(type_name)
         .boxed()
 }
 
