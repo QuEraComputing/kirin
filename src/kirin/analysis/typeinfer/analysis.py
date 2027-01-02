@@ -12,6 +12,22 @@ if TYPE_CHECKING:
     from kirin.dialects.func.attrs import Signature
 
 
+def _operand_constraint(typ: types.TypeAttribute) -> types.TypeAttribute:
+    """A declaration constrains an operand's type, but cannot prove a literal value."""
+    if isinstance(typ, types.Literal):
+        return types.Any
+    if isinstance(typ, types.Generic):
+        args = tuple(_operand_constraint(t) for t in typ.vars)
+        if typ.vararg is not None:
+            return types.Generic(
+                typ.body, *args, types.Vararg(_operand_constraint(typ.vararg.typ))
+            )
+        return types.Generic(typ.body, *args)
+    if isinstance(typ, types.Union):
+        return types.Union(_operand_constraint(t) for t in typ.types)
+    return typ
+
+
 @final
 class TypeInference(Forward[types.TypeAttribute]):
     """Type inference analysis for kirin.
@@ -81,7 +97,21 @@ class TypeInference(Forward[types.TypeAttribute]):
         for arg, declared in typed:
             resolve.solve(declared, frame.get(arg))
         for arg, declared in typed:
-            frame.set(arg, frame.get(arg).meet(resolve.substitute(declared)))
+            current = frame.get(arg)
+            constraint = resolve.substitute(declared)
+            if current.is_subseteq(constraint):
+                continue
+            narrowed = current.meet(_operand_constraint(constraint))
+            # Conflicting type arguments at a use do not make the operand
+            # unreachable. Dropping it would also lose its length at a join.
+            if (
+                narrowed is types.Bottom
+                and isinstance(current, types.Generic)
+                and isinstance(constraint, types.Generic)
+                and current.body == constraint.body
+            ):
+                continue
+            frame.set(arg, narrowed)
         return tuple(resolve.substitute(result.type) for result in node.results)
 
     # NOTE: unlike concrete interpreter, instead of using type information
