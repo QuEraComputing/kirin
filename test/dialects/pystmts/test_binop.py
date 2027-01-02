@@ -49,3 +49,39 @@ def test_arithmetic_with_a_float_gives_a_float():
 def test_bitwise_keeps_two_bools_and_widens_a_mix():
     assert bool_and_bool.return_type == types.Bool
     assert int_and_bool.return_type == types.Int
+
+
+def test_integer_power_with_unknown_exponent():
+    @basic(typeinfer=True)
+    def power(base: int, exponent: int):
+        return base**exponent
+
+    assert power.return_type == (types.Int | types.Float)
+    assert power(2, 3) == 8
+    assert power(2, -3) == 0.125
+
+
+def test_integer_power_with_constant_exponent():
+    @basic(typeinfer=True)
+    def reciprocal_square(base: int):
+        return base**-2
+
+    @basic(typeinfer=True)
+    def zeroth_power(base: int):
+        return base**0
+
+    @basic(typeinfer=True)
+    def square(base: int):
+        return base**2
+
+    assert reciprocal_square.return_type == types.Float
+    assert zeroth_power.return_type == types.Int
+    assert square.return_type == types.Int
+
+
+def test_integer_power_with_boolean_exponent():
+    @basic(typeinfer=True)
+    def power(base: int, exponent: bool):
+        return base**exponent
+
+    assert power.return_type == types.Int

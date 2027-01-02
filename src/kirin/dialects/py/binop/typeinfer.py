@@ -137,7 +137,12 @@ class TypeInfer(interp.MethodTable):
     @interp.impl(stmts.Pow, types.Bool, types.Int)
     @interp.impl(stmts.Pow, types.Bool, types.Bool)
     def powi(self, interp, frame, stmt):
-        return (types.Int,)
+        if frame.get(stmt.rhs) == types.Bool:
+            return (types.Int,)
+        exponent = interp.maybe_const(stmt.rhs, int)
+        if exponent is None:
+            return (types.Int | types.Float,)
+        return (types.Float if exponent < 0 else types.Int,)
 
     @interp.impl(stmts.MatMult)
     def mat_mult(self, interp, frame, stmt):
