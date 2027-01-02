@@ -2,6 +2,7 @@ from kirin import ir, types
 from kirin.decl import fields
 from kirin.interp import Frame, MethodTable, impl
 from kirin.dialects.eltype import ElType
+from kirin.analysis.forward import ForwardFrame
 from kirin.dialects.py.binop import Add
 from kirin.analysis.typeinfer import TypeInference
 from kirin.dialects.py.indexing import GetItem
@@ -75,13 +76,29 @@ class TypeInfer(MethodTable):
 
         return (IListType[lst_type.vars[0], types.Literal(lst_len + 1)],)
 
+    @impl(Add)
     @impl(Add, types.PyClass(IList), types.PyClass(IList))
-    def add(self, interp: TypeInference, frame: Frame[types.TypeAttribute], stmt: Add):
-        lhs_type = frame.get(stmt.lhs)
-        rhs_type = frame.get(stmt.rhs)
-        if not lhs_type.is_subseteq(IListType) or not rhs_type.is_subseteq(IListType):
+    def add(
+        self, interp: TypeInference, frame: ForwardFrame[types.TypeAttribute], stmt: Add
+    ):
+        lhs = frame.get(stmt.lhs)
+        rhs = frame.get(stmt.rhs)
+        # A union has no single dispatch key. Leave unrelated additions to
+        # the usual fallback rather than assuming either operand is a list.
+        if not lhs.is_subseteq(IListType) or not rhs.is_subseteq(IListType):
+            return interp.eval_fallback(frame, stmt)
+        if lhs is types.Bottom or rhs is types.Bottom:
             return (types.Bottom,)
+        if not isinstance(lhs, types.Union) and not isinstance(rhs, types.Union):
+            return (self._concat(lhs, rhs),)
 
+        left = lhs.types if isinstance(lhs, types.Union) else (lhs,)
+        right = rhs.types if isinstance(rhs, types.Union) else (rhs,)
+        return (types.Union(self._concat(x, y) for x in left for y in right),)
+
+    def _concat(
+        self, lhs_type: types.TypeAttribute, rhs_type: types.TypeAttribute
+    ) -> types.TypeAttribute:
         if not isinstance(lhs_type, types.Generic):  # just annotated with list
             lhs_type = IListType[types.Any, types.Any]
 
@@ -96,8 +113,8 @@ class TypeInfer(MethodTable):
         lhs_len = self._get_list_len(lhs_type)
         rhs_len = self._get_list_len(rhs_type)
         if isinstance(lhs_len, int) and isinstance(rhs_len, int):
-            return (IListType[elem_type, types.Literal(lhs_len + rhs_len)],)
-        return (IListType[elem_type, types.Any],)
+            return IListType[elem_type, types.Literal(lhs_len + rhs_len)]
+        return IListType[elem_type, types.Any]
 
     @impl(GetItem, types.PyClass(IList), types.PyClass(int))
     def getitem(
